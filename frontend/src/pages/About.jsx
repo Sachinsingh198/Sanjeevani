@@ -46,8 +46,11 @@ export default function About() {
   return (
     <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary pb-20 md:pb-12 transition-colors duration-300 relative overflow-hidden">
       
+      {/* Ambient Fluid Glows (Apple Alpenglow) */}
+      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-gradient-to-b from-sage/15 via-[#D4A359]/10 to-transparent rounded-full blur-[110px] pointer-events-none animate-ambient-glow" />
+
       {/* Background Mountain Motif */}
-      <div className="absolute top-12 left-0 right-0 pointer-events-none opacity-30 dark:opacity-15 z-0">
+      <div className="absolute top-12 left-0 right-0 pointer-events-none opacity-25 dark:opacity-10 z-0">
         <MountainRidge tone="pine" className="w-full h-40 object-cover" />
       </div>
 
@@ -57,35 +60,35 @@ export default function About() {
         <div>
           <Link
             to="/"
-            className="min-h-[44px] inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all liquid-glass-subtle px-3.5 py-1.5 rounded-full"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span>Home Page Par Wapas</span>
           </Link>
         </div>
 
         {/* ── Hero Banner ────────────────────────────────────────────── */}
-        <div className="bg-card rounded-3xl p-6 sm:p-8 shadow-xs border border-border-subtle relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-sage/10 via-[#D4A359]/10 to-transparent rounded-full blur-2xl pointer-events-none" />
+        <div className="liquid-glass rounded-[32px] p-6 sm:p-8 shadow-xl border border-white/60 dark:border-white/10 relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-sage/15 via-[#D4A359]/15 to-transparent rounded-full blur-2xl pointer-events-none" />
 
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <SanjeevaniOrb state="idle" size={38} />
-            <div className="inline-flex items-center gap-2 bg-sage/10 text-sage text-xs font-bold px-3.5 py-1 rounded-full">
+            <div className="inline-flex items-center gap-2 liquid-pill px-3.5 py-1 rounded-full text-xs font-bold text-sage">
               <Award className="w-4 h-4 text-gold-warm" />
               <span>Academic Capstone Project (B.Tech Computer Science & Engineering)</span>
             </div>
           </div>
 
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-primary mb-3">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-primary mb-3 tracking-tight">
             Project Sanjeevani (संजीवनी 2.0)
           </h1>
           <p className="text-sm sm:text-base text-muted leading-relaxed mb-6 max-w-3xl">
             Developed at the <strong>Institute of Technology, Gopeshwar, Chamoli</strong> (<em>Veer Madho Singh Bhandari Uttarakhand Technical University</em>), under the academic supervision and mentorship of <strong>Mr. Rajendra Kumar</strong> (Assistant Professor, Department of Computer Science & Engineering).
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border-subtle pt-6">
-            <div className="bg-surface/80 p-4 rounded-2xl border border-border-subtle">
-              <h4 className="font-bold text-[11px] uppercase tracking-wider text-gold-warm mb-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-black/[0.05] dark:border-white/[0.08] pt-6">
+            <div className="liquid-glass-subtle p-4 rounded-2xl">
+              <h4 className="font-bold text-[10px] uppercase tracking-wider text-gold-warm mb-1">
                 Project Supervision
               </h4>
               <p className="font-serif font-bold text-base text-primary">Mr. Rajendra Kumar</p>
@@ -95,8 +98,8 @@ export default function About() {
               </p>
             </div>
             
-            <div className="bg-surface/80 p-4 rounded-2xl border border-border-subtle">
-              <h4 className="font-bold text-[11px] uppercase tracking-wider text-gold-warm mb-1">
+            <div className="liquid-glass-subtle p-4 rounded-2xl">
+              <h4 className="font-bold text-[10px] uppercase tracking-wider text-gold-warm mb-1">
                 Academic Affiliation
               </h4>
               <p className="font-serif font-bold text-base text-primary">IT Gopeshwar, Chamoli</p>
@@ -110,7 +113,7 @@ export default function About() {
         <div className="space-y-4">
           <div className="flex items-center gap-2">
             <Leaf className="w-5 h-5 text-sage" />
-            <h2 className="font-serif font-bold text-xl text-primary">
+            <h2 className="font-serif font-bold text-xl text-primary tracking-tight">
               The Sanjeevani Ecosystem & Philosophy
             </h2>
           </div>
@@ -121,14 +124,14 @@ export default function About() {
               return (
                 <div
                   key={idx}
-                  className="bg-card p-5 rounded-3xl border border-border-subtle shadow-xs flex flex-col justify-between space-y-3 hover:shadow-md transition-shadow"
+                  className="liquid-glass p-5 rounded-3xl border border-white/50 dark:border-white/10 shadow-sm flex flex-col justify-between space-y-3 hover:shadow-xl hover:-translate-y-1 transition-all"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <div className={`w-10 h-10 rounded-2xl ${item.color} flex items-center justify-center`}>
                         <Icon className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider bg-surface text-muted px-2 py-0.5 rounded-full border border-border-subtle">
+                      <span className="text-[10px] font-bold uppercase tracking-wider liquid-pill text-muted px-2 py-0.5 rounded-full">
                         {item.tag}
                       </span>
                     </div>
@@ -143,7 +146,7 @@ export default function About() {
 
         {/* ── Student Development Team ───────────────────────────────── */}
         <div className="space-y-4">
-          <h3 className="font-serif text-xl font-bold text-primary flex items-center gap-2">
+          <h3 className="font-serif text-xl font-bold text-primary flex items-center gap-2 tracking-tight">
             <Users className="w-5 h-5 text-sage" />
             <span>Capstone Engineering Team</span>
           </h3>
@@ -152,10 +155,10 @@ export default function About() {
             {teamMembers.map((member, idx) => (
               <div
                 key={idx}
-                className="bg-card p-5 rounded-3xl border border-border-subtle shadow-xs flex flex-col justify-between gap-3 hover:shadow-md transition-shadow"
+                className="liquid-glass p-5 rounded-3xl border border-white/50 dark:border-white/10 shadow-sm flex flex-col justify-between gap-3 hover:shadow-xl hover:-translate-y-1 transition-all"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-gold-warm/20 text-gold-warm flex items-center justify-center font-bold text-sm shrink-0">
+                  <div className="w-11 h-11 rounded-2xl liquid-pill text-gold-warm flex items-center justify-center font-bold text-sm shrink-0">
                     {member.name.split(' ').map(n => n[0]).join('')}
                   </div>
                   <div className="min-w-0">
@@ -163,7 +166,7 @@ export default function About() {
                     <p className="text-xs text-muted mt-0.5 leading-snug">{member.role}</p>
                   </div>
                 </div>
-                <div className="pt-2 border-t border-border-subtle">
+                <div className="pt-2 border-t border-black/[0.05] dark:border-white/[0.08]">
                   <span className="inline-block text-[9px] font-bold uppercase bg-sage/15 text-sage px-2 py-0.5 rounded-md">
                     {member.badge}
                   </span>

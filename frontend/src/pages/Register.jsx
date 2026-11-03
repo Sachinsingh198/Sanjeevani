@@ -226,42 +226,61 @@ export default function Register() {
   return (
     <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative overflow-hidden transition-colors duration-300">
       
+      {/* Ambient Fluid Glows (Apple Alpenglow) */}
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[450px] bg-gradient-to-tr from-gold-warm/15 via-sage/15 to-transparent rounded-full blur-[100px] pointer-events-none animate-ambient-glow" />
+
       {/* Mountain Silhouette Background */}
-      <div className="absolute top-10 left-0 right-0 pointer-events-none opacity-25 dark:opacity-15 z-0">
+      <div className="absolute top-10 left-0 right-0 pointer-events-none opacity-20 dark:opacity-10 z-0">
         <MountainRidge tone="pine" className="w-full h-44 object-cover" />
       </div>
 
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-gradient-to-b from-gold-warm/15 via-[#5A7855]/10 to-transparent rounded-full blur-3xl pointer-events-none" />
-
-      <div className="w-full max-w-md relative z-10 space-y-5">
+      <div className="w-full max-w-md relative z-10 space-y-4">
         
         {/* Back Link */}
-        <div className="text-left">
+        <div className="text-left px-1">
           <Link
             to="/"
-            className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-primary transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all liquid-glass-subtle px-3 py-1.5 rounded-full"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Home Par Wapas</span>
           </Link>
         </div>
 
-        {/* Brand Header */}
-        <div className="text-center mb-2">
-          <div className="inline-block mb-3 animate-slow-float">
-            <SanjeevaniOrb state="idle" size={54} />
-          </div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary">
-            Naya Khata Banayein
-          </h1>
-          <p className="text-xs sm:text-sm text-muted dark:text-muted mt-1 flex items-center justify-center gap-1.5">
-            <Leaf className="w-3.5 h-3.5 text-sage" />
-            Sanjeevani Mitra Seva Se Judein
-          </p>
-        </div>
+        {/* Main Floating Liquid Glass Window */}
+        <div className="liquid-glass rounded-[32px] p-6 sm:p-8 shadow-2xl relative overflow-hidden border border-white/60 dark:border-white/10">
 
-        {/* Register Card */}
-        <form onSubmit={handleSubmit} className="bg-white/95 dark:bg-card backdrop-blur-sm rounded-3xl p-6 shadow-sm border border-gray-200/80 dark:border-gray-800 space-y-4">
+          {/* macOS Traffic Lights Header */}
+          <div className="flex items-center justify-between pb-5 border-b border-black/[0.05] dark:border-white/[0.08] mb-6">
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full mac-traffic-red inline-block shadow-xs" />
+              <span className="w-3 h-3 rounded-full mac-traffic-yellow inline-block shadow-xs" />
+              <span className="w-3 h-3 rounded-full mac-traffic-green inline-block shadow-xs" />
+            </div>
+            <div className="text-[11px] font-mono tracking-wider uppercase text-muted font-semibold flex items-center gap-1.5">
+              <Sparkles className="w-3 h-3 text-gold-warm" />
+              <span>Mitra Registration</span>
+            </div>
+            <div className="w-12 text-right">
+              <span className="w-2 h-2 rounded-full bg-gold-warm inline-block animate-pulse" />
+            </div>
+          </div>
+
+          {/* Brand Header */}
+          <div className="text-center mb-6">
+            <div className="inline-block mb-3 animate-slow-float">
+              <SanjeevaniOrb state="idle" size={54} />
+            </div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
+              Naya Khata Banayein
+            </h1>
+            <p className="text-xs sm:text-sm text-muted mt-1">
+              Sanjeevani Mitra Seva Se Judein
+            </p>
+          </div>
+
+          {/* Register Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
           
           <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
             <span className="text-[11px] font-bold uppercase tracking-wider text-gold-warm dark:text-gold-warm flex items-center gap-1">
@@ -603,7 +622,7 @@ export default function Register() {
           <button
             type="submit"
             disabled={loading || !name.trim() || !isPhoneValid || !password.trim() || usernameAvailable === false}
-            className="touch-target w-full bg-sage hover:bg-sage/90 text-white font-bold py-3.5 rounded-2xl shadow-sm transition-all disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer mt-2"
+            className="apple-gloss-btn w-full bg-sage hover:bg-sage/90 text-white font-bold py-3.5 rounded-2xl shadow-lg transition-all disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
             {loading ? (
               <span className="flex items-center gap-2">
@@ -617,14 +636,15 @@ export default function Register() {
           </button>
         </form>
 
-        <p className="text-center text-sm text-muted dark:text-muted mt-4">
+        <p className="text-center text-xs text-muted mt-6">
           Pahle se khata hai?{' '}
-          <Link to="/login" className="text-sage dark:text-booti-glow font-semibold hover:underline">
+          <Link to="/login" className="text-sage dark:text-booti-glow font-bold hover:underline">
             Login Karein
           </Link>
         </p>
       </div>
     </div>
+  </div>
   );
 }
 

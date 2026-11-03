@@ -74,11 +74,11 @@ function extractIngredients(remedyText, remedyName) {
 function parseSteps(remedyText) {
   if (!remedyText) return [];
   const text = remedyText.trim();
-  
+
   // Try matching numbered or bullet points
   const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
   const steps = [];
-  
+
   for (const line of lines) {
     const cleaned = line.replace(/^(?:\d+[\.\)]|\-|\*|•)\s*/, '').trim();
     if (cleaned.length > 10 && !cleaned.toLowerCase().startsWith('dhyan') && !cleaned.toLowerCase().startsWith('savdhani')) {
@@ -169,11 +169,10 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
                 stopAllVoiceAudio();
                 setIsSpeaking(false);
               }}
-              className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === idx
+              className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeTab === idx
                   ? 'bg-card text-sage dark:text-booti-glow shadow-xs border border-sage/30'
                   : 'text-muted hover:text-primary'
-              }`}
+                }`}
             >
               <span>{idx === 0 ? '🌿' : '✨'}</span>
               <span>{idx === 0 ? l('मुख्य नुस्खा', 'Primary Remedy') : l('वैकल्पिक नुस्खा', 'Alternative')}</span>
@@ -210,11 +209,10 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
         <button
           type="button"
           onClick={handleVoiceToggle}
-          className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-            isSpeaking
+          className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${isSpeaking
               ? 'bg-rose-soft text-white border-rose-soft shadow-sm animate-pulse'
               : 'bg-card text-sage dark:text-booti-glow hover:bg-sage/10 border-sage/25 shadow-xs'
-          }`}
+            }`}
           title={isSpeaking ? l('आवाज़ रोकें', 'Stop Audio') : l('नुस्खा बोलकर सुनें', 'Listen Aloud')}
         >
           {isSpeaking ? (

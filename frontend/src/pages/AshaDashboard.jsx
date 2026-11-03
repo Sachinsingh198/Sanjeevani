@@ -94,7 +94,7 @@ export default function AshaDashboard() {
         timeout: 5000,
       });
       setAlerts(res.data || []);
-    } catch {}
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -244,9 +244,9 @@ export default function AshaDashboard() {
       const matchesTier =
         tierFilter === 'all' ||
         (tierFilter === 'pending' ? !p.synced :
-         tierFilter === 'priority' ? (p.tier === 'Red' || p.tier === 'Yellow') :
-         tierFilter === 'needsFollowUp' ? (p.tier === 'Red' || p.tier === 'Yellow') && !p.followedUp :
-         p.tier === tierFilter);
+          tierFilter === 'priority' ? (p.tier === 'Red' || p.tier === 'Yellow') :
+            tierFilter === 'needsFollowUp' ? (p.tier === 'Red' || p.tier === 'Yellow') && !p.followedUp :
+              p.tier === tierFilter);
 
       return matchesSearch && matchesTier;
     });
@@ -289,24 +289,22 @@ export default function AshaDashboard() {
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 onClick={() => setShowSosCard(!showSosCard)}
-                className={`touch-target flex items-center gap-2 px-4 py-3 rounded-2xl font-bold text-xs shadow-sm transition-all cursor-pointer ${
-                  showSosCard ? 'bg-white text-rose-soft' : 'bg-rose-soft hover:bg-rose-soft/90 text-white'
-                }`}
+                className={`touch-target flex items-center gap-2 px-4 py-3 rounded-2xl font-bold text-xs shadow-sm transition-all cursor-pointer ${showSosCard ? 'bg-white text-rose-soft' : 'bg-rose-soft hover:bg-rose-soft/90 text-white'
+                  }`}
               >
                 <PhoneCall className="w-4 h-4" />
                 <span>{l('108 आपातकालीन सहायता', '108 SOS Dispatch')}</span>
               </button>
-              
+
               <button
                 onClick={() => setShowAddForm(!showAddForm)}
-                className={`touch-target flex items-center gap-2 px-4 py-3 rounded-2xl font-bold text-xs shadow-sm transition-all cursor-pointer ${
-                  showAddForm ? 'bg-white text-primary' : 'bg-gold-warm hover:bg-gold-warm/90 text-primary'
-                }`}
+                className={`touch-target flex items-center gap-2 px-4 py-3 rounded-2xl font-bold text-xs shadow-sm transition-all cursor-pointer ${showAddForm ? 'bg-white text-primary' : 'bg-gold-warm hover:bg-gold-warm/90 text-primary'
+                  }`}
               >
                 <UserPlus className="w-4 h-4" />
                 <span>{l('नया मरीज जोड़ें', 'Add New Patient')}</span>
               </button>
-              
+
               <button
                 onClick={handleSyncAll}
                 disabled={isSyncing || pendingCount === 0}
@@ -361,11 +359,10 @@ export default function AshaDashboard() {
           </div>
 
           {/* KPI 2: Pending PHC Sync */}
-          <div className={`p-5 rounded-3xl border shadow-sm flex items-center justify-between transition-colors ${
-            pendingCount > 0
-              ? 'bg-amber-500/10 border-amber-500/30'
-              : 'bg-card border-border-subtle'
-          }`}>
+          <div className={`p-5 rounded-3xl border shadow-sm flex items-center justify-between transition-colors ${pendingCount > 0
+            ? 'bg-amber-500/10 border-amber-500/30'
+            : 'bg-card border-border-subtle'
+            }`}>
             <div>
               <span className={`text-[11px] font-bold uppercase tracking-wider ${pendingCount > 0 ? 'text-yellow-700 dark:text-gold-warm' : 'text-muted'}`}>
                 {l('सिंक प्रतीक्षित', 'Pending PHC Sync')}
@@ -377,17 +374,15 @@ export default function AshaDashboard() {
                 {pendingCount > 0 ? l('इंटरनेट मिलने पर सिंक करें', 'Awaiting network sync') : l('सभी सिंक पूर्ण', 'Fully synchronized')}
               </span>
             </div>
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-              pendingCount > 0 ? 'bg-amber-500/20 text-amber-600 dark:text-gold-warm' : 'bg-sage/15 text-sage'
-            }`}>
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${pendingCount > 0 ? 'bg-amber-500/20 text-amber-600 dark:text-gold-warm' : 'bg-sage/15 text-sage'
+              }`}>
               {pendingCount > 0 ? <WifiOff className="w-6 h-6" /> : <CheckCircle className="w-6 h-6" />}
             </div>
           </div>
 
           {/* KPI 3: High-Priority (Red/Yellow) Cases */}
-          <div className={`p-5 rounded-3xl border shadow-sm flex items-center justify-between ${
-            priorityCount > 0 ? 'bg-rose-500/10 border-rose-500/30' : 'bg-card border-border-subtle'
-          }`}>
+          <div className={`p-5 rounded-3xl border shadow-sm flex items-center justify-between ${priorityCount > 0 ? 'bg-rose-500/10 border-rose-500/30' : 'bg-card border-border-subtle'
+            }`}>
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-rose-soft">
                 {l('उच्च प्राथमिकता (लाल / पीली)', 'High-Priority Cases')}
@@ -513,9 +508,8 @@ export default function AshaDashboard() {
                   <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
                     <UserPlus className="w-4 h-4 text-gold-warm" /> {l('नया फील्ड मरीज रिकॉर्ड', 'New Field Patient Encounter')}
                   </h3>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full text-white ${
-                    newPatient.tier === 'Red' ? 'bg-rose-soft' : newPatient.tier === 'Yellow' ? 'bg-gold-warm text-primary' : 'bg-sage'
-                  }`}>
+                  <span className={`text-xs font-bold px-3 py-1 rounded-full text-white ${newPatient.tier === 'Red' ? 'bg-rose-soft' : newPatient.tier === 'Yellow' ? 'bg-gold-warm text-primary' : 'bg-sage'
+                    }`}>
                     {l('ऑटो ट्राइएज:', 'Auto Triage:')} Tier {newPatient.tier}
                   </span>
                 </div>
@@ -685,11 +679,10 @@ export default function AshaDashboard() {
                         key={tab.id}
                         type="button"
                         onClick={() => setTierFilter(tab.id)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                          tierFilter === tab.id
-                            ? 'bg-sage text-white shadow-xs'
-                            : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${tierFilter === tab.id
+                          ? 'bg-sage text-white shadow-xs'
+                          : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
+                          }`}
                       >
                         {tab.label}
                       </button>
@@ -744,11 +737,10 @@ export default function AshaDashboard() {
                   filteredPatients.map((patient) => (
                     <div key={patient.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface/60 transition-colors">
                       <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                        <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-white text-sm font-bold shadow-xs shrink-0 ${
-                          patient.tier === 'Red' ? 'bg-rose-soft' :
+                        <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-white text-sm font-bold shadow-xs shrink-0 ${patient.tier === 'Red' ? 'bg-rose-soft' :
                           patient.tier === 'Yellow' ? 'bg-gold-warm text-primary' :
-                          'bg-sage'
-                        }`}>
+                            'bg-sage'
+                          }`}>
                           {patient.name.charAt(0)}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -784,11 +776,10 @@ export default function AshaDashboard() {
                           <span>{l('चैट ट्राइएज', 'Triage in Chat')}</span>
                         </Link>
 
-                        <span className={`text-xs font-bold px-3 py-1.5 rounded-xl ${
-                          patient.tier === 'Red' ? 'bg-rose-soft text-white' :
+                        <span className={`text-xs font-bold px-3 py-1.5 rounded-xl ${patient.tier === 'Red' ? 'bg-rose-soft text-white' :
                           patient.tier === 'Yellow' ? 'bg-gold-warm text-primary' :
-                          'bg-sage text-white'
-                        }`}>
+                            'bg-sage text-white'
+                          }`}>
                           Tier {patient.tier}
                         </span>
 
@@ -807,7 +798,7 @@ export default function AshaDashboard() {
 
           {/* RIGHT COLUMN: Follow-Up Action Center & Operational Guidance (5 cols) */}
           <div className="lg:col-span-5 space-y-6">
-            
+
             {/* INTEGRATED FollowUpPanel */}
             <FollowUpPanel
               patients={offlineQueue}

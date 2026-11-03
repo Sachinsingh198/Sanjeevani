@@ -66,7 +66,7 @@ export default function PatientDashboard() {
       if (saved) return JSON.parse(saved);
       const kSaved = localStorage.getItem('sanjeevani_known_conditions');
       if (kSaved) return JSON.parse(kSaved);
-    } catch {}
+    } catch { }
     return ['BP / Hypertension'];
   });
 
@@ -90,7 +90,7 @@ export default function PatientDashboard() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch {}
+    } catch { }
     return [
       { id: 1, date: '14 Oct 2026', symptom: 'Bukhar aur Gale me Kharash (Fever & Sore Throat)', tier: 'Green', status: 'Tulsi Adrak Kadha' },
       { id: 2, date: '11 Oct 2026', symptom: 'Kamar Dard aur Thakan (Joint & Back Pain)', tier: 'Green', status: 'Nirgundi Tel Malish' },
@@ -104,7 +104,7 @@ export default function PatientDashboard() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch {}
+    } catch { }
     return [];
   });
 
@@ -112,8 +112,8 @@ export default function PatientDashboard() {
     const text = isEnglish
       ? `It is time to take your remedy: ${remedy.name}. Please take with warm water or as directed.`
       : isHindi
-      ? `${remedy.name} लेने का समय हो गया है! कृपया गुनगुने पानी या निर्देशित मात्रा के साथ लें।`
-      : `${remedy.name} lene ka samay ho gaya hai! Kripya gungune paani ya nirdeshit matra ke sath lein.`;
+        ? `${remedy.name} लेने का समय हो गया है! कृपया गुनगुने पानी या निर्देशित मात्रा के साथ लें।`
+        : `${remedy.name} lene ka samay ho gaya hai! Kripya gungune paani ya nirdeshit matra ke sath lein.`;
     speakCue(text, isEnglish ? 'en-IN' : 'hi-IN');
     toast.success(
       l(
@@ -147,7 +147,7 @@ export default function PatientDashboard() {
     setRemedies(DEFAULT_REMEDIES);
     try {
       localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(DEFAULT_REMEDIES));
-    } catch {}
+    } catch { }
     toast.success('Sample remedies schedule loaded! 🌿');
   };
 
@@ -295,14 +295,14 @@ export default function PatientDashboard() {
     const shareText = isEnglish
       ? `*🌿 Sanjeevani Health Summary*\n*Date:* ${parchaDate}\n*Triage:* ${item.tier || 'Green'}\n*Advice:* ${item.summary || 'Health Consultation'}\n\nIn emergency, call 108 immediately.`
       : isHindi
-      ? `*🌿 संजीवनी स्वास्थ्य पर्चा*\n*तारीख:* ${parchaDate}\n*ट्राइएज:* ${item.tier || 'Green'}\n*सलाह:* ${item.summary || 'स्वास्थ्य परामर्श'}\n\nआपातकाल में तुरंत 108 पर कॉल करें।`
-      : `*🌿 Sanjeevani Swasthya Parcha*\n*Tarikh:* ${parchaDate}\n*Triage:* ${item.tier || 'Green'}\n*Salah:* ${item.summary || 'Swasthya Paramarsh'}\n\nAapaatkaal mein 108 par call karein.`;
+        ? `*🌿 संजीवनी स्वास्थ्य पर्चा*\n*तारीख:* ${parchaDate}\n*ट्राइएज:* ${item.tier || 'Green'}\n*सलाह:* ${item.summary || 'स्वास्थ्य परामर्श'}\n\nआपातकाल में तुरंत 108 पर कॉल करें।`
+        : `*🌿 Sanjeevani Swasthya Parcha*\n*Tarikh:* ${parchaDate}\n*Triage:* ${item.tier || 'Green'}\n*Salah:* ${item.summary || 'Swasthya Paramarsh'}\n\nAapaatkaal mein 108 par call karein.`;
     if (navigator.share) {
       navigator.share({
         title: isEnglish ? 'Sanjeevani Consultation Summary' : 'Sanjeevani Consultation Parcha',
         text: shareText,
         url: window.location.origin + '/mitra/chat',
-      }).catch(() => {});
+      }).catch(() => { });
     } else {
       const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
       window.open(waUrl, '_blank');
@@ -461,7 +461,10 @@ export default function PatientDashboard() {
 
   return (
     <div className="min-h-screen bg-mist text-primary transition-colors duration-300 relative overflow-hidden pb-20 safe-bottom-nav">
-      
+
+      {/* Ambient Fluid Glows (Apple Alpenglow) */}
+      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-gradient-to-b from-sage/15 via-[#D4A359]/10 to-transparent rounded-full blur-[110px] pointer-events-none animate-ambient-glow" />
+
       {/* Live Voice Room Modal */}
       {showLiveRoom && <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />}
 
@@ -474,7 +477,7 @@ export default function PatientDashboard() {
 
         {/* ── TOP ICONIC NAVIGATION BAR (PAGE-INSIDE-PAGE TABS) ─────── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="bg-white/95 dark:bg-card backdrop-blur-md rounded-2xl sm:rounded-3xl p-1.5 sm:p-2 border border-sage/20 dark:border-gray-800 shadow-xs flex items-center justify-between gap-1 overflow-x-auto no-scrollbar flex-1">
+          <div className="liquid-glass rounded-3xl p-1.5 sm:p-2 shadow-lg flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar flex-1 border border-white/60 dark:border-white/10">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -487,18 +490,16 @@ export default function PatientDashboard() {
                       handleAudioGuide(`${tab.label} khula`);
                     }
                   }}
-                  className={`touch-target flex-1 min-w-[58px] sm:min-w-[85px] py-1.5 sm:py-2 px-1 rounded-xl sm:rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-sage text-white shadow-sm scale-102'
-                      : 'text-muted dark:text-muted hover:bg-black/5 dark:hover:bg-white/5'
-                  }`}
+                  className={`touch-target flex-1 min-w-[58px] sm:min-w-[85px] py-2 px-1 rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${isActive
+                      ? 'apple-gloss-btn bg-sage text-white shadow-md scale-102'
+                      : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
+                    }`}
                 >
                   <div className="relative">
                     <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5 mb-0.5" />
                     {tab.badge && (
-                      <span className={`absolute -top-1.5 -right-2 text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                        isActive ? 'bg-white text-sage' : 'bg-sage/20 text-sage'
-                      }`}>
+                      <span className={`absolute -top-1.5 -right-2 text-[10px] font-bold px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white text-sage' : 'bg-sage/20 text-sage'
+                        }`}>
                         {tab.badge}
                       </span>
                     )}
@@ -523,22 +524,22 @@ export default function PatientDashboard() {
             <PageVoiceGuide pageKey="mitra" />
 
             {/* ── ROW 1: COMPACT WELCOME & INLINE HEALTH PROFILE BANNER ── */}
-            <div className="bg-card rounded-3xl p-5 sm:p-6 border border-border-subtle shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-sage/15 dark:bg-sage/25 text-sage dark:text-booti-glow flex items-center justify-center shrink-0 border border-sage/20">
-                  <SanjeevaniOrb state="idle" size={38} />
+            <div className="liquid-glass rounded-[32px] p-6 sm:p-7 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 border border-white/60 dark:border-white/10 relative overflow-hidden">
+              <div className="flex items-center gap-4">
+                <div className="w-14 h-14 rounded-2xl liquid-glass-subtle text-sage dark:text-booti-glow flex items-center justify-center shrink-0 border border-white/50 dark:border-white/10 shadow-xs">
+                  <SanjeevaniOrb state="idle" size={42} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-sage dark:text-booti-glow flex items-center gap-1">
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-sage dark:text-booti-glow flex items-center gap-1.5">
                       <Leaf className="w-3.5 h-3.5 text-gold-warm" />
                       {l('संजीवनी मित्र • नागरिक स्वास्थ्य', 'Sanjeevani Mitra • Rural Health')}
                     </span>
                   </div>
-                  <h1 className="font-serif text-xl sm:text-2xl font-bold text-primary mt-0.5">
+                  <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary mt-1 tracking-tight">
                     {l('नमस्ते', 'Namaste')}, {activeFamilyMember?.name ? activeFamilyMember.name : (user?.name || l('आदरणीय मित्र', 'Friend'))} 🙏
                   </h1>
-                  <p className="text-xs text-muted mt-0.5 flex items-center gap-1.5">
+                  <p className="text-xs text-muted mt-1 flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-gold-warm shrink-0" />
                     <span>{user?.village || l('चमोली, उत्तराखंड', 'Chamoli, Uttarakhand')} • {l('डिजिटल स्वास्थ्य केंद्र', 'Digital Health Center')}</span>
                   </p>
@@ -546,7 +547,7 @@ export default function PatientDashboard() {
               </div>
 
               {/* Inline Health Profile (Comorbidity Safeguards) */}
-              <div className="flex flex-col sm:items-end gap-2 border-t lg:border-t-0 pt-3 lg:pt-0 border-border-subtle">
+              <div className="flex flex-col sm:items-end gap-2 border-t lg:border-t-0 pt-4 lg:pt-0 border-black/[0.05] dark:border-white/[0.08]">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-sage dark:text-booti-glow">
                   <ShieldCheck className="w-4 h-4 text-sage" />
                   <span>{l('स्वास्थ्य सुरक्षा प्रोफ़ाइल (Comorbidities)', 'My Health Profile (Comorbidities)')}</span>
@@ -564,11 +565,10 @@ export default function PatientDashboard() {
                         key={cond.id}
                         type="button"
                         onClick={() => toggleCondition(cond.id)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs ${
-                          isChecked
-                            ? 'bg-sage text-white border-sage shadow-xs'
-                            : 'bg-surface hover:bg-sage/10 text-muted border-border-subtle'
-                        }`}
+                        className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${isChecked
+                            ? 'bg-sage text-white shadow-xs'
+                            : 'liquid-glass-subtle hover:bg-white/80 dark:hover:bg-white/10 text-muted'
+                          }`}
                       >
                         <span>{cond.label}</span>
                         <CheckCircle2 className={`w-3.5 h-3.5 ${isChecked ? 'opacity-100 text-white' : 'opacity-30'}`} />
@@ -580,33 +580,33 @@ export default function PatientDashboard() {
             </div>
 
             {/* ── ROW 2: PRIMARY ACTION TRIO ── */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* Card 1: Talk Live (Voice Room) */}
-              <div className="bg-card rounded-3xl p-5 border-2 border-sage/40 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:border-sage transition-all">
-                <div className="absolute top-3 right-3">
+              <div className="liquid-glass rounded-[32px] p-6 shadow-lg border border-white/60 dark:border-white/10 relative overflow-hidden flex flex-col justify-between group hover:shadow-2xl hover:-translate-y-1.5 transition-all">
+                <div className="absolute top-4 right-4">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider bg-sage text-white px-2.5 py-0.5 rounded-full shadow-xs">
                     {l('अनुशंसित • Recommended', 'Recommended')}
                   </span>
                 </div>
                 <div>
-                  <div className="w-12 h-12 rounded-2xl bg-sage/15 text-sage flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                  <div className="w-13 h-13 rounded-2xl liquid-pill text-sage flex items-center justify-center mb-4 group-hover:scale-105 transition-transform shadow-xs">
                     <Mic className="w-6 h-6 animate-pulse" />
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-sage">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-sage">
                     {l('आवाज़ से बातचीत', 'Voice-First AI')}
                   </span>
-                  <h3 className="font-serif font-bold text-lg text-primary mt-0.5">
+                  <h3 className="font-serif font-bold text-xl text-primary mt-1">
                     {l('बोलकर सलाह लें (Live Room)', 'Talk Live (Voice Room)')}
                   </h3>
-                  <p className="text-xs text-muted mt-1 leading-relaxed">
+                  <p className="text-xs text-muted mt-2 leading-relaxed">
                     {l('हिंदी व गढ़वाली में बोलकर लक्षण बताएं और लाइव डॉक्टर परामर्श पाएं।', 'Speak naturally in Hindi or Garhwali for instant voice triage with Dr. Sanjeevani.')}
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-border-subtle">
+                <div className="mt-5 pt-4 border-t border-black/[0.05] dark:border-white/[0.08]">
                   <button
                     type="button"
                     onClick={() => setShowLiveRoom(true)}
-                    className="w-full min-h-[44px] rounded-xl bg-sage hover:bg-sage/90 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    className="apple-gloss-btn w-full min-h-[44px] rounded-full bg-sage hover:bg-sage/90 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                   >
                     <Mic className="w-4 h-4" />
                     <span>{l('🎙️ लाइव बातचीत शुरू करें', '🎙️ Talk Live Now')}</span>
@@ -615,25 +615,25 @@ export default function PatientDashboard() {
               </div>
 
               {/* Card 2: Symptom Triage Chat */}
-              <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-sm flex flex-col justify-between group hover:border-sage/60 transition-all">
+              <div className="liquid-glass rounded-[32px] p-6 shadow-lg border border-white/60 dark:border-white/10 flex flex-col justify-between group hover:shadow-2xl hover:-translate-y-1.5 transition-all relative overflow-hidden">
                 <div>
-                  <div className="w-12 h-12 rounded-2xl bg-sage/10 text-sage flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                  <div className="w-13 h-13 rounded-2xl liquid-pill text-sage flex items-center justify-center mb-4 group-hover:scale-105 transition-transform shadow-xs">
                     <MessageSquare className="w-6 h-6" />
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-sage">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-sage">
                     {l('क्लीनिकल चैट', 'MTS Assessment')}
                   </span>
-                  <h3 className="font-serif font-bold text-lg text-primary mt-0.5">
+                  <h3 className="font-serif font-bold text-xl text-primary mt-1">
                     {l('लक्षण जांच चैट (Triage Chat)', 'Symptom Triage Chat')}
                   </h3>
-                  <p className="text-xs text-muted mt-1 leading-relaxed">
+                  <p className="text-xs text-muted mt-2 leading-relaxed">
                     {l('मैनचेस्टर ट्राइएज और 16+ आयुष फॉर्मूलरी से सत्यापित उपचार पर्चा बनाएं।', 'Negation-aware clinical assessment with contraindication checks and CCRAS remedies.')}
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-border-subtle">
+                <div className="mt-5 pt-4 border-t border-black/[0.05] dark:border-white/[0.08]">
                   <Link
                     to="/patient/chat"
-                    className="w-full min-h-[44px] rounded-xl bg-surface hover:bg-sage/15 text-primary hover:text-sage border border-border-subtle text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    className="w-full min-h-[44px] rounded-full liquid-glass-subtle hover:bg-white/80 dark:hover:bg-white/10 text-primary hover:text-sage text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
                     <span>{l('परामर्श शुरू / जारी रखें', 'Start or Resume Consultation')}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -642,25 +642,25 @@ export default function PatientDashboard() {
               </div>
 
               {/* Card 3: Ocular Biomarker Scan */}
-              <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-sm flex flex-col justify-between group hover:border-gold-warm/60 transition-all">
+              <div className="liquid-glass rounded-[32px] p-6 shadow-lg border border-white/60 dark:border-white/10 flex flex-col justify-between group hover:shadow-2xl hover:-translate-y-1.5 transition-all relative overflow-hidden">
                 <div>
-                  <div className="w-12 h-12 rounded-2xl bg-gold-warm/15 text-gold-warm flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                  <div className="w-13 h-13 rounded-2xl liquid-pill text-gold-warm flex items-center justify-center mb-4 group-hover:scale-105 transition-transform shadow-xs">
                     <Eye className="w-6 h-6" />
                   </div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gold-warm">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-gold-warm">
                     {l('एज कंप्यूटर विज़न', 'Edge Computer Vision')}
                   </span>
-                  <h3 className="font-serif font-bold text-lg text-primary mt-0.5">
+                  <h3 className="font-serif font-bold text-xl text-primary mt-1">
                     {l('नेत्र बायोमार्कर स्कैन (Eye Scan)', 'Ocular Biomarker Scan')}
                   </h3>
-                  <p className="text-xs text-muted mt-1 leading-relaxed">
+                  <p className="text-xs text-muted mt-2 leading-relaxed">
                     {l('पलक व आंख की सफेदी से एनीमिया व पीलिया की गैर-आक्रामक मोबाइल जांच।', 'Anemia & Jaundice Camera Check using CIELAB and HSV colorimetry in natural daylight.')}
                   </p>
                 </div>
-                <div className="mt-4 pt-3 border-t border-border-subtle">
+                <div className="mt-5 pt-4 border-t border-black/[0.05] dark:border-white/[0.08]">
                   <Link
                     to="/patient/screen"
-                    className="w-full min-h-[44px] rounded-xl bg-surface hover:bg-gold-warm/15 text-primary hover:text-gold-warm border border-border-subtle text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    className="w-full min-h-[44px] rounded-full liquid-glass-subtle hover:bg-gold-warm/15 text-primary hover:text-gold-warm text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
                     <span>{l('नेत्र जांच शुरू करें', 'Run Biomarker Scan')}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -711,13 +711,12 @@ export default function PatientDashboard() {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 mb-1">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  item.tier === 'Red'
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.tier === 'Red'
                                     ? 'bg-red-500/15 text-red-600'
                                     : item.tier === 'Yellow'
-                                    ? 'bg-gold-warm/20 text-yellow-700'
-                                    : 'bg-sage/15 text-sage'
-                                }`}
+                                      ? 'bg-gold-warm/20 text-yellow-700'
+                                      : 'bg-sage/15 text-sage'
+                                  }`}
                               >
                                 {item.tier || 'Green'} Tier
                               </span>
@@ -1007,16 +1006,14 @@ export default function PatientDashboard() {
                   <div
                     key={remedy.id}
                     onClick={() => handleToggleRemedy(remedy.id)}
-                    className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                      remedy.completed
+                    className={`p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${remedy.completed
                         ? 'bg-sage/10 dark:bg-sage/15 border-sage/30'
                         : 'bg-mist/60 dark:bg-card border-gray-200 dark:border-gray-700 hover:border-sage/40'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
-                        remedy.completed ? 'bg-sage text-white' : 'border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-warm-indigo'
-                      }`}>
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${remedy.completed ? 'bg-sage text-white' : 'border-2 border-gray-300 dark:border-gray-600 bg-white dark:bg-warm-indigo'
+                        }`}>
                         {remedy.completed && <CheckCircle2 className="w-5 h-5" />}
                       </div>
                       <div>
@@ -1039,9 +1036,8 @@ export default function PatientDashboard() {
                       >
                         <Bell className="w-4 h-4" />
                       </button>
-                      <span className={`text-[10px] font-bold px-3 py-1 rounded-full ${
-                        remedy.completed ? 'bg-sage text-white' : 'bg-gray-200 dark:bg-gray-700 text-muted dark:text-gray-300'
-                      }`}>
+                      <span className={`text-[10px] font-bold px-3 py-1 rounded-full ${remedy.completed ? 'bg-sage text-white' : 'bg-gray-200 dark:bg-gray-700 text-muted dark:text-gray-300'
+                        }`}>
                         {remedy.completed ? l('पूरा हुआ ✓', 'Completed ✓') : l('लेना बाकी है', 'Pending')}
                       </span>
                     </div>
@@ -1150,9 +1146,9 @@ export default function PatientDashboard() {
                   {consultations.map((item, idx) => {
                     const isRed = item.tier === 'Red';
                     const isYellow = item.tier === 'Yellow';
-                    const tierLabel = isRed 
+                    const tierLabel = isRed
                       ? l('तत्काल अस्पताल', 'Urgent Hospital Referral')
-                      : isYellow 
+                      : isYellow
                         ? l('आशा परामर्श', 'ASHA Consultation')
                         : l('घरेलू देखभाल', 'Self-Care Guidance');
                     const isDownloadingThis = downloadingId === item.conversationId;
@@ -1163,22 +1159,20 @@ export default function PatientDashboard() {
                         className="relative p-4 sm:p-5 rounded-2xl bg-mist/60 dark:bg-card border border-gray-200/80 dark:border-gray-800 hover:border-sage/40 transition-all shadow-xs"
                       >
                         {/* Timeline Node Badge - English numbers always */}
-                        <div className={`absolute -left-6 sm:-left-8 top-5 w-6 h-6 rounded-full border-2 border-white dark:border-[#1A2433] flex items-center justify-center text-[10px] font-bold text-white shadow-xs ${
-                          isRed ? 'bg-rose-soft ring-2 ring-rose-soft/30' :
-                          isYellow ? 'bg-gold-warm ring-2 ring-gold-warm/30 text-primary' :
-                          'bg-sage ring-2 ring-sage/30'
-                        }`}>
+                        <div className={`absolute -left-6 sm:-left-8 top-5 w-6 h-6 rounded-full border-2 border-white dark:border-[#1A2433] flex items-center justify-center text-[10px] font-bold text-white shadow-xs ${isRed ? 'bg-rose-soft ring-2 ring-rose-soft/30' :
+                            isYellow ? 'bg-gold-warm ring-2 ring-gold-warm/30 text-primary' :
+                              'bg-sage ring-2 ring-sage/30'
+                          }`}>
                           {idx + 1}
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                           <div className="space-y-1.5 flex-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                                isRed ? 'bg-rose-soft/15 text-rose-soft dark:bg-rose-soft/25 dark:text-rose-soft' :
-                                isYellow ? 'bg-gold-warm/20 text-yellow-800 dark:bg-gold-warm/30 dark:text-gold-warm' :
-                                'bg-sage/15 text-sage dark:bg-sage/25 dark:text-booti-glow'
-                              }`}>
+                              <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${isRed ? 'bg-rose-soft/15 text-rose-soft dark:bg-rose-soft/25 dark:text-rose-soft' :
+                                  isYellow ? 'bg-gold-warm/20 text-yellow-800 dark:bg-gold-warm/30 dark:text-gold-warm' :
+                                    'bg-sage/15 text-sage dark:bg-sage/25 dark:text-booti-glow'
+                                }`}>
                                 {tierLabel}
                               </span>
 

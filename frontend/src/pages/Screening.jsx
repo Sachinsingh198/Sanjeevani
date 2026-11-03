@@ -286,10 +286,10 @@ export default function Screening() {
         type: data.screening_type === 'ANEMIA'
           ? l('खून की कमी जांच', 'Anemia Screening')
           : data.screening_type === 'JAUNDICE'
-          ? l('पीलिया जांच', 'Jaundice Screening')
-          : data.screening_type === 'ORAL_MUCOSA'
-          ? l('मुख रोग जांच', 'Oral Leukoplakia Screening')
-          : l('त्वचा रोग जांच', 'Skin Lesion Screening'),
+            ? l('पीलिया जांच', 'Jaundice Screening')
+            : data.screening_type === 'ORAL_MUCOSA'
+              ? l('मुख रोग जांच', 'Oral Leukoplakia Screening')
+              : l('त्वचा रोग जांच', 'Skin Lesion Screening'),
         biomarker: data.biomarker,
         score: calculatedScore,
         threshold: cutoffThreshold,
@@ -372,7 +372,7 @@ export default function Screening() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-6 text-primary pb-20 safe-bottom-nav">
-      
+
       {/* ── Universal Back Button for Mobile & Desktop ─────────────────── */}
       <div className="flex items-center justify-between pb-1">
         <BackButton fallback="/mitra" label={l('वापस जाएं', 'Back')} />
@@ -403,11 +403,10 @@ export default function Screening() {
               setResult(null);
               setActiveStep(1);
             }}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-              screeningType === 'ANEMIA'
-                ? 'bg-sage text-white shadow-xs'
-                : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
-            }`}
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${screeningType === 'ANEMIA'
+              ? 'bg-sage text-white shadow-xs'
+              : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
           >
             <Eye className="w-4 h-4" />
             <div className="text-left leading-tight">
@@ -425,11 +424,10 @@ export default function Screening() {
               setResult(null);
               setActiveStep(1);
             }}
-            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-              screeningType === 'JAUNDICE'
-                ? 'bg-sage text-white shadow-xs'
-                : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
-            }`}
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${screeningType === 'JAUNDICE'
+              ? 'bg-sage text-white shadow-xs'
+              : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
           >
             <Activity className="w-4 h-4" />
             <div className="text-left leading-tight">
@@ -450,7 +448,7 @@ export default function Screening() {
 
         {/* Left Column: Image Capture & Controls (6 cols) */}
         <div className="lg:col-span-6 bg-card p-5 sm:p-6 rounded-3xl shadow-sm border border-border-subtle space-y-4">
-          
+
           {/* Section Heading & Audio Guide */}
           <div className="flex items-center justify-between">
             <div>
@@ -473,7 +471,7 @@ export default function Screening() {
 
           {/* Interactive Capture Frame / Dropzone */}
           <div className="border-2 border-dashed border-sage/30 dark:border-gray-700 rounded-3xl p-4 text-center relative bg-mist/40 dark:bg-warm-indigo/40 overflow-hidden min-h-[260px] flex flex-col items-center justify-center">
-            
+
             {/* Live Camera View */}
             {isCameraActive ? (
               <div className="w-full space-y-3 relative">
@@ -538,8 +536,8 @@ export default function Screening() {
                           {screeningType === 'ANEMIA'
                             ? l('Center Lower Eyelid Here (60% ROI)', 'Center Lower Eyelid Here (60% ROI)', 'Neechli Palk Yahan Kendrit Karein (60% ROI)')
                             : screeningType === 'JAUNDICE'
-                            ? l('Center Eye White (Sclera) Here', 'Center Eye White (Sclera) Here', 'Aankh Ka Safed Bhaag Yahan Kendrit Karein')
-                            : l('Center Target Region Here', 'Center Target Region Here')}
+                              ? l('Center Eye White (Sclera) Here', 'Center Eye White (Sclera) Here', 'Aankh Ka Safed Bhaag Yahan Kendrit Karein')
+                              : l('Center Target Region Here', 'Center Target Region Here')}
                         </span>
                       </div>
                     </div>
@@ -559,22 +557,20 @@ export default function Screening() {
                     <button
                       type="button"
                       onClick={() => setShowAnnotated(true)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                        showAnnotated
-                          ? 'bg-sage text-white shadow-xs'
-                          : 'bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted'
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${showAnnotated
+                        ? 'bg-sage text-white shadow-xs'
+                        : 'bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted'
+                        }`}
                     >
                       AI Biomarker Overlay
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAnnotated(false)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                        !showAnnotated
-                          ? 'bg-sage text-white shadow-xs'
-                          : 'bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted'
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${!showAnnotated
+                        ? 'bg-sage text-white shadow-xs'
+                        : 'bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted'
+                        }`}
                     >
                       Mool Tasveer (Original)
                     </button>
@@ -716,7 +712,7 @@ export default function Screening() {
                   </div>
                 </div>
               )}
-              
+
               {/* Persistent Medical Disclaimer */}
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5 shadow-xs">
                 <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
@@ -736,24 +732,23 @@ export default function Screening() {
                   <span className="text-[11px] uppercase tracking-wider font-bold text-muted dark:text-muted">
                     Nishkarsh Report
                   </span>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${
-                    result.risk?.includes('HIGH') || result.risk?.includes('SUSPECTED') || result.risk?.includes('ACTIVE')
-                      ? 'bg-rose-soft text-white'
-                      : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE')
+                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${result.risk?.includes('HIGH') || result.risk?.includes('SUSPECTED') || result.risk?.includes('ACTIVE')
+                    ? 'bg-rose-soft text-white'
+                    : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE')
                       ? 'bg-gold-warm text-primary'
                       : 'bg-sage text-white'
-                  }`}>
+                    }`}>
                     {result.risk === 'HIGH_ANEMIA_RISK'
                       ? 'Khoon Ki Kami Ka Sanket'
                       : result.risk === 'JAUNDICE_RISK'
-                      ? 'Peeliya (Icterus) Sanket'
-                      : result.risk === 'ORAL_LESION_SUSPECTED'
-                      ? 'Mukh Rog (Lesion) Sanket'
-                      : result.risk === 'ACTIVE_INFLAMMATION_RISK'
-                      ? 'Twacha Sankraman Sanket'
-                      : result.risk === 'NORMAL'
-                      ? 'Samanya (Normal)'
-                      : result.risk}
+                        ? 'Peeliya (Icterus) Sanket'
+                        : result.risk === 'ORAL_LESION_SUSPECTED'
+                          ? 'Mukh Rog (Lesion) Sanket'
+                          : result.risk === 'ACTIVE_INFLAMMATION_RISK'
+                            ? 'Twacha Sankraman Sanket'
+                            : result.risk === 'NORMAL'
+                              ? 'Samanya (Normal)'
+                              : result.risk}
                   </span>
                 </div>
                 <h3 className="font-serif font-bold text-xl text-primary">
@@ -805,11 +800,10 @@ export default function Screening() {
                 )}
                 <div className="flex justify-between items-center pt-1 border-t border-gray-200 dark:border-gray-700">
                   <span className="text-muted dark:text-muted">ROI Localization:</span>
-                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                    result.roi_localization_method === 'detected'
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
-                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20'
-                  }`}>
+                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${result.roi_localization_method === 'detected'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20'
+                    }`}>
                     {result.roi_localization_method === 'detected' ? '🎯 Detected (MediaPipe)' : '📐 Estimated (Fallback)'}
                   </span>
                 </div>
@@ -852,11 +846,10 @@ export default function Screening() {
                         </div>
 
                         {/* Color Gradient Track */}
-                        <div className={`h-3.5 rounded-full overflow-hidden shadow-inner flex ${
-                          screeningType === 'ANEMIA'
-                            ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-500'
-                            : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500'
-                        }`} />
+                        <div className={`h-3.5 rounded-full overflow-hidden shadow-inner flex ${screeningType === 'ANEMIA'
+                          ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-500'
+                          : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500'
+                          }`} />
 
                         {/* Cutoff Threshold Marker Pin */}
                         <div
@@ -1046,7 +1039,7 @@ export default function Screening() {
       {showReferralModal && result && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-warm-indigo rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 dark:border-gray-700 space-y-5 animate-scaleUp max-h-[90vh] overflow-y-auto">
-            
+
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 pb-3">
               <div className="flex items-center gap-2">

@@ -105,7 +105,7 @@ export default function AdminDashboard() {
         timeout: 5000,
       });
       setAlerts(res.data || []);
-    } catch {}
+    } catch { }
   }, []);
 
   const handleAcknowledgeAlert = async (alertId) => {
@@ -355,8 +355,8 @@ export default function AdminDashboard() {
 
   const filteredUsers = users.filter((u) => {
     const matchesSearch = (u.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          (u.phone || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          (u.village || '').toLowerCase().includes(searchQuery.toLowerCase());
+      (u.phone || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.village || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesRole = roleFilter === 'all' || u.role === roleFilter;
     return matchesSearch && matchesRole;
   });
@@ -374,12 +374,12 @@ export default function AdminDashboard() {
   const villageCounts = stats?.village_distribution?.length
     ? stats.village_distribution
     : [
-        { village: 'Gopeshwar Ward 3', count: 18 },
-        { village: 'Mandal, Chamoli', count: 12 },
-        { village: 'Joshimath Outskirts', count: 9 },
-        { village: 'Pipalkoti', count: 7 },
-        { village: 'Badrinath Road', count: 5 }
-      ];
+      { village: 'Gopeshwar Ward 3', count: 18 },
+      { village: 'Mandal, Chamoli', count: 12 },
+      { village: 'Joshimath Outskirts', count: 9 },
+      { village: 'Pipalkoti', count: 7 },
+      { village: 'Badrinath Road', count: 5 }
+    ];
 
   const isTierSample = !stats?.triage_distribution;
   const tierCounts = stats?.triage_distribution || {
@@ -429,18 +429,16 @@ export default function AdminDashboard() {
                     <button
                       key={item.id}
                       onClick={() => handleTabSelect(item.id)}
-                      className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-left transition-all group cursor-pointer ${
-                        isActive
-                          ? 'bg-warm-indigo text-white shadow-md shadow-indigo-900/20 font-bold'
-                          : 'text-muted hover:text-primary hover:bg-gray-100/80 dark:hover:bg-gray-800/50'
-                      }`}
+                      className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-left transition-all group cursor-pointer ${isActive
+                        ? 'bg-warm-indigo text-white shadow-md shadow-indigo-900/20 font-bold'
+                        : 'text-muted hover:text-primary hover:bg-gray-100/80 dark:hover:bg-gray-800/50'
+                        }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`p-2 rounded-xl transition-all ${
-                          isActive
-                            ? 'bg-white/15 text-gold-warm'
-                            : 'bg-gray-100 dark:bg-gray-800 text-muted group-hover:text-primary'
-                        }`}>
+                        <div className={`p-2 rounded-xl transition-all ${isActive
+                          ? 'bg-white/15 text-gold-warm'
+                          : 'bg-gray-100 dark:bg-gray-800 text-muted group-hover:text-primary'
+                          }`}>
                           <Icon className="w-4 h-4" />
                         </div>
                         <div className="truncate">
@@ -454,9 +452,8 @@ export default function AdminDashboard() {
                       </div>
 
                       {item.badge && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                          isActive ? 'bg-white/20 text-white' : item.badgeColor
-                        }`}>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isActive ? 'bg-white/20 text-white' : item.badgeColor
+                          }`}>
                           {item.badge}
                         </span>
                       )}
@@ -578,20 +575,18 @@ export default function AdminDashboard() {
                           <button
                             key={item.id}
                             onClick={() => handleTabSelect(item.id)}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${
-                              isActive
-                                ? 'bg-warm-indigo text-white font-bold shadow-md'
-                                : 'text-muted hover:text-primary hover:bg-gray-100 dark:hover:bg-gray-800/60'
-                            }`}
+                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${isActive
+                              ? 'bg-warm-indigo text-white font-bold shadow-md'
+                              : 'text-muted hover:text-primary hover:bg-gray-100 dark:hover:bg-gray-800/60'
+                              }`}
                           >
                             <div className="flex items-center gap-2.5">
                               <Icon className="w-4 h-4" />
                               <span className="text-xs">{item.label}</span>
                             </div>
                             {item.badge && (
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                                isActive ? 'bg-white/20 text-white' : item.badgeColor
-                              }`}>
+                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : item.badgeColor
+                                }`}>
                                 {item.badge}
                               </span>
                             )}
@@ -725,631 +720,629 @@ export default function AdminDashboard() {
             </div>
           )}
 
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 2: DYNAMIC SYSTEM CONFIG & AI MODEL CONTROLS                 */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'system-config' && (
-          <div className="animate-fadeIn">
-            <AdminSystemConfigPanel />
-          </div>
-        )}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* TAB 2: DYNAMIC SYSTEM CONFIG & AI MODEL CONTROLS                 */}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'system-config' && (
+            <div className="animate-fadeIn">
+              <AdminSystemConfigPanel />
+            </div>
+          )}
 
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 3: DISTRICT CMO ADVISORY BROADCASTS                          */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'broadcast' && (
-          <div className="animate-fadeIn">
-            <AdminBroadcastManager />
-          </div>
-        )}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* TAB 3: DISTRICT CMO ADVISORY BROADCASTS                          */}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'broadcast' && (
+            <div className="animate-fadeIn">
+              <AdminBroadcastManager />
+            </div>
+          )}
 
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 4: USER & ROLE GOVERNANCE DIRECTORY                          */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'users' && (
-          <div className="space-y-6 animate-fadeIn">
-            {/* User Directory Container */}
-            <div className="bg-card rounded-3xl border border-border-subtle shadow-sm overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface/60">
-                <div>
-                  <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                    <Users className="w-4 h-4 text-sage" /> User & Role Management ({filteredUsers.length})
-                  </h3>
-                  <p className="text-xs text-muted mt-0.5">Directly promote/demote roles, reassign ASHA field workers, and reset credentials.</p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                  <div className="relative">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search users or village..."
-                      className="bg-card border border-border-subtle text-primary rounded-xl pl-9 pr-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-full sm:w-60"
-                    />
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* TAB 4: USER & ROLE GOVERNANCE DIRECTORY                          */}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'users' && (
+            <div className="space-y-6 animate-fadeIn">
+              {/* User Directory Container */}
+              <div className="bg-card rounded-3xl border border-border-subtle shadow-sm overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface/60">
+                  <div>
+                    <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+                      <Users className="w-4 h-4 text-sage" /> User & Role Management ({filteredUsers.length})
+                    </h3>
+                    <p className="text-xs text-muted mt-0.5">Directly promote/demote roles, reassign ASHA field workers, and reset credentials.</p>
                   </div>
 
-                  <select
-                    value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value)}
-                    className="bg-card border border-border-subtle text-primary rounded-xl px-3.5 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
-                  >
-                    <option value="all">All Roles</option>
-                    <option value="patient">Patients (Mitra)</option>
-                    <option value="asha">ASHA Workers</option>
-                    <option value="admin">Admins</option>
-                  </select>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <div className="relative">
+                      <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search users or village..."
+                        className="bg-card border border-border-subtle text-primary rounded-xl pl-9 pr-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-full sm:w-60"
+                      />
+                    </div>
 
-                  <button
-                    onClick={() => setShowCreateForm(!showCreateForm)}
-                    className="touch-target flex items-center justify-center gap-1.5 bg-sage hover:bg-sage/90 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-xs cursor-pointer"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Add User</span>
-                  </button>
+                    <select
+                      value={roleFilter}
+                      onChange={(e) => setRoleFilter(e.target.value)}
+                      className="bg-card border border-border-subtle text-primary rounded-xl px-3.5 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
+                    >
+                      <option value="all">All Roles</option>
+                      <option value="patient">Patients (Mitra)</option>
+                      <option value="asha">ASHA Workers</option>
+                      <option value="admin">Admins</option>
+                    </select>
+
+                    <button
+                      onClick={() => setShowCreateForm(!showCreateForm)}
+                      className="touch-target flex items-center justify-center gap-1.5 bg-sage hover:bg-sage/90 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-xs cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Add User</span>
+                    </button>
+                  </div>
+                </div>
+
+                {showCreateForm && (
+                  <form onSubmit={handleCreateUser} className="p-5 bg-surface/80 border-b border-border-subtle grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end animate-fadeIn">
+                    <div>
+                      <label className="text-[10px] font-bold text-primary uppercase">Name</label>
+                      <input type="text" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Full name" required />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-primary uppercase">Phone</label>
+                      <input type="text" value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Phone" required />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-primary uppercase">Password</label>
+                      <input type="text" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Password" required />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-primary uppercase">Role</label>
+                      <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1 font-medium cursor-pointer">
+                        <option value="asha">ASHA Worker</option>
+                        <option value="patient">Patient (Mitra)</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </div>
+                    <button type="submit" disabled={creating} className="touch-target bg-sage hover:bg-sage/90 text-white font-bold py-2.5 px-4 rounded-xl text-xs disabled:opacity-50 transition-all shadow-xs cursor-pointer">
+                      {creating ? 'Creating...' : 'Create Account'}
+                    </button>
+                  </form>
+                )}
+
+                <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {loadingUsers ? (
+                    <SkeletonLoader variant="table-row" count={5} />
+                  ) : filteredUsers.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-gray-400">No users found matching query</div>
+                  ) : (
+                    filteredUsers.map((u) => (
+                      <div key={u.id} className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors">
+                        <div className="flex items-center gap-3.5">
+                          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xs font-bold shadow-xs ${u.role === 'admin' ? 'bg-warm-indigo' : u.role === 'asha' ? 'bg-gold-warm text-primary' : 'bg-sage'
+                            }`}>
+                            {u.name?.charAt(0)?.toUpperCase() || 'U'}
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-primary">{u.name}</p>
+                            <p className="text-xs text-muted">
+                              {u.phone} {u.village ? `• ${u.village}` : ''} {u.assigned_phc ? `• PHC: ${u.assigned_phc}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          {/* 1-Click Role Switcher Dropdown */}
+                          <select
+                            value={u.role}
+                            onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                            className={`text-[10px] font-bold px-3 py-1.5 rounded-full uppercase border-0 cursor-pointer shadow-xs ${roleBadgeColor(u.role)}`}
+                          >
+                            <option value="patient">PATIENT</option>
+                            <option value="asha">ASHA WORKER</option>
+                            <option value="admin">ADMIN</option>
+                          </select>
+
+                          <button
+                            onClick={() => openEditUserModal(u)}
+                            className="touch-target text-gray-400 hover:text-sage transition-colors p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                            title="Edit user details"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            onClick={() => openResetPasswordModal(u)}
+                            className="touch-target text-gray-400 hover:text-gold-warm transition-colors p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                            title="Reset user password"
+                          >
+                            <KeyRound className="w-4 h-4" />
+                          </button>
+
+                          {u.id !== user?.id && (
+                            <button
+                              onClick={() => handleDeleteUser(u.id, u.name)}
+                              className="touch-target text-gray-400 hover:text-rose-soft transition-colors p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                              title="Delete user"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
+            </div>
+          )}
 
-              {showCreateForm && (
-                <form onSubmit={handleCreateUser} className="p-5 bg-surface/80 border-b border-border-subtle grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end animate-fadeIn">
-                  <div>
-                    <label className="text-[10px] font-bold text-primary uppercase">Name</label>
-                    <input type="text" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Full name" required />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-primary uppercase">Phone</label>
-                    <input type="text" value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Phone" required />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-primary uppercase">Password</label>
-                    <input type="text" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Password" required />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-primary uppercase">Role</label>
-                    <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1 font-medium cursor-pointer">
-                      <option value="asha">ASHA Worker</option>
-                      <option value="patient">Patient (Mitra)</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </div>
-                  <button type="submit" disabled={creating} className="touch-target bg-sage hover:bg-sage/90 text-white font-bold py-2.5 px-4 rounded-xl text-xs disabled:opacity-50 transition-all shadow-xs cursor-pointer">
-                    {creating ? 'Creating...' : 'Create Account'}
-                  </button>
-                </form>
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {/* TAB 5: TELEMETRY, HEALTH METRICS & SYSTEM AUDIT TRAIL             */}
+          {/* ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'audit' && (
+            <div className="space-y-6 animate-fadeIn">
+              {/* Row 1: 4 User KPI cards */}
+              {stats ? (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <StatCard icon={Users} label="Total Registered Users" value={stats.total_users} colorClass="bg-sage/15 text-sage" />
+                  <StatCard icon={HeartPulse} label="Patients / Mitra" value={stats.patients} colorClass="bg-sage/15 text-sage" />
+                  <StatCard icon={Users} label="ASHA Workers" value={stats.asha_workers} colorClass="bg-gold-warm/15 text-gold-warm" />
+                  <StatCard icon={Activity} label="New Ingest (7 Days)" value={stats.recent_registrations_7d} colorClass="bg-gold-warm/15 text-gold-warm" />
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <SkeletonLoader variant="stat-card" count={4} />
+                </div>
               )}
 
-              <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                {loadingUsers ? (
-                  <SkeletonLoader variant="table-row" count={5} />
-                ) : filteredUsers.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-gray-400">No users found matching query</div>
-                ) : (
-                  filteredUsers.map((u) => (
-                    <div key={u.id} className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors">
-                      <div className="flex items-center gap-3.5">
-                        <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xs font-bold shadow-xs ${
-                          u.role === 'admin' ? 'bg-warm-indigo' : u.role === 'asha' ? 'bg-gold-warm text-primary' : 'bg-sage'
-                        }`}>
-                          {u.name?.charAt(0)?.toUpperCase() || 'U'}
+              {/* ── ROW 2: 12-COLUMN TELEMETRY & SYSTEM HEALTH SPLIT ── */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Left (lg:col-span-7): Clinical Triage & Screening Telemetry card */}
+                <div className="lg:col-span-7 bg-card rounded-3xl p-5 sm:p-6 border border-border-subtle shadow-sm space-y-4 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-2xl bg-sage/15 text-sage flex items-center justify-center font-bold">
+                          <Activity className="w-5 h-5" />
                         </div>
                         <div>
-                          <p className="text-sm font-bold text-primary">{u.name}</p>
-                          <p className="text-xs text-muted">
-                            {u.phone} {u.village ? `• ${u.village}` : ''} {u.assigned_phc ? `• PHC: ${u.assigned_phc}` : ''}
+                          <h3 className="font-serif font-bold text-base text-primary">
+                            Clinical Triage & Screening Telemetry
+                          </h3>
+                          <p className="text-[11px] text-muted">
+                            Live patient acuity distribution & point-of-care ocular screenings
                           </p>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-3">
-                        {/* 1-Click Role Switcher Dropdown */}
-                        <select
-                          value={u.role}
-                          onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                          className={`text-[10px] font-bold px-3 py-1.5 rounded-full uppercase border-0 cursor-pointer shadow-xs ${roleBadgeColor(u.role)}`}
-                        >
-                          <option value="patient">PATIENT</option>
-                          <option value="asha">ASHA WORKER</option>
-                          <option value="admin">ADMIN</option>
-                        </select>
-
-                        <button
-                          onClick={() => openEditUserModal(u)}
-                          className="touch-target text-gray-400 hover:text-sage transition-colors p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
-                          title="Edit user details"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          onClick={() => openResetPasswordModal(u)}
-                          className="touch-target text-gray-400 hover:text-gold-warm transition-colors p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
-                          title="Reset user password"
-                        >
-                          <KeyRound className="w-4 h-4" />
-                        </button>
-
-                        {u.id !== user?.id && (
-                          <button
-                            onClick={() => handleDeleteUser(u.id, u.name)}
-                            className="touch-target text-gray-400 hover:text-rose-soft transition-colors p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
-                            title="Delete user"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 5: TELEMETRY, HEALTH METRICS & SYSTEM AUDIT TRAIL             */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {activeTab === 'audit' && (
-          <div className="space-y-6 animate-fadeIn">
-            {/* Row 1: 4 User KPI cards */}
-            {stats ? (
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard icon={Users} label="Total Registered Users" value={stats.total_users} colorClass="bg-sage/15 text-sage" />
-                <StatCard icon={HeartPulse} label="Patients / Mitra" value={stats.patients} colorClass="bg-sage/15 text-sage" />
-                <StatCard icon={Users} label="ASHA Workers" value={stats.asha_workers} colorClass="bg-gold-warm/15 text-gold-warm" />
-                <StatCard icon={Activity} label="New Ingest (7 Days)" value={stats.recent_registrations_7d} colorClass="bg-gold-warm/15 text-gold-warm" />
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <SkeletonLoader variant="stat-card" count={4} />
-              </div>
-            )}
-
-            {/* ── ROW 2: 12-COLUMN TELEMETRY & SYSTEM HEALTH SPLIT ── */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  {/* Left (lg:col-span-7): Clinical Triage & Screening Telemetry card */}
-                  <div className="lg:col-span-7 bg-card rounded-3xl p-5 sm:p-6 border border-border-subtle shadow-sm space-y-4 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-2xl bg-sage/15 text-sage flex items-center justify-center font-bold">
-                            <Activity className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-serif font-bold text-base text-primary">
-                              Clinical Triage & Screening Telemetry
-                            </h3>
-                            <p className="text-[11px] text-muted">
-                              Live patient acuity distribution & point-of-care ocular screenings
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sage/15 text-sage">
-                          Real-time
-                        </span>
-                      </div>
-
-                      {/* Telemetry Progress Bars */}
-                      {(() => {
-                        const redCount = stats?.red_alerts ?? (alerts.filter(a => a.tier === 'Red').length || 1);
-                        const yellowCount = stats?.yellow_alerts ?? (alerts.filter(a => a.tier === 'Yellow').length || 3);
-                        const greenCount = stats?.green_consultations ?? (analyticsSummary?.consultations_concluded || 18);
-                        const ocularCount = stats?.total_screenings ?? 12;
-                        const totalTriage = Math.max(1, redCount + yellowCount + greenCount);
-
-                        return (
-                          <div className="space-y-4">
-                            {/* Red Emergencies */}
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-rose-500 flex items-center gap-1.5">
-                                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-                                  Red Emergencies (108 SOS Dispatch)
-                                </span>
-                                <span className="font-mono font-bold text-primary">
-                                  {redCount} ({Math.round((redCount / totalTriage) * 100)}%)
-                                </span>
-                              </div>
-                              <div className="h-2.5 rounded-full bg-surface overflow-hidden">
-                                <div
-                                  className="h-full bg-rose-500 rounded-full transition-all duration-500"
-                                  style={{ width: `${Math.max(4, Math.round((redCount / totalTriage) * 100))}%` }}
-                                />
-                              </div>
-                            </div>
-
-                            {/* Yellow Referrals */}
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-amber-500 flex items-center gap-1.5">
-                                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
-                                  Yellow Triage (24h PHC Review)
-                                </span>
-                                <span className="font-mono font-bold text-primary">
-                                  {yellowCount} ({Math.round((yellowCount / totalTriage) * 100)}%)
-                                </span>
-                              </div>
-                              <div className="h-2.5 rounded-full bg-surface overflow-hidden">
-                                <div
-                                  className="h-full bg-amber-500 rounded-full transition-all duration-500"
-                                  style={{ width: `${Math.max(4, Math.round((yellowCount / totalTriage) * 100))}%` }}
-                                />
-                              </div>
-                            </div>
-
-                            {/* Green Care */}
-                            <div className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-sage flex items-center gap-1.5">
-                                  <span className="w-2.5 h-2.5 rounded-full bg-sage shrink-0" />
-                                  Green Care (CCRAS Formularies)
-                                </span>
-                                <span className="font-mono font-bold text-primary">
-                                  {greenCount} ({Math.round((greenCount / totalTriage) * 100)}%)
-                                </span>
-                              </div>
-                              <div className="h-2.5 rounded-full bg-surface overflow-hidden">
-                                <div
-                                  className="h-full bg-sage rounded-full transition-all duration-500"
-                                  style={{ width: `${Math.max(4, Math.round((greenCount / totalTriage) * 100))}%` }}
-                                />
-                              </div>
-                            </div>
-
-                            {/* Ocular & CV Scans */}
-                            <div className="space-y-1.5 pt-2 border-t border-border-subtle">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-gold-warm flex items-center gap-1.5">
-                                  <span className="w-2.5 h-2.5 rounded-full bg-gold-warm shrink-0" />
-                                  Edge Ocular Biomarker Scans (Anemia / Jaundice)
-                                </span>
-                                <span className="font-mono font-bold text-primary">
-                                  {ocularCount} scans
-                                </span>
-                              </div>
-                              <div className="h-2.5 rounded-full bg-surface overflow-hidden">
-                                <div
-                                  className="h-full bg-gradient-to-r from-gold-warm to-amber-500 rounded-full transition-all duration-500"
-                                  style={{ width: `${Math.min(100, Math.max(8, ocularCount * 6))}%` }}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  </div>
-
-                  {/* Right (lg:col-span-5): System Infrastructure Health card */}
-                  <div className="lg:col-span-5 bg-card rounded-3xl p-5 sm:p-6 border border-border-subtle shadow-sm flex flex-col justify-between space-y-4">
-                    <div>
-                      <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-3">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center font-bold">
-                            <Server className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-serif font-bold text-base text-primary">
-                              System Infrastructure Health
-                            </h3>
-                            <p className="text-[11px] text-muted">
-                              Microservice availability & inference pipelines
-                            </p>
-                          </div>
-                        </div>
-                        <span className="flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Operational
-                        </span>
-                      </div>
-
-                      <div className="space-y-2.5">
-                        {/* 1. API Server */}
-                        <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
-                              <CheckCircle2 className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <span className="font-bold text-xs text-primary block">API Server (FastAPI)</span>
-                              <span className="text-[10px] text-muted block">REST Endpoints & MTS Engine</span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-mono">
-                            99.9% Uptime
-                          </span>
-                        </div>
-
-                        {/* 2. Qdrant Vector DB */}
-                        <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center">
-                              <CheckCircle2 className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <span className="font-bold text-xs text-primary block">Qdrant Vector DB</span>
-                              <span className="text-[10px] text-muted block">CCRAS Ayush Embeddings</span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage font-mono">
-                            {healthData?.qdrant || stats?.qdrant_status || 'Healthy'}
-                          </span>
-                        </div>
-
-                        {/* 3. LLM Gateway */}
-                        <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-gold-warm/15 text-gold-warm flex items-center justify-center">
-                              <Cpu className="w-4 h-4" />
-                            </div>
-                            <div>
-                              <span className="font-bold text-xs text-primary block">LLM Gateway</span>
-                              <span className="text-[10px] text-muted block">{healthData?.llm_provider?.toUpperCase() || stats?.llm_provider?.toUpperCase() || 'GROQ LPU'}</span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-warm/20 text-yellow-700 dark:text-gold-warm font-mono">
-                            Online
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-muted">
-                      <span>Cluster: Chamoli-Region-01</span>
-                      <span className="font-semibold text-sage flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> High Availability
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sage/15 text-sage">
+                        Real-time
                       </span>
                     </div>
+
+                    {/* Telemetry Progress Bars */}
+                    {(() => {
+                      const redCount = stats?.red_alerts ?? (alerts.filter(a => a.tier === 'Red').length || 1);
+                      const yellowCount = stats?.yellow_alerts ?? (alerts.filter(a => a.tier === 'Yellow').length || 3);
+                      const greenCount = stats?.green_consultations ?? (analyticsSummary?.consultations_concluded || 18);
+                      const ocularCount = stats?.total_screenings ?? 12;
+                      const totalTriage = Math.max(1, redCount + yellowCount + greenCount);
+
+                      return (
+                        <div className="space-y-4">
+                          {/* Red Emergencies */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-rose-500 flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+                                Red Emergencies (108 SOS Dispatch)
+                              </span>
+                              <span className="font-mono font-bold text-primary">
+                                {redCount} ({Math.round((redCount / totalTriage) * 100)}%)
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                              <div
+                                className="h-full bg-rose-500 rounded-full transition-all duration-500"
+                                style={{ width: `${Math.max(4, Math.round((redCount / totalTriage) * 100))}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Yellow Referrals */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-amber-500 flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
+                                Yellow Triage (24h PHC Review)
+                              </span>
+                              <span className="font-mono font-bold text-primary">
+                                {yellowCount} ({Math.round((yellowCount / totalTriage) * 100)}%)
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                              <div
+                                className="h-full bg-amber-500 rounded-full transition-all duration-500"
+                                style={{ width: `${Math.max(4, Math.round((yellowCount / totalTriage) * 100))}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Green Care */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-sage flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-sage shrink-0" />
+                                Green Care (CCRAS Formularies)
+                              </span>
+                              <span className="font-mono font-bold text-primary">
+                                {greenCount} ({Math.round((greenCount / totalTriage) * 100)}%)
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                              <div
+                                className="h-full bg-sage rounded-full transition-all duration-500"
+                                style={{ width: `${Math.max(4, Math.round((greenCount / totalTriage) * 100))}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Ocular & CV Scans */}
+                          <div className="space-y-1.5 pt-2 border-t border-border-subtle">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-gold-warm flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-gold-warm shrink-0" />
+                                Edge Ocular Biomarker Scans (Anemia / Jaundice)
+                              </span>
+                              <span className="font-mono font-bold text-primary">
+                                {ocularCount} scans
+                              </span>
+                            </div>
+                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-gold-warm to-amber-500 rounded-full transition-all duration-500"
+                                style={{ width: `${Math.min(100, Math.max(8, ocularCount * 6))}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
-            {/* System Audit Feed */}
-            <div className="bg-white dark:bg-warm-indigo rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-gray-50/60 dark:bg-card">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-emerald-500" /> Security Audit & Event Feed ({auditTotal})
-                    </h3>
-                    <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                      Live
+                {/* Right (lg:col-span-5): System Infrastructure Health card */}
+                <div className="lg:col-span-5 bg-card rounded-3xl p-5 sm:p-6 border border-border-subtle shadow-sm flex flex-col justify-between space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center font-bold">
+                          <Server className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h3 className="font-serif font-bold text-base text-primary">
+                            System Infrastructure Health
+                          </h3>
+                          <p className="text-[11px] text-muted">
+                            Microservice availability & inference pipelines
+                          </p>
+                        </div>
+                      </div>
+                      <span className="flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Operational
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {/* 1. API Server */}
+                      <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
+                            <CheckCircle2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="font-bold text-xs text-primary block">API Server (FastAPI)</span>
+                            <span className="text-[10px] text-muted block">REST Endpoints & MTS Engine</span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-mono">
+                          99.9% Uptime
+                        </span>
+                      </div>
+
+                      {/* 2. Qdrant Vector DB */}
+                      <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center">
+                            <CheckCircle2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="font-bold text-xs text-primary block">Qdrant Vector DB</span>
+                            <span className="text-[10px] text-muted block">CCRAS Ayush Embeddings</span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage font-mono">
+                          {healthData?.qdrant || stats?.qdrant_status || 'Healthy'}
+                        </span>
+                      </div>
+
+                      {/* 3. LLM Gateway */}
+                      <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-gold-warm/15 text-gold-warm flex items-center justify-center">
+                            <Cpu className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="font-bold text-xs text-primary block">LLM Gateway</span>
+                            <span className="text-[10px] text-muted block">{healthData?.llm_provider?.toUpperCase() || stats?.llm_provider?.toUpperCase() || 'GROQ LPU'}</span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-warm/20 text-yellow-700 dark:text-gold-warm font-mono">
+                          Online
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-muted">
+                    <span>Cluster: Chamoli-Region-01</span>
+                    <span className="font-semibold text-sage flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> High Availability
                     </span>
                   </div>
-                  <p className="text-xs text-muted mt-0.5">Real-time log of authentications, field syncs, security role updates, and triage logs.</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <input
-                    type="text"
-                    value={auditSearch}
-                    onChange={(e) => setAuditSearch(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') loadAuditTrail(); }}
-                    placeholder="Search user, action, IP..."
-                    className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-44"
-                  />
-
-                  <select
-                    value={auditRoleFilter}
-                    onChange={(e) => setAuditRoleFilter(e.target.value)}
-                    className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
-                  >
-                    <option value="all">All Roles</option>
-                    <option value="patient">Mitra / Patient</option>
-                    <option value="asha">ASHA Worker</option>
-                    <option value="admin">Administrator</option>
-                  </select>
-
-                  <button
-                    onClick={loadAuditTrail}
-                    disabled={loadingAudit}
-                    className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-muted hover:text-primary transition-all cursor-pointer"
-                    title="Refresh Audit Logs"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${loadingAudit ? 'animate-spin' : ''}`} />
-                  </button>
                 </div>
               </div>
 
-              <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[420px] overflow-y-auto">
-                {loadingAudit ? (
-                  <SkeletonLoader variant="table-row" count={4} />
-                ) : auditActivities.length === 0 ? (
-                  <div className="py-12 text-center text-muted text-xs">
-                    <Activity className="w-6 h-6 mx-auto mb-1 text-muted/40" />
-                    No activity logs found matching the selected filters.
-                  </div>
-                ) : (
-                  auditActivities.map((act) => (
-                    <div key={act.id} className="p-3.5 sm:px-5 flex items-start justify-between gap-3 text-xs hover:bg-gray-50/50 dark:hover:bg-card/40 transition-colors">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 border ${
-                          act.action === 'LOGIN' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
-                          act.action === 'LOGOUT' ? 'bg-slate-500/10 text-slate-600 border-slate-500/20' :
-                          act.action === 'EMERGENCY_SOS' ? 'bg-rose-500/10 text-rose-600 border-rose-500/20' :
-                          act.action === 'CONSULTATION' ? 'bg-sky-500/10 text-sky-600 border-sky-500/20' :
-                          act.action === 'ASHA_SYNC' ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' :
-                          'bg-purple-500/10 text-purple-600 border-purple-500/20'
-                        }`}>
-                          {act.action}
-                        </span>
-
-                        <div className="min-w-0">
-                          <p className="font-semibold text-primary truncate">
-                            {act.description || act.action}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-muted font-mono">
-                            <span className="font-sans font-medium text-primary">
-                              {act.user_name || 'System User'} ({act.user_role || 'user'})
-                            </span>
-                            {act.village && <span>• {act.village}</span>}
-                            {act.ip_address && <span>• IP: {act.ip_address}</span>}
-                          </div>
-                        </div>
-                      </div>
-
-                      <span className="text-[11px] text-muted font-mono shrink-0">
-                        {new Date(act.created_at).toLocaleString('hi-IN', {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
+              {/* System Audit Feed */}
+              <div className="bg-white dark:bg-warm-indigo rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-gray-50/60 dark:bg-card">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+                        <Activity className="w-4 h-4 text-emerald-500" /> Security Audit & Event Feed ({auditTotal})
+                      </h3>
+                      <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
+                        Live
                       </span>
                     </div>
-                  ))
-                )}
+                    <p className="text-xs text-muted mt-0.5">Real-time log of authentications, field syncs, security role updates, and triage logs.</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <input
+                      type="text"
+                      value={auditSearch}
+                      onChange={(e) => setAuditSearch(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') loadAuditTrail(); }}
+                      placeholder="Search user, action, IP..."
+                      className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-44"
+                    />
+
+                    <select
+                      value={auditRoleFilter}
+                      onChange={(e) => setAuditRoleFilter(e.target.value)}
+                      className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
+                    >
+                      <option value="all">All Roles</option>
+                      <option value="patient">Mitra / Patient</option>
+                      <option value="asha">ASHA Worker</option>
+                      <option value="admin">Administrator</option>
+                    </select>
+
+                    <button
+                      onClick={loadAuditTrail}
+                      disabled={loadingAudit}
+                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-muted hover:text-primary transition-all cursor-pointer"
+                      title="Refresh Audit Logs"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${loadingAudit ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[420px] overflow-y-auto">
+                  {loadingAudit ? (
+                    <SkeletonLoader variant="table-row" count={4} />
+                  ) : auditActivities.length === 0 ? (
+                    <div className="py-12 text-center text-muted text-xs">
+                      <Activity className="w-6 h-6 mx-auto mb-1 text-muted/40" />
+                      No activity logs found matching the selected filters.
+                    </div>
+                  ) : (
+                    auditActivities.map((act) => (
+                      <div key={act.id} className="p-3.5 sm:px-5 flex items-start justify-between gap-3 text-xs hover:bg-gray-50/50 dark:hover:bg-card/40 transition-colors">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 border ${act.action === 'LOGIN' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
+                            act.action === 'LOGOUT' ? 'bg-slate-500/10 text-slate-600 border-slate-500/20' :
+                              act.action === 'EMERGENCY_SOS' ? 'bg-rose-500/10 text-rose-600 border-rose-500/20' :
+                                act.action === 'CONSULTATION' ? 'bg-sky-500/10 text-sky-600 border-sky-500/20' :
+                                  act.action === 'ASHA_SYNC' ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' :
+                                    'bg-purple-500/10 text-purple-600 border-purple-500/20'
+                            }`}>
+                            {act.action}
+                          </span>
+
+                          <div className="min-w-0">
+                            <p className="font-semibold text-primary truncate">
+                              {act.description || act.action}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-muted font-mono">
+                              <span className="font-sans font-medium text-primary">
+                                {act.user_name || 'System User'} ({act.user_role || 'user'})
+                              </span>
+                              {act.village && <span>• {act.village}</span>}
+                              {act.ip_address && <span>• IP: {act.ip_address}</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span className="text-[11px] text-muted font-mono shrink-0">
+                          {new Date(act.created_at).toLocaleString('hi-IN', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
         </div>
       </main>
 
       {/* ── Modal: Edit User Profile ──────────────────────────────────── */}
       {editModalUser && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-            <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 max-w-md w-full border border-gray-200 dark:border-gray-800 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary">
-                  <Edit3 className="w-5 h-5 text-sage" />
-                  <h3 className="font-serif font-bold text-base">Edit User Profile</h3>
-                </div>
-                <button type="button" onClick={() => setEditModalUser(null)} className="text-muted hover:text-primary font-bold">✕</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 max-w-md w-full border border-gray-200 dark:border-gray-800 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-primary">
+                <Edit3 className="w-5 h-5 text-sage" />
+                <h3 className="font-serif font-bold text-base">Edit User Profile</h3>
+              </div>
+              <button type="button" onClick={() => setEditModalUser(null)} className="text-muted hover:text-primary font-bold">✕</button>
+            </div>
+
+            <form onSubmit={handleSaveEditUser} className="space-y-3">
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted">Full Name</label>
+                <input
+                  type="text"
+                  value={editFormData.name}
+                  onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted">Phone Number</label>
+                <input
+                  type="text"
+                  value={editFormData.phone}
+                  onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted">Village / Sector</label>
+                <input
+                  type="text"
+                  value={editFormData.village}
+                  onChange={(e) => setEditFormData({ ...editFormData, village: e.target.value })}
+                  placeholder="e.g. Mandal Valley, Gopeshwar Ward 2"
+                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted">Assigned Health Center (PHC/CHC)</label>
+                <input
+                  type="text"
+                  value={editFormData.assigned_phc}
+                  onChange={(e) => setEditFormData({ ...editFormData, assigned_phc: e.target.value })}
+                  placeholder="e.g. PHC Mandal / CHC Joshimath"
+                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
+                />
               </div>
 
-              <form onSubmit={handleSaveEditUser} className="space-y-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-muted">Full Name</label>
-                  <input
-                    type="text"
-                    value={editFormData.name}
-                    onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
-                    className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-muted">Phone Number</label>
-                  <input
-                    type="text"
-                    value={editFormData.phone}
-                    onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
-                    className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-muted">Village / Sector</label>
-                  <input
-                    type="text"
-                    value={editFormData.village}
-                    onChange={(e) => setEditFormData({ ...editFormData, village: e.target.value })}
-                    placeholder="e.g. Mandal Valley, Gopeshwar Ward 2"
-                    className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-muted">Assigned Health Center (PHC/CHC)</label>
-                  <input
-                    type="text"
-                    value={editFormData.assigned_phc}
-                    onChange={(e) => setEditFormData({ ...editFormData, assigned_phc: e.target.value })}
-                    placeholder="e.g. PHC Mandal / CHC Joshimath"
-                    className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs mt-1"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditModalUser(null)}
-                    className="touch-target text-xs text-muted hover:text-primary px-3 py-2 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingEdit}
-                    className="touch-target bg-sage hover:bg-sage/90 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-                  >
-                    {savingEdit ? 'Saving...' : 'Save Profile Changes'}
-                  </button>
-                </div>
-              </form>
-            </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditModalUser(null)}
+                  className="touch-target text-xs text-muted hover:text-primary px-3 py-2 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="touch-target bg-sage hover:bg-sage/90 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  {savingEdit ? 'Saving...' : 'Save Profile Changes'}
+                </button>
+              </div>
+            </form>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* ── Modal: Reset User Password ────────────────────────────────── */}
-        {resetModalUser && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn">
-            <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 max-w-md w-full border border-gray-200 dark:border-gray-800 shadow-xl space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-primary">
-                  <KeyRound className="w-5 h-5 text-gold-warm" />
-                  <h3 className="font-serif font-bold text-base">Reset User Password</h3>
-                </div>
+      {/* ── Modal: Reset User Password ────────────────────────────────── */}
+      {resetModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 max-w-md w-full border border-gray-200 dark:border-gray-800 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-primary">
+                <KeyRound className="w-5 h-5 text-gold-warm" />
+                <h3 className="font-serif font-bold text-base">Reset User Password</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetModalUser(null)}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-muted">
+              Updating credentials for <strong className="text-primary">{resetModalUser.name}</strong> ({resetModalUser.phone})
+            </p>
+
+            <form onSubmit={handleAdminResetPasswordSubmit} className="space-y-3 pt-1">
+              <div>
+                <label className="text-[10px] font-bold uppercase text-primary">New Password (Min 6 chars)</label>
+                <input
+                  type="password"
+                  value={newPasswordValue}
+                  onChange={(e) => setNewPasswordValue(e.target.value)}
+                  placeholder="Enter new password"
+                  minLength={6}
+                  required
+                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs mt-1 focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-primary">Confirm Password</label>
+                <input
+                  type="password"
+                  value={confirmPasswordValue}
+                  onChange={(e) => setConfirmPasswordValue(e.target.value)}
+                  placeholder="Confirm new password"
+                  minLength={6}
+                  required
+                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs mt-1 focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setResetModalUser(null)}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-sm font-bold"
+                  className="touch-target text-xs text-muted hover:text-primary px-3 py-2 cursor-pointer"
                 >
-                  ✕
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resettingPassword}
+                  className="touch-target bg-gold-warm text-primary font-bold text-xs px-5 py-2.5 rounded-xl hover:bg-gold-warm/90 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                >
+                  {resettingPassword ? 'Updating...' : 'Update Password'}
                 </button>
               </div>
-
-              <p className="text-xs text-muted">
-                Updating credentials for <strong className="text-primary">{resetModalUser.name}</strong> ({resetModalUser.phone})
-              </p>
-
-              <form onSubmit={handleAdminResetPasswordSubmit} className="space-y-3 pt-1">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-primary">New Password (Min 6 chars)</label>
-                  <input
-                    type="password"
-                    value={newPasswordValue}
-                    onChange={(e) => setNewPasswordValue(e.target.value)}
-                    placeholder="Enter new password"
-                    minLength={6}
-                    required
-                    className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs mt-1 focus:outline-none focus:ring-2 focus:ring-gold-warm"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-primary">Confirm Password</label>
-                  <input
-                    type="password"
-                    value={confirmPasswordValue}
-                    onChange={(e) => setConfirmPasswordValue(e.target.value)}
-                    placeholder="Confirm new password"
-                    minLength={6}
-                    required
-                    className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs mt-1 focus:outline-none focus:ring-2 focus:ring-gold-warm"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setResetModalUser(null)}
-                    className="touch-target text-xs text-muted hover:text-primary px-3 py-2 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={resettingPassword}
-                    className="touch-target bg-gold-warm text-primary font-bold text-xs px-5 py-2.5 rounded-xl hover:bg-gold-warm/90 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-                  >
-                    {resettingPassword ? 'Updating...' : 'Update Password'}
-                  </button>
-                </div>
-              </form>
-            </div>
+            </form>
           </div>
-        )}
+        </div>
+      )}
     </div>
   );
 }

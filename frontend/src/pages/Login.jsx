@@ -134,178 +134,211 @@ export default function Login() {
 
   return (
     <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative overflow-hidden transition-colors duration-300">
-      
+
+      {/* Ambient Fluid Glows (Apple Alpenglow) */}
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[450px] bg-gradient-to-tr from-sage/20 via-gold-warm/15 to-transparent rounded-full blur-[100px] pointer-events-none animate-ambient-glow" />
+      <div className="absolute bottom-10 right-1/4 w-[380px] h-[380px] bg-emerald-500/10 rounded-full blur-[90px] pointer-events-none" />
+
       {/* Mountain Contour Background */}
-      <div className="absolute top-10 left-0 right-0 pointer-events-none opacity-25 dark:opacity-15 z-0">
+      <div className="absolute top-10 left-0 right-0 pointer-events-none opacity-20 dark:opacity-10 z-0">
         <MountainRidge tone="pine" className="w-full h-44 object-cover" />
       </div>
 
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-gradient-to-b from-sage/15 via-[#D4A359]/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+      <div className="w-full max-w-md relative z-10 space-y-4">
 
-      <div className="w-full max-w-sm relative z-10 space-y-5">
-        
         {/* Back Link */}
-        <div className="text-left">
+        <div className="text-left px-1">
           <Link
             to="/"
-            className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-primary transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all liquid-glass-subtle px-3 py-1.5 rounded-full"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Home Par Wapas</span>
           </Link>
         </div>
 
-        {/* Brand Header */}
-        <div className="text-center mb-2">
-          <div className="inline-block mb-2 animate-slow-float">
-            <SanjeevaniOrb state="idle" size={50} />
-          </div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary">
-            Sanjeevani Login
-          </h1>
-          <p className="text-xs sm:text-sm text-muted mt-1 flex items-center justify-center gap-1.5">
-            <Leaf className="w-3.5 h-3.5 text-sage" />
-            Apne Khate Me Pravesh Karein
-          </p>
-        </div>
+        {/* Main Floating Liquid Glass Window */}
+        <div className="liquid-glass rounded-[32px] p-6 sm:p-8 shadow-2xl relative overflow-hidden border border-white/60 dark:border-white/10">
 
-        {/* Demo Credentials Box with 1-Tap Fill Demo Admin */}
-        <div className="bg-card backdrop-blur-sm rounded-2xl p-3.5 border border-border-subtle shadow-xs space-y-2.5">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-bold text-gold-warm uppercase tracking-wider flex items-center gap-1.5">
-              <KeyRound className="w-3.5 h-3.5" />
-              Demo Credentials
+          {/* macOS Traffic Lights Header */}
+          <div className="flex items-center justify-between pb-5 border-b border-black/[0.05] dark:border-white/[0.08] mb-6">
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full mac-traffic-red inline-block shadow-xs" />
+              <span className="w-3 h-3 rounded-full mac-traffic-yellow inline-block shadow-xs" />
+              <span className="w-3 h-3 rounded-full mac-traffic-green inline-block shadow-xs" />
+            </div>
+            <div className="text-[11px] font-mono tracking-wider uppercase text-muted font-semibold flex items-center gap-1.5">
+              <Leaf className="w-3 h-3 text-sage" />
+              <span>Sanjeevani Access</span>
+            </div>
+            <div className="w-12 text-right">
+              <span className="w-2 h-2 rounded-full bg-sage inline-block animate-pulse" />
+            </div>
+          </div>
+
+          {/* Brand Header */}
+          <div className="text-center mb-6">
+            <div className="inline-block mb-3 animate-slow-float">
+              <SanjeevaniOrb state="idle" size={54} />
+            </div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
+              Sanjeevani Login
+            </h1>
+            <p className="text-xs sm:text-sm text-muted mt-1">
+              Apne surakshit parivar khate mein pravesh karein
             </p>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('admin')}
-              className="min-h-[28px] text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sage/15 text-sage hover:bg-sage/25 border border-sage/30 transition-colors cursor-pointer flex items-center gap-1"
-            >
-              <span>⚡ Fill Demo Admin</span>
-            </button>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleQuickFill('patient')}
-              className="min-h-[44px] flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-sage/10 hover:bg-sage/20 border border-sage/30 text-primary transition-all cursor-pointer"
-            >
-              <User className="w-4 h-4 text-sage mb-0.5" />
-              <span className="text-[11px] font-bold leading-tight">User / Mitra</span>
-              <span className="text-[9px] text-muted">patient</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('asha')}
-              className="min-h-[44px] flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-gold-warm/15 hover:bg-gold-warm/25 border border-gold-warm/30 text-primary transition-all cursor-pointer"
-            >
-              <Users className="w-4 h-4 text-gold-warm mb-0.5" />
-              <span className="text-[11px] font-bold leading-tight">ASHA Worker</span>
-              <span className="text-[9px] text-muted">asha</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('admin')}
-              className="min-h-[44px] flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-warm-indigo/10 dark:bg-white/10 hover:bg-warm-indigo/15 border border-border-subtle text-primary transition-all cursor-pointer"
-            >
-              <Shield className="w-4 h-4 text-primary mb-0.5" />
-              <span className="text-[11px] font-bold leading-tight">Admin PHC</span>
-              <span className="text-[9px] text-muted">admin</span>
-            </button>
-          </div>
-        </div>
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="bg-white/95 dark:bg-card backdrop-blur-sm rounded-3xl p-6 shadow-sm border border-gray-200/80 dark:border-gray-800 space-y-4">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-primary">
-                Username, Gmail, ya Mobile Number
-              </label>
+          {/* Demo Credentials Box: macOS Segmented Controls */}
+          <div className="liquid-glass-subtle rounded-2xl p-3 mb-6 space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <p className="text-[10px] font-bold text-gold-warm uppercase tracking-wider flex items-center gap-1.5">
+                <KeyRound className="w-3 h-3" />
+                Demo Credentials
+              </p>
               <button
                 type="button"
-                onClick={() => handleExplainField('phone')}
-                className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline"
-                title="Aawaz mein sunein"
+                onClick={() => handleQuickFill('admin')}
+                className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage hover:bg-sage/25 border border-sage/30 transition-all cursor-pointer flex items-center gap-1"
               >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>सुनें</span>
+                <span>⚡ Fill Admin</span>
               </button>
             </div>
-            <input
-              type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. sachin_singh, name@gmail.com, ya 9876543210"
-              className="w-full bg-white dark:bg-[#1E2A43] text-primary border border-gray-300 dark:border-gray-700 rounded-2xl px-4 py-4 text-base focus:outline-none focus:ring-2 focus:ring-sage transition-all"
-              autoFocus
-              required
-            />
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleQuickFill('patient')}
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/50 dark:bg-white/5 hover:bg-sage/15 border border-black/[0.04] dark:border-white/10 text-primary transition-all cursor-pointer active:scale-95"
+              >
+                <User className="w-4 h-4 text-sage mb-0.5" />
+                <span className="text-[11px] font-bold leading-tight">Mitra</span>
+                <span className="text-[9px] text-muted">patient</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickFill('asha')}
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/50 dark:bg-white/5 hover:bg-gold-warm/20 border border-black/[0.04] dark:border-white/10 text-primary transition-all cursor-pointer active:scale-95"
+              >
+                <Users className="w-4 h-4 text-gold-warm mb-0.5" />
+                <span className="text-[11px] font-bold leading-tight">ASHA</span>
+                <span className="text-[9px] text-muted">asha</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickFill('admin')}
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/50 dark:bg-white/5 hover:bg-indigo-500/20 border border-black/[0.04] dark:border-white/10 text-primary transition-all cursor-pointer active:scale-95"
+              >
+                <Shield className="w-4 h-4 text-primary mb-0.5" />
+                <span className="text-[11px] font-bold leading-tight">PHC Admin</span>
+                <span className="text-[9px] text-muted">admin</span>
+              </button>
+            </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-2">
-                <label className="block text-xs font-semibold text-primary">Password</label>
+          {/* Login Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <div className="flex items-center justify-between mb-1.5 px-0.5">
+                <label className="block text-xs font-semibold text-primary">
+                  Username, Gmail, ya Mobile Number
+                </label>
                 <button
                   type="button"
-                  onClick={() => handleExplainField('password')}
-                  className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline"
+                  onClick={() => handleExplainField('phone')}
+                  className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline cursor-pointer"
                   title="Aawaz mein sunein"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>सुनें</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowResetModal(true)}
-                className="text-[11px] text-sage dark:text-booti-glow font-medium hover:underline"
-              >
-                Password bhool gaye?
-              </button>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. sachin_singh, name@gmail.com, ya 9876543210"
+                  className="w-full bg-white/60 dark:bg-slate-900/60 backdrop-blur-md text-primary border border-black/10 dark:border-white/10 rounded-2xl px-4 py-3.5 text-sm focus:outline-none focus:border-sage focus:ring-4 focus:ring-sage/15 transition-all shadow-inner"
+                  autoFocus
+                  required
+                />
+              </div>
             </div>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password darz karein"
-                className="w-full bg-white dark:bg-[#1E2A43] text-primary border border-gray-300 dark:border-gray-700 rounded-2xl px-4 py-4 text-base pr-11 focus:outline-none focus:ring-2 focus:ring-sage transition-all"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="touch-target absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                aria-label="Toggle password visibility"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5 px-0.5">
+                <div className="flex items-center gap-2">
+                  <label className="block text-xs font-semibold text-primary">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => handleExplainField('password')}
+                    className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline cursor-pointer"
+                    title="Aawaz mein sunein"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>सुनें</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowResetModal(true)}
+                  className="text-[11px] text-sage dark:text-booti-glow font-medium hover:underline cursor-pointer"
+                >
+                  Password bhool gaye?
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password darz karein"
+                  className="w-full bg-white/60 dark:bg-slate-900/60 backdrop-blur-md text-primary border border-black/10 dark:border-white/10 rounded-2xl px-4 py-3.5 text-sm pr-11 focus:outline-none focus:border-sage focus:ring-4 focus:ring-sage/15 transition-all shadow-inner"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted hover:text-primary transition-colors cursor-pointer p-1"
+                  aria-label="Toggle password visibility"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={loading || !phone.trim() || !password.trim()}
-            className="touch-target w-full bg-sage hover:bg-sage/90 text-white font-bold py-4 rounded-2xl shadow-sm transition-all disabled:opacity-50 text-base flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {loading ? 'Sign in ho raha hai...' : <><span>Sign In</span> <ArrowRight className="w-4 h-4" /></>}
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={loading || !phone.trim() || !password.trim()}
+              className="apple-gloss-btn w-full bg-sage hover:bg-sage/90 text-white font-bold py-3.5 rounded-2xl shadow-lg transition-all disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer mt-2"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sign in ho raha hai...</span>
+                </>
+              ) : (
+                <>
+                  <span>Sign In</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
 
-        <p className="text-center text-sm text-muted dark:text-muted">
-          Sanjeevani par naye hain?{' '}
-          <Link to="/register" className="text-sage dark:text-booti-glow font-semibold hover:underline">
-            Naya khata banayein (Register)
-          </Link>
-        </p>
+          <p className="text-center text-xs text-muted mt-6">
+            Sanjeevani par naye hain?{' '}
+            <Link to="/register" className="text-sage dark:text-booti-glow font-bold hover:underline">
+              Naya khata banayein (Register)
+            </Link>
+          </p>
+        </div>
 
         {/* Password Reset Modal (2-Step OTP Authentication) */}
         {showResetModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white dark:bg-warm-indigo w-full max-w-md rounded-3xl p-6 shadow-2xl border border-gray-200 dark:border-gray-800 space-y-4">
-              
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fadeIn">
+            <div className="liquid-glass w-full max-w-md rounded-[32px] p-6 sm:p-7 shadow-2xl border border-white/60 dark:border-white/10 space-y-4">
+
               <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
                 <div className="flex items-center gap-2 text-primary">
                   <div className="p-2 rounded-xl bg-sage/10 dark:bg-sage/20 text-sage dark:text-booti-glow">
