@@ -100,7 +100,7 @@ export default function AdminBroadcastManager() {
 
         <button
           onClick={loadBroadcasts}
-          className="touch-target flex items-center gap-2 bg-gray-100 hover:bg-gray-200 dark:bg-card dark:hover:bg-card/80 text-primary px-4 py-2.5 rounded-2xl text-xs font-bold transition-all border border-gray-200 dark:border-gray-800 cursor-pointer"
+          className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Notices</span>
@@ -109,18 +109,18 @@ export default function AdminBroadcastManager() {
 
       {/* ── Active Broadcast Banner (Live on Platform) ───────────────────── */}
       {activeBroadcast && (
-        <div className={`rounded-3xl p-5 sm:p-6 border shadow-sm ${
+        <div className={`rounded-2xl p-5 sm:p-6 border shadow-sm ${
           activeBroadcast.severity === 'emergency'
-            ? 'bg-rose-500/10 border-rose-500/30'
+            ? 'bg-emergency/10 border-emergency/30'
             : activeBroadcast.severity === 'warning'
-            ? 'bg-amber-500/10 border-amber-500/30'
+            ? 'bg-warning/10 border-warning/30'
             : 'bg-sky-500/10 border-sky-500/30'
         }`}>
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 text-white ${
-                activeBroadcast.severity === 'emergency' ? 'bg-rose-500 animate-bounce' :
-                activeBroadcast.severity === 'warning' ? 'bg-amber-500' : 'bg-sky-500'
+              <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5 text-white ${
+                activeBroadcast.severity === 'emergency' ? 'bg-emergency animate-bounce' :
+                activeBroadcast.severity === 'warning' ? 'bg-warning' : 'bg-sky-500'
               }`}>
                 <Megaphone className="w-5 h-5" />
               </div>
@@ -131,12 +131,12 @@ export default function AdminBroadcastManager() {
                     {activeBroadcast.title}
                   </h3>
                   <span className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full text-white ${
-                    activeBroadcast.severity === 'emergency' ? 'bg-rose-600' :
-                    activeBroadcast.severity === 'warning' ? 'bg-amber-600' : 'bg-sky-600'
+                    activeBroadcast.severity === 'emergency' ? 'bg-emergency' :
+                    activeBroadcast.severity === 'warning' ? 'bg-warning' : 'bg-sky-600'
                   }`}>
                     {activeBroadcast.severity} NOTICE
                   </span>
-                  <span className="text-[10px] bg-white/70 dark:bg-card text-muted px-2 py-0.5 rounded-full font-mono">
+                  <span className="text-[10px] bg-surface text-muted px-2 py-0.5 rounded-full font-mono border border-border-subtle">
                     Target: {activeBroadcast.target_village || 'All Villages'}
                   </span>
                 </div>
@@ -152,7 +152,7 @@ export default function AdminBroadcastManager() {
 
             <button
               onClick={() => handleDeactivate(activeBroadcast.id)}
-              className="touch-target text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline bg-white/80 dark:bg-card px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-800 cursor-pointer self-start sm:self-auto"
+              className="btn-secondary text-xs font-bold text-emergency hover:bg-emergency/10 px-3 py-1.5 rounded-lg cursor-pointer self-start sm:self-auto"
             >
               Deactivate Notice
             </button>
@@ -162,8 +162,8 @@ export default function AdminBroadcastManager() {
 
       {/* ── Form: Compose New District Broadcast ─────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <form onSubmit={handlePublish} className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-800">
+        <form onSubmit={handlePublish} className="clean-card p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-border-subtle">
             <Send className="w-4 h-4 text-gold-warm" />
             <h3 className="font-serif font-bold text-base text-primary">Compose District CMO Advisory</h3>
           </div>
@@ -175,7 +175,7 @@ export default function AdminBroadcastManager() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Alaknanda Basin Water Safety Alert"
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-gold-warm"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-gold-warm min-h-[44px]"
               required
             />
           </div>
@@ -186,7 +186,7 @@ export default function AdminBroadcastManager() {
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value)}
-                className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-gold-warm min-h-[44px]"
               >
                 <option value="warning">Warning (Precautionary Alert)</option>
                 <option value="emergency">Emergency (Active Outbreak / High Danger)</option>
@@ -199,7 +199,7 @@ export default function AdminBroadcastManager() {
               <select
                 value={targetVillage}
                 onChange={(e) => setTargetVillage(e.target.value)}
-                className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-gold-warm min-h-[44px]"
               >
                 <option value="all">All District Villages (समग्र जनपद)</option>
                 <option value="Mandal Valley">Mandal Valley (मंडल घाटी)</option>
@@ -220,7 +220,7 @@ export default function AdminBroadcastManager() {
               value={diseaseTag}
               onChange={(e) => setDiseaseTag(e.target.value)}
               placeholder="e.g. Acute Gastroenteritis & Waterborne"
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gold-warm"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gold-warm min-h-[44px]"
             />
           </div>
 
@@ -231,7 +231,7 @@ export default function AdminBroadcastManager() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Provide clear public health directives for citizens and ASHA workers (e.g. boil all drinking water, consume ORS, and report early fever to ASHA)..."
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-gold-warm"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-gold-warm"
               required
             />
           </div>
@@ -239,14 +239,14 @@ export default function AdminBroadcastManager() {
           <button
             type="submit"
             disabled={publishing}
-            className="touch-target w-full bg-gold-warm text-slate-950 font-bold text-xs py-3 rounded-2xl hover:bg-gold-warm/90 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+            className="btn-primary w-full min-h-[48px] text-xs font-bold py-3 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer"
           >
             {publishing ? 'Publishing Broadcast...' : 'Publish CMO District Broadcast'}
           </button>
         </form>
 
         {/* ── Live Mobile Preview of How Citizens/ASHAs Will See It ──────── */}
-        <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm flex flex-col justify-between">
+        <div className="clean-card p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-800">
               <Eye className="w-4 h-4 text-sky-500" />

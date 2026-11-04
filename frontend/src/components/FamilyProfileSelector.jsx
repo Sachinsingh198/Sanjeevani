@@ -79,10 +79,10 @@ export default function FamilyProfileSelector({ onProfileChange }) {
   };
 
   return (
-    <div className="bg-white/80 dark:bg-card/80 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-sage/20 dark:border-gray-800 shadow-2xs">
+    <div className="clean-card p-3 sm:p-4 shadow-card border border-border-subtle">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-sage" />
+          <Users className="w-4 h-4 text-forest" />
           <span className="text-xs font-bold text-primary">
             {l('परिवार के सदस्य (Family Profiles):', 'Family Members (Shared Device):', 'Parivar ke Sadasya (Family Profiles):')}
           </span>
@@ -90,7 +90,7 @@ export default function FamilyProfileSelector({ onProfileChange }) {
         <button
           type="button"
           onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center gap-1 text-[11px] font-bold text-sage dark:text-booti-glow hover:underline cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-forest dark:text-sage hover:underline cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{l('सदस्य जोड़ें', 'Add Member', 'Sadasya Jodein')}</span>
@@ -108,8 +108,8 @@ export default function FamilyProfileSelector({ onProfileChange }) {
               onClick={() => handleSelect(m)}
               className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 isSelected
-                  ? 'bg-sage text-white border-sage shadow-xs ring-2 ring-sage/20'
-                  : 'bg-mist/70 dark:bg-card text-primary border-gray-200 dark:border-gray-700 hover:border-sage/40'
+                  ? 'bg-forest text-white border-forest shadow-xs'
+                  : 'bg-surface text-primary border-border-subtle hover:border-forest/40'
               }`}
             >
               <span>{m.avatar || m.icon || '👤'}</span>
@@ -128,16 +128,16 @@ export default function FamilyProfileSelector({ onProfileChange }) {
       {/* Add Member Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fadeIn">
-          <div className="relative w-full max-w-sm bg-white dark:bg-[#131E2B] rounded-3xl p-5 border border-sage/20 shadow-xl space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+          <div className="relative w-full max-w-sm clean-card p-5 border border-border-subtle shadow-card space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
               <h4 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-sage" />
+                <Users className="w-4 h-4 text-forest" />
                 <span>{l('नया पारिवारिक सदस्य जोड़ें', 'Add New Family Member', 'Naya Family Member Jodein')}</span>
               </h4>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="p-1 text-gray-400 hover:text-primary rounded-lg"
+                className="p-1 text-secondary hover:text-primary rounded-lg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -145,7 +145,7 @@ export default function FamilyProfileSelector({ onProfileChange }) {
 
             <form onSubmit={handleAddMember} className="space-y-3 text-xs">
               <div>
-                <label className="block text-[11px] font-bold text-muted mb-1">
+                <label className="block text-[11px] font-bold text-secondary mb-1">
                   {l('नाम (Name) *', 'Name *', 'Naam *')}
                 </label>
                 <input
@@ -153,7 +153,7 @@ export default function FamilyProfileSelector({ onProfileChange }) {
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder={l('उदा. शांति देवी या राहुल', 'e.g. Shanti Devi or Rahul', 'e.g. Shanti Devi ya Rahul')}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-mist/50 dark:bg-card text-primary focus:outline-none focus:ring-1 focus:ring-sage"
+                  className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                   required
                   autoFocus
                 />
@@ -161,13 +161,13 @@ export default function FamilyProfileSelector({ onProfileChange }) {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-muted mb-1">
+                  <label className="block text-[11px] font-bold text-secondary mb-1">
                     {l('रिश्ता (Relation)', 'Relationship', 'Rishta')}
                   </label>
                   <select
                     value={newRelation}
                     onChange={(e) => setNewRelation(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-mist/50 dark:bg-card text-primary focus:outline-none focus:ring-1 focus:ring-sage"
+                    className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                   >
                     <option value="parent">{l('माता / पिता (Parent)', 'Parent', 'Mata / Pita')}</option>
                     <option value="elder">{l('दादी / दादा (Grandparent)', 'Grandparent', 'Dadi / Dada')}</option>
@@ -177,7 +177,7 @@ export default function FamilyProfileSelector({ onProfileChange }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-muted mb-1">
+                  <label className="block text-[11px] font-bold text-secondary mb-1">
                     {l('उम्र (Age in Years)', 'Age (Years)', 'Umar (Age)')}
                   </label>
                   <input
@@ -187,13 +187,13 @@ export default function FamilyProfileSelector({ onProfileChange }) {
                     value={newAge}
                     onChange={(e) => setNewAge(e.target.value)}
                     placeholder="68"
-                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-mist/50 dark:bg-card text-primary focus:outline-none focus:ring-1 focus:ring-sage"
+                    className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-muted mb-1">
+                <label className="block text-[11px] font-bold text-secondary mb-1">
                   {l('लिंग (Gender)', 'Gender', 'Gender')}
                 </label>
                 <div className="flex gap-2">
@@ -208,8 +208,8 @@ export default function FamilyProfileSelector({ onProfileChange }) {
                       onClick={() => setNewGender(g.key)}
                       className={`flex-1 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
                         newGender === g.key
-                          ? 'bg-sage text-white border-sage'
-                          : 'bg-mist dark:bg-card text-primary border-gray-200 dark:border-gray-700'
+                          ? 'bg-forest text-white border-forest'
+                          : 'bg-surface text-primary border-border-subtle'
                       }`}
                     >
                       {g.label}
@@ -222,13 +222,13 @@ export default function FamilyProfileSelector({ onProfileChange }) {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-2 rounded-xl border border-gray-300 dark:border-gray-700 font-bold"
+                  className="btn-secondary py-2 rounded-xl text-xs flex-1 cursor-pointer"
                 >
                   {l('रद्द करें', 'Cancel', 'Radd karein')}
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 rounded-xl bg-sage text-white font-bold hover:bg-sage/90"
+                  className="btn-primary py-2 rounded-xl text-xs flex-1 cursor-pointer"
                 >
                   {l('जोड़ें', 'Add', 'Jodein')}
                 </button>

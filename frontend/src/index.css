@@ -3,286 +3,501 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Manrope', 'Noto Sans Devanagari', system-ui, sans-serif;
-  --font-serif: 'Fraunces', Georgia, serif;
+  --font-sans: 'Roboto', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, sans-serif;
+  --font-serif: 'Roboto Serif', 'Fraunces', -apple-system, Georgia, serif;
 
-  /* Mapped Theme Colors */
+  /* Global Design Tokens */
   --color-mist: var(--mist);
+  --color-surface: var(--surface);
+  --color-surface-secondary: var(--surface-secondary);
   --color-sage: var(--sage);
+  --color-sage-deep: var(--sage-deep);
   --color-sage-light: var(--sage-light);
+  --color-sage-subtle: var(--sage-subtle);
   --color-warm-indigo: var(--warm-indigo);
   --color-sand: var(--sand);
   --color-gold-warm: var(--gold-warm);
+  --color-gold-light: var(--gold-light);
   --color-rose-soft: var(--rose-soft);
+  --color-success: var(--color-success);
+  --color-warning: var(--color-warning);
+  --color-info: var(--color-info);
+
   --color-primary: var(--text-primary);
   --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
   --color-card: var(--bg-card);
-  --color-surface: var(--bg-surface);
   --color-elevated: var(--bg-elevated);
-  --color-navy-header: #1A263D;
+  --color-navy-header: #202C3A;
   --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
   --color-booti-glow: var(--herb-glow);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
-   SANJEEVANI 2.0 DESIGN SYSTEM — "Himalayan Alpenglow & Sacred Booti"
+   SANJEEVANI 2.0 GLOBAL DESIGN SYSTEM
+   "Healthcare that listens."
+   Apple minimalist visual restraint + Material Design clarity + Himalayan natural calm.
 
-   Colors:
-     --sage         #5A7855  Herb Sage — primary actions, nature, healing
-     --gold-warm    #D4A359  Himalayan Gold — warmth, secondary accents
-     --mist         #F7F5EE  Mountain Mist — serene parchment canvas
-     --warm-indigo  #1A263D  Himalayan Indigo — mountain slate, authority
-     --rose-soft    #B85042  Emergency Berry — critical alerts, 108 SOS
-     --booti-glow   #8ED14C  Living Sanjeevani Booti glow reserved for the Orb
+   Palette:
+     Mountain Mist:       #F7F6F0 (Canvas)
+     Pure Surface:        #FFFFFF (Card / Surface)
+     Secondary Surface:   #F0F1E9 (Subtle container / background)
+     Forest Green:        #315C4B (Primary brand & actions)
+     Deep Forest:         #234737 (Headings, primary emphasis)
+     Soft Sage:           #DDE7DD (Accent tints, badges, selections)
+     Himalayan Indigo:    #202C3A (Secondary brand, dark slate text)
+     Warm Sand:           #E9E5D9 (Borders, neutral dividers)
+     Muted Gold:          #C69B59 (Warm clinical highlights)
+     Success:             #43866A
+     Warning:             #B68B46
+     Emergency:           #B54742 (108 SOS, critical red flags)
+     Information:         #547A94
    ───────────────────────────────────────────────────────────────────── */
 
 :root {
-  --mist: #F7F5EE;
-  --sage: #5A7855;
-  --sage-light: #EBF1EA;
-  --warm-indigo: #1A263D;
-  --sand: #EFE9D9;
-  --gold-warm: #D4A359;
-  --rose-soft: #B85042;
+  --mist: #F7F6F0;
+  --surface: #FFFFFF;
+  --surface-secondary: #F0F1E9;
 
-  --text-primary: #1A263D;
-  --text-muted: #5B6472;
-  --bg-card: rgba(255, 255, 255, 0.92);
-  --bg-surface: #F3EFE4;
-  --bg-elevated: #FFFFFF;
-  --border-subtle: rgba(26, 38, 61, 0.10);
+  --sage: #315C4B;
+  --sage-deep: #234737;
+  --sage-light: #DDE7DD;
+  --sage-subtle: #EDF3ED;
 
-  --herb-glow: #8ED14C;
-  --herb-glow-light: #E4F5D1;
+  --warm-indigo: #202C3A;
+  --sand: #E9E5D9;
+  --gold-warm: #C69B59;
+  --gold-light: #F7F2E7;
+
+  --rose-soft: #B54742;
+  --color-success: #43866A;
+  --color-warning: #B68B46;
+  --color-info: #547A94;
+
+  --text-primary: #202C3A;
+  --text-muted: #566472;
+  --text-subtle: #8493A2;
+
+  --bg-card: rgba(255, 255, 255, 0.82);
+  --bg-surface: rgba(255, 255, 255, 0.74);
+  --bg-surface-secondary: rgba(240, 241, 233, 0.75);
+  --bg-elevated: rgba(255, 255, 255, 0.94);
+  --border-subtle: rgba(32, 44, 58, 0.08);
+  --border-strong: rgba(32, 44, 58, 0.16);
+
+  --herb-glow: #43866A;
+  --herb-glow-light: #DDE7DD;
+
+  --shadow-subtle: 0 1px 3px rgba(32, 44, 58, 0.04), 0 3px 8px rgba(32, 44, 58, 0.03);
+  --shadow-card: 0 4px 20px -2px rgba(32, 44, 58, 0.05), 0 1px 3px rgba(32, 44, 58, 0.03), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  --shadow-elevated: 0 12px 32px -4px rgba(32, 44, 58, 0.08), 0 2px 6px rgba(32, 44, 58, 0.04), inset 0 1px 1.5px rgba(255, 255, 255, 0.95);
 }
 
 .dark {
-  --mist: #0B1120;
-  --sage: #6D9766;
-  --sage-light: rgba(109, 151, 102, 0.16);
-  --warm-indigo: #1E293B;
-  --sand: #1E293B;
-  --gold-warm: #E8A33D;
-  --rose-soft: #EF4444;
+  --mist: #131A22;
+  --surface: #1A242F;
+  --surface-secondary: #202D3A;
 
-  --text-primary: #F1F5F9;
-  --text-muted: #94A3B8;
-  --bg-card: rgba(30, 41, 59, 0.90);
-  --bg-surface: #1E293B;
-  --bg-elevated: #0F172A;
-  --border-subtle: rgba(255, 255, 255, 0.12);
+  --sage: #4E826D;
+  --sage-deep: #315C4B;
+  --sage-light: rgba(78, 130, 109, 0.22);
+  --sage-subtle: rgba(78, 130, 109, 0.12);
 
-  --herb-glow: #7BC750;
-  --herb-glow-light: #1F331D;
+  --warm-indigo: #202C3A;
+  --sand: #293747;
+  --gold-warm: #D4A96A;
+  --gold-light: rgba(212, 169, 106, 0.15);
+
+  --rose-soft: #D95C57;
+  --color-success: #52A281;
+  --color-warning: #CCA059;
+  --color-info: #6B95B3;
+
+  --text-primary: #F3F5F7;
+  --text-muted: #9AA7B5;
+  --text-subtle: #6D7B8A;
+
+  --bg-card: rgba(26, 36, 47, 0.78);
+  --bg-surface: rgba(22, 32, 44, 0.72);
+  --bg-surface-secondary: rgba(32, 45, 58, 0.72);
+  --bg-elevated: rgba(34, 48, 64, 0.88);
+  --border-subtle: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --herb-glow: #52A281;
+  --herb-glow-light: rgba(82, 162, 129, 0.2);
+
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 8px 24px -2px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.12);
+  --shadow-elevated: 0 16px 36px -4px rgba(0, 0, 0, 0.5), inset 0 1px 1.5px rgba(255, 255, 255, 0.16);
 }
 
 .high-contrast {
   --mist: #FFFFFF;
-  --sage: #084008;
-  --sage-light: #E0E8DF;
+  --surface: #FFFFFF;
+  --surface-secondary: #F0F0F0;
+
+  --sage: #1B4533;
+  --sage-deep: #0D261B;
+  --sage-light: #E0EBE4;
+  --sage-subtle: #E8F0EB;
+
   --warm-indigo: #000000;
-  --sand: #F0F0F0;
-  --gold-warm: #5A3E00;
-  --rose-soft: #8A0000;
+  --sand: #CCCCCC;
+  --gold-warm: #704E00;
+  --gold-light: #FBF2D5;
+
+  --rose-soft: #8B0000;
+  --color-success: #1B4533;
+  --color-warning: #704E00;
+  --color-info: #003F66;
 
   --text-primary: #000000;
   --text-muted: #111111;
+  --text-subtle: #333333;
+
   --bg-card: #FFFFFF;
+  --bg-surface: #F0F0F0;
+  --bg-elevated: #FFFFFF;
   --border-subtle: #000000;
+  --border-strong: #000000;
 
   --herb-glow: #006600;
-  --herb-glow-light: #CCFFCC;
+  --herb-glow-light: #D4F4D4;
+
+  --shadow-subtle: none;
+  --shadow-card: none;
+  --shadow-elevated: none;
 }
 
 .high-contrast button,
-.high-contrast a {
+.high-contrast a,
+.high-contrast input,
+.high-contrast select,
+.high-contrast textarea {
   font-weight: 700;
+  border-width: 2px !important;
 }
 
 html,
 body {
   background-color: var(--mist);
+  background-image: 
+    radial-gradient(120% 80% at 50% -10%, rgba(221, 231, 221, 0.55) 0%, transparent 60%),
+    radial-gradient(80% 60% at 90% 20%, rgba(233, 229, 217, 0.45) 0%, transparent 50%),
+    radial-gradient(90% 70% at 10% 40%, rgba(240, 241, 233, 0.5) 0%, transparent 50%);
+  background-attachment: fixed;
   color: var(--text-primary);
   min-height: 100%;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  font-family: var(--font-sans);
+  transition: background-color 0.2s ease, color 0.2s ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
+.dark html,
+.dark body {
+  background-color: #0d151f;
+  background-image: 
+    radial-gradient(120% 80% at 50% -10%, rgba(32, 44, 58, 0.7) 0%, transparent 60%),
+    radial-gradient(80% 60% at 90% 20%, rgba(49, 92, 75, 0.18) 0%, transparent 50%),
+    radial-gradient(90% 70% at 10% 40%, rgba(37, 51, 66, 0.35) 0%, transparent 50%);
+  background-attachment: fixed;
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
-   APPLE / MAC LIQUID GLASS AESTHETIC SYSTEM
+   APPLE INC. LIQUID GLASS COMPONENT ARCHITECTURE
+   Silky specular reflections, multi-layer blur, high saturation, and refined depth.
    ───────────────────────────────────────────────────────────────────── */
 
+/* Apple Liquid Glass Card */
+.clean-card {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clean-card:hover {
+  border-color: var(--border-strong);
+}
+
+.clean-card-interactive {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clean-card-interactive:hover {
+  border-color: rgba(49, 92, 75, 0.35);
+  box-shadow: var(--shadow-elevated);
+  transform: translateY(-2px);
+}
+
+/* High-spec Apple Liquid Glass Surfaces */
 .liquid-glass {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 
-    0 20px 40px -15px rgba(26, 38, 61, 0.06),
-    0 2px 6px 0 rgba(26, 38, 61, 0.03),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 8px 32px 0 rgba(32, 44, 58, 0.06), inset 0 1px 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .dark .liquid-glass {
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 
-    0 25px 50px -12px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+  background: rgba(22, 32, 44, 0.78);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), inset 0 1px 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .liquid-glass-subtle {
-  background: rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 4px 16px 0 rgba(32, 44, 58, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
 }
 
 .dark .liquid-glass-subtle {
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  background: rgba(26, 38, 52, 0.65);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.3), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
 }
 
 .liquid-pill {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  box-shadow: 
-    0 4px 16px -2px rgba(26, 38, 61, 0.06),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.95);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 2px 8px -2px rgba(32, 44, 58, 0.06), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dark .liquid-pill {
-  background: rgba(30, 41, 59, 0.7);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 
-    0 4px 16px -2px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.15);
+  background: rgba(26, 38, 52, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.3), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
 }
 
-/* Apple-style macOS Traffic Lights */
-.mac-traffic-red {
-  background: #FF5F56;
-  border: 0.5px solid #E0443E;
-}
-.mac-traffic-yellow {
-  background: #FFBD2E;
-  border: 0.5px solid #DEA123;
-}
-.mac-traffic-green {
-  background: #27C93F;
-  border: 0.5px solid #1AAB29;
-}
-
-/* Ambient glow mesh animation */
-@keyframes ambient-glow-drift {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0.45;
-  }
-  33% {
-    transform: translate(30px, -20px) scale(1.08);
-    opacity: 0.6;
-  }
-  66% {
-    transform: translate(-25px, 20px) scale(0.95);
-    opacity: 0.4;
-  }
+/* Primary Apple Polished Pill Button */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: linear-gradient(180deg, #376553 0%, #25493B 100%);
+  color: #FFFFFF;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: 980px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 8px -1px rgba(37, 73, 59, 0.35), inset 0 1px 1px 0 rgba(255, 255, 255, 0.4);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  min-height: 48px;
 }
 
-.animate-ambient-glow {
-  animation: ambient-glow-drift 14s ease-in-out infinite;
+.btn-primary:hover {
+  background: linear-gradient(180deg, #3e725e 0%, #214336 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -2px rgba(37, 73, 59, 0.45), inset 0 1px 1px 0 rgba(255, 255, 255, 0.55);
 }
 
-/* Apple-style glossy CTA button */
+.btn-primary:active {
+  transform: scale(0.97);
+  box-shadow: 0 1px 4px -1px rgba(37, 73, 59, 0.4), inset 0 1px 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* Secondary Frosted Glass Apple Button */
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.35rem;
+  border-radius: 980px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px -2px rgba(32, 44, 58, 0.05), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  min-height: 48px;
+}
+
+.dark .btn-secondary {
+  background: rgba(30, 42, 56, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.25), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(49, 92, 75, 0.35);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -3px rgba(32, 44, 58, 0.08), inset 0 1px 1px 0 rgba(255, 255, 255, 1);
+}
+
+.dark .btn-secondary:hover {
+  background: rgba(38, 54, 72, 0.85);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+}
+
+/* Emergency Action Button with Crimson Polish */
+.btn-emergency {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: linear-gradient(180deg, #c7534e 0%, #a83c37 100%);
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.35rem;
+  border-radius: 980px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 14px -1px rgba(181, 71, 66, 0.35), inset 0 1px 1px 0 rgba(255, 255, 255, 0.35);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  min-height: 48px;
+}
+
+.btn-emergency:hover {
+  background: linear-gradient(180deg, #d35c57 0%, #9a3430 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -2px rgba(181, 71, 66, 0.45), inset 0 1px 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.btn-emergency:active {
+  transform: scale(0.97);
+}
+
+/* Backward compatibility for apple-gloss-btn */
 .apple-gloss-btn {
   position: relative;
   overflow: hidden;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.apple-gloss-btn::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 50%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 100%);
-  pointer-events: none;
-  border-radius: inherit;
+  border-radius: 980px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .apple-gloss-btn:hover {
-  transform: translateY(-1.5px);
-  box-shadow: 0 12px 28px -6px rgba(90, 120, 85, 0.35);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -4px rgba(49, 92, 75, 0.28);
 }
 
 .apple-gloss-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
-   AI AGENT MOTION & SOUNDWAVE VISUALIZERS (Vino Costa / Roobinium Style)
-   ───────────────────────────────────────────────────────────────────── */
-@keyframes soundwave-bar-1 { 0%, 100% { height: 6px; } 50% { height: 28px; } }
-@keyframes soundwave-bar-2 { 0%, 100% { height: 20px; } 50% { height: 8px; } }
-@keyframes soundwave-bar-3 { 0%, 100% { height: 10px; } 50% { height: 34px; } }
-@keyframes soundwave-bar-4 { 0%, 100% { height: 26px; } 50% { height: 12px; } }
+/* Refined Apple Prompt Card */
+.prompt-card {
+  position: relative;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.prompt-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-elevated);
+  border-color: rgba(49, 92, 75, 0.35);
+}
+
+/* Tactile Elevation Card Utilities with Apple Liquid Glass */
+.tactile-card {
+  background: var(--bg-card);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tactile-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-elevated);
+  border-color: rgba(49, 92, 75, 0.35);
+}
+
+/* Soundwave visualizers */
+@keyframes soundwave-bar-1 { 0%, 100% { height: 6px; } 50% { height: 24px; } }
+@keyframes soundwave-bar-2 { 0%, 100% { height: 18px; } 50% { height: 8px; } }
+@keyframes soundwave-bar-3 { 0%, 100% { height: 10px; } 50% { height: 28px; } }
+@keyframes soundwave-bar-4 { 0%, 100% { height: 22px; } 50% { height: 10px; } }
 
 .animate-wave-1 { animation: soundwave-bar-1 1s ease-in-out infinite; }
 .animate-wave-2 { animation: soundwave-bar-2 0.85s ease-in-out infinite 0.15s; }
 .animate-wave-3 { animation: soundwave-bar-3 1.15s ease-in-out infinite 0.3s; }
 .animate-wave-4 { animation: soundwave-bar-4 0.95s ease-in-out infinite 0.1s; }
 
-/* AI Agent Prompt Card Glow */
-.prompt-card {
-  position: relative;
-  overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.prompt-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 16px 32px -10px rgba(90, 120, 85, 0.25);
-  border-color: rgba(90, 120, 85, 0.5);
-}
-.dark .prompt-card:hover {
-  box-shadow: 0 16px 32px -10px rgba(142, 209, 76, 0.2);
-  border-color: rgba(142, 209, 76, 0.4);
-}
-
-/* Typography refinement */
-h1,
-h2,
-h3,
-.font-serif {
-  letter-spacing: -0.015em;
+/* Typography Refinement (Roboto + Apple Headline Tracking) */
+h1, h2, h3, h4, h5, h6 {
+  letter-spacing: -0.022em;
   font-feature-settings: "kern" 1, "liga" 1;
+  color: var(--text-primary);
 }
 
-h1,
+h1 {
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  line-height: 1.2;
+  font-weight: 700;
+}
+
 h2 {
-  line-height: 1.18;
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  line-height: 1.25;
+  font-weight: 700;
 }
 
-p,
-li {
+h3 {
+  font-size: clamp(1.1rem, 2vw, 1.35rem);
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+p, li {
   line-height: 1.62;
 }
 
-/* Sanjeevani Orb — Shared Breathing Identity */
+/* User message bubble styling with high-contrast readable typography */
+.user-msg-bubble {
+  background-color: var(--sage) !important;
+  color: #ffffff !important;
+}
+
+.user-msg-bubble p,
+.user-msg-bubble span,
+.user-msg-bubble div {
+  color: #ffffff !important;
+}
+
+/* Sanjeevani Orb Breathing Classes */
 .sj-orb {
   display: inline-block;
   overflow: visible;
@@ -310,7 +525,7 @@ li {
 }
 
 .sj-orb-speaking .sj-orb-halo {
-  animation: sj-breathe 1.3s ease-in-out infinite;
+  animation: sj-breathe 1.4s ease-in-out infinite;
 }
 
 .sj-orb-emergency .sj-orb-halo {
@@ -318,16 +533,13 @@ li {
 }
 
 @keyframes sj-breathe {
-
-  0%,
-  100% {
+  0%, 100% {
     transform: scale(1);
     opacity: 0.18;
   }
-
   50% {
-    transform: scale(1.38);
-    opacity: 0.36;
+    transform: scale(1.32);
+    opacity: 0.35;
   }
 }
 
@@ -336,19 +548,16 @@ li {
     transform: scale(1) rotate(0deg);
     opacity: 0.18;
   }
-
   50% {
-    transform: scale(1.18) rotate(180deg);
-    opacity: 0.34;
+    transform: scale(1.15) rotate(180deg);
+    opacity: 0.32;
   }
-
   100% {
     transform: scale(1) rotate(360deg);
     opacity: 0.18;
   }
 }
 
-/* Orb 2.0 — spinning mid ring */
 .sj-ring-spin {
   animation: sj-ring-rotate 2.5s linear infinite;
 }
@@ -358,74 +567,46 @@ li {
 }
 
 @keyframes sj-ring-rotate {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-/* Emergency pulsing outer ring */
 .sj-orb-emergency-ring {
   animation: sj-emergency-ring 0.8s ease-in-out infinite;
   transform-origin: 40px 40px;
 }
 
 @keyframes sj-emergency-ring {
-
-  0%,
-  100% {
-    opacity: 0.2;
+  0%, 100% {
+    opacity: 0.25;
     transform: scale(0.96);
   }
-
   50% {
-    opacity: 0.7;
+    opacity: 0.75;
     transform: scale(1.06);
   }
 }
 
-/* Staggered particle orbit pulses */
-.sj-particle-0 {
-  animation: sj-particle-pulse 2.8s ease-in-out infinite 0s;
-}
-
-.sj-particle-1 {
-  animation: sj-particle-pulse 2.8s ease-in-out infinite 0.93s;
-}
-
-.sj-particle-2 {
-  animation: sj-particle-pulse 2.8s ease-in-out infinite 1.86s;
-}
+.sj-particle-0 { animation: sj-particle-pulse 2.8s ease-in-out infinite 0s; }
+.sj-particle-1 { animation: sj-particle-pulse 2.8s ease-in-out infinite 0.93s; }
+.sj-particle-2 { animation: sj-particle-pulse 2.8s ease-in-out infinite 1.86s; }
 
 @keyframes sj-particle-pulse {
-
-  0%,
-  100% {
-    opacity: 0.25;
-    r: 1.5;
-  }
-
-  50% {
-    opacity: 0.9;
-    r: 2.5;
-  }
+  0%, 100% { opacity: 0.25; r: 1.5; }
+  50% { opacity: 0.9; r: 2.5; }
 }
 
-/* Touch targets for accessibility across devices (elderly friendly) */
+/* Touch Targets for Accessibility (WCAG 2.2 AA & elderly friendly) */
 .touch-target {
   min-height: 48px;
   min-width: 48px;
 }
 
 .touch-target-lg {
-  min-height: 64px;
-  min-width: 64px;
+  min-height: 56px;
+  min-width: 56px;
 }
 
-/* Accessibility: Screen-reader only (skip link, hidden labels) */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -438,49 +619,11 @@ li {
   border: 0;
 }
 
-/* Himalayan Alpenglow Breathing Aura */
-@keyframes calm-pulse {
-
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.75;
-    box-shadow: 0 0 35px rgba(90, 120, 85, 0.35);
-  }
-
-  50% {
-    transform: scale(1.1);
-    opacity: 1;
-    box-shadow: 0 0 70px rgba(212, 163, 89, 0.45);
-  }
-}
-
-.animate-calm-pulse {
-  animation: calm-pulse 3.8s ease-in-out infinite;
-}
-
-@keyframes slow-float {
-
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-.animate-slow-float {
-  animation: slow-float 5s ease-in-out infinite;
-}
-
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
-
   to {
     opacity: 1;
     transform: translateY(0);
@@ -488,36 +631,23 @@ li {
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Tactile Elevation Card Utilities */
-.tactile-card {
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.tactile-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px -10px rgba(46, 64, 87, 0.12);
-}
-
-/* Respect reduced-motion preferences */
+/* Reduced Motion Preference */
 @media (prefers-reduced-motion: reduce) {
-
-  .sj-orb-halo,
-  .animate-calm-pulse,
-  .animate-slow-float,
-  .animate-fadeIn,
-  .tactile-card {
-    animation: none !important;
-    transition: none !important;
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Custom Scrollbar */
+/* Scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -525,29 +655,26 @@ li {
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #0B1120;
+  background: #131A22;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--gold-warm);
+  background: rgba(32, 44, 58, 0.18);
   border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--sage);
 }
 
-/* ── Streaming Typewriter Cursor ── */
+/* Streaming Typewriter Cursor */
 @keyframes streaming-blink {
-
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.2;
-  }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
 }
 
 .streaming-cursor {
@@ -560,125 +687,74 @@ li {
   animation: streaming-blink 0.8s ease-in-out infinite;
 }
 
-.dark .streaming-cursor {
-  background: var(--herb-glow);
-}
-
-/* ── Enhanced Accessibility for Low-Literacy Users ── */
-/* Larger default inputs on all form fields */
+/* Accessible Inputs with Apple Frosted Glass */
 input[type="text"],
 input[type="tel"],
 input[type="email"],
 input[type="password"],
+input[type="search"],
+input[type="number"],
 textarea,
 select {
-  font-size: max(16px, 1rem);
-  /* Prevents iOS zoom on focus */
-}
-
-/* Make voice/audio buttons extra visible */
-.voice-hint-btn {
-  min-height: 44px;
-  min-width: 44px;
-  font-size: 14px;
-}
-
-/* Large accessible card for quick symptom selection */
-.symptom-tile {
-  min-height: 72px;
+  font-size: max(16px, 1rem); /* Prevents iOS auto-zoom on focus */
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  color: var(--text-primary);
+  padding: 0.7rem 1rem;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.symptom-tile:active {
-  transform: scale(0.95);
+.dark input[type="text"],
+.dark input[type="tel"],
+.dark input[type="email"],
+.dark input[type="password"],
+.dark input[type="search"],
+.dark input[type="number"],
+.dark textarea,
+.dark select {
+  border-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(22, 32, 44, 0.65);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-/* High-contrast focus ring for keyboard/switch users */
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--sage);
+  background-color: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 0 0 3px rgba(49, 92, 75, 0.2), inset 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.dark input:focus,
+.dark textarea:focus,
+.dark select:focus {
+  background-color: rgba(26, 38, 52, 0.92);
+  box-shadow: 0 0 0 3px rgba(78, 130, 109, 0.28), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* High contrast visible focus state for keyboard accessibility */
 *:focus-visible {
-  outline: 3px solid var(--sage);
+  outline: 2px solid var(--sage);
   outline-offset: 2px;
-  border-radius: 8px;
 }
 
-/* ── Responsive & Interactive Studio Utilities ── */
+/* No Scrollbar Utility */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
-
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
 
+/* Mobile Safe Bottom Navigation Space */
 @media (max-width: 768px) {
   .safe-bottom-nav {
-    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)) !important;
   }
-}
-
-/* Ultra-small screens (320px feature phones common in rural India) */
-@media (max-width: 360px) {
-  .safe-bottom-nav {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
-  }
-
-  /* Force single-column grids */
-  .xs-grid-cols-1 {
-    grid-template-columns: 1fr !important;
-  }
-}
-
-@keyframes mandala-spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-mandala-spin {
-  animation: mandala-spin 48s linear infinite;
-}
-
-@keyframes steam-rise {
-  0% {
-    transform: translateY(0) scale(0.8);
-    opacity: 0;
-  }
-
-  50% {
-    opacity: 0.6;
-  }
-
-  100% {
-    transform: translateY(-24px) scale(1.3);
-    opacity: 0;
-  }
-}
-
-.animate-steam {
-  animation: steam-rise 2.2s ease-out infinite;
-}
-
-@keyframes ripple-pulse {
-  0% {
-    transform: scale(0.9);
-    opacity: 0.8;
-  }
-
-  50% {
-    transform: scale(1.15);
-    opacity: 0.3;
-  }
-
-  100% {
-    transform: scale(0.9);
-    opacity: 0.8;
-  }
-}
-
-.animate-ripple {
-  animation: ripple-pulse 2s ease-in-out infinite;
 }

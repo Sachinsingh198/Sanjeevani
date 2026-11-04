@@ -425,64 +425,60 @@ export default function Profile() {
       </div>
 
       {/* ── 1. Hero Header & Identity Card ──────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-warm-indigo via-warm-indigo/95 to-primary p-6 sm:p-8 text-white shadow-xl border border-white/10">
-        <div className="absolute -right-12 -top-12 opacity-15 pointer-events-none">
-          <SanjeevaniOrb state="idle" size={240} />
-        </div>
-
+      <div className="clean-card p-6 sm:p-8 border-l-4 border-l-sage">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="relative">
-              <div className="w-18 h-18 sm:w-22 sm:h-22 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-3xl sm:text-4xl shadow-inner font-serif font-bold text-gold-warm">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-sage/10 border border-border-subtle flex items-center justify-center text-2xl sm:text-3xl font-serif font-bold text-sage">
                 {profileForm.name ? profileForm.name[0].toUpperCase() : 'U'}
               </div>
-              <div className="absolute -bottom-1 -right-1 p-1 bg-sage rounded-full text-white shadow-md" title="Verified Profile">
-                <BadgeCheck className="w-4 h-4" />
+              <div className="absolute -bottom-1 -right-1 p-1 bg-sage rounded-full text-white shadow-xs" title="Verified Profile">
+                <BadgeCheck className="w-3.5 h-3.5" />
               </div>
             </div>
 
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-serif font-bold tracking-tight text-white">
+                <h1 className="text-xl sm:text-2xl font-serif font-bold tracking-tight text-primary">
                   {profileForm.name || 'Sanjeevani User'}
                 </h1>
                 <span className={`text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                   isAdmin
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                    ? 'bg-emergency/10 text-emergency border-emergency/30'
                     : isAsha
-                    ? 'bg-gold-warm/25 text-gold-warm border-gold-warm/40'
-                    : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    ? 'bg-warning/10 text-warning border-warning/30'
+                    : 'bg-sage/10 text-sage border-sage/30'
                 }`}>
                   {isAdmin ? '🛡️ Administrator' : isAsha ? '🩺 ASHA Field Worker' : '🌿 Sanjeevani Mitra'}
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-y-1 gap-x-4 mt-2 text-xs sm:text-sm text-white/80 font-sans">
+              <div className="flex flex-wrap items-center gap-y-1 gap-x-4 mt-1.5 text-xs text-muted font-sans">
                 {profileForm.username && (
-                  <span className="flex items-center gap-1 font-mono text-white/90">
+                  <span className="font-mono text-primary font-medium">
                     @{profileForm.username}
                   </span>
                 )}
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-gold-warm" />
+                  <MapPin className="w-3.5 h-3.5 text-sage" />
                   {profileForm.village || 'Gopeshwar'}, {profileForm.district}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                  <Phone className="w-3.5 h-3.5 text-sage" />
                   {profileForm.phone}
                 </span>
               </div>
 
               {/* Official Identifier Badge */}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {isAsha && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 text-xs font-semibold text-gold-warm border border-white/10">
-                    <Building2 className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-surface-secondary text-xs font-medium text-primary border border-border-subtle">
+                    <Building2 className="w-3.5 h-3.5 text-sage" />
                     ASHA ID: {profileForm.worker_id || 'ASHA-CHAM-042'} • PHC: {profileForm.assigned_phc || 'Gopeshwar'}
                   </span>
                 )}
                 {isPatient && profileForm.abha_id && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 text-xs font-semibold text-emerald-300 border border-white/10">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-surface-secondary text-xs font-medium text-sage border border-border-subtle">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     ABHA: {profileForm.abha_id}
                   </span>
@@ -492,18 +488,18 @@ export default function Profile() {
           </div>
 
           {/* Profile Completion Meter */}
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/15 min-w-[200px]">
+          <div className="bg-surface-secondary rounded-2xl p-4 border border-border-subtle min-w-[200px]">
             <div className="flex items-center justify-between text-xs font-semibold mb-2">
-              <span className="text-white/80">Profile Health</span>
-              <span className="text-gold-warm font-mono font-bold">{completionPercentage}%</span>
+              <span className="text-muted">Profile Health</span>
+              <span className="text-sage font-mono font-bold">{completionPercentage}%</span>
             </div>
-            <div className="w-full bg-white/20 h-2 rounded-full overflow-hidden">
+            <div className="w-full bg-border-subtle h-2 rounded-full overflow-hidden">
               <div
-                className="bg-gold-warm h-full rounded-full transition-all duration-500 ease-out"
+                className="bg-sage h-full rounded-full transition-all duration-500 ease-out"
                 style={{ width: `${completionPercentage}%` }}
               />
             </div>
-            <p className="text-[11px] text-white/70 mt-2">
+            <p className="text-[11px] text-muted mt-2">
               {completionPercentage >= 80 ? '✨ Complete medical profile' : 'ℹ️ Fill health details for better care'}
             </p>
           </div>
@@ -565,8 +561,8 @@ export default function Profile() {
 
       {/* ── TAB 1: Personal Details ── */}
       {activeTab === 'personal' && (
-        <form onSubmit={handleProfileSave} className="bg-white dark:bg-warm-indigo/40 rounded-3xl p-6 sm:p-8 border border-gray-200 dark:border-white/10 shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-gray-200 dark:border-white/10 pb-4">
+        <form onSubmit={handleProfileSave} className="clean-card p-6 sm:p-8 space-y-6">
+          <div className="flex items-center justify-between border-b border-border-subtle pb-4">
             <div>
               <h2 className="text-lg font-serif font-bold text-primary">{l('व्यक्तिगत जानकारी', 'Personal Information')}</h2>
               <p className="text-xs text-muted mt-0.5">{l('संपर्क, आवासीय और खाता विवरण प्रबंधित करें।', 'Manage your contact, residential, and account identity details.')}</p>
@@ -574,7 +570,7 @@ export default function Profile() {
             <button
               type="submit"
               disabled={savingProfile}
-              className="flex items-center gap-1.5 bg-sage hover:bg-sage/90 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+              className="btn-primary flex items-center gap-1.5 text-xs sm:text-sm px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               <span>{savingProfile ? l('सुरक्षित हो रहा है...', 'Saving...') : l('सुरक्षित करें', 'Save Changes')}</span>
@@ -713,8 +709,8 @@ export default function Profile() {
         <div className="space-y-6">
           {isPatient ? (
             /* PATIENT / CITIZEN HEALTH DETAILS */
-            <form onSubmit={handleProfileSave} className="bg-white dark:bg-warm-indigo/40 rounded-3xl p-6 sm:p-8 border border-gray-200 dark:border-white/10 shadow-sm space-y-6">
-              <div className="flex items-center justify-between border-b border-gray-200 dark:border-white/10 pb-4">
+            <form onSubmit={handleProfileSave} className="clean-card p-6 sm:p-8 space-y-6">
+              <div className="flex items-center justify-between border-b border-border-subtle pb-4">
                 <div>
                   <h2 className="text-lg font-serif font-bold text-primary">{l('स्वास्थ्य व आपातकालीन विवरण', 'Health Profile')}</h2>
                   <p className="text-xs text-muted mt-0.5">{l('डॉ. संजीवनी को उपयुक्त परामर्श देने और दवा प्रतिक्रियाओं को रोकने में मदद करता है।', 'Helps Dr. Sanjeevani provide clinically tailored remedies and prevents drug interactions.')}</p>
@@ -722,7 +718,7 @@ export default function Profile() {
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="flex items-center gap-1.5 bg-sage hover:bg-sage/90 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="btn-primary flex items-center gap-1.5 text-xs sm:text-sm px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
                   <span>{savingProfile ? l('सुरक्षित हो रहा है...', 'Saving...') : l('सुरक्षित करें', 'Save Changes')}</span>
@@ -840,8 +836,8 @@ export default function Profile() {
             </form>
           ) : (
             /* ASHA FIELD WORKER ROLE PROFILE */
-            <form onSubmit={handleProfileSave} className="bg-white dark:bg-warm-indigo/40 rounded-3xl p-6 sm:p-8 border border-gray-200 dark:border-white/10 shadow-sm space-y-6">
-              <div className="flex items-center justify-between border-b border-gray-200 dark:border-white/10 pb-4">
+            <form onSubmit={handleProfileSave} className="clean-card p-6 sm:p-8 space-y-6">
+              <div className="flex items-center justify-between border-b border-border-subtle pb-4">
                 <div>
                   <h2 className="text-lg font-serif font-bold text-primary">{l('ASHA कार्य क्षेत्र व प्रमाणन', 'Field Worker Credentials')}</h2>
                   <p className="text-xs text-muted mt-0.5">{l('सरकारी मान्यता प्राप्त ग्राम स्वास्थ्य कार्यकर्ता विवरण।', 'Government accredited village health activist assignment details.')}</p>
@@ -849,7 +845,7 @@ export default function Profile() {
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="flex items-center gap-1.5 bg-gold-warm text-primary font-bold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="btn-primary flex items-center gap-1.5 text-xs sm:text-sm px-4 py-2 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   <Save className="w-4 h-4" />
                   <span>{savingProfile ? l('सुरक्षित हो रहा है...', 'Saving...') : l('सुरक्षित करें', 'Save Changes')}</span>
@@ -915,8 +911,8 @@ export default function Profile() {
 
       {/* ── TAB 3: Activity & Audit Logs ── */}
       {activeTab === 'activity' && (
-        <div className="bg-white dark:bg-warm-indigo/40 rounded-3xl p-6 sm:p-8 border border-gray-200 dark:border-white/10 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 dark:border-white/10 pb-4">
+        <div className="clean-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-subtle pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg font-serif font-bold text-primary">{l('गतिविधि इतिहास व ऑडिट ट्रेल', 'Activity Logs')}</h2>
@@ -1064,10 +1060,10 @@ export default function Profile() {
           {/* 2. Security & Preferences Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Change Password Card */}
-          <form onSubmit={handlePasswordChange} className="bg-white dark:bg-warm-indigo/40 rounded-3xl p-6 sm:p-8 border border-gray-200 dark:border-white/10 shadow-sm space-y-5">
-            <div className="border-b border-gray-200 dark:border-white/10 pb-3">
+          <form onSubmit={handlePasswordChange} className="clean-card p-6 sm:p-8 space-y-5">
+            <div className="border-b border-border-subtle pb-3">
               <h2 className="text-base font-serif font-bold text-primary flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-gold-warm" />
+                <KeyRound className="w-4 h-4 text-forest" />
                 <span>{l('पासवर्ड बदलें', 'Change Password')}</span>
               </h2>
               <p className="text-xs text-muted mt-0.5">{l('सुनिश्चित करें कि आपका खाता एक मजबूत और अद्वितीय पासवर्ड का उपयोग करता है।', 'Ensure your account uses a strong, unique health credential.')}</p>
@@ -1114,7 +1110,7 @@ export default function Profile() {
             <button
               type="submit"
               disabled={changingPassword}
-              className="w-full flex items-center justify-center gap-1.5 bg-sage hover:bg-sage/90 text-white text-xs sm:text-sm font-bold py-2.5 rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+              className="btn-primary w-full flex items-center justify-center gap-1.5 text-xs sm:text-sm py-2.5 rounded-xl cursor-pointer disabled:opacity-50"
             >
               <Lock className="w-4 h-4" />
               <span>{changingPassword ? l('पासवर्ड बदला जा रहा है...', 'Updating Password...') : l('पासवर्ड अपडेट करें', 'Update Password')}</span>
@@ -1122,11 +1118,11 @@ export default function Profile() {
           </form>
 
           {/* App Preferences & Dialect Card */}
-          <div className="bg-white dark:bg-warm-indigo/40 rounded-3xl p-6 sm:p-8 border border-gray-200 dark:border-white/10 shadow-sm space-y-5">
-            <div className="border-b border-gray-200 dark:border-white/10 pb-3 flex items-center justify-between">
+          <div className="clean-card p-6 sm:p-8 space-y-5">
+            <div className="border-b border-border-subtle pb-3 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-serif font-bold text-primary flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-emerald-500" />
+                  <Globe className="w-4 h-4 text-forest" />
                   <span>{l('प्राथमिकताएं', 'App Preferences')}</span>
                 </h2>
                 <p className="text-xs text-muted mt-0.5">{l('ऑडियो, भाषा और सूचना प्राथमिकताएं अनुकूलित करें।', 'Customize audio, language and notification behaviors.')}</p>
@@ -1134,7 +1130,7 @@ export default function Profile() {
               <button
                 onClick={handleSettingsSave}
                 disabled={savingSettings}
-                className="text-xs bg-sage text-white font-bold px-3 py-1.5 rounded-xl shadow-xs cursor-pointer"
+                className="btn-primary text-xs px-3 py-1.5 rounded-xl cursor-pointer"
               >
                 {savingSettings ? '...' : l('सहेजें', 'Save')}
               </button>

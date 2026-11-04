@@ -47,29 +47,29 @@ export default function EscalationCard({ tier, flags = [] }) {
 
   return (
     <>
-      <div className={`p-4 md:p-5 rounded-3xl border-2 my-3 shadow-sm transition-all ${
+      <div className={`p-4 md:p-5 rounded-2xl border-2 my-3 shadow-card transition-all ${
         isRed
-          ? 'bg-rose-soft/10 border-rose-soft text-rose-soft'
-          : 'bg-gold-warm/15 border-gold-warm text-gold-warm'
+          ? 'bg-surface border-rose-soft text-rose-soft'
+          : 'bg-surface border-gold-warm text-gold-warm'
       }`}>
         <div className="flex items-start gap-3.5">
-          <div className={`p-3 rounded-2xl text-white shrink-0 shadow-xs ${isRed ? 'bg-rose-soft' : 'bg-gold-warm'}`}>
-            <AlertOctagon className="w-6 h-6" />
+          <div className={`p-2.5 rounded-xl text-white shrink-0 shadow-xs ${isRed ? 'bg-rose-soft' : 'bg-gold-warm'}`}>
+            <AlertOctagon className="w-5 h-5" />
           </div>
           <div className="flex-1">
-            <h4 className="font-serif font-bold text-lg text-primary">
-              {isRed ? '🚨 Aapaatkaal Chetawani (Immediate Emergency Alert)' : '⚠️ Doctor Ki Salah Jaroori (Clinical Assessment Recommended)'}
+            <h4 className="font-serif font-bold text-base md:text-lg text-primary">
+              {isRed ? '🚨 आपातकाल चेतावनी (Immediate Emergency Alert)' : '⚠️ चिकित्सकीय मूल्यांकन अनुशंसित (Clinical Assessment Recommended)'}
             </h4>
             <p className="text-xs md:text-sm text-primary mt-1 font-medium leading-relaxed">
               {isRed
-                ? 'Hamare clinical engine ne gambhir lakshan pehchane hain. Gharelu nuskho par nirbhar na rahein — turant aspataal jayein ya 108 ko call karein.'
-                : 'Ye lakshan 24 ghante ke bheetar PHC doctor ko dikhane jaroori hain.'}
+                ? 'हमारे क्लिनिकल इंजन ने गंभीर लक्षणों की पहचान की है। घरेलू नुस्खों पर निर्भर न रहें — तुरंत अस्पताल जाएं या 108 डायल करें।'
+                : 'ये लक्षण 24 घंटे के भीतर पीएचसी डॉक्टर को दिखाने आवश्यक हैं।'}
             </p>
 
             {flags.length > 0 && (
-              <div className="mt-3 text-xs bg-card p-3 rounded-2xl border border-border-subtle text-primary">
+              <div className="mt-3 text-xs bg-surface-secondary p-3 rounded-xl border border-border-subtle text-primary">
                 <span className="font-bold text-[11px] uppercase tracking-wider block mb-1 text-gold-warm">
-                  Clinical Flags / Gambhir Sanket:
+                  Clinical Flags / गंभीर संकेत:
                 </span>
                 <ul className="list-disc list-inside space-y-0.5">
                   {flags.map((f, i) => <li key={i}>{f}</li>)}
@@ -80,10 +80,10 @@ export default function EscalationCard({ tier, flags = [] }) {
             <div className="flex flex-wrap gap-2.5 mt-4">
               <a
                 href="tel:108"
-                className="touch-target flex items-center gap-2 bg-rose-soft hover:bg-rose-soft/90 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all"
+                className="btn-emergency min-h-[48px] text-sm sm:text-base font-bold py-2.5 px-4 rounded-xl shadow-xs inline-flex items-center gap-2"
               >
-                <PhoneCall className="w-4 h-4" />
-                <span>108 Ambulance Call Karein</span>
+                <PhoneCall className="w-5 h-5" />
+                <span>🚨 108 एम्बुलेंस (Call 108)</span>
               </a>
 
               {/* Emergency SMS / Copy GPS Payload */}
@@ -91,35 +91,35 @@ export default function EscalationCard({ tier, flags = [] }) {
                 type="button"
                 onClick={handleEmergencySmsAndGps}
                 disabled={isLocating}
-                className="touch-target flex items-center gap-2 bg-rose-soft/15 hover:bg-rose-soft/25 text-rose-soft border border-rose-soft/30 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
+                className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl border-rose-soft/40 text-rose-soft hover:bg-rose-50 inline-flex items-center gap-2"
                 title="Send pre-filled emergency SMS with GPS coordinates to 108"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>{isLocating ? 'GPS प्राप्त कर रहे हैं…' : 'Send Emergency SMS / Copy GPS Payload'}</span>
+                <span>{isLocating ? 'GPS प्राप्त कर रहे हैं…' : '108 आपातकालीन SMS / GPS'}</span>
               </button>
 
               <a
                 href="tel:104"
-                className="touch-target flex items-center gap-2 bg-warm-indigo hover:bg-warm-indigo/90 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all"
+                className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl inline-flex items-center gap-2"
               >
-                <HeartHandshake className="w-4 h-4" />
-                <span>104 Health Helpline</span>
+                <HeartHandshake className="w-4 h-4 text-gold-warm" />
+                <span>📞 104 स्वास्थ्य सलाह</span>
               </a>
               <button
                 type="button"
                 onClick={() => setShowFinderModal(true)}
-                className="touch-target flex items-center gap-2 bg-sage hover:bg-sage/90 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                className="min-h-[48px] flex items-center gap-2 bg-sage hover:bg-sage/90 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
               >
                 <MapPin className="w-4 h-4" />
-                <span>Nazdeeki Kendra</span>
+                <span>🏥 नज़दीकी स्वास्थ्य केंद्र</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowMapModal(true)}
-                className="touch-target flex items-center gap-2 bg-card border border-border-subtle text-primary px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs hover:bg-surface transition-colors cursor-pointer"
+                className="min-h-[48px] flex items-center gap-2 bg-card border border-border-subtle text-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-xs hover:bg-surface transition-colors cursor-pointer"
               >
                 <Navigation className="w-4 h-4 text-gold-warm" />
-                <span>Aspataal Route Map</span>
+                <span>🗺️ अस्पताल मार्ग (Route)</span>
               </button>
             </div>
           </div>

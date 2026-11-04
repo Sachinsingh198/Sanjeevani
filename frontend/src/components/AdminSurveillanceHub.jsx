@@ -158,7 +158,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={handleExportCSV}
-              className="touch-target flex items-center gap-1.5 bg-sage hover:bg-sage/90 text-white px-4 py-2.5 rounded-2xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
               title="Download District Epidemiological Bulletin CSV"
             >
               <Download className="w-3.5 h-3.5" />
@@ -167,7 +167,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
             <button
               onClick={loadSurveillanceData}
-              className="touch-target flex items-center gap-2 bg-gray-100 hover:bg-gray-200 dark:bg-card dark:hover:bg-card/80 text-primary px-4 py-2.5 rounded-2xl text-xs font-bold transition-all border border-gray-200 dark:border-gray-800 cursor-pointer"
+              className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh Grid</span>
@@ -176,14 +176,14 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         </div>
 
         {/* ── Interactive Filters ───────────────────────────────────────── */}
-        <div className="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="mt-5 pt-4 border-t border-border-subtle grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Disease Selector */}
           <div>
             <label className="text-[10px] font-bold text-muted uppercase block mb-1">Disease Classification</label>
             <select
               value={diseaseFilter}
               onChange={(e) => setDiseaseFilter(e.target.value)}
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
             >
               <option value="ALL">All Diseases & Symptoms (समग्र)</option>
               <option value="ARI_PNEUMONIA">Acute Respiratory & Pneumonia (तीव्र श्वसन)</option>
@@ -199,12 +199,12 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
           {/* Timeframe Selector */}
           <div>
             <label className="text-[10px] font-bold text-muted uppercase block mb-1">Time Horizon</label>
-            <div className="grid grid-cols-4 gap-1 bg-gray-50 dark:bg-card p-1 rounded-2xl border border-gray-300 dark:border-gray-700">
+            <div className="grid grid-cols-4 gap-1 bg-surface-secondary p-1 rounded-xl border border-border-subtle">
               {[7, 14, 30, 90].map((days) => (
                 <button
                   key={days}
                   onClick={() => setTimeframeDays(days)}
-                  className={`py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     timeframeDays === days
                       ? 'bg-sage text-white shadow-xs'
                       : 'text-muted hover:text-primary'
@@ -222,7 +222,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             <select
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value)}
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
             >
               <option value="all">All Tiers (Red, Yellow, Green)</option>
               <option value="red">Red Tier (Emergency & Outbreak Only)</option>
@@ -235,7 +235,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
       {/* ── Top Surveillance KPIs ─────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-xs">
+        <div className="clean-card p-5 border border-border-subtle shadow-xs">
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-sky-500/15 text-sky-600">
               <Activity className="w-6 h-6" />

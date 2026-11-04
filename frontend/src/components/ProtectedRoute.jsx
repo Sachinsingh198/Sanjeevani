@@ -41,17 +41,17 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
   if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center px-4">
-        <div className="bg-card rounded-3xl p-8 shadow-sm border border-border-subtle text-center max-w-sm">
-          <div className="w-14 h-14 rounded-2xl bg-rose-soft/10 flex items-center justify-center text-rose-soft mx-auto mb-4">
+        <div className="clean-card rounded-2xl p-6 sm:p-8 shadow-card border border-border-subtle text-center max-w-sm">
+          <div className="w-14 h-14 rounded-xl bg-emergency/10 flex items-center justify-center text-emergency mx-auto mb-4">
             <ShieldCheck className="w-7 h-7" />
           </div>
           <h3 className="font-serif text-xl font-bold text-primary mb-2">Access Restricted</h3>
-          <p className="text-sm text-muted mb-5">
-            This section is available to <strong>{allowedRoles.map(r => r === 'patient' ? 'User' : r === 'asha' ? 'ASHA Worker' : r === 'admin' ? 'Admin' : r).join(' / ')}</strong> accounts only.
+          <p className="text-xs sm:text-sm text-muted mb-5 leading-relaxed">
+            This section is available to <strong>{allowedRoles.map(r => r === 'patient' ? 'Citizen' : r === 'asha' ? 'ASHA Worker' : r === 'admin' ? 'Administrator' : r).join(' / ')}</strong> accounts only.
           </p>
           <Link
-            to={user?.role === 'admin' ? '/admin' : user?.role === 'asha' ? '/asha' : '/patient'}
-            className="inline-flex items-center gap-2 bg-sage hover:bg-[#4a6346] text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-all shadow-xs cursor-pointer"
+            to={user?.role === 'admin' ? '/admin' : user?.role === 'asha' ? '/asha' : '/mitra'}
+            className="btn-primary min-h-[48px] inline-flex items-center justify-center gap-2 text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-all shadow-xs cursor-pointer w-full"
           >
             <Home className="w-4 h-4" /> Go to My Dashboard
           </Link>

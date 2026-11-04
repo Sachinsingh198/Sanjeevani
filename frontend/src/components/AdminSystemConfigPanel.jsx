@@ -138,7 +138,7 @@ export default function AdminSystemConfigPanel() {
 
   if (loading || !config) {
     return (
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-8 border border-gray-200/80 dark:border-gray-800 text-center">
+      <div className="clean-card p-8 text-center">
         <RefreshCw className="w-8 h-8 mx-auto mb-2 text-sage animate-spin" />
         <p className="text-xs text-muted font-mono">Loading dynamic system parameters...</p>
       </div>
@@ -148,9 +148,9 @@ export default function AdminSystemConfigPanel() {
   return (
     <form onSubmit={handleSave} className="space-y-6">
       {/* ── Control Panel Header ────────────────────────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="clean-card p-5 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-warm-indigo/10 text-warm-indigo dark:text-booti-glow text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+          <div className="inline-flex items-center gap-1.5 bg-sage/10 text-sage text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
             <Sliders className="w-3.5 h-3.5" /> Zero-Downtime Live Governance
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
@@ -165,7 +165,7 @@ export default function AdminSystemConfigPanel() {
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="touch-target flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 dark:bg-card dark:hover:bg-card/80 text-muted hover:text-primary px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all border border-gray-200 dark:border-gray-800 cursor-pointer"
+            className="btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
             title="Reset to factory settings"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -175,7 +175,7 @@ export default function AdminSystemConfigPanel() {
           <button
             type="submit"
             disabled={saving}
-            className="touch-target flex items-center gap-1.5 bg-sage hover:bg-sage/90 text-white px-5 py-2.5 rounded-2xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+            className="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{saving ? 'Applying...' : 'Save & Apply Live'}</span>
@@ -184,8 +184,8 @@ export default function AdminSystemConfigPanel() {
       </div>
 
       {/* ── Section 1: AI & LLM Model Orchestration ─────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
+      <div className="clean-card p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-subtle">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-sage/15 text-sage flex items-center justify-center">
               <Cpu className="w-5 h-5" />
@@ -354,7 +354,7 @@ export default function AdminSystemConfigPanel() {
             <select
               value={config.primary_voice_provider || 'bhashini'}
               onChange={(e) => setConfig({ ...config, primary_voice_provider: e.target.value })}
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
             >
               <option value="bhashini">Bhashini (MeitY AI4Bharat) • Primary</option>
               <option value="sarvam">Sarvam AI (Bulbul:v3) • Neural Indic</option>
@@ -388,7 +388,7 @@ export default function AdminSystemConfigPanel() {
             <select
               value={config.preferred_speaker_gender || 'female'}
               onChange={(e) => setConfig({ ...config, preferred_speaker_gender: e.target.value })}
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
             >
               <option value="female">Female Voice (Divya / Shreya / Swara)</option>
               <option value="male">Male Voice (Rohit / Rahul / Madhur)</option>
@@ -397,7 +397,7 @@ export default function AdminSystemConfigPanel() {
         </div>
 
         {/* Dialect Assistance Toggle */}
-        <div className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800">
+        <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle">
           <div>
             <span className="font-bold text-xs text-primary block">Himalayan Dialect Assistance (Garhwali / Kumaoni)</span>
             <span className="text-[11px] text-muted">Auto-adapts clinical questions into conversational mountain phrasing.</span>
@@ -412,8 +412,8 @@ export default function AdminSystemConfigPanel() {
       </div>
 
       {/* ── Section 3: Clinical Safety & Triage Thresholds ──────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-5">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100 dark:border-gray-800">
+      <div className="clean-card p-6 shadow-sm space-y-5">
+        <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
           <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center">
             <ShieldAlert className="w-5 h-5" />
           </div>
@@ -430,17 +430,17 @@ export default function AdminSystemConfigPanel() {
           </label>
           <p className="text-[11px] text-muted mb-2">When user message matches any of these, triage escalates immediately to Red Tier.</p>
 
-          <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 min-h-[60px]">
+          <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-surface-secondary border border-border-subtle min-h-[60px]">
             {config.emergency_keywords?.map((kw) => (
               <span
                 key={kw}
-                className="inline-flex items-center gap-1.5 bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-semibold px-2.5 py-1 rounded-xl border border-rose-500/20"
+                className="inline-flex items-center gap-1.5 bg-emergency/15 text-emergency text-xs font-semibold px-2.5 py-1 rounded-lg border border-emergency/25"
               >
                 <span>{kw}</span>
                 <button
                   type="button"
                   onClick={() => handleRemoveKeyword(kw)}
-                  className="hover:text-rose-900 cursor-pointer"
+                  className="hover:text-emergency cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -455,12 +455,12 @@ export default function AdminSystemConfigPanel() {
               onChange={(e) => setNewKeyword(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddKeyword(); } }}
               placeholder="Add new emergency trigger phrase (e.g. chhati me tej dard)..."
-              className="bg-white dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3 py-2 text-xs flex-1 focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="bg-surface border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs flex-1 focus:outline-none focus:ring-2 focus:ring-emergency"
             />
             <button
               type="button"
               onClick={handleAddKeyword}
-              className="touch-target bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all cursor-pointer"
+              className="btn-emergency text-xs px-4 py-2 rounded-xl transition-all cursor-pointer"
             >
               Add Keyword
             </button>
@@ -474,7 +474,7 @@ export default function AdminSystemConfigPanel() {
             <select
               value={config.max_triage_turns || 5}
               onChange={(e) => setConfig({ ...config, max_triage_turns: parseInt(e.target.value) })}
-              className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
+              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
             >
               <option value="3">3 Turns (Rapid / High Emergency)</option>
               <option value="4">4 Turns (Balanced)</option>
@@ -483,7 +483,7 @@ export default function AdminSystemConfigPanel() {
             </select>
           </div>
 
-          <div className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800">
+          <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle">
             <div>
               <span className="font-bold text-xs text-primary block">Auto-Dispatch 108 EMS Alert</span>
               <span className="text-[11px] text-muted">Automatically creates Red-tier alert on critical symptom.</span>
@@ -492,7 +492,7 @@ export default function AdminSystemConfigPanel() {
               type="checkbox"
               checked={!!config.auto_dispatch_sos}
               onChange={(e) => setConfig({ ...config, auto_dispatch_sos: e.target.checked })}
-              className="w-4 h-4 accent-rose-600 cursor-pointer"
+              className="w-4 h-4 accent-emergency cursor-pointer"
             />
           </div>
         </div>
@@ -504,14 +504,14 @@ export default function AdminSystemConfigPanel() {
             type="text"
             value={config.safety_disclaimer_text || ''}
             onChange={(e) => setConfig({ ...config, safety_disclaimer_text: e.target.value })}
-            className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-sage"
+            className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-sage"
           />
         </div>
       </div>
 
       {/* ── Section 4: Operational System Actions ───────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100 dark:border-gray-800">
+      <div className="clean-card p-6 shadow-sm space-y-4">
+        <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
           <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center">
             <Server className="w-5 h-5" />
           </div>
@@ -522,7 +522,7 @@ export default function AdminSystemConfigPanel() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800 flex items-center justify-between">
+          <div className="p-4 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
             <div>
               <span className="font-bold text-xs text-primary block">AYUSH & CCRAS Vector Knowledge Store</span>
               <span className="text-[11px] text-muted">Reloads Qdrant remedy embeddings in memory.</span>
@@ -531,13 +531,13 @@ export default function AdminSystemConfigPanel() {
               type="button"
               onClick={handleReindex}
               disabled={reindexing}
-              className="touch-target bg-sage hover:bg-sage/90 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+              className="btn-primary text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer disabled:opacity-50"
             >
               {reindexing ? 'Syncing...' : 'Re-Index'}
             </button>
           </div>
 
-          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800 flex items-center justify-between">
+          <div className="p-4 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
             <div>
               <span className="font-bold text-xs text-primary block">Purge TTS & Audio Cache</span>
               <span className="text-[11px] text-muted">Clears cached audio files from disk.</span>
@@ -546,7 +546,7 @@ export default function AdminSystemConfigPanel() {
               type="button"
               onClick={handlePurgeCache}
               disabled={purgingCache}
-              className="touch-target bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+              className="btn-secondary text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer disabled:opacity-50"
             >
               {purgingCache ? 'Purging...' : 'Purge Cache'}
             </button>
@@ -555,7 +555,7 @@ export default function AdminSystemConfigPanel() {
 
         {/* Feature Flags Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-          <label className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800 cursor-pointer">
+          <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle cursor-pointer">
             <span className="text-xs font-semibold text-primary">Rate Limiting</span>
             <input
               type="checkbox"
@@ -565,7 +565,7 @@ export default function AdminSystemConfigPanel() {
             />
           </label>
 
-          <label className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800 cursor-pointer">
+          <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle cursor-pointer">
             <span className="text-xs font-semibold text-primary">Dev OTP Hint / Bypass</span>
             <input
               type="checkbox"
@@ -575,7 +575,7 @@ export default function AdminSystemConfigPanel() {
             />
           </label>
 
-          <label className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800 cursor-pointer">
+          <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle cursor-pointer">
             <span className="text-xs font-semibold text-primary">Offline ASHA Sync</span>
             <input
               type="checkbox"

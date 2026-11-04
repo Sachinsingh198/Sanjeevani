@@ -396,6 +396,7 @@ def _clean_spoken_name(raw_name: str, lang: str = "hindi") -> str:
     if not raw_name:
         return ""
     text = raw_name.strip()
+
     # Strip parenthetical English technical tags like (Decoction), (Tension Headache), (Allergic Rhinitis)
     text = re.sub(
         r'\((?:Decoction|Infusion|Tension Headache|Common Cold|Allergic Rhinitis|Osteoarthritis|Joint Inflammation|Linctus|Powder|Paste|Juice|Cold Infusion)[^)]*\)',
@@ -404,24 +405,35 @@ def _clean_spoken_name(raw_name: str, lang: str = "hindi") -> str:
         flags=re.I
     )
 
+    has_devanagari = bool(re.search(r'[\u0900-\u097F]', text))
+    paren_match = re.search(r'\(([^)]+)\)', text)
+
     if lang == "english":
+        if has_devanagari and paren_match:
+            inner = paren_match.group(1).strip()
+            if not re.search(r'[\u0900-\u097F]', inner) and len(inner) >= 3:
+                text = inner
         text = re.sub(r'[\u0900-\u097F]+', '', text)
-        if "/" in text:
-            parts = [p.strip() for p in text.split("/")]
-            text = parts[0] if parts else text
         text = re.sub(r'\([^)]*\)', '', text)
+        text = re.sub(r'\s*/\s*', ' and ', text)
     else:
         # Indic / Hindi / Garhwali
+        # Remove parenthetical translations or Latin names (e.g. Ocimum sanctum, Mild Fatigue / Discomfort)
+        text = re.sub(r'\([^)]*\)', '', text)
         if "/" in text:
-            parts = [p.strip() for p in text.split("/")]
+            parts = [p.strip() for p in text.split("/") if p.strip()]
             dev_parts = [p for p in parts if re.search(r'[\u0900-\u097F]', p)]
             if dev_parts:
                 text = dev_parts[0]
+            elif len(parts) == 2 and any(w in parts[0].lower() for w in ["allergic rhinitis", "osteoarthritis", "tension headache", "acute"]):
+                text = parts[1]
             else:
-                text = parts[-1] if len(parts) > 1 and any(w in parts[0].lower() for w in ["allergic rhinitis", "osteoarthritis", "tension headache", "acute"]) else parts[0]
-        text = re.sub(r'\([A-Za-z\s,/-]+\)', '', text)
+                text = " aur ".join(parts)
 
-    text = re.sub(r'[*_#`~/-]', ' ', text)
+    text = re.sub(r'[*_#`~]', '', text)
+    text = text.replace('(', '').replace(')', '')
+    text = text.replace('&', 'and' if lang == 'english' else 'aur')
+    text = re.sub(r'[-–—]', ' ', text)
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
@@ -444,6 +456,17 @@ def _build_complete_spoken_remedy(
     clean_r_name = _clean_spoken_name(r_name, lang=lang)
     clean_diagnosis = _clean_spoken_name(diagnosis, lang=lang)
 
+    # Strip conversational intro filler from diagnosis if present
+    clean_diagnosis = re.sub(
+        r'^(?:(?:aapke\s+)?bataye\s+(?:gaye\s+)?lakshano\s+ke\s+(?:aadhar\s+par\s+)?(?:yeh\s+)?|aapke\s+lakshan\s+|yeh\s+|clinical\s+aakalan:\s*|based\s+on\s+your\s+symptoms,\s*(?:our\s+clinical\s+assessment\s+is:\s*|this\s+indicates\s+)?|त्वरा\s+लक्ष्णों\s+का\s+आधार\s+पर\s+(?:आंकलन:\s*)?|आपके\s+बताए\s+लक्षणों\s+के\s+अनुसार\s+(?:यह\s+)?)',
+        '',
+        clean_diagnosis,
+        flags=re.IGNORECASE
+    ).strip()
+    clean_diagnosis = re.sub(r'^[\s:–—\-]+|[\s:–—\-\.\।]+$', '', clean_diagnosis).strip()
+    if not clean_diagnosis:
+        clean_diagnosis = "aapki takleef" if lang != "english" else "your condition"
+
     speech_steps = []
     ordinals_hin = ["Pehla", "Doosra", "Teesra", "Chautha"]
     ordinals_eng = ["First", "Second", "Third", "Fourth"]
@@ -451,6 +474,7 @@ def _build_complete_spoken_remedy(
     for idx, step in enumerate(prep_steps[:3]):
         s = re.sub(r'^\s*(?:\d+[\.\)]|\-|\*)\s*', '', step)
         s = re.sub(r'^\*\*(?:[^*]+):\*\*\s*', '', s)
+        s = re.sub(r'^\s*(?:सामग्री|चूर्ण बनाने की विधि|बनाने की विधि|विधि|सेवन विधि|तरीका|घटक|Ingredients?|Method|Preparation|Usage|Instructions?)\s*[:\-–—]\s*', '', s, flags=re.I)
         s = re.sub(r'\([A-Za-z\s,/-]+\)', '', s)
         s = re.sub(r'[*_#`~]', '', s).strip()
         if not s or len(s) < 8:
@@ -477,38 +501,67 @@ def _build_complete_spoken_remedy(
     clean_dosage = re.sub(r'\([^)]*\)', '', clean_dosage).strip()
 
     if lang == "garhwali":
+        if any(w in clean_diagnosis.lower() for w in ["chha", "lag", "lagnu"]):
+            diag_intro = f"Twara lakshano bati {clean_diagnosis}."
+        else:
+            diag_intro = f"Twara lakshano bati {clean_diagnosis} lagnu chha."
         spoken_text = (
-            f"Twara lakshano bati {clean_diagnosis} lagnu chha. "
+            f"{diag_intro} "
             f"Yaikhatir pramanit nuskha chha: {clean_r_name}. "
-            f"Yaiku tarika aaram se suna. {steps_speech} "
+            f"Yaiku tarika aaram se suna: {steps_speech} "
             f"Khuraak: {clean_dosage}. "
             f"2 din ma aaram ni aala ta 104 par phone kara ya PHC jaawa."
         )
     elif lang == "english":
+        if any(w in clean_diagnosis.lower() for w in ["indicates", "appears", "shows", "is"]):
+            diag_intro = f"Based on your symptoms, this {clean_diagnosis}."
+        else:
+            diag_intro = f"Based on your symptoms, this appears to be {clean_diagnosis}."
         spoken_text = (
-            f"Based on your symptoms, this appears to be {clean_diagnosis}. "
+            f"{diag_intro} "
             f"The recommended remedy is {clean_r_name}. "
             f"Here are the instructions: {steps_speech} "
             f"Dosage: {clean_dosage}. "
             f"If symptoms do not improve in two days, please call 104 or visit your nearest Primary Health Centre."
         )
     elif lang == "hindi":
+        if any(w in clean_diagnosis.lower() for w in ["lag raha", "lag rahe", "dikhta hai", "hai"]):
+            diag_intro = f"Aapke bataye lakshano ke aadhar par {clean_diagnosis}."
+        else:
+            diag_intro = f"Aapke bataye lakshano ke aadhar par {clean_diagnosis} lag raha hai."
         spoken_text = (
-            f"Aapke bataye lakshano ke aadhar par {clean_diagnosis} lag raha hai. "
+            f"{diag_intro} "
             f"Iske liye pramanit nuskha hai: {clean_r_name}. "
             f"Ise banane ka tarika dhyan se sunein: {steps_speech} "
             f"Khuraak: {clean_dosage}. "
             f"Dhyan rakhein, agar do din mein aaram na aaye toh 104 par call karein ya najdeeki PHC jaayein."
         )
     else:
-        base_hin = (
-            f"आपके बताए लक्षणों के आधार पर {clean_diagnosis} लग रहा है। "
-            f"इसके लिए प्रमाणित नुस्खा है: {clean_r_name}। "
-            f"इसे बनाने का तरीका ध्यान से सुनें: {steps_speech} "
-            f"खुराक: {clean_dosage}। "
-            f"ध्यान रखें, अगर 2 दिन में आराम न आए तो 104 पर कॉल करें या नजदीकी PHC जाएं।"
-        )
-        spoken_text = localize_clinical_text(base_hin, lang, is_devanagari)
+        if is_devanagari:
+            if any(w in clean_diagnosis for w in ["लग रहा", "दिखता है", "है"]):
+                diag_intro = f"आपके बताए लक्षणों के आधार पर {clean_diagnosis}।"
+            else:
+                diag_intro = f"आपके बताए लक्षणों के आधार पर {clean_diagnosis} लग रहा है।"
+            base_hin = (
+                f"{diag_intro} "
+                f"इसके लिए प्रमाणित नुस्खा है: {clean_r_name}। "
+                f"इसे बनाने का तरीका ध्यान से सुनें: {steps_speech} "
+                f"खुराक: {clean_dosage}। "
+                f"ध्यान रखें, अगर 2 दिन में आराम न आए तो 104 पर कॉल करें या नजदीकी PHC जाएं।"
+            )
+            spoken_text = localize_clinical_text(base_hin, lang, is_devanagari)
+        else:
+            if any(w in clean_diagnosis.lower() for w in ["lag raha", "lag rahe", "dikhta hai", "hai"]):
+                diag_intro = f"Aapke bataye lakshano ke aadhar par {clean_diagnosis}."
+            else:
+                diag_intro = f"Aapke bataye lakshano ke aadhar par {clean_diagnosis} lag raha hai."
+            spoken_text = (
+                f"{diag_intro} "
+                f"Iske liye pramanit nuskha hai: {clean_r_name}. "
+                f"Ise banane ka tarika dhyan se sunein: {steps_speech} "
+                f"Khuraak: {clean_dosage}. "
+                f"Dhyan rakhein, agar do din mein aaram na aaye toh 104 par call karein ya najdeeki PHC jaayein."
+            )
 
     return _clean_text_for_speech(spoken_text)
 
@@ -697,6 +750,122 @@ def _build_blocked_remedies_warning(blocked: list, lang: str, is_devanagari: boo
         return f"\n\n⚠️ **Suraksha Suchna:**\nAapki health condition ke anusaar nimn nuskhe ko suraksha ke kaaran shaamil nahi kiya gaya hai:\n{items_str}"
 
 
+def _resolve_effective_diagnosis(
+    sym_data: Optional[Dict[str, Any]],
+    remedy: Optional[Dict[str, Any]],
+    state: AgentState,
+    lang: str = "hindi",
+    is_devanagari: bool = False
+) -> str:
+    """
+    Resolves the most clinically accurate diagnosis string.
+    Prioritizes specific clinical summaries, symptom profile impression,
+    verified remedy disease names, and ontology matches over the generic fallback.
+    """
+    # 1. Check clinical_diagnosis_summary in state (e.g. from ##DIAGNOSIS_SUMMARY: ...##)
+    diag_summary = state.get("clinical_diagnosis_summary", "")
+    if diag_summary and not any(w in diag_summary.lower() for w in ["thakan", "thakaavat", "asuvidha"]):
+        if lang == "english":
+            return sarvam_translate_client.translate_text_sync(diag_summary, "hi-IN", "en-IN") if sarvam_translate_client else diag_summary
+        return diag_summary
+
+    # 2. Check symptom_profile clinical_impression
+    sym_prof = state.get("symptom_profile") or {}
+    clin_imp = sym_prof.get("clinical_impression", "")
+    if clin_imp and not any(w in clin_imp.lower() for w in ["thakan", "thakaavat", "asuvidha"]):
+        return clin_imp
+
+    # 3. Check retrieved verified remedy condition / disease name
+    if remedy:
+        ayur_dis = remedy.get("ayurvedic_disease_name") or ""
+        cond_name = remedy.get("condition_name") or ""
+        clin_ind = remedy.get("clinical_indication") or ""
+
+        if lang == "english":
+            res = cond_name or clin_ind or ayur_dis
+            if res:
+                return res
+        else:
+            if ayur_dis:
+                return ayur_dis
+            elif cond_name:
+                return cond_name
+            elif clin_ind:
+                return clin_ind
+
+    # 4. Use ontology match if specific (not general fallback)
+    if sym_data and sym_data.get("primary_category") != "general":
+        if lang == "english":
+            return sym_data.get("diagnosis_eng") or sym_data.get("diagnosis_hin", "")
+        elif lang == "garhwali":
+            return sym_data.get("diagnosis_garh_dev" if is_devanagari else "diagnosis_garh_rom") or sym_data.get("diagnosis_hin", "")
+        elif lang != "hindi":
+            return localize_clinical_text(sym_data.get("diagnosis_hin", ""), lang, is_devanagari)
+        return sym_data.get("diagnosis_hin", "")
+
+    # 5. Check chief complaint
+    chief = sym_prof.get("chief_complaint", "")
+    if chief and not any(w in chief.lower() for w in ["theek", "nahi", "nahin", "yes", "no"]):
+        return chief
+
+    # 6. Absolute last resort fallback only when no complaints or remedies exist
+    if sym_data:
+        if lang == "english":
+            return sym_data.get("diagnosis_eng", "Physical fatigue and mild discomfort")
+        elif lang == "garhwali":
+            return sym_data.get("diagnosis_garh_dev" if is_devanagari else "diagnosis_garh_rom", "Sharirik thakawat aur kamzori se aam asuvidha lagnu chha.")
+        return sym_data.get("diagnosis_hin", "Sharirik asuvidha aur thakan (Mild Fatigue / Discomfort)")
+
+    return "Sharirik asuvidha aur thakan"
+
+
+def _extract_diagnosis_and_remedy_from_reply(
+    reply_text: str,
+    default_diag: str = "",
+    default_rem: str = ""
+) -> Tuple[str, str]:
+    """
+    Extracts the clinical assessment diagnosis and remedy name from the LLM's Markdown reply
+    so that spoken audio matches the displayed remedy card 100%.
+    """
+    diag = default_diag
+    rem = default_rem
+
+    if not reply_text:
+        return diag, rem
+
+    # 1. Extract Rogavinishchaya
+    diag_patterns = [
+        r"\*\*(?:🩺\s*)?(?:Rogavinishchaya|हमार आंकलन|Clinical Assessment|Assessment)[^*:]*:\*\*\s*\n*([^\n*#]+(?:\n[^\n*#]+)?)",
+        r"(?:🩺\s*)?(?:Rogavinishchaya|हमार आंकलन|Clinical Assessment):\s*([^\n*#]+)",
+    ]
+    for pat in diag_patterns:
+        m = re.search(pat, reply_text, re.IGNORECASE)
+        if m:
+            raw_val = m.group(1).strip()
+            raw_val = re.sub(r'^[–—\-\s:]+', '', raw_val)
+            sentences = re.split(r'(?<=[।\.!?])\s+', raw_val)
+            if sentences and len(sentences[0].strip()) >= 5:
+                diag = sentences[0].strip()
+                break
+
+    # 2. Extract Nuskha / Remedy Name
+    rem_patterns = [
+        r"\*\*(?:Nuskha|Remedy|नुस्खा|प्रमाणित नुस्खा)[^*:]*:\*\*\s*([^\n*]+)",
+        r"(?:Nuskha|Remedy|नुस्खा):\s*([^\n*]+)",
+    ]
+    for pat in rem_patterns:
+        m = re.search(pat, reply_text, re.IGNORECASE)
+        if m:
+            raw_val = m.group(1).strip()
+            raw_val = re.sub(r'^[–—\-\s:]+', '', raw_val)
+            if len(raw_val) >= 3:
+                rem = raw_val
+                break
+
+    return diag, rem
+
+
 def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
     """Formats final prescription output from retrieved verified remedies using canonical Hindi."""
     remedies = state.get("retrieved_remedies", [])
@@ -786,18 +955,12 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
     if lang not in ("hindi", "garhwali", "english"):
         prep_steps = [localize_clinical_text(s, lang, is_devanagari) for s in prep_steps]
 
-    cause_str = sym_data.get('diagnosis_hin', '') if sym_data else 'Lakshan'
-    if lang == "english" and sym_data:
-        cause_str = sym_data.get('diagnosis_eng', cause_str)
-    elif lang == "garhwali" and sym_data:
-        cause_str = sym_data.get('diagnosis_garh_dev' if is_devanagari else 'diagnosis_garh_rom', cause_str)
-    elif lang != "hindi" and sym_data:
-        cause_str = localize_clinical_text(sym_data.get('diagnosis_hin', cause_str), lang, is_devanagari)
+    cause_str = _resolve_effective_diagnosis(sym_data, remedy, state, lang, is_devanagari)
 
     # 1.1 Differential diagnosis awareness & confidence handling
     diff_data = sym_data.get("differential") if sym_data else None
     confidence = sym_data.get("confidence", "high") if sym_data else "high"
-    if diff_data and confidence == "moderate":
+    if diff_data and confidence == "moderate" and sym_data and sym_data.get("primary_category") != "general":
         diff_name = diff_data.get('diagnosis_hin', '')
         if lang == "english":
             diff_name = diff_data.get('diagnosis_eng', diff_name)
@@ -928,7 +1091,13 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
     }
 
     sym_prof = state.get("symptom_profile") or {}
-    clinical_impression = sym_prof.get("clinical_impression") or state.get("clinical_diagnosis_summary") or sym_data.get("diagnosis_hin", cause_str)
+    prior_clin_imp = sym_prof.get("clinical_impression", "")
+    is_generic_imp = any(w in str(prior_clin_imp).lower() for w in ["thakan", "thakaavat", "asuvidha"])
+    clinical_impression = (
+        state.get("clinical_diagnosis_summary")
+        or (prior_clin_imp if prior_clin_imp and not is_generic_imp else None)
+        or cause_str
+    )
     inferred_dosha = sym_prof.get("inferred_dosha") or remedy.get("dosha_involvement") or "Vata-Kapha"
     payload_pa = remedy.get("pathya_apathya", "")
 
@@ -1058,9 +1227,16 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
             state["final_reply_text"] = f"{state['final_reply_text']}\n\n{disclaimer_str}"
             state["final_reply_text"] = re.sub(r"##SEARCH_QUERY:[^#]*##", "", state["final_reply_text"], flags=re.IGNORECASE).replace("##CONCLUDE##", "").strip()
 
+            target_for_extract = state["final_reply_text"] or reply
+            effective_diag, effective_rem = _extract_diagnosis_and_remedy_from_reply(
+                target_for_extract,
+                default_diag=cause_str,
+                default_rem=r_name
+            )
+
             state["spoken_reply_text"] = _build_complete_spoken_remedy(
-                r_name=r_name,
-                diagnosis=cause_str,
+                r_name=effective_rem,
+                diagnosis=effective_diag,
                 prep_steps=state["consultation_summary"].get("preparation_steps") or prep_steps,
                 dosage_str=dosage_str,
                 precaution_str=precaution_str,
@@ -1205,9 +1381,10 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
     state["final_reply_text"] = f"{state['final_reply_text']}\n\n{disclaimer_str}"
     state["final_reply_text"] = re.sub(r"##SEARCH_QUERY:[^#]*##", "", state["final_reply_text"], flags=re.IGNORECASE).replace("##CONCLUDE##", "").strip()
 
+    effective_diag = clinical_impression or cause_str
     state["spoken_reply_text"] = _build_complete_spoken_remedy(
         r_name=r_name,
-        diagnosis=cause_str,
+        diagnosis=effective_diag,
         prep_steps=prep_steps,
         dosage_str=dosage_str,
         precaution_str=precaution_str,

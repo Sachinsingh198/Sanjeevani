@@ -189,19 +189,19 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
   };
 
   return (
-    <div className="bg-white dark:bg-card rounded-3xl border border-sage/20 dark:border-gray-800 shadow-sm overflow-hidden space-y-4">
+    <div className="clean-card overflow-hidden space-y-4">
       {/* ── Top Header Banner ── */}
-      <div className="bg-gradient-to-r from-sage/15 via-emerald-600/10 to-teal-500/15 dark:from-warm-indigo dark:to-gray-800 p-4 sm:p-5 border-b border-sage/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-surface-secondary p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-sage text-white flex items-center justify-center shrink-0 shadow-xs">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-forest text-white flex items-center justify-center shrink-0 shadow-xs">
             <Pill className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-600 text-white shadow-2xs">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-forest text-white shadow-2xs">
                 PMBJP Kendra
               </span>
-              <span className="text-[11px] font-bold text-sage dark:text-booti-glow flex items-center gap-1">
+              <span className="text-[11px] font-bold text-forest dark:text-sage flex items-center gap-1">
                 <TrendingDown className="w-3.5 h-3.5" />
                 <span>{l('50% से 90% तक की भारी बचत', 'Save 50% to 90% on Prescriptions', '50% se 90% tak ki bachat')}</span>
               </span>
@@ -213,7 +213,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
                 'Pradhan Mantri Jan Aushadhi Kendra — Sasti Generic Dawa Calculator'
               )}
             </h3>
-            <p className="text-xs text-muted dark:text-muted mt-0.5">
+            <p className="text-xs text-secondary mt-0.5">
               {l(
                 'ब्रांडेड कंपनियों की महंगी दवाओं के स्थान पर समान साल्ट वाली सरकारी गुणवत्ता-प्रमाणित जेनेरिक दवाएं।',
                 'Government-certified generic alternatives with identical chemical salts at a fraction of brand costs.',
@@ -227,7 +227,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
         <button
           type="button"
           onClick={handleOpenGpsLocator}
-          className="shrink-0 touch-target inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-2xl bg-sage hover:bg-sage/90 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+          className="btn-primary text-xs px-3.5 py-2.5 rounded-xl shrink-0 cursor-pointer"
         >
           <Navigation className="w-3.5 h-3.5" />
           <span>{l('नज़दीकी केंद्र खोजें', 'Locate Nearest Kendra', 'Paas Ka Kendra Khojein')}</span>
@@ -238,7 +238,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
         {/* Search and Category Filters */}
         <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-muted absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-secondary absolute left-3 top-2.5" />
             <input
               type="text"
               value={searchTerm}
@@ -248,7 +248,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
                 'Search medicine, brand or symptom (e.g. Paracetamol, Dolo, BP, Gas)...',
                 'Dawa, brand ya lakshan search karein (e.g. Paracetamol, Dolo, BP)...'
               )}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-mist/50 dark:bg-card text-primary focus:outline-none focus:ring-1 focus:ring-sage"
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest"
             />
           </div>
 
@@ -266,8 +266,8 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
                 onClick={() => setActiveCategory(cat.id)}
                 className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all shrink-0 cursor-pointer ${
                   activeCategory === cat.id
-                    ? 'bg-sage text-white border-sage'
-                    : 'bg-white dark:bg-card text-primary border-gray-200 dark:border-gray-700 hover:border-sage/40'
+                    ? 'bg-forest text-white border-forest'
+                    : 'bg-surface text-primary border-border-subtle hover:border-forest/40'
                 }`}
               >
                 {cat.label}
@@ -285,7 +285,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
             return (
               <div
                 key={med.id}
-                className="p-3.5 rounded-2xl border border-gray-200/80 dark:border-gray-800 bg-white/70 dark:bg-card/70 hover:border-sage/40 transition-all flex flex-col justify-between gap-2 shadow-2xs"
+                className="clean-card p-3.5 flex flex-col justify-between gap-2"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -293,33 +293,33 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
                       <h4 className="font-bold text-xs text-primary leading-snug">
                         {med.molecule}
                       </h4>
-                      <p className="text-[11px] text-muted font-medium mt-0.5">
-                        {l('ब्रांडेड नाम', 'Branded Alternative', 'Brand Name')}: <span className="font-bold text-gray-700 dark:text-gray-300">{med.brandName}</span> ({med.form})
+                      <p className="text-[11px] text-secondary font-medium mt-0.5">
+                        {l('ब्रांडेड नाम', 'Branded Alternative', 'Brand Name')}: <span className="font-bold text-primary">{med.brandName}</span> ({med.form})
                       </p>
                     </div>
-                    <span className="shrink-0 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 border border-emerald-600/30">
+                    <span className="shrink-0 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-forest/10 text-forest dark:text-sage border border-forest/20">
                       {toEnglishDigits(savingsPercent)}% {l('बचत', 'Saved', 'Bachat')}
                     </span>
                   </div>
-                  <p className="text-[10px] text-muted dark:text-gray-400 mt-1 italic">
+                  <p className="text-[10px] text-secondary mt-1 italic">
                     {med.use}
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="pt-2 border-t border-border-subtle flex items-center justify-between">
                   <div className="flex items-baseline gap-2">
                     <span className="text-[11px] text-muted line-through">
                       ₹{toEnglishDigits(med.brandPrice)}
                     </span>
-                    <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                    <span className="text-sm font-extrabold text-forest dark:text-sage">
                       ₹{toEnglishDigits(med.janAushadhiPrice)}
                     </span>
-                    <span className="text-[10px] font-bold text-gray-500">
+                    <span className="text-[10px] font-bold text-secondary">
                       ({l('जन औषधि दर', 'Jan Aushadhi Price', 'Jan Aushadhi Rate')})
                     </span>
                   </div>
 
-                  <span className="text-[10px] font-bold text-sage dark:text-booti-glow">
+                  <span className="text-[10px] font-bold text-forest dark:text-sage">
                     {l('सीधी बचत: ₹', 'Save: ₹', 'Bachat: ₹')}{toEnglishDigits(savingsRs)}
                   </span>
                 </div>
@@ -332,14 +332,14 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
         <div className="pt-2">
           <div className="flex items-center justify-between mb-2">
             <h4 className="font-serif font-bold text-xs sm:text-sm text-primary flex items-center gap-1.5">
-              <Building2 className="w-4 h-4 text-sage" />
+              <Building2 className="w-4 h-4 text-forest" />
               <span>{l('सत्यापित जन औषधि केंद्र (गढ़वाल / चमोली क्षेत्र)', 'Verified Kendras (Chamoli & Garhwal Region)', 'Verified Jan Aushadhi Kendras')}</span>
             </h4>
             <a
               href="https://janaushadhi.gov.in"
               target="_blank"
               rel="noreferrer"
-              className="text-[11px] font-bold text-sage dark:text-booti-glow hover:underline inline-flex items-center gap-1"
+              className="text-[11px] font-bold text-forest dark:text-sage hover:underline inline-flex items-center gap-1"
             >
               <span>janaushadhi.gov.in</span>
               <ExternalLink className="w-3 h-3" />
@@ -350,31 +350,31 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
             {LOCAL_KENDRA_CENTERS.map((kendra) => (
               <div
                 key={kendra.id}
-                className="p-3 rounded-2xl bg-mist/60 dark:bg-card border border-gray-200/80 dark:border-gray-800 flex flex-col justify-between gap-1.5"
+                className="p-3 rounded-xl bg-surface-secondary border border-border-subtle flex flex-col justify-between gap-1.5"
               >
                 <div>
                   <div className="flex items-center justify-between">
                     <h5 className="font-bold text-xs text-primary truncate max-w-[200px]">
                       {kendra.name}
                     </h5>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-sage/10 text-sage dark:text-booti-glow">
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-forest/10 text-forest dark:text-sage">
                       {kendra.distance}
                     </span>
                   </div>
-                  <p className="text-[10px] text-muted flex items-start gap-1 mt-0.5">
-                    <MapPin className="w-3 h-3 text-sage shrink-0 mt-0.5" />
+                  <p className="text-[10px] text-secondary flex items-start gap-1 mt-0.5">
+                    <MapPin className="w-3 h-3 text-forest shrink-0 mt-0.5" />
                     <span>{kendra.location}</span>
                   </p>
                 </div>
 
-                <div className="pt-1.5 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
-                  <span className="text-[10px] text-muted font-medium">
+                <div className="pt-1.5 border-t border-border-subtle flex items-center justify-between">
+                  <span className="text-[10px] text-secondary font-medium">
                     {kendra.timings}
                   </span>
                   <div className="flex gap-1.5">
                     <a
                       href={`tel:${kendra.phone}`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700 shadow-2xs"
+                      className="btn-primary text-[10px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1"
                       title={l('कॉल करें', 'Call Kendra', 'Call Karein')}
                     >
                       <PhoneCall className="w-2.5 h-2.5" />
@@ -384,7 +384,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
                       href={`https://www.google.com/maps/search/${encodeURIComponent(kendra.name + ' ' + kendra.location)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sage text-white text-[10px] font-bold hover:bg-sage/90 shadow-2xs"
+                      className="btn-secondary text-[10px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1"
                       title={l('दिशा देखें (Google Maps)', 'Directions', 'Rasta Dekhein')}
                     >
                       <Navigation className="w-2.5 h-2.5" />
@@ -397,7 +397,7 @@ export default function JanAushadhiCard({ initialSearch = '', compact = false })
           </div>
         </div>
       </div>
-      <div className="p-3 bg-mist/50 dark:bg-card/90 text-center text-[10px] text-muted border-t border-gray-100 dark:border-gray-800">
+      <div className="p-3 bg-surface-secondary text-center text-xs text-secondary border-t border-border-subtle">
         {l(
           '💡 टिप: डॉक्टर के पर्चे पर हमेशा जेनेरिक साल्ट (Generic Name) लिखने का अनुरोध करें ताकि जन औषधि केंद्र से 90% तक कम खर्च में दवा मिल सके।',
           '💡 Tip: Request your PHC doctor to mention the generic molecule name on the prescription to purchase medicines at Jan Aushadhi prices.',

@@ -590,7 +590,7 @@ export default function StructuredBotMessage({
   // This guarantees 100% visual consistency between streaming and completed phases.
   if (blocks && blocks.length > 0) {
     return (
-      <div className="space-y-2.5 text-xs sm:text-sm leading-relaxed">
+      <div className="space-y-3 text-sm sm:text-base leading-relaxed">
         {blocks.map((block, idx) => {
           // --- 1. EMERGENCY WARNING BLOCK ---
           if (block.type === 'emergency') {
@@ -938,21 +938,21 @@ export default function StructuredBotMessage({
                 <AlertTriangle className="w-3.5 h-3.5 text-sage dark:text-booti-glow shrink-0 mt-0.5 sm:mt-0" />
                 <span>{renderInlineText(block.text)}</span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                 <a
                   href="tel:104"
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage hover:bg-[#496345] text-white text-[10px] sm:text-xs font-bold transition-all shadow-xs"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sage hover:bg-[#496345] text-white text-xs sm:text-sm font-bold transition-all shadow-xs min-h-[36px]"
                   title="Call 104 Tele-Health Helpline"
                 >
-                  <PhoneCall className="w-3 h-3" />
+                  <PhoneCall className="w-3.5 h-3.5" />
                   104 (Health)
                 </a>
                 <a
                   href="tel:108"
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-soft hover:bg-[#9c4337] text-white text-[10px] sm:text-xs font-bold transition-all shadow-xs"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-soft hover:bg-[#9c4337] text-white text-xs sm:text-sm font-bold transition-all shadow-xs min-h-[36px]"
                   title="Call 108 Emergency Ambulance"
                 >
-                  <PhoneCall className="w-3 h-3" />
+                  <PhoneCall className="w-3.5 h-3.5" />
                   108 (Ambulance)
                 </a>
               </div>
@@ -992,7 +992,7 @@ export default function StructuredBotMessage({
   // 3. Fallback for plain unformatted text
   if (text) {
     return (
-      <div className="space-y-2.5 text-xs sm:text-sm leading-relaxed">
+      <div className="space-y-3 text-sm sm:text-base leading-relaxed">
         <p className="leading-relaxed text-gray-800 dark:text-gray-200">
           {renderInlineText(text)}
         </p>

@@ -146,20 +146,20 @@ export default function FamilySelector({ onMemberChange }) {
                 onClick={() => setShowAddModal(false)}
               >
                 <div
-                  className="relative w-full max-w-sm bg-white dark:bg-[#131E2B] rounded-3xl shadow-2xl border border-sage/20 dark:border-gray-700 p-5 sm:p-6 animate-fadeIn"
+                  className="relative w-full max-w-sm clean-card p-5 sm:p-6 border border-border-subtle shadow-card animate-fadeIn"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
-                      <Users className="w-5 h-5 text-sage dark:text-booti-glow" />
-                      <h3 className="font-serif text-base font-bold text-primary dark:text-[#F4F6F0]">
+                      <Users className="w-5 h-5 text-forest" />
+                      <h3 className="font-serif text-base font-bold text-primary">
                         {l('परिवार का सदस्य जोड़ें', 'Add Family Member', 'Family Member Jodein')}
                       </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowAddModal(false)}
-                      className="p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                      className="p-1 rounded-full text-secondary hover:text-primary transition-colors cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -167,7 +167,7 @@ export default function FamilySelector({ onMemberChange }) {
 
                   <form onSubmit={handleCreateMember} className="space-y-3.5">
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1">
+                      <label className="block text-[11px] font-bold text-secondary mb-1">
                         {l('नाम', 'Name', 'Naam')}
                       </label>
                       <input
@@ -176,14 +176,14 @@ export default function FamilySelector({ onMemberChange }) {
                         placeholder={l('उदा: बिटिया, पिताजी', 'e.g., Mother, Rahul', 'e.g., Mataji, Munna')}
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-primary dark:text-cream focus:outline-none focus:ring-1 focus:ring-sage focus:border-sage"
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                         autoFocus
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1">
+                        <label className="block text-[11px] font-bold text-secondary mb-1">
                           {l('उम्र (वर्ष)', 'Age (Years)', 'Umar (Age)')}
                         </label>
                         <input
@@ -194,17 +194,17 @@ export default function FamilySelector({ onMemberChange }) {
                           placeholder="4"
                           value={newAge}
                           onChange={(e) => setNewAge(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-primary dark:text-cream focus:outline-none focus:ring-1 focus:ring-sage focus:border-sage"
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300 mb-1">
+                        <label className="block text-[11px] font-bold text-secondary mb-1">
                           {l('लिंग', 'Gender', 'Gender')}
                         </label>
                         <select
                           value={newGender}
                           onChange={(e) => setNewGender(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-primary dark:text-cream focus:outline-none focus:ring-1 focus:ring-sage focus:border-sage"
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                         >
                           <option value="male">{l('पुरुष', 'Male', 'Purush')}</option>
                           <option value="female">{l('महिला', 'Female', 'Mahila')}</option>
@@ -213,17 +213,17 @@ export default function FamilySelector({ onMemberChange }) {
                       </div>
                     </div>
 
-                    <div className="pt-2 flex justify-end gap-2 border-t border-gray-100 dark:border-gray-800">
+                    <div className="pt-2 flex justify-end gap-2 border-t border-border-subtle">
                       <button
                         type="button"
                         onClick={() => setShowAddModal(false)}
-                        className="px-3.5 py-2 text-xs font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                        className="btn-secondary px-3.5 py-2 text-xs rounded-xl cursor-pointer"
                       >
                         {l('रद्द करें', 'Cancel', 'Cancel')}
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-2 text-xs font-bold bg-sage text-white rounded-xl hover:bg-sage/90 shadow-sm transition-all cursor-pointer"
+                        className="btn-primary px-4 py-2 text-xs rounded-xl cursor-pointer"
                       >
                         {l('सहेजें', 'Save', 'Save')}
                       </button>

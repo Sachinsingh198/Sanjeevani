@@ -85,7 +85,7 @@ export default function OfflineBanner() {
       <div
         role="status"
         aria-live="polite"
-        className="bg-gradient-to-r from-amber-700 via-amber-600 to-amber-700 text-white px-3 sm:px-4 py-2 text-xs font-semibold flex items-center justify-between shadow-md transition-all duration-300 z-50 sticky top-0"
+        className="bg-warning text-white px-3 sm:px-4 py-2 text-xs font-semibold flex items-center justify-between shadow-xs transition-all duration-300 z-50 sticky top-0"
       >
         <div className="flex items-center gap-2 max-w-[85%] sm:max-w-none">
           <WifiOff className="w-4 h-4 shrink-0 animate-pulse text-amber-200" />
@@ -121,7 +121,7 @@ export default function OfflineBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-700 text-white px-3 sm:px-4 py-1.5 text-xs font-semibold flex items-center justify-between shadow-md transition-all duration-300 z-50 sticky top-0 animate-fadeIn"
+      className="bg-forest text-white px-3 sm:px-4 py-1.5 text-xs font-semibold flex items-center justify-between shadow-xs transition-all duration-300 z-50 sticky top-0 animate-fadeIn"
     >
       <div className="flex items-center gap-2">
         <Database className="w-4 h-4 shrink-0 text-emerald-200" />

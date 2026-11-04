@@ -224,57 +224,33 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative overflow-hidden transition-colors duration-300">
+    <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative transition-colors duration-300">
       
-      {/* Ambient Fluid Glows (Apple Alpenglow) */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[450px] bg-gradient-to-tr from-gold-warm/15 via-sage/15 to-transparent rounded-full blur-[100px] pointer-events-none animate-ambient-glow" />
-
-      {/* Mountain Silhouette Background */}
-      <div className="absolute top-10 left-0 right-0 pointer-events-none opacity-20 dark:opacity-10 z-0">
-        <MountainRidge tone="pine" className="w-full h-44 object-cover" />
-      </div>
-
       <div className="w-full max-w-md relative z-10 space-y-4">
         
         {/* Back Link */}
         <div className="text-left px-1">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all liquid-glass-subtle px-3 py-1.5 rounded-full"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all px-3 py-1.5 rounded-full hover:bg-surface"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Home Par Wapas</span>
           </Link>
         </div>
 
-        {/* Main Floating Liquid Glass Window */}
-        <div className="liquid-glass rounded-[32px] p-6 sm:p-8 shadow-2xl relative overflow-hidden border border-white/60 dark:border-white/10">
-
-          {/* macOS Traffic Lights Header */}
-          <div className="flex items-center justify-between pb-5 border-b border-black/[0.05] dark:border-white/[0.08] mb-6">
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full mac-traffic-red inline-block shadow-xs" />
-              <span className="w-3 h-3 rounded-full mac-traffic-yellow inline-block shadow-xs" />
-              <span className="w-3 h-3 rounded-full mac-traffic-green inline-block shadow-xs" />
-            </div>
-            <div className="text-[11px] font-mono tracking-wider uppercase text-muted font-semibold flex items-center gap-1.5">
-              <Sparkles className="w-3 h-3 text-gold-warm" />
-              <span>Mitra Registration</span>
-            </div>
-            <div className="w-12 text-right">
-              <span className="w-2 h-2 rounded-full bg-gold-warm inline-block animate-pulse" />
-            </div>
-          </div>
+        {/* Main Clean Card Window */}
+        <div className="clean-card p-6 sm:p-8 shadow-card space-y-5">
 
           {/* Brand Header */}
-          <div className="text-center mb-6">
-            <div className="inline-block mb-3 animate-slow-float">
-              <SanjeevaniOrb state="idle" size={54} />
+          <div className="text-center">
+            <div className="inline-block mb-2">
+              <SanjeevaniOrb state="idle" size={48} />
             </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
+            <h1 className="font-serif text-2xl font-bold text-primary tracking-tight">
               Naya Khata Banayein
             </h1>
-            <p className="text-xs sm:text-sm text-muted mt-1">
+            <p className="text-xs text-muted mt-1">
               Sanjeevani Mitra Seva Se Judein
             </p>
           </div>
@@ -282,14 +258,14 @@ export default function Register() {
           {/* Register Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
           
-          <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gold-warm dark:text-gold-warm flex items-center gap-1">
+          <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-sage flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5" /> User Registration
             </span>
             <button
               type="button"
               onClick={handleExplain}
-              className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline"
+              className="inline-flex items-center gap-1 text-[11px] text-sage hover:underline cursor-pointer"
               title="Aawaz mein sunein"
             >
               <Volume2 className="w-3.5 h-3.5" />
@@ -308,11 +284,11 @@ export default function Register() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Sachin Singh"
-                className="w-full bg-white dark:bg-[#1E2A43] text-primary border border-gray-300 dark:border-gray-700 rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage transition-all"
+                className="w-full bg-surface text-primary border border-border-subtle rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px] transition-all"
                 autoFocus
                 required
               />
-              <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <User className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
@@ -326,7 +302,7 @@ export default function Register() {
                 type="button"
                 onClick={handleAutoSuggestUsername}
                 disabled={usernameChecking}
-                className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline font-medium cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] text-sage hover:underline font-medium cursor-pointer"
                 title="Naam se username suggest karein"
               >
                 <Sparkles className="w-3 h-3 text-gold-warm" />
@@ -339,16 +315,16 @@ export default function Register() {
                 value={username}
                 onChange={handleUsernameChange}
                 placeholder="e.g. sachin_singh"
-                className={`w-full bg-white dark:bg-[#1E2A43] text-primary border rounded-2xl pl-10 pr-10 py-3 text-sm focus:outline-none transition-all ${
+                className={`w-full bg-surface text-primary border rounded-xl pl-10 pr-10 py-3 text-sm focus:outline-none min-h-[48px] transition-all ${
                   usernameAvailable === true
                     ? 'border-emerald-500 focus:ring-2 focus:ring-emerald-500'
                     : usernameAvailable === false
                     ? 'border-rose-500 focus:ring-2 focus:ring-rose-500'
-                    : 'border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-sage'
+                    : 'border-border-subtle focus:ring-2 focus:ring-sage'
                 }`}
                 required
               />
-              <AtSign className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <AtSign className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               
               <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
                 {usernameChecking && <Loader2 className="w-4 h-4 text-sage animate-spin" />}
@@ -382,7 +358,7 @@ export default function Register() {
                         key={sugg}
                         type="button"
                         onClick={() => handleSelectSuggestion(sugg)}
-                        className="text-[11px] font-medium bg-sage/10 dark:bg-sage/20 text-sage dark:text-booti-glow border border-sage/30 hover:bg-sage hover:text-white px-2.5 py-1 rounded-full transition-all flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] font-medium bg-sage/10 text-sage border border-sage/30 hover:bg-sage hover:text-white px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
                       >
                         <span>@{sugg}</span>
                         <span className="text-[9px] opacity-70">+ use</span>
@@ -402,7 +378,7 @@ export default function Register() {
               </label>
               <div className="flex items-center gap-2">
                 {phoneVerified ? (
-                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-md flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" /> Verified ✓
                   </span>
                 ) : (
@@ -410,19 +386,19 @@ export default function Register() {
                     type="button"
                     disabled={!isPhoneValid || sendingOtp}
                     onClick={() => handleTriggerOtp('sms')}
-                    className="text-[11px] font-semibold text-sage dark:text-booti-glow hover:underline disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] font-semibold text-sage hover:underline disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>OTP Verify</span>
                   </button>
                 )}
-                <span className={`text-[10px] font-medium ${isPhoneValid ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}>
+                <span className={`text-[10px] font-medium ${isPhoneValid ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted'}`}>
                   {phone.length}/10
                 </span>
               </div>
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 select-none">
+              <span className="absolute left-3.5 text-xs font-bold text-muted select-none">
                 🇮🇳 +91
               </span>
               <input
@@ -432,12 +408,12 @@ export default function Register() {
                 value={phone}
                 onChange={handlePhoneChange}
                 placeholder="9876543210"
-                className={`w-full bg-white dark:bg-[#1E2A43] text-primary border rounded-2xl pl-16 pr-10 py-3 text-sm focus:outline-none transition-all ${
+                className={`w-full bg-surface text-primary border rounded-xl pl-16 pr-10 py-3 text-sm focus:outline-none min-h-[48px] transition-all ${
                   isPhoneValid
                     ? 'border-emerald-500 focus:ring-2 focus:ring-emerald-500'
                     : phone.length > 0
                     ? 'border-amber-400 focus:ring-2 focus:ring-amber-400'
-                    : 'border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-sage'
+                    : 'border-border-subtle focus:ring-2 focus:ring-sage'
                 }`}
                 required
               />
@@ -447,7 +423,7 @@ export default function Register() {
                 ) : isPhoneValid ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                 ) : (
-                  <Phone className="w-4 h-4 text-gray-400" />
+                  <Phone className="w-4 h-4 text-muted" />
                 )}
               </div>
             </div>
@@ -468,7 +444,7 @@ export default function Register() {
               </label>
               <div className="flex items-center gap-2">
                 {emailVerified ? (
-                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-md flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3" /> Verified ✓
                   </span>
                 ) : email && isEmailValid ? (
@@ -476,13 +452,13 @@ export default function Register() {
                     type="button"
                     disabled={sendingOtp}
                     onClick={() => handleTriggerOtp('email')}
-                    className="text-[11px] font-semibold text-sage dark:text-booti-glow hover:underline disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] font-semibold text-sage hover:underline disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>OTP Verify</span>
                   </button>
                 ) : (
-                  <span className="text-[10px] text-gray-400">Optional / Login ke liye</span>
+                  <span className="text-[10px] text-muted">Optional / Login ke liye</span>
                 )}
               </div>
             </div>
@@ -492,13 +468,13 @@ export default function Register() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="e.g. sachin.singh@gmail.com"
-                className={`w-full bg-white dark:bg-[#1E2A43] text-primary border rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none transition-all ${
+                className={`w-full bg-surface text-primary border rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none min-h-[48px] transition-all ${
                   email && !isEmailValid
                     ? 'border-rose-500 focus:ring-2 focus:ring-rose-500'
-                    : 'border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-sage'
+                    : 'border-border-subtle focus:ring-2 focus:ring-sage'
                 }`}
               />
-              <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Mail className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
             {email && !isEmailValid && (
               <p className="text-[11px] text-rose-500 mt-1">
@@ -509,32 +485,32 @@ export default function Register() {
 
           {/* Interactive OTP Verification Drawer */}
           {showOtpBox && (
-            <div className="bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-3.5 space-y-2.5 animate-fadeIn">
+            <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3.5 space-y-2.5 animate-fadeIn">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-900 dark:text-emerald-100 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   {otpTargetType === 'sms' ? 'Mobile (SMS)' : 'Gmail'} OTP Verification
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowOtpBox(false)}
-                  className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                  className="text-xs text-muted hover:text-primary"
                 >
                   ✕
                 </button>
               </div>
 
-              <p className="text-[11px] text-emerald-800 dark:text-emerald-200">
+              <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
                 OTP <strong>{otpTarget}</strong> par bhej diya gaya hai (10 minute tak vaidh).
               </p>
 
               {devOtpHint && (
-                <div className="flex items-center justify-between bg-amber-100/80 dark:bg-amber-900/40 rounded-xl px-2.5 py-1 text-[11px] text-amber-900 dark:text-amber-200">
+                <div className="flex items-center justify-between bg-warning/15 rounded-lg px-2.5 py-1 text-[11px] text-warning">
                   <span>Dev Mode OTP: <strong className="font-mono tracking-widest">{devOtpHint}</strong></span>
                   <button
                     type="button"
                     onClick={() => setOtpCode(devOtpHint)}
-                    className="text-[10px] font-bold text-amber-800 dark:text-amber-300 underline"
+                    className="text-[10px] font-bold text-warning underline"
                   >
                     Auto-fill
                   </button>
@@ -549,13 +525,13 @@ export default function Register() {
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="6-Digit OTP"
-                  className="flex-1 bg-white dark:bg-[#1E2A43] border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-2 text-center font-mono tracking-widest text-sm focus:outline-none focus:ring-2 focus:ring-sage"
+                  className="flex-1 bg-surface border border-border-subtle rounded-xl px-3 py-2 text-center font-mono tracking-widest text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[44px]"
                 />
                 <button
                   type="button"
                   disabled={verifyingOtp || otpCode.length !== 6}
                   onClick={handleVerifyOtp}
-                  className="bg-sage hover:bg-sage/90 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-all disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                  className="btn-primary min-h-[44px] text-xs font-bold px-4 py-2 rounded-xl transition-all disabled:opacity-50 flex items-center gap-1 cursor-pointer"
                 >
                   {verifyingOtp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                   <span>Verify</span>
@@ -564,7 +540,7 @@ export default function Register() {
                   type="button"
                   disabled={sendingOtp}
                   onClick={() => handleTriggerOtp(otpTargetType)}
-                  className="text-[11px] text-sage dark:text-booti-glow hover:underline px-1 cursor-pointer flex items-center gap-0.5"
+                  className="text-[11px] text-sage hover:underline px-1 cursor-pointer flex items-center gap-0.5"
                   title="Dobara OTP Bhejein"
                 >
                   <RefreshCw className={`w-3 h-3 ${sendingOtp ? 'animate-spin' : ''}`} />
@@ -573,7 +549,6 @@ export default function Register() {
               </div>
             </div>
           )}
-
 
           {/* Village / Town */}
           <div>
@@ -586,7 +561,7 @@ export default function Register() {
                 value={village}
                 onChange={(e) => setVillage(e.target.value)}
                 placeholder="e.g. Mandal, Chamoli"
-                className="w-full bg-white dark:bg-[#1E2A43] text-primary border border-gray-300 dark:border-gray-700 rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage transition-all"
+                className="w-full bg-surface text-primary border border-border-subtle rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px] transition-all"
               />
               <MapPin className="w-4 h-4 text-gold-warm absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -603,14 +578,14 @@ export default function Register() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password banayein"
-                className="w-full bg-white dark:bg-[#1E2A43] text-primary border border-gray-300 dark:border-gray-700 rounded-2xl pl-10 pr-11 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage transition-all"
+                className="w-full bg-surface text-primary border border-border-subtle rounded-xl pl-10 pr-11 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px] transition-all"
                 required
               />
-              <Lock className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="touch-target absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-primary p-1 cursor-pointer"
                 aria-label="Toggle password visibility"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -622,7 +597,7 @@ export default function Register() {
           <button
             type="submit"
             disabled={loading || !name.trim() || !isPhoneValid || !password.trim() || usernameAvailable === false}
-            className="apple-gloss-btn w-full bg-sage hover:bg-sage/90 text-white font-bold py-3.5 rounded-2xl shadow-lg transition-all disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer mt-2"
+            className="btn-primary w-full min-h-[48px] py-3.5 rounded-xl text-sm font-bold shadow-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
             {loading ? (
               <span className="flex items-center gap-2">
@@ -638,7 +613,7 @@ export default function Register() {
 
         <p className="text-center text-xs text-muted mt-6">
           Pahle se khata hai?{' '}
-          <Link to="/login" className="text-sage dark:text-booti-glow font-bold hover:underline">
+          <Link to="/login" className="text-sage font-bold hover:underline">
             Login Karein
           </Link>
         </p>

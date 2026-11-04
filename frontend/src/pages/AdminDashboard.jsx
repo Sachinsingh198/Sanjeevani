@@ -389,36 +389,36 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-mist dark:bg-[#0b1120] text-primary transition-colors duration-300 flex flex-col lg:flex-row pb-16 lg:pb-0 safe-bottom-nav">
+    <div className="min-h-screen bg-mist text-primary transition-colors duration-300 flex flex-col lg:flex-row pb-16 lg:pb-0 safe-bottom-nav">
       {/* ── Desktop Left-Hand Vertical Sidebar ────────────────────────── */}
-      <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 flex-col justify-between border-r border-gray-200/80 dark:border-gray-800/80 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-md sticky top-0 h-screen z-30 overflow-y-auto">
+      <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 flex-col justify-between border-r border-border-subtle bg-surface sticky top-0 h-screen z-30 overflow-y-auto">
         {/* Top Header */}
-        <div className="p-5 pb-4 border-b border-gray-100 dark:border-gray-800/70">
+        <div className="p-5 pb-4 border-b border-border-subtle">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-warm-indigo to-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
-              <Shield className="w-5 h-5 text-gold-warm" />
+            <div className="w-10 h-10 rounded-xl bg-sage text-white flex items-center justify-center shadow-xs">
+              <Shield className="w-5 h-5 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-sage bg-sage/10 px-2 py-0.5 rounded-full border border-sage/20">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sage bg-sage/10 px-2 py-0.5 rounded-full">
                   Command HQ
                 </span>
                 <span className="flex h-2 w-2 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sage opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-sage"></span>
                 </span>
               </div>
               <h2 className="font-serif font-bold text-base text-primary tracking-tight">Sanjeevani Admin</h2>
-              <p className="text-[11px] text-muted font-medium">Chamoli District Health Governance</p>
+              <p className="text-[11px] text-muted font-medium">District Health Governance</p>
             </div>
           </div>
         </div>
 
         {/* Sidebar Nav Items */}
-        <div className="p-4 space-y-6 flex-1 overflow-y-auto">
+        <div className="p-4 space-y-5 flex-1 overflow-y-auto">
           {navItems.map((group, gIdx) => (
             <div key={gIdx} className="space-y-1.5">
-              <p className="px-3 text-[10px] font-extrabold tracking-wider uppercase text-muted/70">
+              <p className="px-3 text-[10px] font-bold tracking-wider uppercase text-muted">
                 {group.group}
               </p>
               <div className="space-y-1">
@@ -429,15 +429,15 @@ export default function AdminDashboard() {
                     <button
                       key={item.id}
                       onClick={() => handleTabSelect(item.id)}
-                      className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-left transition-all group cursor-pointer ${isActive
-                        ? 'bg-warm-indigo text-white shadow-md shadow-indigo-900/20 font-bold'
-                        : 'text-muted hover:text-primary hover:bg-gray-100/80 dark:hover:bg-gray-800/50'
+                      className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-left transition-all group cursor-pointer ${isActive
+                        ? 'bg-sage text-white shadow-xs font-bold'
+                        : 'text-muted hover:text-primary hover:bg-surface-secondary'
                         }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`p-2 rounded-xl transition-all ${isActive
-                          ? 'bg-white/15 text-gold-warm'
-                          : 'bg-gray-100 dark:bg-gray-800 text-muted group-hover:text-primary'
+                        <div className={`p-2 rounded-lg transition-all ${isActive
+                          ? 'bg-white/15 text-white'
+                          : 'bg-surface-secondary text-muted group-hover:text-primary'
                           }`}>
                           <Icon className="w-4 h-4" />
                         </div>

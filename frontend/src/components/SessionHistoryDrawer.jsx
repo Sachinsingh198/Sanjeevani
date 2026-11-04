@@ -81,12 +81,12 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-xs h-full bg-mist dark:bg-card text-primary shadow-2xl flex flex-col">
+      <div className="w-full max-w-xs h-full bg-surface border-l border-border-subtle text-primary shadow-card flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border-subtle">
           <h3 className="font-serif font-bold text-lg flex items-center gap-2">
-            <Clock className="w-4 h-4 text-gold-warm" /> {l('पिछला परामर्श इतिहास', 'Previous Consultations')}
+            <Clock className="w-4 h-4 text-forest" /> {l('पिछला परामर्श इतिहास', 'Previous Consultations')}
           </h3>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-muted cursor-pointer">
+          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-secondary cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -95,7 +95,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
           {loading && sessions.length === 0 ? (
             <SkeletonLoader variant="list-item" count={3} />
           ) : sessions.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-10">
+            <p className="text-sm text-secondary text-center py-10">
               {l('अभी तक कोई परामर्श रिकॉर्ड नहीं है।', 'No consultation records found yet.')}
             </p>
           ) : (
@@ -111,31 +111,31 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
                   }
                   onClose();
                 }}
-                className="bg-card dark:bg-card/80 rounded-2xl p-3.5 border border-border-subtle group hover:border-sage/40 transition-all cursor-pointer"
+                className="clean-card-interactive p-3.5 border border-border-subtle group transition-all cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-1">
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full text-white ${
-                      s.tier === 'Red' ? 'bg-rose-soft' : s.tier === 'Yellow' ? 'bg-gold-warm text-primary' : 'bg-sage'
+                      s.tier === 'Red' ? 'bg-emergency' : s.tier === 'Yellow' ? 'bg-warning text-white' : 'bg-forest'
                     }`}
                   >
                     {s.tier}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-muted">
+                    <span className="text-[10px] text-secondary">
                       {s.updatedAt ? toEnglishDigits(new Date(s.updatedAt).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short' })) : ''}
                     </span>
                     <button
                       type="button"
                       onClick={(e) => handleDeleteItem(s.conversationId, e)}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-secondary hover:text-emergency hover:bg-emergency/10 transition-all cursor-pointer"
                       title={l('हटाएं', 'Delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-                <p className="text-xs text-primary dark:text-gray-200 leading-snug">{s.summary}</p>
+                <p className="text-xs text-primary leading-snug">{s.summary}</p>
               </div>
             ))
           )}
@@ -145,7 +145,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
           <div className="p-4 border-t border-border-subtle">
             <button
               onClick={handleClearAll}
-              className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 py-2.5 rounded-xl transition-colors cursor-pointer"
+              className="btn-secondary w-full flex items-center justify-center gap-1.5 text-xs text-emergency hover:text-emergency py-2.5 rounded-xl transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" /> {l('इतिहास साफ करें', 'Clear History')}
             </button>

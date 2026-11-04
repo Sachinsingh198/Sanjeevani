@@ -133,16 +133,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative overflow-hidden transition-colors duration-300">
-
-      {/* Ambient Fluid Glows (Apple Alpenglow) */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[450px] bg-gradient-to-tr from-sage/20 via-gold-warm/15 to-transparent rounded-full blur-[100px] pointer-events-none animate-ambient-glow" />
-      <div className="absolute bottom-10 right-1/4 w-[380px] h-[380px] bg-emerald-500/10 rounded-full blur-[90px] pointer-events-none" />
-
-      {/* Mountain Contour Background */}
-      <div className="absolute top-10 left-0 right-0 pointer-events-none opacity-20 dark:opacity-10 z-0">
-        <MountainRidge tone="pine" className="w-full h-44 object-cover" />
-      </div>
+    <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative transition-colors duration-300">
 
       <div className="w-full max-w-md relative z-10 space-y-4">
 
@@ -150,65 +141,49 @@ export default function Login() {
         <div className="text-left px-1">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all liquid-glass-subtle px-3 py-1.5 rounded-full"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all px-3 py-1.5 rounded-full hover:bg-surface"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Home Par Wapas</span>
           </Link>
         </div>
 
-        {/* Main Floating Liquid Glass Window */}
-        <div className="liquid-glass rounded-[32px] p-6 sm:p-8 shadow-2xl relative overflow-hidden border border-white/60 dark:border-white/10">
-
-          {/* macOS Traffic Lights Header */}
-          <div className="flex items-center justify-between pb-5 border-b border-black/[0.05] dark:border-white/[0.08] mb-6">
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full mac-traffic-red inline-block shadow-xs" />
-              <span className="w-3 h-3 rounded-full mac-traffic-yellow inline-block shadow-xs" />
-              <span className="w-3 h-3 rounded-full mac-traffic-green inline-block shadow-xs" />
-            </div>
-            <div className="text-[11px] font-mono tracking-wider uppercase text-muted font-semibold flex items-center gap-1.5">
-              <Leaf className="w-3 h-3 text-sage" />
-              <span>Sanjeevani Access</span>
-            </div>
-            <div className="w-12 text-right">
-              <span className="w-2 h-2 rounded-full bg-sage inline-block animate-pulse" />
-            </div>
-          </div>
+        {/* Main Clean Card Window */}
+        <div className="clean-card p-6 sm:p-8 shadow-card space-y-5">
 
           {/* Brand Header */}
-          <div className="text-center mb-6">
-            <div className="inline-block mb-3 animate-slow-float">
-              <SanjeevaniOrb state="idle" size={54} />
+          <div className="text-center">
+            <div className="inline-block mb-2">
+              <SanjeevaniOrb state="idle" size={48} />
             </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
+            <h1 className="font-serif text-2xl font-bold text-primary tracking-tight">
               Sanjeevani Login
             </h1>
-            <p className="text-xs sm:text-sm text-muted mt-1">
+            <p className="text-xs text-muted mt-1">
               Apne surakshit parivar khate mein pravesh karein
             </p>
           </div>
 
-          {/* Demo Credentials Box: macOS Segmented Controls */}
-          <div className="liquid-glass-subtle rounded-2xl p-3 mb-6 space-y-2.5">
+          {/* Demo Credentials Box */}
+          <div className="bg-surface-secondary rounded-xl p-3 space-y-2 border border-border-subtle">
             <div className="flex items-center justify-between px-1">
-              <p className="text-[10px] font-bold text-gold-warm uppercase tracking-wider flex items-center gap-1.5">
-                <KeyRound className="w-3 h-3" />
-                Demo Credentials
+              <p className="text-[10px] font-bold text-muted uppercase tracking-wider flex items-center gap-1.5">
+                <KeyRound className="w-3 h-3 text-sage" />
+                Quick Demo Fill
               </p>
               <button
                 type="button"
                 onClick={() => handleQuickFill('admin')}
-                className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage hover:bg-sage/25 border border-sage/30 transition-all cursor-pointer flex items-center gap-1"
+                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sage/10 text-sage hover:bg-sage/20 transition-all cursor-pointer"
               >
-                <span>⚡ Fill Admin</span>
+                Admin Fill
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleQuickFill('patient')}
-                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/50 dark:bg-white/5 hover:bg-sage/15 border border-black/[0.04] dark:border-white/10 text-primary transition-all cursor-pointer active:scale-95"
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface hover:border-sage/40 border border-border-subtle text-primary transition-all cursor-pointer min-h-[48px]"
               >
                 <User className="w-4 h-4 text-sage mb-0.5" />
                 <span className="text-[11px] font-bold leading-tight">Mitra</span>
@@ -217,19 +192,19 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() => handleQuickFill('asha')}
-                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/50 dark:bg-white/5 hover:bg-gold-warm/20 border border-black/[0.04] dark:border-white/10 text-primary transition-all cursor-pointer active:scale-95"
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface hover:border-sage/40 border border-border-subtle text-primary transition-all cursor-pointer min-h-[48px]"
               >
-                <Users className="w-4 h-4 text-gold-warm mb-0.5" />
+                <Users className="w-4 h-4 text-sage mb-0.5" />
                 <span className="text-[11px] font-bold leading-tight">ASHA</span>
                 <span className="text-[9px] text-muted">asha</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickFill('admin')}
-                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-white/50 dark:bg-white/5 hover:bg-indigo-500/20 border border-black/[0.04] dark:border-white/10 text-primary transition-all cursor-pointer active:scale-95"
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface hover:border-sage/40 border border-border-subtle text-primary transition-all cursor-pointer min-h-[48px]"
               >
-                <Shield className="w-4 h-4 text-primary mb-0.5" />
-                <span className="text-[11px] font-bold leading-tight">PHC Admin</span>
+                <Shield className="w-4 h-4 text-sage mb-0.5" />
+                <span className="text-[11px] font-bold leading-tight">Admin</span>
                 <span className="text-[9px] text-muted">admin</span>
               </button>
             </div>
@@ -238,41 +213,39 @@ export default function Login() {
           {/* Login Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <div className="flex items-center justify-between mb-1.5 px-0.5">
+              <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-semibold text-primary">
                   Username, Gmail, ya Mobile Number
                 </label>
                 <button
                   type="button"
                   onClick={() => handleExplainField('phone')}
-                  className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] text-sage hover:underline cursor-pointer"
                   title="Aawaz mein sunein"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   <span>सुनें</span>
                 </button>
               </div>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. sachin_singh, name@gmail.com, ya 9876543210"
-                  className="w-full bg-white/60 dark:bg-slate-900/60 backdrop-blur-md text-primary border border-black/10 dark:border-white/10 rounded-2xl px-4 py-3.5 text-sm focus:outline-none focus:border-sage focus:ring-4 focus:ring-sage/15 transition-all shadow-inner"
-                  autoFocus
-                  required
-                />
-              </div>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. sachin_singh, name@gmail.com, ya 9876543210"
+                className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
+                autoFocus
+                required
+              />
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5 px-0.5">
+              <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-2">
                   <label className="block text-xs font-semibold text-primary">Password</label>
                   <button
                     type="button"
                     onClick={() => handleExplainField('password')}
-                    className="inline-flex items-center gap-1 text-[11px] text-sage dark:text-booti-glow hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] text-sage hover:underline cursor-pointer"
                     title="Aawaz mein sunein"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
@@ -282,7 +255,7 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowResetModal(true)}
-                  className="text-[11px] text-sage dark:text-booti-glow font-medium hover:underline cursor-pointer"
+                  className="text-[11px] text-sage font-medium hover:underline cursor-pointer"
                 >
                   Password bhool gaye?
                 </button>
@@ -293,7 +266,7 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Password darz karein"
-                  className="w-full bg-white/60 dark:bg-slate-900/60 backdrop-blur-md text-primary border border-black/10 dark:border-white/10 rounded-2xl px-4 py-3.5 text-sm pr-11 focus:outline-none focus:border-sage focus:ring-4 focus:ring-sage/15 transition-all shadow-inner"
+                  className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm pr-11 focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
                   required
                 />
                 <button
@@ -310,7 +283,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading || !phone.trim() || !password.trim()}
-              className="apple-gloss-btn w-full bg-sage hover:bg-sage/90 text-white font-bold py-3.5 rounded-2xl shadow-lg transition-all disabled:opacity-50 text-sm flex items-center justify-center gap-2 cursor-pointer mt-2"
+              className="btn-primary w-full min-h-[48px] py-3.5 text-sm flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-50"
             >
               {loading ? (
                 <>
@@ -326,9 +299,9 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="text-center text-xs text-muted mt-6">
+          <p className="text-center text-xs text-muted pt-2">
             Sanjeevani par naye hain?{' '}
-            <Link to="/register" className="text-sage dark:text-booti-glow font-bold hover:underline">
+            <Link to="/register" className="text-sage font-bold hover:underline">
               Naya khata banayein (Register)
             </Link>
           </p>
@@ -336,20 +309,20 @@ export default function Login() {
 
         {/* Password Reset Modal (2-Step OTP Authentication) */}
         {showResetModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fadeIn">
-            <div className="liquid-glass w-full max-w-md rounded-[32px] p-6 sm:p-7 shadow-2xl border border-white/60 dark:border-white/10 space-y-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+            <div className="clean-card w-full max-w-md p-6 sm:p-7 shadow-2xl border border-border-subtle space-y-4">
 
-              <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+              <div className="flex items-center justify-between pb-2 border-b border-border-subtle">
                 <div className="flex items-center gap-2 text-primary">
-                  <div className="p-2 rounded-xl bg-sage/10 dark:bg-sage/20 text-sage dark:text-booti-glow">
+                  <div className="p-2 rounded-xl bg-sage/10 text-sage">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
                     <h3 className="font-serif font-bold text-base sm:text-lg">Reset Password with OTP</h3>
-                    <p className="text-[11px] text-muted dark:text-muted">Surakshit Password Punarsthapana</p>
+                    <p className="text-[11px] text-muted">Surakshit Password Punarsthapana</p>
                   </div>
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-secondary text-muted">
                   Kadam {resetStep}/2
                 </span>
               </div>
@@ -357,7 +330,7 @@ export default function Login() {
               {resetStep === 1 ? (
                 /* Step 1: Enter Username / Gmail / Mobile */
                 <form onSubmit={handleSendResetOtp} className="space-y-4">
-                  <p className="text-xs text-muted dark:text-muted leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     Apna registered Username, Gmail ya 10-digit Mobile Number darz karein. Hum turant aapko ek surakshit 6-digit OTP code bhejenge.
                   </p>
 
@@ -369,16 +342,16 @@ export default function Login() {
                       placeholder="e.g. sachin.singh@gmail.com ya 9876543210"
                       required
                       autoFocus
-                      className="w-full bg-white dark:bg-[#1E2A43] border border-gray-300 dark:border-gray-700 rounded-2xl pl-10 pr-3.5 py-3 text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                      className="w-full bg-surface border border-border-subtle rounded-xl pl-10 pr-3.5 py-3 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
                     />
-                    <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Mail className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
 
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="submit"
                       disabled={sendingOtp || !resetTarget.trim()}
-                      className="touch-target flex-1 bg-sage hover:bg-sage/90 text-white text-xs font-bold py-3 rounded-2xl transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                      className="btn-primary flex-1 min-h-[48px] text-xs font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       {sendingOtp ? (
                         <>
@@ -398,7 +371,7 @@ export default function Login() {
                         setShowResetModal(false);
                         setResetTarget('');
                       }}
-                      className="touch-target px-4 py-3 text-xs text-muted dark:text-muted hover:text-primary cursor-pointer"
+                      className="btn-secondary min-h-[48px] px-4 py-3 text-xs cursor-pointer"
                     >
                       Radd (Cancel)
                     </button>
@@ -407,7 +380,7 @@ export default function Login() {
               ) : (
                 /* Step 2: Enter OTP & New Password */
                 <form onSubmit={handleResetSubmit} className="space-y-4">
-                  <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
+                  <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5">
                     <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <div className="space-y-1">
                       <p className="font-semibold">OTP safalta se bhej diya gaya hai!</p>
@@ -418,12 +391,12 @@ export default function Login() {
                   </div>
 
                   {devOtpHint && (
-                    <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between">
+                    <div className="bg-warning/10 border border-warning/20 rounded-xl p-2.5 text-xs text-warning flex items-center justify-between">
                       <span className="text-[11px] font-medium">Dev Mode OTP: <strong className="tracking-widest font-mono text-sm">{devOtpHint}</strong></span>
                       <button
                         type="button"
                         onClick={() => setResetOtp(devOtpHint)}
-                        className="text-[10px] bg-amber-200 dark:bg-amber-800 px-2 py-0.5 rounded font-bold hover:opacity-80"
+                        className="text-[10px] bg-warning/20 text-warning px-2 py-0.5 rounded-lg font-bold hover:bg-warning/30 transition-colors"
                       >
                         Auto-fill
                       </button>
@@ -443,7 +416,7 @@ export default function Login() {
                       placeholder="123456"
                       required
                       autoFocus
-                      className="w-full bg-white dark:bg-[#1E2A43] border border-gray-300 dark:border-gray-700 rounded-2xl px-4 py-3 text-base text-center font-mono tracking-widest text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                      className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-base text-center font-mono tracking-widest text-primary focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
                     />
                   </div>
 
@@ -458,15 +431,15 @@ export default function Login() {
                       placeholder="Naya surakshit password"
                       required
                       minLength={6}
-                      className="w-full bg-white dark:bg-[#1E2A43] border border-gray-300 dark:border-gray-700 rounded-2xl px-4 py-3 text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                      className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-3 text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
                     />
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-muted dark:text-muted pt-1">
+                  <div className="flex items-center justify-between text-[11px] text-muted pt-1">
                     <button
                       type="button"
                       onClick={() => setResetStep(1)}
-                      className="hover:underline flex items-center gap-1 cursor-pointer"
+                      className="hover:underline flex items-center gap-1 cursor-pointer text-muted hover:text-primary"
                     >
                       <ArrowLeft className="w-3 h-3" /> Contact Badlein
                     </button>
@@ -474,7 +447,7 @@ export default function Login() {
                       type="button"
                       disabled={sendingOtp}
                       onClick={handleSendResetOtp}
-                      className="hover:underline text-sage dark:text-booti-glow font-semibold flex items-center gap-1 cursor-pointer"
+                      className="hover:underline text-sage font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <RefreshCw className={`w-3 h-3 ${sendingOtp ? 'animate-spin' : ''}`} />
                       OTP Dobara Bhejein
@@ -485,7 +458,7 @@ export default function Login() {
                     <button
                       type="submit"
                       disabled={resetting || resetOtp.length !== 6 || newPass.length < 6}
-                      className="touch-target flex-1 bg-sage hover:bg-sage/90 text-white text-xs font-bold py-3 rounded-2xl transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                      className="btn-primary flex-1 min-h-[48px] text-xs font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       {resetting ? (
                         <>
@@ -508,7 +481,7 @@ export default function Login() {
                         setResetOtp('');
                         setNewPass('');
                       }}
-                      className="touch-target px-3.5 py-3 text-xs text-muted dark:text-muted hover:text-primary cursor-pointer"
+                      className="btn-secondary min-h-[48px] px-4 py-3 text-xs font-semibold cursor-pointer"
                     >
                       Radd
                     </button>

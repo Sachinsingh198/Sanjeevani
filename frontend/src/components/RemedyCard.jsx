@@ -156,10 +156,10 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
   };
 
   return (
-    <div className="w-full bg-surface/90 text-primary rounded-2xl border border-sage/30 shadow-sm overflow-hidden transition-all my-2.5">
+    <div className="w-full bg-surface text-primary rounded-2xl border border-border-subtle shadow-card overflow-hidden transition-all my-2.5">
       {/* ── MULTI-REMEDY TABS (If more than 1 remedy) ── */}
       {list.length > 1 && (
-        <div className="flex border-b border-sage/15 dark:border-gray-800 bg-mist/50 dark:bg-elevated p-1.5 gap-1.5">
+        <div className="flex border-b border-border-subtle bg-surface-secondary p-1.5 gap-1.5">
           {list.map((r, idx) => (
             <button
               key={idx}
@@ -170,7 +170,7 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
                 setIsSpeaking(false);
               }}
               className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${activeTab === idx
-                  ? 'bg-card text-sage dark:text-booti-glow shadow-xs border border-sage/30'
+                  ? 'bg-surface text-sage dark:text-booti-glow shadow-xs border border-sage/30'
                   : 'text-muted hover:text-primary'
                 }`}
             >
@@ -182,9 +182,9 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
       )}
 
       {/* ── CARD HEADER ── */}
-      <div className="p-3.5 sm:p-4 bg-gradient-to-r from-sage/10 via-sage/5 to-transparent border-b border-sage/15 dark:border-gray-800/80 flex items-start justify-between gap-3">
+      <div className="p-3.5 sm:p-4 bg-surface-secondary border-b border-border-subtle flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-sage/20 dark:bg-sage/30 flex items-center justify-center text-sage dark:text-booti-glow shrink-0 shadow-xs mt-0.5">
+          <div className="w-9 h-9 rounded-xl bg-sage-light text-sage flex items-center justify-center shrink-0 shadow-xs mt-0.5">
             <Leaf className="w-5 h-5" />
           </div>
           <div className="min-w-0">
@@ -192,8 +192,8 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
               <h3 className="font-serif text-base sm:text-lg font-bold text-primary leading-snug">
                 {remedyName}
               </h3>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300/50">
-                <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sage-light text-sage text-[10px] font-bold border border-sage/20">
+                <ShieldCheck className="w-3 h-3 text-sage" />
                 <span>{l('आयुष प्रमाणित', 'AYUSH Verified')}</span>
               </span>
             </div>
@@ -209,21 +209,21 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
         <button
           type="button"
           onClick={handleVoiceToggle}
-          className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${isSpeaking
-              ? 'bg-rose-soft text-white border-rose-soft shadow-sm animate-pulse'
-              : 'bg-card text-sage dark:text-booti-glow hover:bg-sage/10 border-sage/25 shadow-xs'
+          className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border min-h-[44px] ${isSpeaking
+              ? 'bg-rose-soft text-white border-rose-soft shadow-xs animate-pulse'
+              : 'bg-surface text-sage hover:bg-surface-secondary border-border-subtle shadow-xs'
             }`}
           title={isSpeaking ? l('आवाज़ रोकें', 'Stop Audio') : l('नुस्खा बोलकर सुनें', 'Listen Aloud')}
         >
           {isSpeaking ? (
             <>
-              <Square className="w-3.5 h-3.5 fill-current" />
+              <Square className="w-4 h-4 fill-current" />
               <span>{l('रोकें', 'Stop')}</span>
             </>
           ) : (
             <>
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{l('सुनें', 'Listen')}</span>
+              <Volume2 className="w-4 h-4" />
+              <span>{l('बोलकर सुनें', 'Listen')}</span>
             </>
           )}
         </button>
@@ -232,23 +232,23 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
       <div className="p-3.5 sm:p-4 space-y-3.5">
         {/* ── 1. INGREDIENTS SHELF ── */}
         <div>
-          <div className="text-[11px] font-extrabold text-muted uppercase tracking-wider mb-2 flex items-center gap-1.5">
+          <div className="text-xs font-extrabold text-muted uppercase tracking-wider mb-2 flex items-center gap-1.5">
             <span>🌿</span> {l('ज़रूरी सामग्री:', 'Key Ingredients:')}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {ingredients.map((item, idx) => (
               <div
                 key={idx}
-                className="p-2 rounded-xl bg-card border border-sage/15 flex items-center gap-2"
+                className="p-2.5 rounded-xl bg-card border border-sage/15 flex items-center gap-2"
               >
-                <span className="text-xl shrink-0" role="img" aria-label={item.nameHi}>
+                <span className="text-2xl shrink-0" role="img" aria-label={item.nameHi}>
                   {item.icon}
                 </span>
                 <div className="min-w-0 leading-tight">
-                  <div className="font-bold text-xs text-primary truncate">
+                  <div className="font-bold text-xs sm:text-sm text-primary truncate">
                     {item.nameHi}
                   </div>
-                  <div className="text-[10px] text-muted font-medium truncate">
+                  <div className="text-xs text-muted font-medium truncate mt-0.5">
                     {item.amount}
                   </div>
                 </div>
@@ -259,24 +259,24 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
 
         {/* ── 2. PREPARATION METHOD (Numbered Steps) ── */}
         <div>
-          <div className="text-[11px] font-extrabold text-muted uppercase tracking-wider mb-2 flex items-center justify-between">
+          <div className="text-xs font-extrabold text-muted uppercase tracking-wider mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5"><span>🥣</span> {l('बनाने की सरल विधि:', 'Simple Preparation Method:')}</span>
             <button
               type="button"
               onClick={handleVoiceToggle}
-              className="text-[11px] font-bold text-sage dark:text-booti-glow flex items-center gap-1 hover:underline cursor-pointer"
+              className="text-xs font-bold text-sage dark:text-booti-glow flex items-center gap-1 hover:underline cursor-pointer"
             >
-              <Volume2 className="w-3 h-3" />
+              <Volume2 className="w-3.5 h-3.5" />
               <span>{isSpeaking ? l('⏹️ रोकें', '⏹️ Stop') : l('🔊 हिंदी में सुनें', '🔊 Listen in Hindi')}</span>
             </button>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {steps.map((st, i) => (
               <div
                 key={i}
-                className="flex items-start gap-2.5 p-2.5 rounded-xl bg-card border border-sage/10 text-xs text-primary"
+                className="flex items-start gap-2.5 p-3 rounded-xl bg-card border border-sage/10 text-xs sm:text-sm text-primary"
               >
-                <span className="w-5 h-5 rounded-full bg-sage/15 text-sage dark:text-booti-glow font-extrabold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-6 h-6 rounded-full bg-sage/15 text-sage dark:text-booti-glow font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   {i + 1}
                 </span>
                 <p className="leading-relaxed font-medium">
@@ -288,9 +288,9 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
         </div>
 
         {/* ── 3. DOSAGE & CONSUMPTION BANNER ── */}
-        <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
+        <div className="flex items-center justify-between gap-2.5 p-3 sm:p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs sm:text-sm">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/20 flex items-center justify-center shrink-0 text-emerald-700 dark:text-emerald-300">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center shrink-0 text-emerald-700 dark:text-emerald-300">
               <Clock className="w-4 h-4" />
             </div>
             <div className="min-w-0">
@@ -305,17 +305,17 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
           <button
             type="button"
             onClick={handleVoiceToggle}
-            className="shrink-0 p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+            className="shrink-0 p-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
             title={l('खुराक सुनें', 'Listen to Dosage')}
           >
-            <Volume2 className="w-3.5 h-3.5" />
+            <Volume2 className="w-4 h-4" />
           </button>
         </div>
 
         {/* ── 4. SAFETY ADVISORY FOOTER ── */}
-        <div className="flex items-center gap-2 p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-900 dark:text-amber-200">
-          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-          <p className="text-[11px] leading-tight">
+        <div className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+          <p className="text-xs sm:text-sm leading-relaxed">
             <span className="font-bold">{l('ज़रूरी सलाह: ', 'Important Advisory: ')}</span>
             {l(
               '2 से 3 दिन में राहत न मिलने या तकलीफ़ बढ़ने पर 104 पर कॉल करें या नजदीकी PHC चिकित्सक से संपर्क करें।',

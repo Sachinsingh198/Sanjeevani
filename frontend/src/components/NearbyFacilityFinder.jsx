@@ -38,9 +38,9 @@ export default function NearbyFacilityFinder({ onClose }) {
   };
 
   return (
-    <div className="bg-white dark:bg-card rounded-3xl p-6 border border-sage/20 dark:border-gray-800 shadow-sm">
+    <div className="clean-card p-6 shadow-card">
       <div className="flex items-start gap-4">
-        <div className="w-12 h-12 rounded-2xl bg-sage/15 dark:bg-sage/25 flex items-center justify-center text-sage dark:text-booti-glow shrink-0">
+        <div className="w-12 h-12 rounded-xl bg-sage/10 text-sage flex items-center justify-center shrink-0">
           <MapPin className="w-6 h-6" />
         </div>
         <div className="flex-1">
@@ -49,7 +49,7 @@ export default function NearbyFacilityFinder({ onClose }) {
             {onClose && (
               <button 
                 onClick={onClose}
-                className="text-muted hover:text-primary text-xs font-semibold px-2.5 py-1 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="text-muted hover:text-primary text-xs font-semibold px-2.5 py-1 rounded-lg hover:bg-surface-secondary transition-colors cursor-pointer"
                 aria-label="Close modal"
               >
                 ✕
@@ -61,7 +61,7 @@ export default function NearbyFacilityFinder({ onClose }) {
           </p>
 
           {status === 'error' && (
-            <div className="flex items-start gap-2 mt-3 text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 px-3 py-2.5 rounded-xl">
+            <div className="flex items-start gap-2 mt-3 text-xs text-emergency bg-emergency/10 border border-emergency/20 px-3.5 py-2.5 rounded-xl">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
@@ -70,7 +70,7 @@ export default function NearbyFacilityFinder({ onClose }) {
           <button
             onClick={handleFind}
             disabled={status === 'locating'}
-            className="mt-4 touch-target inline-flex items-center gap-2 bg-sage hover:bg-sage/90 text-white text-sm font-bold px-5 py-3 rounded-2xl shadow-sm transition-all disabled:opacity-60 cursor-pointer"
+            className="mt-4 btn-primary min-h-[48px] px-5 py-3 rounded-xl text-sm font-bold shadow-xs transition-all disabled:opacity-60 cursor-pointer"
           >
             {status === 'locating' ? (
               <><Loader2 className="w-4 h-4 animate-spin" /> स्थान का पता लगा रहे हैं (Locating)…</>
