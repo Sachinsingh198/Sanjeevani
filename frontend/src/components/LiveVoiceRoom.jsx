@@ -9,9 +9,9 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 /* ─── Tier colour mapping ──────────────────────────────────────────────── */
 const TIER_COLOR = {
-  Green: { bg: 'bg-[#5A7855]/20', text: 'text-[#8ED14C]', dot: 'bg-[#8ED14C]' },
-  Yellow: { bg: 'bg-[#D4A359]/20', text: 'text-[#D4A359]', dot: 'bg-[#D4A359]' },
-  Red: { bg: 'bg-[#B85042]/25', text: 'text-[#FF7878]', dot: 'bg-[#B85042]' },
+  Green: { bg: 'bg-forest/20', text: 'text-forest', dot: 'bg-forest' },
+  Yellow: { bg: 'bg-warning/20', text: 'text-warning', dot: 'bg-warning' },
+  Red: { bg: 'bg-emergency/25', text: 'text-emergency', dot: 'bg-emergency' },
 };
 
 const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aap kaisa mehsoos kar rahe hain? Baat karein…';
@@ -626,7 +626,7 @@ export default function LiveVoiceRoom({ onClose }) {
             <h2 className="font-serif font-bold text-white text-sm sm:text-base leading-tight tracking-wide flex items-center gap-2">
               Dr. Sanjeevani Live
             </h2>
-            <p className="text-[10px] text-white/50 hidden sm:block">Hands-Free Neural Voice Consultation</p>
+            <p className="text-xs text-white/50 hidden sm:block">Hands-Free Neural Voice Consultation</p>
           </div>
         </div>
 
@@ -647,7 +647,7 @@ export default function LiveVoiceRoom({ onClose }) {
           <button
             type="button"
             onClick={() => setSttLangOverride(prev => (prev === 'en-IN' || (!prev && detectedLanguage === 'english')) ? 'hi-IN' : 'en-IN')}
-            className="px-2.5 py-1 rounded-full text-[11px] font-bold border border-white/20 bg-white/10 hover:bg-white/20 text-white/90 transition-all flex items-center gap-1 shadow-sm"
+            className="px-2.5 py-1 rounded-full text-xs font-bold border border-white/20 bg-white/10 hover:bg-white/20 text-white/90 transition-all flex items-center gap-1 shadow-sm"
             title="Aawaaz ki bhasha badlein (Hindi / English)"
           >
             🎙️ {effectiveLang === 'en-IN' ? 'EN' : 'HI'}
@@ -660,7 +660,7 @@ export default function LiveVoiceRoom({ onClose }) {
       </header>
 
       {/* ── CENTRAL HERO & CONVERSATION AREA ───────────────────────── */}
-      <main className="flex-1 flex flex-col items-center justify-center px-4 py-2 sm:py-3 min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-2 sm:py-3 min-h-0 overflow-hidden">
 
         <div className="w-full max-w-md sm:max-w-lg flex flex-col items-center">
 
@@ -673,7 +673,7 @@ export default function LiveVoiceRoom({ onClose }) {
               </div>
               <button
                 onClick={startListening}
-                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-black font-bold text-[11px] transition-colors shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-black font-bold text-xs transition-colors shrink-0"
               >
                 Mic Chalu Karein
               </button>
@@ -701,22 +701,26 @@ export default function LiveVoiceRoom({ onClose }) {
             {/* Pulsing Ripple Halo */}
             <div
               className={`absolute rounded-full border-2 transition-all duration-700 pointer-events-none ${convState === 'listening'
-                  ? 'w-48 h-48 sm:w-56 sm:h-56 border-[#D4A359]/60 animate-ping'
+                  ? 'w-48 h-48 sm:w-56 sm:h-56 border-gold-warm/60 animate-ping'
                   : convState === 'speaking'
-                    ? 'w-48 h-48 sm:w-56 sm:h-56 border-[#8ED14C]/50 animate-ping'
+                    ? 'w-48 h-48 sm:w-56 sm:h-56 border-forest/50 animate-ping'
                     : 'w-40 h-40 border-white/10'
                 }`}
             />
 
-            {/* Majestic Sanjeevani Orb */}
-            <SanjeevaniOrb state={convState === 'idle' ? 'idle' : convState} size={128} />
+            {/* Majestic Living Sanjeevani Orb */}
+            <SanjeevaniOrb
+              state={convState === 'idle' ? 'idle' : convState}
+              size={136}
+              amplitude={convState === 'speaking' ? 0.65 : convState === 'listening' ? 0.35 : 0}
+            />
 
             {/* Mic / Volume State Badge */}
             <div className="absolute -bottom-2.5 flex items-center justify-center shadow-xl">
               <div className={`w-9 h-9 rounded-full flex items-center justify-center border-2 border-[#09121A] transition-all ${convState === 'listening'
-                  ? 'bg-[#D4A359] text-[#1E2A43] shadow-[0_0_20px_rgba(212,163,89,0.7)] scale-110'
+                  ? 'bg-gold-warm text-[#1E2A43] shadow-[0_0_20px_rgba(212,163,89,0.7)] scale-110'
                   : convState === 'speaking'
-                    ? 'bg-[#5A7855] text-white shadow-[0_0_20px_rgba(90,120,85,0.7)]'
+                    ? 'bg-forest text-white shadow-[0_0_20px_rgba(27,77,62,0.7)]'
                     : convState === 'thinking'
                       ? 'bg-[#2E4057] text-white animate-spin'
                       : 'bg-white/15 text-white/70'
@@ -740,17 +744,39 @@ export default function LiveVoiceRoom({ onClose }) {
             <span className={`w-1 rounded-full bg-gradient-to-t from-sage to-emerald-400 transition-all ${convState === 'speaking' || convState === 'listening' ? 'animate-wave-1' : 'h-2 opacity-30'}`} />
           </div>
 
-          {/* Agent Status Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/80 border border-white/20 shadow-md mb-3">
-            <span className={`w-2.5 h-2.5 rounded-full ${convState === 'listening' ? 'bg-gold-warm animate-ping' : convState === 'speaking' ? 'bg-[#8ED14C] animate-pulse' : 'bg-sage'}`} />
-            <span className="text-xs sm:text-sm font-bold tracking-wide text-white/95">
-              {convState === 'listening'
-                ? l('सुन रहा हूँ… कृपया बोलिए 🎙️', 'AI Agent Listening… 🎙️', 'Sun raha hoon... 🎙️')
+          {/* Explicit Clinical Turn-Taking Status Banner */}
+          <div
+            className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full border shadow-lg mb-3 transition-all duration-300 ${
+              convState === 'listening'
+                ? 'bg-emerald-950/90 border-emerald-400/60 text-emerald-200 ring-2 ring-emerald-500/20'
                 : convState === 'thinking'
-                ? l('डॉ. संजीवनी समझ रही हैं… 💭', 'Clinical Triage & Assessment… 💭', 'Dr. Sanjeevani samajh rahi hain... 💭')
+                ? 'bg-amber-950/90 border-amber-400/60 text-amber-200 ring-2 ring-amber-500/20'
                 : convState === 'speaking'
-                ? l('डॉ. संजीवनी बोल रही हैं… 🔊', 'Dr. Sanjeevani Speaking… 🔊', 'Dr. Sanjeevani bol rahi hain... 🔊')
-                : l('बातचीत के लिए तैयार ✅', 'Dr. Sanjeevani Ready ✅', 'Taiyar hain ✅')}
+                ? 'bg-sky-950/90 border-sky-400/60 text-sky-200 ring-2 ring-sky-500/20'
+                : 'bg-slate-900/90 border-white/20 text-white/95'
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              className={`w-3 h-3 rounded-full shrink-0 ${
+                convState === 'listening'
+                  ? 'bg-emerald-400 animate-ping'
+                  : convState === 'thinking'
+                  ? 'bg-amber-400 animate-pulse'
+                  : convState === 'speaking'
+                  ? 'bg-sky-400 animate-bounce'
+                  : 'bg-sage'
+              }`}
+            />
+            <span className="text-xs sm:text-sm font-bold tracking-wide">
+              {convState === 'listening'
+                ? l('🟢 सुन रहे हैं... कृपया बोलें 🎙️', '🟢 Listening... Please speak freely 🎙️', '🟢 Sun rahe hain... Kripya bolein 🎙️')
+                : convState === 'thinking'
+                ? l('🟡 डॉक्टर सोच रहे हैं... (विश्लेषण जारी) 💭', '🟡 Doctor Analyzing Symptoms... 💭', '🟡 Dr. Soch rahe hain... 💭')
+                : convState === 'speaking'
+                ? l('🔵 डॉक्टर संजीवनी बोल रही हैं... 🔊', '🔵 Dr. Sanjeevani Speaking Guidance... 🔊', '🔵 Dr. Sanjeevani bol rahi hain... 🔊')
+                : l('⚪ बातचीत के लिए तैयार (बोलें या बटन दबाएं) ✅', '⚪ Ready to listen (Speak or tap mic) ✅', '⚪ Taiyar hain ✅')}
             </span>
           </div>
 
@@ -759,7 +785,7 @@ export default function LiveVoiceRoom({ onClose }) {
             <h3 className="font-serif text-white text-base sm:text-lg md:text-xl font-bold leading-tight tracking-wide drop-shadow-sm">
               {statusLabel}
             </h3>
-            <p className="text-white/60 text-[11px] sm:text-xs mt-0.5 font-medium">
+            <p className="text-white/60 text-xs sm:text-xs mt-0.5 font-medium">
               {statusHint}
             </p>
           </div>
@@ -798,7 +824,7 @@ export default function LiveVoiceRoom({ onClose }) {
                       updateConvState('idle');
                       setIsTextExpanded(true);
                     }}
-                    className="px-2.5 py-0.5 rounded-full bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 text-[10px] font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer border border-amber-500/40"
+                    className="px-2.5 py-0.5 rounded-full bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer border border-amber-500/40"
                     title="Awaaz rokein aur screen par padhein"
                   >
                     <VolumeX className="w-3 h-3 text-amber-400" />
@@ -812,7 +838,7 @@ export default function LiveVoiceRoom({ onClose }) {
                         const voiceText = latestVoiceTextRef.current || latestReply;
                         playVoiceAudio(latestAudioRef.current?.base64, latestAudioRef.current?.format, voiceText);
                       }}
-                      className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[#8ED14C] text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[#8ED14C] text-xs font-bold flex items-center gap-1 transition-all cursor-pointer"
                       title="Awaaz me sunein"
                     >
                       <Volume2 className="w-3 h-3" />
@@ -821,7 +847,7 @@ export default function LiveVoiceRoom({ onClose }) {
                     <button
                       type="button"
                       onClick={() => setIsTextExpanded(p => !p)}
-                      className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 text-[10px] font-semibold flex items-center gap-1 transition-all cursor-pointer"
+                      className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
                       title="Pura nuskha padhein"
                     >
                       <BookOpen className="w-3 h-3" />
@@ -829,7 +855,7 @@ export default function LiveVoiceRoom({ onClose }) {
                     </button>
                   </div>
                 ) : (
-                  <span className="text-[10px] text-white/50 font-mono">
+                  <span className="text-xs text-white/50 font-mono">
                     {convState === 'thinking' ? 'Generating Voice…' : 'Neural Voice'}
                   </span>
                 )}
@@ -901,15 +927,15 @@ export default function LiveVoiceRoom({ onClose }) {
           <div className="w-full mt-3 sm:mt-4 space-y-2">
             <button
               onClick={handleEndCall}
-              className="btn-emergency w-full max-w-xs mx-auto min-h-[48px] flex items-center justify-center gap-2.5 text-white py-3 px-5 rounded-2xl font-bold text-sm sm:text-base transition-all shadow-md cursor-pointer active:scale-95"
+              className="btn-emergency w-full max-w-xs mx-auto min-h-[52px] flex items-center justify-center gap-2.5 text-white py-3.5 px-6 rounded-2xl font-bold text-base transition-all shadow-md cursor-pointer active:scale-95"
             >
-              <PhoneOff className="w-4 h-4" />
+              <PhoneOff className="w-5 h-5" />
               <span>{l('कॉल समाप्त करें (बातचीत पूरी हुई)', 'End Call', 'Baat Khatam Karein')}</span>
             </button>
 
-            <div className="flex items-center justify-between px-2 text-xs text-white/60 max-w-xs mx-auto">
+            <div className="flex items-center justify-between px-2 text-xs text-white/70 max-w-xs mx-auto font-medium">
               <span>{l('हाथ-मुक्त परामर्श सक्रिय', 'Hands-free mode active', 'Haath-mukt sakriya')}</span>
-              <a href="tel:108" className="text-rose-300 hover:text-white font-bold underline transition-colors">
+              <a href="tel:108" className="text-emergency font-bold underline transition-colors">
                 {l('🚨 108 एम्बुलेंस', '🚨 108 Ambulance')}
               </a>
             </div>
@@ -917,7 +943,7 @@ export default function LiveVoiceRoom({ onClose }) {
 
         </div>
 
-      </main>
+      </div>
 
       {/* ── Persistent Large Docked Call 108 Button for Emergency (Red Tier) ── */}
       {tier === 'Red' && (
@@ -928,7 +954,7 @@ export default function LiveVoiceRoom({ onClose }) {
               <p className="font-extrabold text-xs sm:text-sm uppercase tracking-wide leading-tight">
                 आपातकालीन चेतावनी • Critical Emergency Alert
               </p>
-              <p className="text-[11px] text-white/90 truncate">
+              <p className="text-xs text-white/90 truncate">
                 Immediate medical evaluation required. Keep patient comfortable & call 108.
               </p>
             </div>
@@ -944,7 +970,7 @@ export default function LiveVoiceRoom({ onClose }) {
       )}
 
       {/* Subtle Bottom Ambient Note */}
-      <footer className="shrink-0 py-2.5 text-center text-white/30 text-[11px]">
+      <footer className="shrink-0 py-2.5 text-center text-white/30 text-xs">
         Sanjeevani apne aap sunti aur bolti hai • Kisi bhi waqt bolkar ya Orb tap karke baat karein
       </footer>
     </div>

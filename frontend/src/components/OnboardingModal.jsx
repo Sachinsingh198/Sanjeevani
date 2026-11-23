@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { speakText } from '../api/voiceClient';
 import { useLanguage } from '../context/LanguageContext';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/Dialog';
 
 export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
   const [currentStep, setCurrentStep] = useState(0);
@@ -85,8 +86,6 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
     };
   }, [currentStep]);
 
-  if (!isOpen) return null;
-
   const stepData = ONBOARDING_STEPS[currentStep];
   const IconComponent = stepData.icon;
   const isLast = currentStep === ONBOARDING_STEPS.length - 1;
@@ -139,30 +138,16 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="onboarding-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn"
-    >
-      <div className="clean-card border border-border-subtle rounded-2xl max-w-md w-full shadow-card overflow-hidden flex flex-col transition-all duration-300">
-        
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleComplete(); }}>
+      <DialogContent className="max-w-md p-0 overflow-hidden" showClose={true} closeAriaLabel={l('बंद करें', 'Close', 'Band karein')}>
         {/* Header Bar */}
         <div className="flex items-center justify-between px-5 pt-4 pb-2 border-b border-border-subtle">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-forest animate-pulse" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-forest dark:text-sage">
+            <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
               {l('संजीवनी सहायक मार्गदर्शक', 'Sanjeevani Assistant Guide', 'Sanjeevani Sahayak Guide')}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={handleComplete}
-            aria-label={l('बंद करें', 'Close', 'Band karein')}
-            className="p-1.5 rounded-full text-secondary hover:text-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Step Progress Indicators */}
@@ -188,26 +173,26 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
             <IconComponent className="w-8 h-8" />
           </div>
 
-          <span className={`text-[10px] font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${stepData.borderColor} ${stepData.textColor} bg-surface mb-2`}>
+          <span className={`text-xs font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${stepData.borderColor} ${stepData.textColor} bg-surface mb-2`}>
             {stepData.badge}
           </span>
 
-          <h3 id="onboarding-modal-title" className="font-serif text-xl sm:text-2xl font-bold text-primary mb-1">
+          <DialogTitle className="font-serif text-xl sm:text-2xl font-bold text-primary mb-1">
             {stepData.title}
-          </h3>
+          </DialogTitle>
           <p className="text-xs text-secondary font-medium mb-3">
             {stepData.englishTitle}
           </p>
 
-          <p className="text-sm text-secondary leading-relaxed max-w-sm mb-2">
+          <DialogDescription className="text-sm text-secondary leading-relaxed max-w-sm mb-2">
             {stepData.desc}
-          </p>
+          </DialogDescription>
 
           {/* Voice Readout Button */}
           <button
             type="button"
             onClick={handleAudioReadout}
-            className={`mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+            className={`mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer min-h-[40px] ${
               isPlayingAudio
                 ? 'bg-forest text-white border-forest animate-pulse'
                 : 'bg-forest/10 text-forest dark:text-sage border-forest/20 hover:bg-forest/20'
@@ -233,7 +218,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
             <button
               type="button"
               onClick={handlePrev}
-              className="btn-secondary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+              className="btn-secondary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer min-h-[40px]"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>{l('पीछे', 'Previous', 'Peeche')}</span>
@@ -242,7 +227,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
             <button
               type="button"
               onClick={handleComplete}
-              className="text-xs font-medium text-secondary hover:text-primary underline underline-offset-2 cursor-pointer"
+              className="text-xs font-medium text-secondary hover:text-primary underline underline-offset-2 cursor-pointer min-h-[40px] flex items-center"
             >
               {l('छोड़ें', 'Skip', 'Chhodein')}
             </button>
@@ -251,7 +236,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
           <button
             type="button"
             onClick={handleNext}
-            className="btn-primary px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer"
+            className="btn-primary px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer min-h-[44px]"
           >
             <span>
               {isLast
@@ -261,8 +246,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
             {isLast ? <CheckCircle2 className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
           </button>
         </div>
-
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

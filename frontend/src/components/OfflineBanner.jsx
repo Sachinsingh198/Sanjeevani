@@ -92,14 +92,14 @@ export default function OfflineBanner() {
           <span className="leading-tight">
             <strong>ऑफ़लाइन मोड सक्रिय (Offline Mode Active):</strong> On-Device Clinical Triage, AYUSH Remedies & Eye Screening Enabled
             {pendingCounts.total > 0 && (
-              <span className="ml-2 bg-black/20 px-2 py-0.5 rounded-full text-[11px] font-mono">
+              <span className="ml-2 bg-black/20 px-2 py-0.5 rounded-full text-xs font-mono">
                 {pendingCounts.total} queued for auto-sync
               </span>
             )}
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] bg-white/10 px-2 py-1 rounded-lg">
+          <div className="hidden sm:flex items-center gap-1.5 text-xs bg-white/10 px-2 py-1 rounded-lg">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
             <span>Local Safe Engine</span>
           </div>

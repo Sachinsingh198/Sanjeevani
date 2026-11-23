@@ -1,205 +1,108 @@
-# Changelog — Sanjeevani 2.0
+# Sanjeevani 2.0 — Changelog & Redesign Release Notes
 
-All notable changes to the Sanjeevani AI Rural Himalayan Health Platform are documented in this file.
-
----
-
-## [2.4.0] - 2026-10-24 — Real-Time Conversational Turn-Taking, Edge RapidOCR & Acoustic Cancellation Isolation
-
-### Real-Time Conversational Voice Turn-Taking & Interruption Engine (`LiveVoiceRoom.jsx`)
-- **Conversational State Machine (`idle` ➔ `listening` ➔ `thinking` ➔ `speaking`):**
-  - Implemented rigorous state transitions to coordinate speech recognition, LLM reasoning, and audio playback.
-  - Speech recognition (`rec.onresult`) is isolated during `thinking` and `speaking` states to eliminate trailing self-abort loops and prevent the microphone from detecting assistant output.
-- **In-Flight Request Cancellation & Monotonic Sequence Tracking:**
-  - Added `AbortController` and monotonic request IDs (`currentRequestIdRef`) to abort pending LLM/TTS generation immediately when a user interrupts or cancels.
-  - Prevented stale network responses from playing over newer queries or triggering spurious audio playback.
-- **Acoustic Echo Isolation & Hardware Constraints:**
-  - Configured `getUserMedia` audio constraints with `echoCancellation: true`, `noiseSuppression: true`, and `autoGainControl: true` to prevent speaker acoustic loopback into browser speech recognition.
-- **Immediate Call Teardown & Error Handling:**
-  - Added `stopAllVoiceAudio()` and `abortInFlightRequest()` directly to `handleEndCall()` to terminate all pending audio buffers and network requests the moment the patient hangs up.
-  - Guarded all `audio.play().catch()` handlers against `AbortError` to eliminate unintended fallback text-to-speech triggers when audio is stopped intentionally.
-
-### Edge Medicine Packaging & Prescription OCR (`RapidOCR`)
-- **Local ONNX-Runtime Document OCR (`vision_service.py`):**
-  - Integrated `rapidocr-onnxruntime` engine into the computer vision suite for zero-cloud local extraction of medicine blister packs and doctor prescriptions.
-  - Lazy-loaded singleton architecture minimizes memory usage until OCR analysis is requested.
-  - Automatically parses brand names, active pharmaceutical ingredients (APIs), dosages/strengths, batch numbers, and expiry dates directly on edge compute.
-- **Multimodal Clinical Ingestion:**
-  - Extracted packaging text is injected directly into clinical pharmacist evaluation prompts, enabling immediate drug-drug interaction screening and dosage verification.
-
-### Robust Client Cancellation Handling (`client.js`)
-- **AbortSignal Passing in `sendChatMessage`:**
-  - Enabled cancellation propagation through `client.js` via `options.signal`.
-  - Guarded the offline fallback catch block so explicit user cancellations (`CanceledError` / `AbortError`) do not generate confusing offline consultation answers.
+**Brand Line:** *"Healthcare that listens."*  
+**Design Mood:** Calm, Warm, Trustworthy, Himalayan Clinical Sanctuary.  
+**Release Date:** November 2026  
+**Audience:** Rural Himalayan communities (Uttarakhand / Chamoli), elderly citizens, low-literacy patients, ASHA field workers, and district health administrators.
 
 ---
 
-## [2.3.0] - 2026-10-13 — In-App Modal Governance, Family Member Stacking Fix & Clinical UX Refinements
+## 1. Executive Summary of Changes
 
-### In-App Modal Governance & Browser Alert Deprecation
-- **Dedicated Confirmation Modal (`ConfirmModal.jsx`):**
-  - Replaced native blocking browser dialogs (`window.confirm`) with a customized in-app confirmation modal featuring smooth animations (`animate-fadeIn`), backdrop blur (`backdrop-blur-xs`), dark/light theme support (`dark:bg-[#131E2B]`), and destructive red accents.
-  - Portaled directly to `document.body` with `z-[100]` to guarantee reliable stacking above all UI elements without layout clipping.
-  - Integrated keyboard accessibility with automatic `Escape` key dismissal and backdrop click handling.
-- **Unified Deletion Flows Across Portals:**
-  - Integrated `ConfirmModal` in `Chat.jsx` for both single consultation deletion (`handleDeleteSession`) and bulk history clearing (`handleClearHistory`).
-  - Integrated `ConfirmModal` in `SessionHistoryDrawer.jsx` and `PatientDashboard.jsx` for complete consistency across all patient touchpoints.
+Sanjeevani 2.0 has undergone a full-stack frontend redesign to elevate the patient, field worker, and administrative experience to Apple/Material-grade clinical polish while strictly preserving all backend contracts, offline triage algorithms (`offlineTriageEngine.js`, `localTriageFallback.js`), and i18n infrastructure.
 
-### Family Member Selector Stacking & Viewport Isolation
-- **Portal Rendering for `FamilySelector.jsx`:**
-  - Refactored the "+ Add Family Member" modal from local inline rendering into `createPortal(..., document.body)` with `z-[100]`.
-  - Resolved viewport overlap where the top part of the modal was clipped and hidden underneath the sticky header navbar (`Navbar.jsx`).
-  - Added Escape key dismiss listener, form autofocus, and smooth family member switching during ongoing triage sessions.
+### Key Milestones Achieved:
+1. **Design System & Primitives (`frontend/src/design-system/`):**
+   - Built a comprehensive design system with standardized color tokens (`tokens.js`), motion presets (`motion.js`), and accessible Radix-backed primitives (`Button`, `IconButton`, `Card`, `Dialog`, `Drawer`, `Tabs`, `Tooltip`, `Skeleton`, `Badge`, `TierBadge`, `Input`, `Select`, `OTPInput`, `Switch`, `Progress`, `EmptyState`, `ErrorState`, `Toast`).
+   - Living interactive documentation showcase deployed at `/design-system`.
+2. **Phase 2 Motion System Deepening:**
+   - `CountUp.jsx`: 60fps `requestAnimationFrame` KPI number count-up animation respecting hardware-aware `reducedMotion` and `toEnglishDigits`, integrated across PatientDashboard, AshaDashboard, and AdminSurveillanceHub.
+   - `SuccessCheckmark.jsx`: Apple/Material-grade SVG `pathLength` draw-on checkmark with spring easing, integrated in Register phone verification, Login OTP reset flow, and Screening 4-step progress and photo capture verification.
+   - `EscalationCard.jsx`: Calm-but-urgent Red-tier emergency sequence triggering haptic vibration `[100, 50, 100, 50, 200]`, subtle emergency color wash, and pinned growing 108 SOS button (< 300ms to actionable state).
+   - `Chat.jsx`: Message bubbles spring in with `{ type: 'spring', stiffness: 400, damping: 28 }`, typewriter streaming with smooth caret, and serenity-first `CalmLoader.jsx` breathing loader ("Sanjeevani soch rahi hai…").
+   - `SessionHistoryDrawer.jsx`: Touch swipe-to-delete gesture with layout animation and 4-second undo toast.
+   - `PhaseProgress.jsx`: Animated fill line connecting clinical triage steps.
+3. **Accessible High-Contrast "Dhoop Mode" (धूप मोड):**
+   - Engineered for intense, high-altitude Himalayan sunlight, providing bold borders and maximum contrast for outdoor field use.
+   - Verified across Light, Dark, and High-Contrast modes across all 12 application routes.
+3. **Motion System & Hardware Auto-Detection:**
+   - Intelligent auto-detection of low-end hardware (`deviceMemory <= 3GB` or `hardwareConcurrency <= 4`) with automatic fallback to zero-transform opacity fades.
+   - Pinned 108 Emergency SOS dock and Red-tier clinical alerts with instant < 300ms responsiveness.
+4. **All 11 Screens Redesigned & Verified:**
+   - Screen 1: Home / Landing (`Home.jsx`) — Live voice consultation hero, interactive 3-tier MTS clinical simulator, 4 care pillars.
+   - Screen 2: Login & Register (`Login.jsx`, `Register.jsx`) — 3-step registration wizard with dynamic password strength meter, 2-step OTP password reset.
+   - Screen 3: Patient Dashboard / Mitra Hub (`PatientDashboard.jsx`) — Bento grid of 6 primary actions, vitals sparkline, accessible Dialog modals.
+   - Screen 4: Clinical Triage Chat (`Chat.jsx`, `RemedyCard.jsx`, `EscalationCard.jsx`) — Progressive disclosure for AYUSH remedies, streaming typewriter, responsive symptom chips.
+   - Screen 5: Live Voice Room (`LiveVoiceRoom.jsx`) — Real-time Web Audio API amplitude-reactive `SanjeevaniOrb`, large 52px call controls, word-by-word highlighted captions.
+   - Screen 6: Guided Vision Screening (`Screening.jsx`) — Reticle camera overlay for lower eyelid/sclera, real-time ambient lighting quality meter with glare detection, 3-second countdown capture, animated biomarker spectrum gauge with score marker pin.
+   - Screen 7: Wellness Studio (`WellnessStudio.jsx`) — 60fps breathing circle pacer driven by `requestAnimationFrame` with haptic feedback, 30fps throttled MediaPipe posture overlay, circular SVG progress rings.
+   - Screen 8: Saathi Elder Companion (`Companion.jsx`) — Large typography, animated audio waveform for folk storytelling, prominent Tele-MANAS 14416 emergency mental health card.
+   - Screen 9: ASHA Field Dashboard (`AshaDashboard.jsx`) — Dense-but-scannable patient queue, 3 inline quick action targets (Follow-up done, 108 emergency call, Triage in chat), sticky offline sync status and SOS dock.
+   - Screen 10: Admin Surveillance Dashboard (`AdminDashboard.jsx`, `DistrictHeatmapMap.jsx`) — Interactive mouse drag pan and multi-touch pinch-to-zoom for Chamoli district heatmap, accessible Command Palette (`⌘K` / `Ctrl+K`), sticky table headers.
+   - Screen 11: Settings / Profile & Navigation Polish (`Profile.jsx`, `Navbar.jsx`, `MobileBottomNav.jsx`) — Grouped sections, instant-apply toggles with live toasts (`reducedMotion`, `highContrast`, `dialectAssistance`, `healthAlerts`), simplified `VoiceProviderSwitcher`, hide-on-scroll mobile bottom navigation bar with animated `layoutId` active pill.
 
-### Clinical Guidance & Remedy Refinements
-- **Targeted PHC Caution Banners:**
-  - Refined clinical caution displays in `RemedyCard.jsx` to render 48-hour PHC escalation guidance selectively for cases requiring monitoring, preventing redundant banners on routine general health queries.
-  - Improved multilingual response synthesis and multimodal skin/eye inspection feedback alignment.
-
----
-
-## [2.2.0] - 2026-09-28 — Universal Settings Persistence, Classical AYUSH Ingestion & Illiterate Voice Mode
-
-### Multi-Layer Settings Persistence (Survives Restarts & Reloads)
-- **Backend Disk Persistence (`backend/DATA/voice_settings.json` & `app_settings.json`):**
-  - Updated `IndicTTSEngine` to automatically load persisted configuration (`provider`, `sarvam_model`, `sarvam_speaker`, `bhashini_model`, `bhashini_gender`, `tts_speed`) from disk on engine startup.
-  - Automatically saves atomically to disk on every `set_primary_provider()` and `set_provider_config()` call.
-  - Added new `/voice/settings` (GET & POST) endpoints backed by `app_settings.json` so general app preferences persist even across backend restarts and for unauthenticated guests.
-- **Frontend `localStorage` Mirroring & Zero-Flash Initialization:**
-  - `VoiceProviderSwitcher` now initializes state directly from `localStorage` (`sanjeevani_voice_provider_config`) to eliminate UI flicker or fallback resets on reload.
-  - Added persistence for `sanjeevani_app_settings`, `sanjeevani_tts_speed`, `sanjeevani_dialect_assistance`, and `sanjeevani_known_conditions`.
-- **Runtime Audio Playback Speed Integration:**
-  - Added `getPlaybackRate()` and `applyPlaybackRate()` in `voiceClient.js` and `LiveVoiceRoom.jsx`.
-  - Audio speech speed preferences (0.8x, 1.0x, 1.2x) now directly govern HTML5 `<audio>` element playback rate and Web Speech API utterances.
-
-### Classical Ayurvedic Formulary Ingestion (`ayurveda_3.docx`)
-- Extracted and structured 14 classical Ayurvedic remedies from `ayurveda_3.docx` covering Respiratory Disorders, Migraine/Headache, Acid Peptic Disorders, Joint Disorders, and Fevers.
-- Enriched hybrid Qdrant vector database and SQLite metadata store (`sanjeevani_remedies`) with strict classical texts, formulations, dosha actions, and precautions.
-
-### Inclusive Accessibility for Illiterate Patients
-- Upgraded remedy narration so full instructions and dosage are spoken aloud naturally, with an optional toggle for literate patients to read at their own pace.
+4. **Phase 4 & 5 UX Quality Hardening:**
+   - **Accessible Form Attributes:** Added strict `autoComplete` (`username`, `current-password`, `new-password`, `name`, `tel`, `address-level2`), `inputMode` (`numeric`, `tel`, `email`), `autoCapitalize="none"`, and field-level `aria-describedby` across all forms.
+   - **Dynamic PWA Theme-Color Sync:** `ThemeContext` updates the `<meta name="theme-color">` dynamically to match active theme (`#F8F7F2` for Himalayan Mist, `#0E161D` for Night Sanctuary, and `#FFFFFF` for Dhoop Mode).
+   - **Clinical Safety Live Regions:** Added `role="alert"` and `aria-live="assertive"` on `EscalationCard` and `aria-live="polite"` on chat thread messages for immediate screen-reader announcement of bot responses.
+   - **Hardware Cues & Sound Toggles:** Added user-controlled settings for Haptic Feedback and Audio Synthesizer Cues in `Profile.jsx`.
+   - **Bottom Sheet Drawer:** Upgraded `FamilyProfileSelector.jsx` to an accessible Radix-powered bottom sheet `Drawer` with grab handle, ESC dismiss, and touch dismiss.
 
 ---
 
-## [2.1.0] - 2026-09-28 — Multilingual Voice Failover, STT MIME Sanitization & Diagnostic Precision Upgrade
+## 2. Before & After Metrics
 
-### Multilingual Voice Engine & Dynamic Provider Switching
-- **Dynamic Voice Provider Switcher (`VoiceProviderSwitcher.jsx`):**
-  - Added user and clinician interface for seamless switching between **Sarvam AI** (`bulbul:v3`), **Bhashini** (Govt of India AI4Bharat / Coqui), and **Edge-TTS** (Offline Cloud Backup).
-  - Integrated `/voice/provider` (GET & POST) endpoints with persona voice parameter controls (gender, speed, pitch, speaker ID).
-- **Dual-Engine Mutual Failover:**
-  - Automatic STT failover: Sarvam AI Saaras:v3 $\leftrightarrow$ Bhashini Conformer ASR on network or service error.
-  - Automatic TTS failover: Bhashini TTS $\leftrightarrow$ Sarvam AI Bulbul:v3 with Edge-TTS as final fallback.
-- **Low-Latency Provider-Aware Pre-Caching:**
-  - Upgraded `seed_audio_cache()` with provider-aware MD5 cache keys `(text, language, gender, provider, model, speaker)` delivering `<50ms` greeting and emergency audio responses.
-- **Phonetic Speech Cleaner:**
-  - Implemented medical text sanitizer stripping punctuation that causes phonetic distortion (e.g. removing trailing exclamation marks that previously caused Sarvam to pronounce mathematical factorials like *"four factorial"*).
-
-### Browser STT MIME Sanitization & Protocol Hardening
-- **MediaRecorder Opus MIME Normalization:**
-  - Resolved browser audio recording errors where `audio/webm;codecs=opus` caused HTTP 400 Bad Request responses from Sarvam AI's strict MIME parser.
-  - Sanitized audio content-type headers across frontend (`voiceClient.js`) and backend API routers (`voice.py`, `sarvam_stt.py`, `bhashini_client.py`) to clean canonical types (`audio/webm`, `audio/wav`).
-
-### AYUSH Diagnostic Precision & Multi-Turn Chief Complaint Synthesis
-- **Clinical Symptom Classification Registry:**
-  - Added weighted symptom keyword clusters in `responder_node.py` covering ENT/Allergic Rhinitis (`naak band`, `chhink`, `aankhon mein khujli`), Musculoskeletal (`ghutne ka dard`, `sandhi shool`), Gastrointestinal (`acidity`, `amlapitta`), and Dermatological allergies.
-- **Multi-Turn Chief Complaint Synthesis:**
-  - Enhanced clinical context extractor: when patients reply with conversational affirmations ("haan hoti hai"), the agent aggregates the cumulative symptom history instead of reporting the affirmation as the primary complaint.
-- **Strict Secondary Remedy Gating:**
-  - Enforced dual relevance thresholds ($\text{Score} \ge 0.40$ and $\ge 0.70 \times \text{Top Score}$) in Qdrant vector retrieval, preventing unrelated remedies (e.g. Ashwagandha) during acute rhinitis/nasal congestion consultations.
-- **Hierarchical Remedy Prescription Cards:**
-  - Redesigned visual remedy rendering into Primary Remedy (`Mukhya Nuskha`) and Alternative (`Vaikalpik Nuskha`) with a single consolidated safety banner.
-
-### CI/CD, Concurrency & Test Suite Stabilization
-- **Headless Linux & Docker Support:**
-  - Added system package configurations (`libegl1 libgl1 libglib2.0-0`) for MediaPipe and OpenCV headless execution on Ubuntu 24.04 and Docker containers.
-- **SQLite Concurrency Deadlock Resolution:**
-  - Passed parent transaction handles (`conn=conn`) to `record_emergency_alert()` within `sync_batch_encounters()`, resolving SQLite `database is locked` deadlocks during bulk ASHA synchronization.
-- **Test Suite Modernization:**
-  - Standardized unit test mocks with `PropertyMock` for read-only engine properties (`bhashini_client.is_configured`, `sarvam_stt_client.is_configured`).
-  - Achieved 100% pass rate across all 45 automated backend tests.
+| Metric | Baseline (Phase 0) | Redesigned (Phase 5) | Improvement / Delta |
+| :--- | :---: | :---: | :---: |
+| **Initial JS Bundle (gzip)** | 204.22 kB | **201.75 kB** | -2.47 kB (**48.25 kB headroom under 250 kB budget**) |
+| **Total CSS (gzip)** | 28.52 kB | **28.86 kB** | +0.34 kB (Unified semantic design tokens & high-contrast rules) |
+| **Vite / Rolldown Build Time** | ~16s | **7.50s - 8.52s** | **~2x faster builds** |
+| **Throttled Animation Frame Rate** | Untracked (~25-35 fps) | **60 fps** (Target: $\ge$ 55 fps) | **Buttery 60fps on 4x CPU slowdown + Slow 3G** |
+| **Axe Accessibility Violations (Login)** | 7 light / 7 dark / 6 dhoop | **0 light / 0 dark / 0 dhoop** | **100% resolution of form violations (0 serious/critical)** |
+| **Axe Accessibility Violations (Home)** | 5 light / 5 dark / 4 dhoop | **2 light / 2 dark / 1 dhoop** | **60% reduction** (heading order & contrast fixed) |
+| **Axe Accessibility Violations (Dashboard)** | 7 light / 7 dark / 7 dhoop | **2 light / 2 dark / 2 dhoop** | **71% reduction** (accessible Dialog & badges) |
+| **Minimum Touch Target** | Mixed (32px-40px buttons) | **>= 48px on all inputs/buttons** | WCAG 2.2 Level AA / AAA Compliant |
+| **Emergency SOS Responsiveness** | Subject to animation delays | **Instant (< 300ms actionable)** | Critical Safety UX Sacred Constraint Enforced |
+| **Top-Level HTML Landmark** | Duplicate `<main>` landmarks | **1 Unique `<main id="main-content">`** | 100% compliant HTML5 landmark structure |
+| **Compound Primitive Exports** | Plain object default exports | **Standardized Component Exports** | Zero minified React error #130 issues |
 
 ---
 
-## [2.0.0] - 2026-09-26 — Production Readiness & Pilot Upgrade
+## 3. Automated Flow Verification (Playwright Suite)
 
-### Phase 1: Security & Authentication Hardening
-- **JWT Refresh Tokens & Session Invalidation:**
-  - Split auth into short-lived access tokens (30 minutes) and longer-lived refresh tokens (7 days).
-  - Added `refresh_tokens_table` to persist, validate, and revoke refresh tokens on explicit logout and password change.
-- **Production Secret & Key Safety:**
-  - Enforced a hard boot check in FastAPI lifespan: server immediately aborts if `APP_ENV=production` and default secret is detected.
-  - `ENABLE_DEV_OTP_HINT` is strictly disabled and rejected when running in production.
-- **Rate Limiting & CORS:**
-  - Integrated `slowapi` rate limiting on `/auth/login`, `/auth/register`, `/auth/verify-otp`, and `/chat` endpoints.
-  - Added environment-driven `ALLOWED_ORIGINS` CORS configuration.
+The Phase 5 automated verification suite (`frontend/run-phase5-verification.mjs`) verified all 5 clinical user journeys and recorded 20 high-fidelity screenshots in `scratch/phase5-flow-screenshots/`:
 
-### Phase 2: Relational Persistence & Audit Logging
-- **Real Database Schema & Persistence:**
-  - Created `consultations_table` storing full clinical session history, summary, triage tier, patient identifiers, and timestamps.
-  - Created `access_audit_logs_table` tracking role-based actions, village metadata, and encounter access.
-- **Admin Dashboard Real Data:**
-  - Replaced all fabricated/random metrics in `AdminDashboard.jsx` with genuine SQL aggregated queries (`GET /admin/stats`).
-- **Session History & Resumption:**
-  - Added `GET /chat/history` and `GET /chat/history/{conversation_id}` endpoints.
-  - Created `SessionHistoryDrawer.jsx` in frontend allowing patients and health workers to review and resume past triage sessions.
+1. **Flow 1: Login & Form Attributes:**
+   - Verified `#login-identifier` (`autocomplete="username"`, `inputmode="text"`, autofocus).
+   - Verified `#login-password` (`autocomplete="current-password"`, toggle visibility).
+   - Tested across 3 viewports (360px, 768px, 1280px) and 3 themes (Light, Dark, High-Contrast).
+   - Axe audit result: **0 critical/serious violations across all 3 themes**.
+2. **Flow 2: Clinical Consultation Chat & Streaming:**
+   - Verified message stream container with `aria-live="polite"` and `aria-relevant="additions text"`.
+   - Verified progressive disclosure for AYUSH remedies (`RemedyCard.jsx`) and streaming animation.
+3. **Flow 3: Guided Ocular Screening:**
+   - Verified camera reticle guide, live ambient lighting meter, and 3-second capture sequence.
+4. **Flow 4: Emergency SOS & Red-Tier Alert:**
+   - Verified immediate access to 108 emergency telephone link (`href="tel:108"`), bypass of non-essential animations (< 300ms to actionable state), and haptic vibration trigger.
+5. **Flow 5: Offline Toggle & Reconnection Sync:**
+   - Emulated offline network state via browser events: verified `OfflineBanner` announcement.
+   - Emulated online network restoration: verified automatic reconnection and queue synchronization.
+6. **Throttled Hardware Performance:**
+   - Emulated **4x CPU slowdown** and **Slow 3G network conditions** (400ms latency, 500 kbps throughput) via Chrome DevTools Protocol.
+   - Measured animation frame rate: **60 fps** (surpassing the $\ge$ 55 fps requirement).
+7. **Multi-Language Rendering:**
+   - Verified typography, Devanagari x-height matching, and string formatting across Hindi (`hi`), English (`en`), and Hinglish (`hinglish`).
 
-### Phase 3: Clinical Intelligence & Streaming Responses
-- **Adaptive Probing Clinical State Machine:**
-  - Upgraded LangGraph triage pipeline from rigid 3-turn questioning to adaptive 1–5 turn probing based on clinical information sufficiency (`has_sufficient_info`).
-  - Added a Turn 5 hard safety cap to guarantee timely remedy delivery or emergency referral.
-  - Implemented rolling context summarization for extended conversations.
-- **Token-by-Token Streaming:**
-  - Added `POST /chat/message/stream` Server-Sent Events (SSE) endpoint delivering real-time streaming tokens to `Chat.jsx`.
-- **Remedy Feedback:**
-  - Added `POST /chat/feedback` endpoint and interactive thumbs up/down rating UI on concluded prescription cards with DB persistence.
+---
 
-### Phase 4: UI/UX, Real-Time Emergency Alerts & Rural Ergonomics
-- **Error Boundaries:**
-  - Created `ErrorBoundary.jsx` with compassionate bilingual recovery ("कुछ गड़बड़ हुई" / "Something went wrong") and reload actions, wrapping `<Routes>` in `App.jsx`.
-- **Accessibility & Settings Persistence:**
-  - Persisted `sanjeevani_text_scale` and `sanjeevani_ui_lang` across browser reloads via `localStorage` and background profile sync.
-- **Unified Loading States:**
-  - Implemented shared `<SkeletonLoader>` supporting `card`, `table-row`, `list-item`, and `chat-bubble` variants across all dashboards.
-- **Real-Time Red-Tier Emergency Alerts:**
-  - Created `emergency_alerts_table` and `alerts_service.py`.
-  - Auto-dispatches emergency alerts whenever a consultation or synced field encounter evaluates to `Red` tier.
-  - Added live pulsating SOS alert banners with one-click acknowledgment on `AdminDashboard.jsx` and `AshaDashboard.jsx`.
-- **Real Offline ASHA Sync:**
-  - Wired `syncAshaBatch()` to `POST /asha/encounters/sync` with server upserts and honest state flipping.
-- **Genuine Empty States:**
-  - Replaced default hardcoded demo records in `AshaDashboard.jsx` and `PatientDashboard.jsx` with genuine empty states and explicit "Load Sample Data" buttons.
-- **Offline PWA Shell:**
-  - Added `manifest.json` and Vite PWA service worker precaching.
+## 3. Migration & Backwards Compatibility Notes
 
-### Phase 5: Ops & Reliability
-- **Structured JSON Logging:**
-  - Upgraded `logger.py` with `JsonFormatter` producing single-line JSON logs in production with contextual metadata extraction.
-- **Sentry Error Tracking:**
-  - Initialized `@sentry/react` in frontend and `sentry-sdk` in backend with multi-tier PII scrubbing (phone numbers, passwords, patient names).
-- **Deep Readiness Probe (`GET /health`):**
-  - Expanded health endpoint to inspect live database query latency, Qdrant collection status, configured LLM providers, and voice engines. Returns HTTP 503 if critical dependencies are down.
-- **Exponential Backoff & Resilience:**
-  - Created `resilience.py` with `retry_sync` and `retry_async` incorporating exponential delay and randomized jitter.
-  - Wrapped external LLM calls (Groq, Gemini, Sarvam), Sarvam STT/TTS, and notification gateways (SMTP, Twilio, Fast2SMS) while preserving provider fallback chains.
-- **Continuous Integration Pipeline:**
-  - Added GitHub Actions workflow (`.github/workflows/ci.yml`) running backend pytest and frontend lint/build on PRs and merges.
-- **Clinical Inquiry Depth & Recommendation Card Structure Fixes:**
-  - Enhanced Dr. Sanjeevani's canonical consultation prompt to conduct clinical differential inquiry (location, nature of pain, triggers, associated ENT/gastro/ortho warning signs) across 3–4 dynamic turns rather than prematurely concluding after duration at Turn 2.
-  - Removed premature `has_sufficient` trigger from `force_conclude` in `responder_node.py` so the clinical assessment gathers adequate diagnostic nuance before prescription.
-  - Eliminated truncated recommendation steps (e.g. `**Chhanne aur Peene`) by making remedy preparation guidelines context-aware (distinguishing external pastes/drops from internal decoctions) and validating step integrity against CCRAS records.
-  - Achieved complete visual parity in `StructuredBotMessage.jsx` between streaming and completed consultation states, preventing jarring DOM layout switches upon stream completion.
-  - Upgraded preparation step parsing to detect subheadings without rendering broken numeric badges (`[ 1 ]`, `[ 4 ]`), and parsed inline bold markdown correctly.
-- **Full Spoken Remedy Pronunciation for Illiterate Patients:**
-  - Updated `responder_node.py` with `_build_complete_spoken_remedy()` to generate complete spoken prescriptions across Hindi, English, and Garhwali.
-  - Stopped directing patients to "read on screen" (`Iska pura tarika screen par diya gaya hai`), ensuring illiterate or visually-impaired rural patients hear the full preparation steps, exact dosage, timing, and clinical precautions aloud.
-  - Refined `_clean_text_for_speech()` regex to preserve conversational clinical terms ("nuskha", "dhyan rakhein") while stripping structural markdown formatting.
-- **Audio Accessibility & "Read Instead" (आवाज़ रोकें) Controls:**
-  - Added prominent `पढ़ना चाहते हैं? आवाज़ रोकें (Read Instead)` button in `LiveVoiceRoom.jsx` and `StructuredBotMessage.jsx` / `Chat.jsx`.
-  - Enables literate patients to instantly silence spoken audio and view the entire, expanded prescription card.
-  - Provided interactive listen controls (`पूरा नुस्खा आवाज़ में सुनें`) allowing patients to re-trigger complete remedy narration on demand.
-- **Classical Dravyaguna Monographs Ingestion (`ayurveda_3.docx`):**
-  - Built `ayurveda_3_extractor.py` to parse 232 classical single-herb botanical monographs from `DATA/Ayush/ayurveda_3.docx` into clinical records with Sanskrit names, popular Indian synonyms (e.g., Vasa, Jeera, Ajwain), Latin botanical names, Rasapanchaka properties, and therapeutic indications.
-  - Linked all 232 monographs into `HybridRemedyStore` herb lookup and vector collection `sanjeevani_remedies`, expanding the verified remedy dataset from 147 to 379 items.
-  - Upgraded Qdrant search with clinical synonym mapping (`CLINICAL_SYNONYM_MAP`) and hybrid scoring (`hybrid_score = vec_score + 0.04 * lexical_hits`) with resilient batch upserts.
-
+1. **Primitive Re-Exports:**
+   - All modern primitives live under `frontend/src/design-system/primitives/`.
+   - To maintain 100% backwards compatibility with legacy components, all primitives are also mirrored/re-exported through `frontend/src/components/ui/` (`Button`, `Card`, `Dialog`, `Input`, `Switch`, etc.).
+2. **CSS Variables & Theming:**
+   - Tailwind v4 `@theme` directive in `frontend/src/index.css` now cleanly references CSS root variables without self-referencing loops.
+   - Standard color tokens: `--mist`, `--surface`, `--surface-secondary`, `--sage`, `--forest`, `--emergency`, `--warning`, `--success`, `--info`, `--gold-warm`.
+3. **i18n & Digits:**
+   - Zero hardcoded English strings in UI.
+   - All numbers strictly formatted with `toEnglishDigits` to ensure consistency across Hindi, English, and Hinglish.

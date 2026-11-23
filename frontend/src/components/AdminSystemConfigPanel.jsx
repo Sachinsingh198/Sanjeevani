@@ -150,7 +150,7 @@ export default function AdminSystemConfigPanel() {
       {/* ── Control Panel Header ────────────────────────────────────────── */}
       <div className="clean-card p-5 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-sage/10 text-sage text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+          <div className="inline-flex items-center gap-1.5 bg-sage/10 text-sage text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
             <Sliders className="w-3.5 h-3.5" /> Zero-Downtime Live Governance
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
@@ -209,7 +209,7 @@ export default function AdminSystemConfigPanel() {
             </button>
 
             {latencyTest && (
-              <span className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl border ${
+              <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-xl border ${
                 latencyTest.success ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-rose-500/10 text-rose-600 border-rose-500/20'
               }`}>
                 {latencyTest.success ? `⚡ ${latencyTest.latency_ms} ms` : '❌ Offline'}
@@ -220,7 +220,7 @@ export default function AdminSystemConfigPanel() {
 
         {/* Provider Switcher Tabs */}
         <div>
-          <label className="text-[10px] font-bold text-muted uppercase block mb-2">Active LLM Provider</label>
+          <label className="text-xs font-bold text-muted uppercase block mb-2">Active LLM Provider</label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
               { id: 'groq', label: 'Groq Cloud Llama', desc: 'Ultra-fast LPU inference (Primary CDSS)', badge: 'Recommended' },
@@ -240,7 +240,7 @@ export default function AdminSystemConfigPanel() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-sm text-primary">{p.label}</span>
-                    <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                    <span className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-full ${
                       active ? 'bg-sage text-white' : 'bg-gray-100 dark:bg-gray-800 text-muted'
                     }`}>
                       {p.badge}
@@ -257,7 +257,7 @@ export default function AdminSystemConfigPanel() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
           {config.primary_llm_provider === 'groq' && (
             <div>
-              <label className="text-[10px] font-bold text-muted uppercase block mb-1">Groq Model Identifier</label>
+              <label className="text-xs font-bold text-muted uppercase block mb-1">Groq Model Identifier</label>
               <select
                 value={config.groq_model || 'openai/gpt-oss-120b'}
                 onChange={(e) => setConfig({ ...config, groq_model: e.target.value })}
@@ -273,7 +273,7 @@ export default function AdminSystemConfigPanel() {
 
           {config.primary_llm_provider === 'gemini' && (
             <div>
-              <label className="text-[10px] font-bold text-muted uppercase block mb-1">Gemini Model Identifier</label>
+              <label className="text-xs font-bold text-muted uppercase block mb-1">Gemini Model Identifier</label>
               <select
                 value={config.gemini_model || 'gemini-1.5-flash'}
                 onChange={(e) => setConfig({ ...config, gemini_model: e.target.value })}
@@ -288,7 +288,7 @@ export default function AdminSystemConfigPanel() {
 
           {config.primary_llm_provider === 'sarvam' && (
             <div>
-              <label className="text-[10px] font-bold text-muted uppercase block mb-1">Sarvam Model Identifier</label>
+              <label className="text-xs font-bold text-muted uppercase block mb-1">Sarvam Model Identifier</label>
               <select
                 value={config.sarvam_model || 'sarvam-30b'}
                 onChange={(e) => setConfig({ ...config, sarvam_model: e.target.value })}
@@ -302,7 +302,7 @@ export default function AdminSystemConfigPanel() {
           {/* Temperature & Token Controls */}
           <div>
             <div className="flex justify-between items-center mb-1">
-              <label className="text-[10px] font-bold text-muted uppercase">Inference Temperature</label>
+              <label className="text-xs font-bold text-muted uppercase">Inference Temperature</label>
               <span className="text-xs font-mono font-bold text-sage">{config.temperature || 0.3}</span>
             </div>
             <input
@@ -314,7 +314,7 @@ export default function AdminSystemConfigPanel() {
               onChange={(e) => setConfig({ ...config, temperature: parseFloat(e.target.value) })}
               className="w-full accent-sage cursor-pointer"
             />
-            <div className="flex justify-between text-[9px] text-muted font-mono mt-0.5">
+            <div className="flex justify-between text-xs text-muted font-mono mt-0.5">
               <span>0.0 (Strict / Deterministic)</span>
               <span>1.0 (Creative)</span>
             </div>
@@ -323,7 +323,7 @@ export default function AdminSystemConfigPanel() {
 
         {/* Custom Clinical System Prompt Override */}
         <div>
-          <label className="text-[10px] font-bold text-muted uppercase block mb-1">
+          <label className="text-xs font-bold text-muted uppercase block mb-1">
             Clinical CDSS System Prompt Guidance (Optional Override)
           </label>
           <textarea
@@ -350,7 +350,7 @@ export default function AdminSystemConfigPanel() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Primary Voice Engine</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Primary Voice Engine</label>
             <select
               value={config.primary_voice_provider || 'bhashini'}
               onChange={(e) => setConfig({ ...config, primary_voice_provider: e.target.value })}
@@ -365,7 +365,7 @@ export default function AdminSystemConfigPanel() {
 
           <div>
             <div className="flex justify-between items-center mb-1">
-              <label className="text-[10px] font-bold text-muted uppercase">Audio Speech Rate</label>
+              <label className="text-xs font-bold text-muted uppercase">Audio Speech Rate</label>
               <span className="text-xs font-mono font-bold text-gold-warm">{config.tts_speed || 1.0}x</span>
             </div>
             <input
@@ -377,14 +377,14 @@ export default function AdminSystemConfigPanel() {
               onChange={(e) => setConfig({ ...config, tts_speed: parseFloat(e.target.value) })}
               className="w-full accent-gold-warm cursor-pointer"
             />
-            <div className="flex justify-between text-[9px] text-muted font-mono mt-0.5">
+            <div className="flex justify-between text-xs text-muted font-mono mt-0.5">
               <span>0.75x (Elderly Patient Friendly)</span>
               <span>1.5x (Fast)</span>
             </div>
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Preferred Speaker Voice</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Preferred Speaker Voice</label>
             <select
               value={config.preferred_speaker_gender || 'female'}
               onChange={(e) => setConfig({ ...config, preferred_speaker_gender: e.target.value })}
@@ -400,7 +400,7 @@ export default function AdminSystemConfigPanel() {
         <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle">
           <div>
             <span className="font-bold text-xs text-primary block">Himalayan Dialect Assistance (Garhwali / Kumaoni)</span>
-            <span className="text-[11px] text-muted">Auto-adapts clinical questions into conversational mountain phrasing.</span>
+            <span className="text-xs text-muted">Auto-adapts clinical questions into conversational mountain phrasing.</span>
           </div>
           <input
             type="checkbox"
@@ -425,10 +425,10 @@ export default function AdminSystemConfigPanel() {
 
         {/* Red Tier Trigger Keywords Manager */}
         <div>
-          <label className="text-[10px] font-bold text-muted uppercase block mb-1">
+          <label className="text-xs font-bold text-muted uppercase block mb-1">
             Red-Tier Emergency Escalation Keywords ({config.emergency_keywords?.length || 0})
           </label>
-          <p className="text-[11px] text-muted mb-2">When user message matches any of these, triage escalates immediately to Red Tier.</p>
+          <p className="text-xs text-muted mb-2">When user message matches any of these, triage escalates immediately to Red Tier.</p>
 
           <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-surface-secondary border border-border-subtle min-h-[60px]">
             {config.emergency_keywords?.map((kw) => (
@@ -470,7 +470,7 @@ export default function AdminSystemConfigPanel() {
         {/* Max Turns & Auto-Dispatch Toggles */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Max Triage Turns Before Summary</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Max Triage Turns Before Summary</label>
             <select
               value={config.max_triage_turns || 5}
               onChange={(e) => setConfig({ ...config, max_triage_turns: parseInt(e.target.value) })}
@@ -486,7 +486,7 @@ export default function AdminSystemConfigPanel() {
           <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle">
             <div>
               <span className="font-bold text-xs text-primary block">Auto-Dispatch 108 EMS Alert</span>
-              <span className="text-[11px] text-muted">Automatically creates Red-tier alert on critical symptom.</span>
+              <span className="text-xs text-muted">Automatically creates Red-tier alert on critical symptom.</span>
             </div>
             <input
               type="checkbox"
@@ -499,7 +499,7 @@ export default function AdminSystemConfigPanel() {
 
         {/* Safety Disclaimer Editor */}
         <div>
-          <label className="text-[10px] font-bold text-muted uppercase block mb-1">Safety Disclaimer Notice</label>
+          <label className="text-xs font-bold text-muted uppercase block mb-1">Safety Disclaimer Notice</label>
           <input
             type="text"
             value={config.safety_disclaimer_text || ''}
@@ -525,7 +525,7 @@ export default function AdminSystemConfigPanel() {
           <div className="p-4 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
             <div>
               <span className="font-bold text-xs text-primary block">AYUSH & CCRAS Vector Knowledge Store</span>
-              <span className="text-[11px] text-muted">Reloads Qdrant remedy embeddings in memory.</span>
+              <span className="text-xs text-muted">Reloads Qdrant remedy embeddings in memory.</span>
             </div>
             <button
               type="button"
@@ -540,7 +540,7 @@ export default function AdminSystemConfigPanel() {
           <div className="p-4 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
             <div>
               <span className="font-bold text-xs text-primary block">Purge TTS & Audio Cache</span>
-              <span className="text-[11px] text-muted">Clears cached audio files from disk.</span>
+              <span className="text-xs text-muted">Clears cached audio files from disk.</span>
             </div>
             <button
               type="button"

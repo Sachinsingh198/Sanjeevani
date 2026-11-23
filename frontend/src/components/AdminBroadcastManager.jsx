@@ -87,7 +87,7 @@ export default function AdminBroadcastManager() {
       {/* ── Broadcast Header ────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-gold-warm/20 text-amber-700 dark:text-gold-warm text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+          <div className="inline-flex items-center gap-1.5 bg-gold-warm/20 text-amber-700 dark:text-gold-warm text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
             <Radio className="w-3.5 h-3.5" /> District CMO Public Health Channel
           </div>
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
@@ -130,20 +130,20 @@ export default function AdminBroadcastManager() {
                   <h3 className="font-serif font-bold text-base text-primary">
                     {activeBroadcast.title}
                   </h3>
-                  <span className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full text-white ${
+                  <span className={`text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full text-white ${
                     activeBroadcast.severity === 'emergency' ? 'bg-emergency' :
                     activeBroadcast.severity === 'warning' ? 'bg-warning' : 'bg-sky-600'
                   }`}>
                     {activeBroadcast.severity} NOTICE
                   </span>
-                  <span className="text-[10px] bg-surface text-muted px-2 py-0.5 rounded-full font-mono border border-border-subtle">
+                  <span className="text-xs bg-surface text-muted px-2 py-0.5 rounded-full font-mono border border-border-subtle">
                     Target: {activeBroadcast.target_village || 'All Villages'}
                   </span>
                 </div>
                 <p className="text-xs text-primary mt-1.5 leading-relaxed font-medium">
                   {activeBroadcast.message}
                 </p>
-                <div className="flex items-center gap-3 mt-2 text-[11px] text-muted font-mono">
+                <div className="flex items-center gap-3 mt-2 text-xs text-muted font-mono">
                   <span>Issued by: {activeBroadcast.author || 'District CMO'}</span>
                   {activeBroadcast.disease_tag && <span>• Tag: {activeBroadcast.disease_tag}</span>}
                 </div>
@@ -169,7 +169,7 @@ export default function AdminBroadcastManager() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Notice Headline</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Notice Headline</label>
             <input
               type="text"
               value={title}
@@ -182,7 +182,7 @@ export default function AdminBroadcastManager() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-[10px] font-bold text-muted uppercase block mb-1">Severity Tier</label>
+              <label className="text-xs font-bold text-muted uppercase block mb-1">Severity Tier</label>
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value)}
@@ -195,7 +195,7 @@ export default function AdminBroadcastManager() {
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-muted uppercase block mb-1">Target Sector / Sector Filter</label>
+              <label className="text-xs font-bold text-muted uppercase block mb-1">Target Sector / Sector Filter</label>
               <select
                 value={targetVillage}
                 onChange={(e) => setTargetVillage(e.target.value)}
@@ -214,7 +214,7 @@ export default function AdminBroadcastManager() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Disease Classification Tag</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Disease Classification Tag</label>
             <input
               type="text"
               value={diseaseTag}
@@ -225,7 +225,7 @@ export default function AdminBroadcastManager() {
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Advisory Directives & Instructions</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Advisory Directives & Instructions</label>
             <textarea
               rows={4}
               value={message}
@@ -267,17 +267,17 @@ export default function AdminBroadcastManager() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-xs text-primary">{title || 'District Health Notice'}</span>
-                      <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
+                      <span className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
                         severity === 'emergency' ? 'bg-rose-600' :
                         severity === 'warning' ? 'bg-amber-600' : 'bg-sky-600'
                       }`}>
                         {severity}
                       </span>
                     </div>
-                    <p className="text-[11px] text-primary mt-1 font-medium leading-relaxed">
+                    <p className="text-xs text-primary mt-1 font-medium leading-relaxed">
                       {message || 'Ensure drinking water purification & ORS distribution in Alaknanda basin due to seasonal weather shifts.'}
                     </p>
-                    <span className="text-[9px] text-muted block mt-1">
+                    <span className="text-xs text-muted block mt-1">
                       Sector: {targetVillage === 'all' ? 'All District Sectors' : targetVillage} • Verified by District CMO
                     </span>
                   </div>
@@ -286,7 +286,7 @@ export default function AdminBroadcastManager() {
             </div>
           </div>
 
-          <div className="mt-6 pt-3 border-t border-gray-100 dark:border-gray-800 text-[11px] text-muted">
+          <div className="mt-6 pt-3 border-t border-gray-100 dark:border-gray-800 text-xs text-muted">
             <CheckCircle2 className="w-3.5 h-3.5 text-sage inline mr-1" />
             Advisories automatically persist to database and survive server restarts.
           </div>
@@ -311,14 +311,14 @@ export default function AdminBroadcastManager() {
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-primary">{b.title}</span>
-                    <span className={`text-[9px] font-extrabold uppercase px-2 py-0.2 rounded-full ${
+                    <span className={`text-xs font-extrabold uppercase px-2 py-0.2 rounded-full ${
                       b.is_active ? 'bg-emerald-500/10 text-emerald-600' : 'bg-gray-200 text-gray-500'
                     }`}>
                       {b.is_active ? 'Active' : 'Archived'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted line-clamp-1">{b.message}</p>
-                  <p className="text-[10px] text-muted font-mono">
+                  <p className="text-xs text-muted line-clamp-1">{b.message}</p>
+                  <p className="text-xs text-muted font-mono">
                     Target: {b.target_village || 'all'} • {new Date(b.created_at).toLocaleString()}
                   </p>
                 </div>

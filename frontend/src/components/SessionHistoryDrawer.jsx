@@ -1,21 +1,24 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Clock, Trash2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, Clock, Trash2, RotateCcw } from 'lucide-react';
+import toast from 'react-hot-toast';
 import SkeletonLoader from './SkeletonLoader';
 import ConfirmModal from './ConfirmModal';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { listSessions, fetchServerSessions, clearSessionHistory, deleteSession } from '../lib/sessionStore';
 import { setStoredConversationId } from '../api/client';
 
 /**
- * SessionHistoryDrawer — accessible consultation history drawer.
- * Lets a patient revisit and manage past consultations (title, tier, date)
- * without losing the calm single-column chat layout.
+ * SessionHistoryDrawer — Accessible consultation history drawer.
+ * Supports swipe-to-delete with undo toast, staggered entrance, and layout animations.
  */
 export default function SessionHistoryDrawer({ open, onClose, onSelectSession }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { reducedMotion } = useTheme();
   const { l, toEnglishDigits, lang } = useLanguage();
   const [sessions, setSessions] = React.useState([]);
   const [loading, setLoading] = React.useState(false);
@@ -30,29 +33,66 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
   React.useEffect(() => {
     if (open) {
       setLoading(true);
-      // Immediately render local cached sessions scoped to user
       const local = listSessions(user?.id);
       setSessions(local);
       if (local && local.length > 0) setLoading(false);
-      // Reconcile with server-side history asynchronously
-      fetchServerSessions(user?.id).then((remoteSessions) => {
-        if (remoteSessions && remoteSessions.length > 0) {
-          setSessions(remoteSessions);
-        }
-        setLoading(false);
-      }).catch(() => setLoading(false));
+
+      fetchServerSessions(user?.id)
+        .then((remoteSessions) => {
+          if (remoteSessions && remoteSessions.length > 0) {
+            setSessions(remoteSessions);
+          }
+          setLoading(false);
+        })
+        .catch(() => setLoading(false));
     }
   }, [open, user?.id]);
 
-  const handleDeleteItem = (conversationId, e) => {
-    e?.stopPropagation();
-    setDeleteModalConfig({
-      isOpen: true,
-      type: 'single',
-      targetId: conversationId,
-      title: l('परामर्श हटाएं', 'Delete Consultation'),
-      message: l('क्या आप इस परामर्श को हटाना चाहते हैं?', 'Are you sure you want to delete this consultation?'),
-    });
+  React.useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && open) {
+        onClose?.();
+      }
+    };
+    if (open) {
+      window.addEventListener('keydown', handleKeyDown);
+    }
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
+  // Swipe-to-delete with undo toast pattern
+  const handleDeleteWithUndo = (sessionToDelete) => {
+    const previous = [...sessions];
+    setSessions((prev) => prev.filter((s) => s.conversationId !== sessionToDelete.conversationId));
+
+    let undone = false;
+    toast(
+      (t) => (
+        <div className="flex items-center gap-3 text-xs font-medium">
+          <span>{l('परामर्श सूची से हटाया गया', 'Consultation removed')}</span>
+          <button
+            type="button"
+            onClick={() => {
+              undone = true;
+              toast.dismiss(t.id);
+              setSessions(previous);
+              toast.success(l('परामर्श पुनः बहाल किया गया', 'Consultation restored'));
+            }}
+            className="flex items-center gap-1 font-bold text-sage underline cursor-pointer hover:opacity-80"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{l('पूर्ववत करें (Undo)', 'Undo')}</span>
+          </button>
+        </div>
+      ),
+      { duration: 4000 }
+    );
+
+    setTimeout(async () => {
+      if (!undone) {
+        await deleteSession(sessionToDelete.conversationId, user?.id);
+      }
+    }, 4200);
   };
 
   const handleClearAll = () => {
@@ -66,12 +106,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
   };
 
   const handleConfirmDelete = async () => {
-    if (deleteModalConfig.type === 'single') {
-      const conversationId = deleteModalConfig.targetId;
-      if (!conversationId) return;
-      await deleteSession(conversationId, user?.id);
-      setSessions((prev) => prev.filter((item) => item.conversationId !== conversationId));
-    } else if (deleteModalConfig.type === 'all') {
+    if (deleteModalConfig.type === 'all') {
       await clearSessionHistory(user?.id);
       setSessions([]);
     }
@@ -81,12 +116,17 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-xs h-full bg-surface border-l border-border-subtle text-primary shadow-card flex flex-col">
+      <div className="w-full max-w-xs h-full bg-surface border-l border-border-subtle text-primary shadow-card flex flex-col animate-slideInRight">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border-subtle">
           <h3 className="font-serif font-bold text-lg flex items-center gap-2">
-            <Clock className="w-4 h-4 text-forest" /> {l('पिछला परामर्श इतिहास', 'Previous Consultations')}
+            <Clock className="w-4 h-4 text-forest dark:text-sage" /> {l('पिछला परामर्श इतिहास', 'Previous Consultations')}
           </h3>
-          <button onClick={onClose} className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-secondary cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-muted cursor-pointer"
+            aria-label={l('बंद करें', 'Close')}
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -95,55 +135,90 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
           {loading && sessions.length === 0 ? (
             <SkeletonLoader variant="list-item" count={3} />
           ) : sessions.length === 0 ? (
-            <p className="text-sm text-secondary text-center py-10">
+            <p className="text-sm text-muted text-center py-10">
               {l('अभी तक कोई परामर्श रिकॉर्ड नहीं है।', 'No consultation records found yet.')}
             </p>
           ) : (
-            sessions.map((s) => (
-              <div
-                key={s.conversationId}
-                onClick={() => {
-                  setStoredConversationId(s.conversationId);
-                  if (onSelectSession) {
-                    onSelectSession(s);
-                  } else {
-                    navigate(`/mitra/chat?conv=${encodeURIComponent(s.conversationId)}`);
-                  }
-                  onClose();
-                }}
-                className="clean-card-interactive p-3.5 border border-border-subtle group transition-all cursor-pointer"
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full text-white ${
-                      s.tier === 'Red' ? 'bg-emergency' : s.tier === 'Yellow' ? 'bg-warning text-white' : 'bg-forest'
-                    }`}
-                  >
-                    {s.tier}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-secondary">
-                      {s.updatedAt ? toEnglishDigits(new Date(s.updatedAt).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short' })) : ''}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDeleteItem(s.conversationId, e)}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-secondary hover:text-emergency hover:bg-emergency/10 transition-all cursor-pointer"
-                      title={l('हटाएं', 'Delete')}
+            <AnimatePresence>
+              {sessions.map((s, index) => (
+                <motion.div
+                  key={s.conversationId}
+                  layout={!reducedMotion}
+                  initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, x: -80, transition: { duration: 0.2 } }}
+                  transition={{
+                    duration: 0.26,
+                    delay: reducedMotion ? 0 : Math.min(index * 0.04, 0.32),
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  drag={reducedMotion ? false : 'x'}
+                  dragConstraints={{ left: -75, right: 0 }}
+                  dragElastic={0.15}
+                  onDragEnd={(e, info) => {
+                    if (info.offset.x < -60) {
+                      handleDeleteWithUndo(s);
+                    }
+                  }}
+                  onClick={() => {
+                    setStoredConversationId(s.conversationId);
+                    if (onSelectSession) {
+                      onSelectSession(s);
+                    } else {
+                      navigate(`/mitra/chat?conv=${encodeURIComponent(s.conversationId)}`);
+                    }
+                    onClose();
+                  }}
+                  className="clean-card-interactive p-3.5 border border-border-subtle group transition-all cursor-pointer relative select-none"
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span
+                      className={`text-xs font-bold px-2 py-0.5 rounded-full text-white ${
+                        s.tier === 'Red'
+                          ? 'bg-emergency'
+                          : s.tier === 'Yellow'
+                          ? 'bg-warning text-white'
+                          : 'bg-forest'
+                      }`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      {s.tier}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-muted">
+                        {s.updatedAt
+                          ? toEnglishDigits(
+                              new Date(s.updatedAt).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                              })
+                            )
+                          : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteWithUndo(s);
+                        }}
+                        className="opacity-60 group-hover:opacity-100 p-1 rounded-md text-muted hover:text-emergency hover:bg-emergency/10 transition-all cursor-pointer"
+                        title={l('हटाएं', 'Delete')}
+                        aria-label={l('परामर्श हटाएं', 'Delete consultation')}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <p className="text-xs text-primary leading-snug">{s.summary}</p>
-              </div>
-            ))
+                  <p className="text-xs text-primary leading-snug line-clamp-2">{s.summary}</p>
+                </motion.div>
+              ))}
+            </AnimatePresence>
           )}
         </div>
 
         {sessions.length > 0 && (
           <div className="p-4 border-t border-border-subtle">
             <button
+              type="button"
               onClick={handleClearAll}
               className="btn-secondary w-full flex items-center justify-center gap-1.5 text-xs text-emergency hover:text-emergency py-2.5 rounded-xl transition-colors cursor-pointer"
             >

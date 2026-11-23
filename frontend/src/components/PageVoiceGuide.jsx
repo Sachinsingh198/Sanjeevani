@@ -167,7 +167,7 @@ export default function PageVoiceGuide({
           <button
             type="button"
             onClick={handleTogglePlay}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               isPlaying
                 ? 'bg-rose-soft text-white'
                 : 'bg-sage text-white hover:bg-sage/90'
@@ -220,12 +220,12 @@ export default function PageVoiceGuide({
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-sage/15 text-sage dark:text-booti-glow">
+              <span className="inline-flex items-center gap-1 text-xs sm:text-xs font-bold uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-sage/15 text-sage dark:text-booti-glow">
                 <Sparkles className="w-2.5 h-2.5 text-gold-warm" />
                 <span>Voice Guide</span>
               </span>
               {isPlaying && (
-                <span className="text-[10px] font-bold text-rose-soft animate-pulse">
+                <span className="text-xs font-bold text-rose-soft animate-pulse">
                   ● वाचन चालू
                 </span>
               )}
@@ -288,7 +288,7 @@ export default function PageVoiceGuide({
           <div className="p-2 sm:p-2.5 rounded-xl bg-mist/60 dark:bg-card border border-sage/15 text-xs text-primary leading-relaxed flex items-start gap-2">
             <Volume2 className="w-3.5 h-3.5 text-sage shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
-              <span className="font-semibold text-muted text-[10px] block uppercase tracking-wider mb-0.5">
+              <span className="font-semibold text-muted text-xs block uppercase tracking-wider mb-0.5">
                 Spoken Guidance (बोले जा रहे शब्द):
               </span>
               <p className="font-medium text-xs text-primary leading-relaxed">

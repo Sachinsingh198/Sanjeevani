@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { Users, Plus, ChevronDown, Check, UserPlus, X, HeartPulse } from 'lucide-react';
 import { getFamilyMembers, getActiveFamilyMember, setActiveFamilyMember, saveFamilyMember } from '../lib/familyStore';
 import { useLanguage } from '../context/LanguageContext';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/Dialog';
 
 export default function FamilySelector({ onMemberChange }) {
   const { l } = useLanguage();
@@ -20,15 +20,6 @@ export default function FamilySelector({ onMemberChange }) {
   useEffect(() => {
     onMemberChange?.(activeMember);
   }, [activeMember, onMemberChange]);
-
-  useEffect(() => {
-    if (!showAddModal) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setShowAddModal(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showAddModal]);
 
   const handleSelect = (member) => {
     setActiveMember(member);
@@ -76,7 +67,7 @@ export default function FamilySelector({ onMemberChange }) {
         <span className="text-sm">{activeMember.avatar || '👤'}</span>
         <span className="max-w-[85px] sm:max-w-[120px] truncate">{activeMember.name}</span>
         {activeMember.age && (
-          <span className="hidden sm:inline-block text-[10px] px-1 py-0.2 bg-sage/20 rounded-md font-semibold">
+          <span className="hidden sm:inline-block text-xs px-1 py-0.2 bg-sage/20 rounded-md font-semibold">
             {activeMember.age}y
           </span>
         )}
@@ -88,7 +79,7 @@ export default function FamilySelector({ onMemberChange }) {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
           <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-white dark:bg-warm-indigo border border-sage/20 dark:border-gray-700 shadow-xl z-50 p-2 animate-fadeIn">
-            <div className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <div className="px-2 py-1.5 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {l('किसके लिए परामर्श ले रहे हैं?', 'Consulting for which member?', 'Kiske liye consult kar rahe hain?')}
             </div>
 
@@ -109,7 +100,7 @@ export default function FamilySelector({ onMemberChange }) {
                       <span className="text-base">{mem.avatar || '👤'}</span>
                       <div className="truncate">
                         <div className="truncate">{mem.name}</div>
-                        <div className="text-[10px] font-medium text-muted dark:text-gray-400">
+                        <div className="text-xs font-medium text-muted dark:text-gray-400">
                           {mem.age ? `${mem.age}y` : ''} {mem.isPediatric ? '• ' + l('बाल रोग', 'Pediatric', 'Child') : ''}
                         </div>
                       </div>
@@ -137,103 +128,82 @@ export default function FamilySelector({ onMemberChange }) {
         </>
       )}
 
-      {/* Add Member Modal (Portaled to document.body with z-[100] to avoid navbar obstruction) */}
-      {showAddModal &&
-        (typeof document !== 'undefined'
-          ? createPortal(
-              <div
-                className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-fadeIn"
-                onClick={() => setShowAddModal(false)}
-              >
-                <div
-                  className="relative w-full max-w-sm clean-card p-5 sm:p-6 border border-border-subtle shadow-card animate-fadeIn"
-                  onClick={(e) => e.stopPropagation()}
+      {/* Add Member Modal (Accessible Radix Dialog) */}
+      <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
+        <DialogContent className="max-w-sm p-5 sm:p-6" showClose={true}>
+          <div className="flex items-center gap-2 mb-4">
+            <Users className="w-5 h-5 text-forest dark:text-sage" />
+            <DialogTitle className="font-serif text-base font-bold text-primary">
+              {l('परिवार का सदस्य जोड़ें', 'Add Family Member', 'Family Member Jodein')}
+            </DialogTitle>
+          </div>
+
+          <form onSubmit={handleCreateMember} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-secondary mb-1">
+                {l('नाम', 'Name', 'Naam')}
+              </label>
+              <input
+                type="text"
+                required
+                placeholder={l('उदा: बिटिया, पिताजी', 'e.g., Mother, Rahul', 'e.g., Mataji, Munna')}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
+                autoFocus
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-bold text-secondary mb-1">
+                  {l('उम्र (वर्ष)', 'Age (Years)', 'Umar (Age)')}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="120"
+                  required
+                  placeholder="4"
+                  value={newAge}
+                  onChange={(e) => setNewAge(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-secondary mb-1">
+                  {l('लिंग', 'Gender', 'Gender')}
+                </label>
+                <select
+                  value={newGender}
+                  onChange={(e) => setNewGender(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
                 >
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-5 h-5 text-forest" />
-                      <h3 className="font-serif text-base font-bold text-primary">
-                        {l('परिवार का सदस्य जोड़ें', 'Add Family Member', 'Family Member Jodein')}
-                      </h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddModal(false)}
-                      className="p-1 rounded-full text-secondary hover:text-primary transition-colors cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <option value="male">{l('पुरुष', 'Male', 'Purush')}</option>
+                  <option value="female">{l('महिला', 'Female', 'Mahila')}</option>
+                  <option value="other">{l('अन्य', 'Other', 'Other')}</option>
+                </select>
+              </div>
+            </div>
 
-                  <form onSubmit={handleCreateMember} className="space-y-3.5">
-                    <div>
-                      <label className="block text-[11px] font-bold text-secondary mb-1">
-                        {l('नाम', 'Name', 'Naam')}
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder={l('उदा: बिटिया, पिताजी', 'e.g., Mother, Rahul', 'e.g., Mataji, Munna')}
-                        value={newName}
-                        onChange={(e) => setNewName(e.target.value)}
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
-                        autoFocus
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-bold text-secondary mb-1">
-                          {l('उम्र (वर्ष)', 'Age (Years)', 'Umar (Age)')}
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="120"
-                          required
-                          placeholder="4"
-                          value={newAge}
-                          onChange={(e) => setNewAge(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-secondary mb-1">
-                          {l('लिंग', 'Gender', 'Gender')}
-                        </label>
-                        <select
-                          value={newGender}
-                          onChange={(e) => setNewGender(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-border-subtle bg-surface text-primary focus:outline-none focus:border-forest min-h-[44px]"
-                        >
-                          <option value="male">{l('पुरुष', 'Male', 'Purush')}</option>
-                          <option value="female">{l('महिला', 'Female', 'Mahila')}</option>
-                          <option value="other">{l('अन्य', 'Other', 'Other')}</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 flex justify-end gap-2 border-t border-border-subtle">
-                      <button
-                        type="button"
-                        onClick={() => setShowAddModal(false)}
-                        className="btn-secondary px-3.5 py-2 text-xs rounded-xl cursor-pointer"
-                      >
-                        {l('रद्द करें', 'Cancel', 'Cancel')}
-                      </button>
-                      <button
-                        type="submit"
-                        className="btn-primary px-4 py-2 text-xs rounded-xl cursor-pointer"
-                      >
-                        {l('सहेजें', 'Save', 'Save')}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>,
-              document.body
-            )
-          : null)}
+            <div className="pt-2 flex justify-end gap-2 border-t border-border-subtle">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="btn-secondary px-3.5 py-2 text-xs rounded-xl cursor-pointer"
+              >
+                {l('रद्द करें', 'Cancel', 'Cancel')}
+              </button>
+              <button
+                type="submit"
+                className="btn-primary px-4 py-2 text-xs rounded-xl cursor-pointer"
+              >
+                {l('सहेजें', 'Save', 'Save')}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

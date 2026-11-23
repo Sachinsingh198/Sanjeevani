@@ -53,7 +53,7 @@ function renderInlineText(text) {
         <a
           key={`tel-${match.index}`}
           href={`tel:${num}`}
-          className="inline-flex items-center gap-1 font-bold text-sage dark:text-booti-glow hover:underline underline-offset-2 px-1 py-0.5 rounded bg-sage/10 dark:bg-sage/20 text-[11px] sm:text-xs"
+          className="inline-flex items-center gap-1 font-bold text-sage dark:text-booti-glow hover:underline underline-offset-2 px-1 py-0.5 rounded bg-sage/10 dark:bg-sage/20 text-xs sm:text-xs"
           title={`Call ${num}`}
         >
           <PhoneCall className="w-2.5 h-2.5 inline" />
@@ -381,7 +381,7 @@ export default function StructuredBotMessage({
     if (!isRemedyConclusion) return null;
     return (
       <div className="mt-3 pt-2.5 border-t border-sage/15 dark:border-gray-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fadeIn">
-        <div className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+        <div className="text-xs font-medium text-gray-500 dark:text-gray-400">
           {feedbackStatus ? (
             <span className="text-sage dark:text-booti-glow font-bold flex items-center gap-1">
               ✓ {l('धन्यवाद! आपकी प्रतिक्रिया दर्ज हो गई।', 'Thank you! Feedback recorded.')}
@@ -601,7 +601,7 @@ export default function StructuredBotMessage({
             >
               <ShieldAlert className="w-5 h-5 shrink-0 text-red-600 dark:text-red-400 mt-0.5 animate-pulse" />
               <div className="space-y-1">
-                <div className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-red-700 dark:text-red-300">
+                <div className="text-xs sm:text-xs font-extrabold uppercase tracking-wide text-red-700 dark:text-red-300">
                   {l('तत्काल चेतावनी', 'Emergency Alert')}
                 </div>
                 <div className="text-xs sm:text-sm font-medium">{renderInlineText(block.text)}</div>
@@ -622,7 +622,7 @@ export default function StructuredBotMessage({
                 key={idx}
                 className="p-2.5 sm:p-3 rounded-xl bg-mist dark:bg-[#131D2A] border border-sage/15 dark:border-gray-700/60"
               >
-                <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">
+                <div className="flex items-center gap-1.5 text-xs sm:text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-sage" />
                   {label}
                 </div>
@@ -641,7 +641,7 @@ export default function StructuredBotMessage({
                 key={idx}
                 className="p-3 sm:p-3.5 rounded-xl bg-gradient-to-br from-sage/10 via-[#5A7855]/5 to-transparent border border-sage/30 dark:border-sage/40 shadow-xs"
               >
-                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-sage dark:text-booti-glow mb-1">
+                <div className="flex items-center gap-1.5 text-xs sm:text-xs font-bold text-sage dark:text-booti-glow mb-1">
                   <Stethoscope className="w-3.5 h-3.5 shrink-0" />
                   <span>{label.replace(/Diagnosis/i, 'Possible Reason').replace(/Jaanch/i, 'Karan')}</span>
                 </div>
@@ -697,7 +697,7 @@ export default function StructuredBotMessage({
                     <Leaf className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-gold-warm dark:text-gold-warm">
+                    <div className="text-xs sm:text-xs font-bold uppercase tracking-wider text-gold-warm dark:text-gold-warm">
                       {label}
                     </div>
                     <div className="text-xs sm:text-sm font-bold text-primary">
@@ -720,7 +720,7 @@ export default function StructuredBotMessage({
                 key={idx}
                 className="p-3 rounded-xl bg-white dark:bg-[#15202E] border border-gray-200 dark:border-gray-700/80 shadow-xs space-y-2"
               >
-                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-primary dark:text-[#E2E8F0]">
+                <div className="flex items-center gap-1.5 text-xs sm:text-xs font-bold text-primary dark:text-[#E2E8F0]">
                   <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
                   <span>{label}</span>
                 </div>
@@ -743,7 +743,7 @@ export default function StructuredBotMessage({
                       stepCounter += 1;
                       return (
                         <div key={ci} className="flex items-start gap-2 text-xs sm:text-sm">
-                          <span className="w-5 h-5 rounded-full bg-sage/15 dark:bg-sage/30 text-sage dark:text-booti-glow text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="w-5 h-5 rounded-full bg-sage/15 dark:bg-sage/30 text-sage dark:text-booti-glow text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
                             {stepCounter}
                           </span>
                           <span className="text-gray-700 dark:text-gray-300 flex-1">{renderInlineText(stepText)}</span>
@@ -773,7 +773,7 @@ export default function StructuredBotMessage({
                 key={idx}
                 className="p-2.5 sm:p-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/60 text-sky-900 dark:text-sky-200 space-y-1.5"
               >
-                <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-sky-800 dark:text-sky-300">
+                <div className="flex items-center gap-1.5 text-xs sm:text-xs font-bold text-sky-800 dark:text-sky-300">
                   <Clock className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
                   <span>{label}</span>
                 </div>
@@ -815,7 +815,7 @@ export default function StructuredBotMessage({
               >
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  <div className="text-xs sm:text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                     {label}
                   </div>
                 </div>
@@ -831,7 +831,7 @@ export default function StructuredBotMessage({
                   <div className="pt-1.5 flex items-center gap-2">
                     <a
                       href="tel:104"
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage hover:bg-[#496345] text-white text-[10px] sm:text-xs font-bold transition-all shadow-xs"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage hover:bg-[#496345] text-white text-xs sm:text-xs font-bold transition-all shadow-xs"
                       title="Call 104 Tele-Health Helpline"
                     >
                       <PhoneCall className="w-3 h-3" />
@@ -839,7 +839,7 @@ export default function StructuredBotMessage({
                     </a>
                     <a
                       href="tel:108"
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-soft hover:bg-[#9c4337] text-white text-[10px] sm:text-xs font-bold transition-all shadow-xs"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-soft hover:bg-[#9c4337] text-white text-xs sm:text-xs font-bold transition-all shadow-xs"
                       title="Call 108 Emergency Ambulance"
                     >
                       <PhoneCall className="w-3 h-3" />
@@ -901,7 +901,7 @@ export default function StructuredBotMessage({
               <div key={idx} className="space-y-1.5 my-1">
                 {block.items.map((item, li) => (
                   <div key={li} className="flex items-start gap-2 text-xs sm:text-sm">
-                    <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-sage/15 dark:bg-sage/30 text-sage dark:text-booti-glow text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-sage/15 dark:bg-sage/30 text-sage dark:text-booti-glow text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                       {item.num}
                     </span>
                     <span className="text-gray-800 dark:text-gray-200 flex-1 leading-snug">

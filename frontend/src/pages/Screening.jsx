@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import {
   Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical,
   AlertCircle, Info, Sparkles, ArrowRight, Upload, Volume2, Stethoscope,
-  PhoneCall, Download, Printer, X, FileText, Activity, Layers, HelpCircle
+  PhoneCall, Download, Printer, X, FileText, Activity, Layers, HelpCircle,
+  Sun, Moon, Copy, Check, Timer
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { speakText } from '../api/voiceClient';
@@ -13,8 +14,18 @@ import { runClientDiagnosticScreening } from '../lib/offlineScreeningEngine';
 import { queueOfflineScreening } from '../lib/offlineSyncManager';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
+import SuccessCheckmark from '../components/SuccessCheckmark';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { Button } from '../design-system/primitives/Button';
+import { Badge } from '../design-system/primitives/Badge';
+import { Card } from '../design-system/primitives/Card';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../design-system/primitives/Dialog';
 
 const formatDate = (date) =>
   new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -34,10 +45,18 @@ export default function Screening() {
   const [isDemoSample, setIsDemoSample] = useState(false);
   const [screeningError, setScreeningError] = useState(null);
 
+  // Live camera enhancements: lighting meter & capture countdown
+  const [lightingStatus, setLightingStatus] = useState('good'); // 'low' | 'good' | 'harsh'
+  const [lightingBrightness, setLightingBrightness] = useState(65);
+  const [countdown, setCountdown] = useState(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const lightingIntervalRef = useRef(null);
+  const countdownTimerRef = useRef(null);
 
   // Screening modalities metadata
   const modalities = {
@@ -45,7 +64,6 @@ export default function Screening() {
       title: l('खून की कमी', 'Anemia Screening'),
       subtitle: l('कंजंक्टिवा पेलोर • एरिथेमा इंडेक्स', 'Palpebral Conjunctiva Pallor • CIELAB Erythema Index'),
       icon: Eye,
-      color: 'var(--rose-soft)',
       guideText: l('आंख की नीचे वाली पलक को हल्के से नीचे खींचिए ताकि गुलाबी हिस्सा साफ दिखे। प्राकृतिक रोशनी में बिना फ्लैश के फोटो लें।', 'Gently pull down lower eyelid to expose the pink conjunctiva. Capture in natural daylight without flash.'),
       placeholderSample: 'anemia'
     },
@@ -53,7 +71,6 @@ export default function Screening() {
       title: l('पीलिया जांच', 'Jaundice Screening'),
       subtitle: l('स्क्लेरल इक्टेरस • बिलिरूबिन अनुमान', 'Scleral Icterus • Bilirubin Estimation'),
       icon: Activity,
-      color: 'var(--gold-warm)',
       guideText: l('आंख के सफेद भाग की साफ तस्वीर लें। सूरज की प्राकृतिक रोशनी में कैमरे के सामने सीधे देखें।', 'Capture a clear image of the white of the eye. Look straight at the camera in natural daylight.'),
       placeholderSample: 'jaundice'
     },
@@ -61,7 +78,6 @@ export default function Screening() {
       title: l('मुख रोग', 'Oral Lesions Screening'),
       subtitle: l('ल्यूकोप्लाकिया सफेद चकत्ते • म्यूकोसा जांच', 'Leukoplakia White Patches • Tobacco Mucosa Screening'),
       icon: FlaskConical,
-      color: 'var(--gold-warm)',
       guideText: l('मुंह खोल कर गाल के अंदर की दीवार या जीभ पर बने सफेद धब्बे पर कैमरा फोकस करें।', 'Open mouth and focus camera clearly on inner cheek or tongue lesion.'),
       placeholderSample: 'oral'
     },
@@ -69,7 +85,6 @@ export default function Screening() {
       title: l('त्वचा रोग', 'Skin Lesions Screening'),
       subtitle: l('एरिथेमा व फंगल इन्फेक्शन जांच', 'Cutaneous Erythema & Fungal Ringworm Screening'),
       icon: Layers,
-      color: 'var(--sage)',
       guideText: l('प्रभावित त्वचा के क्षेत्र को साफ रोशनी में रखें। दाद या चकत्ते के घेरे को केंद्रित करें।', 'Keep the affected skin area in bright light. Center the lesion in frame.'),
       placeholderSample: 'skin'
     }
@@ -79,6 +94,8 @@ export default function Screening() {
   useEffect(() => {
     return () => {
       stopCamera();
+      if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
+      if (countdownTimerRef.current) clearTimeout(countdownTimerRef.current);
     };
   }, []);
 
@@ -89,6 +106,38 @@ export default function Screening() {
       videoRef.current.play().catch((err) => {
         console.warn('Video auto-play warning:', err);
       });
+
+      // Start lighting analysis loop (every 600ms)
+      if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
+      lightingIntervalRef.current = setInterval(() => {
+        if (!videoRef.current || videoRef.current.readyState < 2) return;
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 48;
+          canvas.height = 36;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(videoRef.current, 0, 0, 48, 36);
+          const data = ctx.getImageData(0, 0, 48, 36).data;
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+          }
+          const avg = Math.round(sum / (data.length / 4));
+          const pct = Math.round((avg / 255) * 100);
+          setLightingBrightness(pct);
+          if (avg < 65) {
+            setLightingStatus('low');
+          } else if (avg > 215) {
+            setLightingStatus('harsh');
+          } else {
+            setLightingStatus('good');
+          }
+        } catch {
+          // Cross-origin or read error fallback
+        }
+      }, 600);
+    } else {
+      if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
     }
   }, [isCameraActive]);
 
@@ -97,6 +146,9 @@ export default function Screening() {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
+    if (countdownTimerRef.current) clearTimeout(countdownTimerRef.current);
+    setCountdown(null);
     setIsCameraActive(false);
   };
 
@@ -125,7 +177,7 @@ export default function Screening() {
     }
   };
 
-  const capturePhotoFromCamera = () => {
+  const executeCapture = () => {
     if (!videoRef.current) return;
     const v = videoRef.current;
     const width = v.videoWidth || 640;
@@ -147,6 +199,25 @@ export default function Screening() {
         toast.success(l('तस्वीर ले ली गई', 'Photo captured', 'Tasveer capture kar li gayi'));
       }
     }, 'image/jpeg', 0.9);
+  };
+
+  const startCountdownAndCapture = () => {
+    if (countdown !== null) return;
+    setCountdown(3);
+
+    const step3 = setTimeout(() => {
+      setCountdown(2);
+      const step2 = setTimeout(() => {
+        setCountdown(1);
+        const step1 = setTimeout(() => {
+          setCountdown(null);
+          executeCapture();
+        }, 800);
+        countdownTimerRef.current = step1;
+      }, 800);
+      countdownTimerRef.current = step2;
+    }, 800);
+    countdownTimerRef.current = step3;
   };
 
   const handleImageUpload = (e) => {
@@ -171,46 +242,42 @@ export default function Screening() {
     const ctx = canvas.getContext('2d');
 
     if (screeningType === 'ANEMIA') {
-      // Simulate lower eyelid conjunctiva with pallor/redness
-      ctx.fillStyle = 'rgb(200, 150, 128)'; // skin
+      ctx.fillStyle = 'rgb(200, 150, 128)';
       ctx.fillRect(0, 0, 320, 240);
-      ctx.fillStyle = 'rgb(232, 235, 239)'; // sclera
+      ctx.fillStyle = 'rgb(232, 235, 239)';
       ctx.beginPath();
       ctx.ellipse(160, 100, 80, 40, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgb(62, 42, 29)'; // iris
+      ctx.fillStyle = 'rgb(62, 42, 29)';
       ctx.beginPath();
       ctx.arc(160, 100, 24, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgb(156, 78, 78)'; // palpebral mucosa
+      ctx.fillStyle = 'rgb(156, 78, 78)';
       ctx.beginPath();
       ctx.ellipse(160, 155, 60, 18, 0, 0, Math.PI);
       ctx.fill();
     } else if (screeningType === 'JAUNDICE') {
-      // Simulate eye with yellow-tinted icteric sclera
-      ctx.fillStyle = 'rgb(200, 150, 128)'; // skin
+      ctx.fillStyle = 'rgb(200, 150, 128)';
       ctx.fillRect(0, 0, 320, 240);
-      ctx.fillStyle = 'rgb(214, 206, 101)'; // yellow sclera
+      ctx.fillStyle = 'rgb(214, 206, 101)';
       ctx.beginPath();
       ctx.ellipse(160, 120, 85, 45, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgb(42, 31, 24)'; // iris
+      ctx.fillStyle = 'rgb(42, 31, 24)';
       ctx.beginPath();
       ctx.arc(160, 120, 26, 0, Math.PI * 2);
       ctx.fill();
     } else if (screeningType === 'ORAL') {
-      // Simulate oral buccal mucosa with white leukoplakia patch
-      ctx.fillStyle = 'rgb(179, 74, 91)'; // mucosal background
+      ctx.fillStyle = 'rgb(179, 74, 91)';
       ctx.fillRect(0, 0, 320, 240);
-      ctx.fillStyle = 'rgb(237, 232, 238)'; // leukoplakia patch
+      ctx.fillStyle = 'rgb(237, 232, 238)';
       ctx.beginPath();
       ctx.ellipse(160, 120, 50, 35, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Simulate erythematous cutaneous lesion
-      ctx.fillStyle = 'rgb(212, 165, 135)'; // skin
+      ctx.fillStyle = 'rgb(212, 165, 135)';
       ctx.fillRect(0, 0, 320, 240);
-      ctx.fillStyle = 'rgb(194, 59, 56)'; // inflamed lesion
+      ctx.fillStyle = 'rgb(194, 59, 56)';
       ctx.beginPath();
       ctx.ellipse(160, 120, 55, 45, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -235,8 +302,17 @@ export default function Screening() {
 
   const handlePlayResult = () => {
     if (!result) return;
-    const text = `${result.type}. ${result.estimated_metric || ''}. ${result.clinical_recommendation}`;
+    const text = `${result.type}. ${result.estimated_metric || ''}. ${result.recommendation}`;
     speakText(text, { language: isEnglish ? 'en' : 'hi', gender: 'female' });
+  };
+
+  const handleCopySummary = () => {
+    if (!result) return;
+    const summary = `${result.type} - ${result.risk}\nBiomarker: ${result.biomarker}\nScore: ${result.score} (Cutoff: ${result.threshold})\n${result.estimated_metric ? `Metric: ${result.estimated_metric}\n` : ''}Recommendation: ${result.recommendation}\nDate: ${result.dateFormatted}`;
+    navigator.clipboard.writeText(summary);
+    setCopiedSummary(true);
+    toast.success(l('रिपोर्ट कॉपी की गई', 'Summary copied to clipboard', 'Report copy kar li gayi'));
+    setTimeout(() => setCopiedSummary(false), 2500);
   };
 
   const handleRunScreening = useCallback(async () => {
@@ -261,7 +337,6 @@ export default function Screening() {
       if (screeningType === 'ANEMIA' || screeningType === 'JAUNDICE') {
         data = await runVisionScreening(screeningType, fileToSend);
       } else {
-        // Fallback or on-device for oral / skin
         try {
           data = await runEdgeDiagnosticScreening(screeningType, fileToSend);
         } catch {
@@ -346,7 +421,7 @@ export default function Screening() {
                 toast.dismiss(t.id);
                 handleRunScreening();
               }}
-              className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold shrink-0 cursor-pointer shadow-xs"
+              className="px-2.5 py-1 bg-emergency text-white rounded-lg font-bold shrink-0 cursor-pointer shadow-xs min-h-[44px]"
             >
               Try Again
             </button>
@@ -371,25 +446,27 @@ export default function Screening() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-6 text-primary pb-20 safe-bottom-nav">
+    <div className="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-6 text-primary pb-24 safe-bottom-nav">
 
-      {/* ── Universal Back Button for Mobile & Desktop ─────────────────── */}
+      {/* ── Universal Back Button & Context Header ─────────────────── */}
       <div className="flex items-center justify-between pb-1">
         <BackButton fallback="/mitra" label={l('वापस जाएं', 'Back')} />
-        <span className="text-xs text-muted font-medium">{l('डिजिटल स्वास्थ्य जांच • चरणबद्ध विश्लेषण', 'Digital Health Screening • Step-by-Step')}</span>
+        <span className="text-xs text-muted font-medium">
+          {l('डिजिटल स्वास्थ्य जांच • चरणबद्ध विश्लेषण', 'Digital Health Screening • Step-by-Step')}
+        </span>
       </div>
 
       {/* ── Compact Header & Mode Switcher Bar ────────────────────────── */}
-      <div className="clean-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+      <div className="clean-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 border border-border-subtle shadow-card">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-sage/10 text-sage px-3 py-1 rounded-full text-xs font-bold mb-2">
-            <Eye className="w-3.5 h-3.5 text-sage" />
+          <div className="inline-flex items-center gap-1.5 bg-forest/10 text-forest px-3 py-1 rounded-full text-xs font-bold mb-2">
+            <Eye className="w-3.5 h-3.5 text-forest" />
             <span>{l('एआई डायग्नोस्टिक सुइट', 'Non-Invasive Diagnostic Suite')}</span>
           </div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
             {l('नेत्र व स्वास्थ्य बायोमार्कर जांच', 'Non-Invasive Health Biomarker Screening')}
           </h1>
-          <p className="text-xs sm:text-sm text-muted mt-1 max-w-2xl">
+          <p className="text-xs sm:text-sm text-muted mt-1 max-w-2xl leading-relaxed">
             {l('कंप्यूटर विज़न तकनीक • बिना सुई चुभाए एनीमिया, पीलिया, मुख व त्वचा रोग की प्रारंभिक जांच', 'Point-of-care computer vision • Early screening for Anemia, Jaundice, Oral & Skin lesions')}
           </p>
         </div>
@@ -409,9 +486,10 @@ export default function Screening() {
                   setActiveStep(1);
                   setScreeningError(null);
                 }}
-                className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${isSelected
-                  ? 'bg-sage text-white shadow-xs'
-                  : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
+                className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                  isSelected
+                    ? 'bg-forest text-white shadow-xs'
+                    : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
               >
                 <ModIcon className="w-4 h-4 shrink-0" />
@@ -422,19 +500,19 @@ export default function Screening() {
         </div>
       </div>
 
-      {/* ── 4-Step Guided Progress Indicator ──────────────────────── */}
+      {/* ── 4-Step Guided Progress Stepper ──────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
-          { step: 1, label: l('1. जांच का प्रकार', '1. Select Category'), desc: modalities[screeningType].title },
-          { step: 2, label: l('2. तस्वीर कैप्चर', '2. Capture Photo'), desc: selectedImage ? l('तस्वीर तैयार', 'Image Ready') : l('कैमरा या गैलरी', 'Camera or Gallery') },
+          { step: 1, label: l('1. जांच का प्रकार', '1. Category'), desc: modalities[screeningType].title },
+          { step: 2, label: l('2. तस्वीर कैप्चर', '2. Capture'), desc: selectedImage ? l('तस्वीर तैयार', 'Image Ready') : l('कैमरा या गैलरी', 'Camera / Gallery') },
           { step: 3, label: l('3. एआई स्कैन', '3. AI Analysis'), desc: loading ? l('स्कैन जारी...', 'Analyzing...') : result ? l('स्कैन पूर्ण', 'Complete') : l('स्कैन शुरू करें', 'Run Scan') },
-          { step: 4, label: l('4. रिपोर्ट व सलाह', '4. Findings & Referral'), desc: result ? result.risk : l('प्रतीक्षारत', 'Pending') },
+          { step: 4, label: l('4. रिपोर्ट व सलाह', '4. Report & Advice'), desc: result ? (result.risk?.includes('HIGH') ? l('उच्च जोखिम', 'High Risk') : l('सामान्य', 'Normal')) : l('प्रतीक्षारत', 'Pending') },
         ].map((s) => (
           <div
             key={s.step}
             className={`p-3 rounded-2xl border transition-all ${
               activeStep === s.step
-                ? 'bg-surface border-sage shadow-xs'
+                ? 'bg-surface border-forest shadow-xs'
                 : activeStep > s.step
                   ? 'bg-surface/60 border-border-subtle text-muted'
                   : 'bg-surface/30 border-border-subtle/50 text-muted/70'
@@ -442,9 +520,9 @@ export default function Screening() {
           >
             <div className="flex items-center justify-between text-xs font-bold">
               <span>{s.label}</span>
-              {activeStep > s.step && <CheckCircle2 className="w-3.5 h-3.5 text-sage" />}
+              {activeStep > s.step && <SuccessCheckmark size={16} strokeWidth={3} />}
             </div>
-            <div className="text-[11px] text-muted truncate mt-0.5">{s.desc}</div>
+            <div className="text-xs text-muted truncate mt-0.5">{s.desc}</div>
           </div>
         ))}
       </div>
@@ -456,7 +534,7 @@ export default function Screening() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {/* Left Column: Image Capture & Controls (6 cols) */}
-        <div className="lg:col-span-6 clean-card p-5 sm:p-6 space-y-4">
+        <div className="lg:col-span-6 clean-card p-5 sm:p-6 space-y-4 border border-border-subtle shadow-card">
 
           {/* Section Heading & Audio Guide */}
           <div className="flex items-center justify-between">
@@ -464,7 +542,7 @@ export default function Screening() {
               <h2 className="text-sm sm:text-base font-bold text-primary">
                 {modalities[screeningType].title}
               </h2>
-              <p className="text-xs text-muted dark:text-muted">
+              <p className="text-xs text-muted">
                 {modalities[screeningType].subtitle}
               </p>
             </div>
@@ -472,16 +550,17 @@ export default function Screening() {
             <button
               type="button"
               onClick={handlePlayInstructions}
-              className="touch-target inline-flex items-center gap-1.5 text-xs font-bold text-sage dark:text-booti-glow hover:underline"
+              className="min-h-[44px] px-3 inline-flex items-center gap-1.5 text-xs font-bold text-forest hover:underline cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5" /> Sunein (Voice)
+              <Volume2 className="w-4 h-4 text-forest" />
+              <span>{l('निर्देश सुनें', 'Voice Guide', 'Nirdesh Sunein')}</span>
             </button>
           </div>
 
           {/* Interactive Capture Frame / Dropzone */}
-          <div className="border-2 border-dashed border-sage/30 dark:border-gray-700 rounded-3xl p-4 text-center relative bg-mist/40 dark:bg-warm-indigo/40 overflow-hidden min-h-[260px] flex flex-col items-center justify-center">
+          <div className="border-2 border-dashed border-forest/30 dark:border-border-subtle rounded-3xl p-4 text-center relative bg-mist/40 dark:bg-surface-secondary/40 overflow-hidden min-h-[280px] flex flex-col items-center justify-center">
 
-            {/* Live Camera View */}
+            {/* Live Camera View with Reticle & Lighting Meter */}
             {isCameraActive ? (
               <div className="w-full space-y-3 relative">
                 <div className="relative rounded-2xl overflow-hidden bg-black max-w-sm mx-auto shadow-md">
@@ -499,63 +578,138 @@ export default function Screening() {
                     onLoadedMetadata={(e) => {
                       e.target.play().catch((err) => console.warn('Play error on metadata:', err));
                     }}
-                    className="w-full h-56 object-cover"
+                    className="w-full aspect-4/3 object-cover rounded-2xl border-2 border-forest/30"
                   />
-                  {/* Viewfinder Target Guide */}
-                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                    <div className="w-48 h-32 border-2 border-white/60 border-dashed rounded-3xl" />
-                    <div className="absolute text-[10px] text-white bg-black/50 px-2 py-0.5 rounded-full bottom-3">
-                      Lakshya ke andar rakhein
+
+                  {/* Live Ambient Lighting Meter Overlay */}
+                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-20">
+                    <div className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md backdrop-blur-md ${
+                      lightingStatus === 'good'
+                        ? 'bg-forest/90 text-white'
+                        : lightingStatus === 'low'
+                          ? 'bg-warning/95 text-warning-contrast'
+                          : 'bg-emergency/90 text-white'
+                    }`}>
+                      <Sun className="w-3.5 h-3.5 animate-pulse" />
+                      <span>
+                        {lightingStatus === 'good'
+                          ? l('रोशनी: उत्तम (Optimal Light)', 'Lighting: Optimal')
+                          : lightingStatus === 'low'
+                            ? l('रोशनी कम है (Low Light)', 'Lighting: Low')
+                            : l('रोशनी बहुत तेज है (Harsh Glare)', 'Lighting: Harsh Glare')}
+                      </span>
+                    </div>
+
+                    <span className="px-2 py-0.5 rounded-full bg-black/60 text-white/90 text-[11px] font-mono backdrop-blur-xs">
+                      {lightingBrightness}%
+                    </span>
+                  </div>
+
+                  {/* Countdown Overlay Animation */}
+                  {countdown !== null && (
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white z-30 animate-pulse">
+                      <span className="text-6xl font-black font-serif text-white drop-shadow-lg">
+                        {toEnglishDigits(countdown)}
+                      </span>
+                      <span className="text-xs font-bold mt-2 text-white/90">
+                        {l('स्थिर रहें... तस्वीर ली जा रही है', 'Hold steady... capturing', 'Sthir rahein...')}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Reticle Viewfinder & Anatomical Contour Mask */}
+                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center p-4">
+                    <div className="relative w-64 h-44 border-2 border-dashed border-forest/80 rounded-[45%] flex items-center justify-center shadow-lg bg-forest/5">
+                      <span className="absolute -top-1 -left-1 w-6 h-6 border-t-3 border-l-3 border-forest rounded-tl-xl" />
+                      <span className="absolute -top-1 -right-1 w-6 h-6 border-t-3 border-r-3 border-forest rounded-tr-xl" />
+                      <span className="absolute -bottom-1 -left-1 w-6 h-6 border-b-3 border-l-3 border-forest rounded-bl-xl" />
+                      <span className="absolute -bottom-1 -right-1 w-6 h-6 border-b-3 border-r-3 border-forest rounded-br-xl" />
+                      
+                      {/* Center Target Crosshair & Alignment arc */}
+                      <div className="absolute inset-x-6 bottom-4 h-8 border-b-2 border-warning rounded-b-full flex items-center justify-center">
+                        <span className="text-xs font-bold text-white bg-black/80 px-2.5 py-0.5 rounded-full shadow-xs">
+                          {screeningType === 'ANEMIA'
+                            ? l('निचली पलक यहाँ रखें (Lower Eyelid)', 'Align Lower Eyelid Here')
+                            : screeningType === 'JAUNDICE'
+                              ? l('सफेद भाग यहाँ रखें (Sclera)', 'Align Sclera Here')
+                              : l('लक्षित भाग यहाँ रखें (Target Region)', 'Align Target Here')}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-3">
-                  <button
+                {/* Camera Control Actions */}
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <Button
                     type="button"
-                    onClick={capturePhotoFromCamera}
-                    className="touch-target px-5 py-2.5 rounded-xl bg-sage text-white font-bold text-xs flex items-center gap-2 shadow-sm hover:bg-sage/90"
+                    variant="primary"
+                    onClick={executeCapture}
+                    disabled={countdown !== null}
+                    className="min-h-[48px] px-6 text-xs flex items-center gap-2"
                   >
-                    <Camera className="w-4 h-4" /> Photo Kheinchein (Snap)
-                  </button>
-                  <button
+                    <Camera className="w-4 h-4" />
+                    <span>{l('तुरंत फोटो लें', 'Instant Capture')}</span>
+                  </Button>
+
+                  <Button
                     type="button"
+                    variant="secondary"
+                    onClick={startCountdownAndCapture}
+                    disabled={countdown !== null}
+                    className="min-h-[48px] px-4 text-xs flex items-center gap-2"
+                  >
+                    <Timer className="w-4 h-4 text-forest" />
+                    <span>{l('3s टाइमर के साथ', '3s Countdown')}</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
                     onClick={stopCamera}
-                    className="touch-target px-3 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-300"
+                    className="min-h-[48px] px-4 text-xs text-muted hover:text-primary"
                   >
-                    Band Karein
-                  </button>
+                    {l('कैमरा बंद करें', 'Close Camera')}
+                  </Button>
                 </div>
               </div>
             ) : selectedImage ? (
               /* Image Preview with Original vs AI Overlay Toggle */
               <div className="space-y-3 w-full">
+                <div className="flex items-center justify-between px-3.5 py-2 bg-success/10 border border-success/20 rounded-xl text-xs text-success font-bold">
+                  <div className="flex items-center gap-2">
+                    <SuccessCheckmark size={18} strokeWidth={3.5} />
+                    <span>{l('तस्वीर कैप्चर पूर्ण • जांच हेतु तैयार', 'Photo Captured • Ready for Scan')}</span>
+                  </div>
+                </div>
                 <div className="relative inline-block max-w-full">
                   <img
                     src={result && showAnnotated && result.annotated_image ? result.annotated_image : selectedImage}
                     alt="Screening Preview"
-                    className="max-h-64 rounded-2xl object-contain mx-auto shadow-md border border-gray-200 dark:border-gray-700"
+                    className="max-h-64 rounded-2xl object-contain mx-auto shadow-md border border-border-subtle"
                   />
 
                   {/* Visual ROI Alignment Guide Overlay */}
                   {(!result || !showAnnotated || !result.annotated_image) && (
                     <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                      <div className="w-[62%] h-[50%] border-2 border-dashed border-gold-warm bg-gold-warm/15 rounded-[50%] flex items-center justify-center shadow-lg">
-                        <span className="text-[10px] font-bold text-white bg-black/60 px-2.5 py-1 rounded-full backdrop-blur-xs text-center max-w-[90%] shadow-xs">
+                      <div className="w-[62%] h-[50%] border-2 border-dashed border-forest bg-forest/15 rounded-[50%] flex items-center justify-center shadow-lg">
+                        <span className="text-xs font-bold text-white bg-black/75 px-3 py-1 rounded-full backdrop-blur-xs text-center max-w-[90%] shadow-xs">
                           {screeningType === 'ANEMIA'
-                            ? l('Center Lower Eyelid Here (60% ROI)', 'Center Lower Eyelid Here (60% ROI)', 'Neechli Palk Yahan Kendrit Karein (60% ROI)')
+                            ? l('निचली पलक का गुलाबी हिस्सा (60% ROI)', 'Center Lower Eyelid Here (60% ROI)')
                             : screeningType === 'JAUNDICE'
-                              ? l('Center Eye White (Sclera) Here', 'Center Eye White (Sclera) Here', 'Aankh Ka Safed Bhaag Yahan Kendrit Karein')
-                              : l('Center Target Region Here', 'Center Target Region Here')}
+                              ? l('आंख का सफेद भाग (Sclera)', 'Center Eye White (Sclera) Here')
+                              : l('लक्षित भाग यहाँ केंद्रित करें', 'Center Target Region Here')}
                         </span>
                       </div>
                     </div>
                   )}
 
                   {loading && (
-                    <div className="absolute inset-0 bg-sage/50 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center text-white p-4">
+                    <div className="absolute inset-0 bg-forest/60 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center text-white p-4">
                       <RefreshCw className="w-9 h-9 animate-spin mb-2" />
-                      <span className="text-xs font-bold tracking-wider">OpenCV Colorimetric Model Scan Ho Raha Hai…</span>
+                      <span className="text-xs font-bold tracking-wider">
+                        {l('कलरिमेट्रिक बायोमार्कर विश्लेषण जारी है...', 'Analyzing Colorimetric Biomarkers...')}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -566,22 +720,24 @@ export default function Screening() {
                     <button
                       type="button"
                       onClick={() => setShowAnnotated(true)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${showAnnotated
-                        ? 'bg-sage text-white shadow-xs'
-                        : 'bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted'
-                        }`}
+                      className={`min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        showAnnotated
+                          ? 'bg-forest text-white shadow-xs'
+                          : 'bg-surface-secondary text-muted hover:text-primary'
+                      }`}
                     >
-                      AI Biomarker Overlay
+                      {l('एआई बायोमार्कर ओवरले', 'AI Biomarker Overlay')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAnnotated(false)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${!showAnnotated
-                        ? 'bg-sage text-white shadow-xs'
-                        : 'bg-gray-100 dark:bg-gray-800 text-muted dark:text-muted'
-                        }`}
+                      className={`min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        !showAnnotated
+                          ? 'bg-forest text-white shadow-xs'
+                          : 'bg-surface-secondary text-muted hover:text-primary'
+                      }`}
                     >
-                      Mool Tasveer (Original)
+                      {l('मूल तस्वीर (Original)', 'Original Photo')}
                     </button>
                   </div>
                 )}
@@ -590,24 +746,24 @@ export default function Screening() {
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="touch-target text-xs text-rose-soft dark:text-rose-soft font-bold hover:underline"
+                    className="min-h-[44px] px-3 text-xs text-emergency font-bold hover:underline cursor-pointer"
                   >
-                    Tasveer Badlein (Upload Another)
+                    {l('तस्वीर बदलें (Upload Another)', 'Change Photo / Upload Another')}
                   </button>
                 </div>
               </div>
             ) : (
               /* Dropzone Placeholder */
               <div className="py-6 sm:py-8 space-y-4">
-                <div className="w-16 h-16 rounded-3xl bg-sage/15 dark:bg-sage/25 text-sage dark:text-booti-glow flex items-center justify-center mx-auto shadow-inner">
+                <div className="w-16 h-16 rounded-3xl bg-forest/10 text-forest flex items-center justify-center mx-auto shadow-inner">
                   <Camera className="w-8 h-8" />
                 </div>
                 <div>
                   <span className="text-sm sm:text-base font-bold text-primary block">
-                    Tasveer Upload Karein Ya Camera Se Kheinchein
+                    {l('तस्वीर अपलोड करें या कैमरा से खींचें', 'Upload Image or Capture Photo')}
                   </span>
-                  <span className="text-xs text-muted dark:text-muted mt-1 block max-w-sm mx-auto">
-                    Mobile gallery se photo chunein ya live camera se seedhe lein
+                  <span className="text-xs text-muted mt-1 block max-w-sm mx-auto leading-relaxed">
+                    {l('फोन गैलरी से फोटो चुनें या सीधे लाइव कैमरा शुरू करें', 'Select photo from gallery or launch live camera')}
                   </span>
                 </div>
 
@@ -620,18 +776,19 @@ export default function Screening() {
                     onChange={handleImageUpload}
                     className="hidden"
                   />
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="btn-primary min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer"
+                    className="min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
-                    <span>{l('कैमरा से फोटो लें', 'Take Eye Photo', 'Photo Kheinchein')}</span>
-                  </button>
+                    <span>{l('कैमरा से फोटो लें', 'Take Eye Photo')}</span>
+                  </Button>
 
-                  <label className="btn-secondary min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer">
-                    <Upload className="w-4 h-4 text-sage" />
-                    <span>{l('गैलरी से अपलोड करें', 'Upload Existing Photo', 'Photo Upload Karein')}</span>
+                  <label className="btn-secondary min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer rounded-2xl font-bold border border-border-subtle bg-surface hover:bg-surface-secondary">
+                    <Upload className="w-4 h-4 text-forest" />
+                    <span>{l('गैलरी से अपलोड करें', 'Upload Photo')}</span>
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -641,21 +798,22 @@ export default function Screening() {
                     />
                   </label>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     onClick={startCamera}
-                    className="btn-secondary min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer"
+                    className="min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer"
                   >
                     <Camera className="w-4 h-4 text-muted" />
                     <span>{l('लाइव वेबकैम', 'Live Webcam')}</span>
-                  </button>
+                  </Button>
 
                   <button
                     type="button"
                     onClick={handleLoadDemoSample}
-                    className="min-h-[48px] px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
+                    className="min-h-[48px] px-4 py-2.5 bg-warning/10 hover:bg-warning/20 border border-warning/30 text-warning rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
                   >
-                    <Sparkles className="w-4 h-4 text-amber-600" />
+                    <Sparkles className="w-4 h-4 text-warning" />
                     <span>{l('डेमो नमूना जांचें', 'Demo Photo')}</span>
                   </button>
                 </div>
@@ -663,100 +821,107 @@ export default function Screening() {
             )}
           </div>
 
-          {/* 3-Step Photography Checklist Strip */}
+          {/* 3-Step Photography Guidance Checklist */}
           <div className="grid grid-cols-3 gap-2 text-center pt-1 border-t border-border-subtle">
             <div className="p-3 rounded-xl bg-surface border border-border-subtle">
-              <span className="block text-[11px] font-bold text-primary">1. Natural Daylight</span>
-              <span className="block text-[10px] text-muted truncate mt-0.5">{l('फ्लैश बंद रखें', 'Avoid harsh flash')}</span>
+              <span className="block text-xs font-bold text-primary">1. {l('प्राकृतिक रोशनी', 'Daylight')}</span>
+              <span className="block text-xs text-muted truncate mt-0.5">{l('फ्लैश बंद रखें', 'Avoid harsh flash')}</span>
             </div>
             <div className="p-3 rounded-xl bg-surface border border-border-subtle">
-              <span className="block text-[11px] font-bold text-primary">2. Expose Target</span>
-              <span className="block text-[10px] text-muted truncate mt-0.5">{screeningType === 'ANEMIA' ? l('पलक नीचे खींचें', 'Pull lower lid') : l('स्क्लेरा पर फोकस', 'Focus sclera')}</span>
+              <span className="block text-xs font-bold text-primary">2. {l('लक्षित हिस्सा', 'Expose Target')}</span>
+              <span className="block text-xs text-muted truncate mt-0.5">
+                {screeningType === 'ANEMIA' ? l('पलक नीचे खींचें', 'Lower eyelid') : l('सफेद भाग पर ध्यान', 'Focus sclera')}
+              </span>
             </div>
             <div className="p-3 rounded-xl bg-surface border border-border-subtle">
-              <span className="block text-[11px] font-bold text-primary">3. Center in Oval</span>
-              <span className="block text-[10px] text-muted truncate mt-0.5">{l('60% ROI भरें', 'Fill 60% ROI')}</span>
+              <span className="block text-xs font-bold text-primary">3. {l('केंद्रित करें', 'Center ROI')}</span>
+              <span className="block text-xs text-muted truncate mt-0.5">{l('60% घेरा भरें', 'Fill oval')}</span>
             </div>
           </div>
 
           {/* Action Trigger Button */}
-          <button
+          <Button
             type="button"
+            variant="primary"
             onClick={handleRunScreening}
             disabled={(!selectedImage && !selectedFile) || loading}
-            className="btn-primary w-full min-h-[48px] py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 shadow-sm cursor-pointer"
+            className="w-full min-h-[48px] py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 shadow-sm cursor-pointer"
           >
             {loading ? (
-              <><RefreshCw className="w-5 h-5 animate-spin" /> {l('बायोमार्कर स्कैन जारी है...', 'Scanning Biomarkers...')}</>
+              <>
+                <RefreshCw className="w-5 h-5 animate-spin" />
+                <span>{l('बायोमार्कर स्कैन जारी है...', 'Scanning Biomarkers...')}</span>
+              </>
             ) : (
-              <><CheckCircle2 className="w-5 h-5" /> {l('व्हाइट-बैलेंस्ड बायोमार्कर स्कैन शुरू करें', 'Run White-Balanced Biomarker Scan')}</>
+              <>
+                <CheckCircle2 className="w-5 h-5" />
+                <span>{l('व्हाइट-बैलेंस्ड बायोमार्कर स्कैन शुरू करें', 'Run White-Balanced Biomarker Scan')}</span>
+              </>
             )}
-          </button>
+          </Button>
         </div>
 
         {/* Right Column: Results & Clinical Actions (6 cols) */}
-        <div className="lg:col-span-6 clean-card p-5 sm:p-6 space-y-5">
+        <div className="lg:col-span-6 clean-card p-5 sm:p-6 space-y-5 border border-border-subtle shadow-card">
           {result ? (
             <div className="space-y-5 animate-fadeIn">
 
               {/* Prominent Simulated Demo Data Warning */}
               {result.is_demo && (
-                <div className="p-3.5 rounded-2xl bg-red-600/15 border-2 border-red-500 text-red-800 dark:text-red-200 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm animate-pulse">
-                  <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                <div className="p-3.5 rounded-2xl bg-emergency/15 border-2 border-emergency text-emergency text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-xs">
+                  <AlertCircle className="w-4 h-4 text-emergency shrink-0" />
                   <span>DEMO / SIMULATED DATA — not a real screening</span>
                 </div>
               )}
 
-              {/* Prominent Warning Banner for Estimated ROI */}
+              {/* Estimated ROI Notice */}
               {result.roi_localization_method === 'estimated' && (
-                <div className="p-4 rounded-2xl bg-amber-500/20 border-2 border-amber-500/50 text-amber-950 dark:text-amber-100 text-xs leading-relaxed flex items-start gap-3 shadow-md">
-                  <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="p-4 rounded-2xl bg-warning/15 border-2 border-warning/40 text-primary text-xs leading-relaxed flex items-start gap-3 shadow-xs">
+                  <AlertCircle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
                   <div>
-                    <strong className="text-sm font-bold block mb-1 text-amber-900 dark:text-amber-200">
-                      ⚠️ Anumanit Kshetra Chetwani (Estimated ROI — Lower Clinical Reliability)
+                    <strong className="text-sm font-bold block mb-1 text-primary">
+                      {l('अनुमानित क्षेत्र चेतावनी (Estimated ROI)', 'Estimated ROI Warning — Lower Clinical Reliability')}
                     </strong>
-                    <span>
-                      Tasveer mein aankh, mooh ya twacha ka lakshya kshetra MediaPipe model dwara vishwasniya roop se nahi mila. Yeh parinam anumanit fallback crop par aadharit hai aur results kam bharosemand hain. Kripya behtar roshni mein dobara tasveer lein.
+                    <span className="text-muted">
+                      {l('तस्वीर में लक्षित क्षेत्र स्पष्ट रूप से नहीं मिला। यह परिणाम अनुमानित क्रॉप पर आधारित है। बेहतर रोशनी में दोबारा फोटो लें।', 'Target region could not be localized precisely with high confidence. Result uses estimated fallback crop.')}
                     </span>
                   </div>
                 </div>
               )}
 
               {/* Persistent Medical Disclaimer */}
-              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5 shadow-xs">
-                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-2xl bg-forest/10 border border-forest/20 text-xs text-primary flex items-start gap-2.5 shadow-xs">
+                <Info className="w-4 h-4 text-forest shrink-0 mt-0.5" />
                 <div className="leading-relaxed">
                   <strong className="block font-semibold">
-                    यह प्रारंभिक AI जांच है, अंतिम चिकित्सा निदान नहीं। किसी भी चिंता के लिए डॉक्टर से मिलें।
+                    {l('यह प्रारंभिक AI जांच है, अंतिम चिकित्सा निदान नहीं। किसी भी चिंता के लिए डॉक्टर से परामर्श लें।', 'Preliminary AI screening — not a final medical diagnosis. Always consult a licensed physician.')}
                   </strong>
-                  <span className="text-[11px] opacity-90 block mt-0.5">
-                    (Preliminary AI screening — not a final medical diagnosis.)
-                  </span>
                 </div>
               </div>
 
-              {/* Header result badge */}
-              <div className="border-b border-gray-100 dark:border-gray-800 pb-4">
+              {/* Header result badge & title */}
+              <div className="border-b border-border-subtle pb-4">
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[11px] uppercase tracking-wider font-bold text-muted dark:text-muted">
-                    Nishkarsh Report
+                  <span className="text-xs uppercase tracking-wider font-bold text-muted">
+                    {l('जांच परिणाम रिपोर्ट', 'Diagnostic Report')}
                   </span>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${result.risk?.includes('HIGH') || result.risk?.includes('SUSPECTED') || result.risk?.includes('ACTIVE')
-                    ? 'bg-rose-soft text-white'
-                    : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE')
-                      ? 'bg-gold-warm text-primary'
-                      : 'bg-sage text-white'
-                    }`}>
+                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${
+                    result.risk?.includes('HIGH') || result.risk?.includes('SUSPECTED') || result.risk?.includes('ACTIVE')
+                      ? 'bg-emergency text-white'
+                      : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE')
+                        ? 'bg-warning text-warning-contrast font-bold'
+                        : 'bg-forest text-white'
+                  }`}>
                     {result.risk === 'HIGH_ANEMIA_RISK'
-                      ? 'Khoon Ki Kami Ka Sanket'
+                      ? l('खून की कमी का संकेत', 'High Anemia Risk')
                       : result.risk === 'JAUNDICE_RISK'
-                        ? 'Peeliya (Icterus) Sanket'
+                        ? l('पीलिया (Icterus) का संकेत', 'Jaundice Risk')
                         : result.risk === 'ORAL_LESION_SUSPECTED'
-                          ? 'Mukh Rog (Lesion) Sanket'
+                          ? l('मुख रोग संकेत', 'Oral Lesion Suspected')
                           : result.risk === 'ACTIVE_INFLAMMATION_RISK'
-                            ? 'Twacha Sankraman Sanket'
+                            ? l('त्वचा संक्रमण संकेत', 'Skin Lesion Suspected')
                             : result.risk === 'NORMAL'
-                              ? 'Samanya (Normal)'
+                              ? l('सामान्य (Normal)', 'Normal / Safe')
                               : result.risk}
                   </span>
                 </div>
@@ -767,67 +932,68 @@ export default function Screening() {
 
               {/* Estimated Clinical Metric Highlight Card */}
               {result.estimated_metric && (
-                <div className="p-4 rounded-2xl bg-sage/10 dark:bg-sage/20 border border-sage/25 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-bold text-muted dark:text-muted block uppercase tracking-wider">
-                      Anumaanit Clinical Metric:
+                    <span className="text-xs font-bold text-muted block uppercase tracking-wider">
+                      {l('अनुमानित क्लिनिकल मान (Estimated Metric):', 'Estimated Clinical Metric:')}
                     </span>
-                    <span className="font-serif font-bold text-base sm:text-lg text-primary">
-                      {result.estimated_metric}
+                    <span className="font-serif font-bold text-lg sm:text-xl text-primary">
+                      {toEnglishDigits(result.estimated_metric)}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={handlePlayResult}
                     title="Audio Suniye"
-                    className="p-2.5 rounded-xl bg-white dark:bg-card text-sage dark:text-booti-glow hover:bg-gray-50 shadow-xs"
+                    className="min-h-[44px] min-w-[44px] rounded-xl bg-surface text-forest hover:bg-forest/10 border border-border-subtle flex items-center justify-center shadow-xs cursor-pointer"
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <Volume2 className="w-5 h-5" />
                   </button>
                 </div>
               )}
 
               {/* Biomarker Index Breakdown */}
-              <div className="bg-mist dark:bg-card p-4 rounded-2xl text-xs space-y-2.5 border border-sage/15 dark:border-gray-800">
+              <div className="bg-surface-secondary p-4 rounded-2xl text-xs space-y-2.5 border border-border-subtle">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted dark:text-muted">Biomarker Model:</span>
+                  <span className="text-muted">Biomarker Model:</span>
                   <span className="font-medium text-primary text-right truncate max-w-[200px]">{result.biomarker}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted dark:text-muted">Calculated Index Score:</span>
-                  <span className="font-mono font-bold text-primary text-sm">{result.score}</span>
+                  <span className="text-muted">Calculated Index Score:</span>
+                  <span className="font-mono font-bold text-primary text-sm">{toEnglishDigits(result.score)}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted dark:text-muted">Clinical Cutoff Baseline:</span>
-                  <span className="font-mono text-muted dark:text-muted">{result.threshold}</span>
+                  <span className="text-muted">Clinical Cutoff Baseline:</span>
+                  <span className="font-mono text-muted">{toEnglishDigits(result.threshold)}</span>
                 </div>
                 {result.quality && (
-                  <div className="flex justify-between items-center pt-1 border-t border-gray-200 dark:border-gray-700">
-                    <span className="text-muted dark:text-muted">Lighting & Quality:</span>
-                    <span className="text-[11px] text-sage dark:text-booti-glow font-medium">{result.quality}</span>
+                  <div className="flex justify-between items-center pt-1 border-t border-border-subtle">
+                    <span className="text-muted">{l('रोशनी व गुणवत्ता:', 'Lighting & Quality:')}</span>
+                    <span className="text-xs text-forest font-medium">{result.quality}</span>
                   </div>
                 )}
-                <div className="flex justify-between items-center pt-1 border-t border-gray-200 dark:border-gray-700">
-                  <span className="text-muted dark:text-muted">ROI Localization:</span>
-                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${result.roi_localization_method === 'detected'
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
-                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20'
-                    }`}>
+                <div className="flex justify-between items-center pt-1 border-t border-border-subtle">
+                  <span className="text-muted">{l('लक्षित क्षेत्र पहचान:', 'ROI Localization:')}</span>
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                    result.roi_localization_method === 'detected'
+                      ? 'bg-forest/15 text-forest border border-forest/20'
+                      : 'bg-warning/20 text-warning border border-warning/30'
+                  }`}>
                     {result.roi_localization_method === 'detected' ? '🎯 Detected (MediaPipe)' : '📐 Estimated (Fallback)'}
                   </span>
                 </div>
               </div>
 
-              {/* Visual Biomarker Spectrum Bar */}
+              {/* Visual Biomarker Spectrum Animated Gauge */}
               {typeof result.score === 'number' && typeof result.threshold === 'number' && (
-                <div className="p-4 rounded-2xl bg-surface border border-sage/20 space-y-2.5 shadow-2xs">
+                <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-2.5 shadow-2xs">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-primary flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-sage" />
+                      <Activity className="w-3.5 h-3.5 text-forest" />
                       <span>{l('बायोमार्कर स्पेक्ट्रम विश्लेषण', 'Biomarker Spectrum Analysis', 'Biomarker Spectrum Jaanch')}</span>
                     </span>
-                    <span className="font-mono text-[11px] font-bold text-muted">
-                      Score: {result.score.toFixed(3)} | Cutoff: {result.threshold.toFixed(2)}
+                    <span className="font-mono text-xs font-bold text-muted">
+                      Score: {toEnglishDigits(result.score.toFixed(3))} | Cutoff: {toEnglishDigits(result.threshold.toFixed(2))}
                     </span>
                   </div>
 
@@ -843,199 +1009,217 @@ export default function Screening() {
                     }
                     return (
                       <div className="relative pt-6 pb-4">
-                        {/* Marker Pin for Calculated Score */}
+                        {/* Score Pin Marker */}
                         <div
-                          className="absolute top-0 transform -translate-x-1/2 flex flex-col items-center transition-all duration-500 z-10"
+                          className="absolute top-0 transform -translate-x-1/2 flex flex-col items-center transition-all duration-700 z-10"
                           style={{ left: `${scorePct}%` }}
                         >
-                          <span className="px-1.5 py-0.5 rounded-md bg-primary text-white text-[9px] font-mono font-bold shadow-xs whitespace-nowrap">
-                            Index: {result.score.toFixed(3)}
+                          <span className="px-2 py-0.5 rounded-md bg-primary text-surface text-xs font-mono font-bold shadow-xs whitespace-nowrap">
+                            Score: {toEnglishDigits(result.score.toFixed(3))}
                           </span>
                           <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-primary" />
                         </div>
 
-                        {/* Color Gradient Track */}
-                        <div className={`h-3.5 rounded-full overflow-hidden shadow-inner flex ${screeningType === 'ANEMIA'
-                          ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-500'
-                          : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500'
-                          }`} />
+                        {/* Spectrum Track */}
+                        <div className={`h-4 rounded-full overflow-hidden shadow-inner flex ${
+                          screeningType === 'ANEMIA'
+                            ? 'bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500'
+                            : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500'
+                        }`} />
 
-                        {/* Cutoff Threshold Marker Pin */}
+                        {/* Cutoff Marker */}
                         <div
                           className="absolute top-4 transform -translate-x-1/2 flex flex-col items-center z-5"
                           style={{ left: `${cutoffPct}%` }}
                         >
-                          <div className="w-0.5 h-6 bg-primary dark:bg-white border-dashed shadow-xs" />
-                          <span className="text-[9px] font-bold text-muted mt-1 whitespace-nowrap">
-                            Cutoff ({result.threshold.toFixed(2)})
+                          <div className="w-0.5 h-6 bg-primary border-dashed shadow-xs" />
+                          <span className="text-[11px] font-bold text-muted mt-1 whitespace-nowrap">
+                            Cutoff ({toEnglishDigits(result.threshold.toFixed(2))})
                           </span>
                         </div>
                       </div>
                     );
                   })()}
 
-                  <div className="flex justify-between items-center text-[10px] text-muted font-semibold pt-1">
-                    <span>{screeningType === 'ANEMIA' ? l('⚠️ High Anemia Risk (< 0.20)', '⚠️ High Risk (< 0.20)') : l('✅ Safe / Normal (< 0.15)', '✅ Safe (< 0.15)')}</span>
-                    <span>{screeningType === 'ANEMIA' ? l('✅ Safe / Normal (> 0.20)', '✅ Safe (> 0.20)') : l('⚠️ High Jaundice Risk (> 0.15)', '⚠️ High Risk (> 0.15)')}</span>
+                  <div className="flex justify-between items-center text-xs text-muted font-semibold pt-1">
+                    <span>
+                      {screeningType === 'ANEMIA'
+                        ? l('⚠️ उच्च जोखिम (< 0.20)', '⚠️ High Risk (< 0.20)')
+                        : l('✅ सुरक्षित (< 0.15)', '✅ Safe (< 0.15)')}
+                    </span>
+                    <span>
+                      {screeningType === 'ANEMIA'
+                        ? l('✅ सुरक्षित (> 0.20)', '✅ Safe (> 0.20)')
+                        : l('⚠️ उच्च जोखिम (> 0.15)', '⚠️ High Risk (> 0.15)')}
+                    </span>
                   </div>
                 </div>
               )}
 
-              {/* ROI Localization Confidence Warning / Notice */}
-              {result.roi_localization_method === 'estimated' && (
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs leading-relaxed text-amber-900 dark:text-amber-300 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold block mb-0.5">Anumanit Kshetra (Estimated ROI):</span>
-                    Tasveer mein aankh/mooh clearly nahi mila — anumanit kshetra ka upyog kiya gaya. Behtar tasveer ke liye dobara try karein.
-                  </div>
-                </div>
-              )}
-
-              {/* Clinical Advice */}
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs leading-relaxed text-primary">
-                <span className="font-bold block text-amber-700 dark:text-amber-400 mb-1 flex items-center gap-1.5">
-                  <Stethoscope className="w-4 h-4" /> Doctor Ki Prathmik Salah:
+              {/* Plain-Language Clinical Advice Card */}
+              <div className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle text-xs leading-relaxed text-primary space-y-1.5">
+                <span className="font-bold text-forest mb-1 flex items-center gap-1.5 text-sm">
+                  <Stethoscope className="w-4 h-4 text-forest" />
+                  <span>{l('डॉक्टर की प्राथमिक सलाह:', 'Clinical Guidance:')}</span>
                 </span>
-                {result.recommendation}
+                <p className="text-primary text-xs leading-relaxed">
+                  {result.recommendation}
+                </p>
               </div>
 
-              {/* CCRAS Ayurvedic Care */}
+              {/* CCRAS Ayurvedic Care Advice */}
               {result.ayurveda && (
-                <div className="p-4 rounded-2xl bg-sage/10 dark:bg-sage/15 border border-sage/20 text-xs leading-relaxed text-primary">
-                  <span className="font-bold block text-sage dark:text-booti-glow mb-1 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4" /> CCRAS Ayurvedic Poshan & Upchar:
+                <div className="p-4 rounded-2xl bg-forest/10 border border-forest/20 text-xs leading-relaxed text-primary space-y-1.5">
+                  <span className="font-bold text-forest mb-1 flex items-center gap-1.5 text-sm">
+                    <Sparkles className="w-4 h-4 text-forest" />
+                    <span>{l('आयुर्वेदिक पोषण व उपाय (CCRAS):', 'Ayurvedic Dietary & Herbal Care:')}</span>
                   </span>
-                  {result.ayurveda}
+                  <p className="text-primary text-xs leading-relaxed">
+                    {result.ayurveda}
+                  </p>
                 </div>
               )}
 
-              {/* Referral Actions */}
+              {/* Referral & Action Buttons */}
               <div className="space-y-3 pt-2">
-                <button
+                <Button
                   type="button"
+                  variant="primary"
                   onClick={() => setShowReferralModal(true)}
-                  className="btn-primary w-full min-h-[48px] py-3.5 px-4 text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full min-h-[48px] py-3.5 px-4 text-xs shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>{l('पीएचसी डॉक्टर के लिए रेफरल पर्चा खोलें', 'Open Referral Slip for PHC Doctor', 'PHC Doctor Ke Liye Referral Parcha Kholein')}</span>
+                  <span>{l('पीएचसी डॉक्टर के लिए रेफरल पर्चा खोलें', 'Open Referral Slip for PHC Doctor')}</span>
                   <ArrowRight className="w-4 h-4" />
-                </button>
+                </Button>
 
-                <Link
-                  to="/mitra/chat"
-                  className="btn-secondary w-full min-h-[48px] py-3.5 px-4 text-xs transition-all flex items-center justify-center gap-2"
-                >
-                  <Stethoscope className="w-4 h-4 text-sage" />
-                  <span>{l('डॉ. संजीवनी से परामर्श करें', 'Consult Dr. Sanjeevani', 'Dr. Sanjeevani Se Paramarsh Karein')}</span>
-                </Link>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleCopySummary}
+                    className="min-h-[48px] text-xs flex items-center justify-center gap-1.5"
+                  >
+                    {copiedSummary ? <Check className="w-4 h-4 text-forest" /> : <Copy className="w-4 h-4 text-muted" />}
+                    <span>{copiedSummary ? l('कॉपी हो गया', 'Copied') : l('रिपोर्ट कॉपी करें', 'Copy Summary')}</span>
+                  </Button>
+
+                  <Link
+                    to="/mitra/chat"
+                    className="btn-secondary min-h-[48px] text-xs flex items-center justify-center gap-1.5 rounded-2xl font-bold border border-border-subtle bg-surface hover:bg-surface-secondary"
+                  >
+                    <Stethoscope className="w-4 h-4 text-forest" />
+                    <span>{l('डॉ. संजीवनी से बात करें', 'Consult AI Doctor')}</span>
+                  </Link>
+                </div>
               </div>
 
             </div>
           ) : screeningError ? (
             <div className="py-12 px-4 text-center space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto shadow-inner">
+              <div className="w-14 h-14 rounded-2xl bg-emergency/15 text-emergency flex items-center justify-center mx-auto shadow-inner">
                 <AlertCircle className="w-7 h-7" />
               </div>
               <div className="space-y-1">
-                <h4 className="font-bold text-sm text-red-700 dark:text-red-300">
+                <h4 className="font-bold text-sm text-emergency">
                   {l('एआई जांच असफल रही (Screening Failed)', 'AI Screening Failed', 'AI Jaanch Asafal Rahi')}
                 </h4>
-                <p className="text-xs text-muted dark:text-muted max-w-sm mx-auto">
+                <p className="text-xs text-muted max-w-sm mx-auto">
                   {screeningError}
                 </p>
               </div>
               <div className="flex justify-center gap-2 pt-2">
-                <button
+                <Button
                   type="button"
+                  variant="primary"
                   onClick={handleRunScreening}
-                  className="px-4 py-2.5 bg-sage hover:bg-sage/90 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  className="px-4 py-2.5 min-h-[48px] text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>{l('पुनः प्रयास करें', 'Try Again', 'Dobara Koshish Karein')}</span>
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             /* Biomarker Reference & Calibration Guide (Pre-Scan Idle State) */
             <div className="space-y-4 animate-fadeIn">
               <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
-                <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-forest/15 text-forest flex items-center justify-center shrink-0">
                   <FlaskConical className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="font-serif font-bold text-sm sm:text-base text-primary">
                     {l('बायोमार्कर संदर्भ एवं कैलिब्रेशन गाइड', 'Biomarker Reference & Calibration Guide')}
                   </h3>
-                  <p className="text-[11px] text-muted">
+                  <p className="text-xs text-muted">
                     {l('OpenCV व कलरिमेट्रिक एज डायग्नोस्टिक मानक', 'OpenCV Colorimetric Edge Standards')}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2.5">
-                <div className="p-3.5 rounded-2xl bg-surface/70 border border-border-subtle space-y-1">
+                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
+                      <Sparkles className="w-3.5 h-3.5 text-warning" />
                       Gray-World & CLAHE Normalization
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest/15 text-forest">
                       Preprocessing
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     {l('पहाड़ी इलाकों में धूप-छांव और असमान रोशनी को स्वचालित रूप से संतुलित करता है ताकि ऊतक का वास्तविक रंग स्पष्ट रहे।', 'Corrects ambient mountain lighting conditions and enhances mucosal contrast before colorimetric indexing.')}
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-surface/70 border border-border-subtle space-y-1">
+                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Eye className="w-3.5 h-3.5 text-rose-soft" />
+                      <Eye className="w-3.5 h-3.5 text-emergency" />
                       CIELAB a*/L* Erythema Index
                     </span>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-soft/15 text-rose-soft">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-emergency/15 text-emergency">
                       Cutoff: 0.20
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     {l('कंजंक्टिवा के हीमोग्लोबिन लालिमा को मापता है। 0.20 से कम मान एनीमिया (रक्त की कमी) के उच्च जोखिम का संकेत देता है।', 'Measures palpebral conjunctiva redness; indices < 0.20 indicate high risk of microcytic or nutritional anemia.')}
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-surface/70 border border-border-subtle space-y-1">
+                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-gold-warm" />
+                      <Activity className="w-3.5 h-3.5 text-warning" />
                       HSV Scleral Icterus Ratio
                     </span>
-                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-gold-warm/20 text-yellow-700 dark:text-gold-warm">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-warning/20 text-warning">
                       Cutoff: 0.35
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     {l('आंख की पुतली के सफेद भाग (स्क्लेरा) में पीले रंग के फैलाव का विश्लेषण करता है, जिससे पीलिया का प्रारंभिक संकेत मिलता है।', 'Quantifies yellow pigment distribution on the sclera for early jaundice and elevated bilirubin detection.')}
                   </p>
                 </div>
 
-                <div className="p-3.5 rounded-2xl bg-surface/70 border border-border-subtle space-y-1">
+                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-sage" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-forest" />
                       ABDM FHIR Diagnostic Report
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest/15 text-forest">
                       Compliance
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     {l('जांच रिपोर्ट स्वतः आयुष्मान भारत डिजिटल मिशन (ABDM) प्रारूप में तैयार होती है जिसे पीएचसी डॉक्टर को दिखाया जा सकता है।', 'Generates a standardized FHIR R4 diagnostic slip for referral to local Primary Health Centers.')}
                   </p>
                 </div>
               </div>
 
-              <div className="p-3 rounded-2xl bg-sage/10 text-center text-xs text-sage font-medium">
+              <div className="p-3 rounded-2xl bg-forest/10 text-center text-xs text-forest font-medium">
                 {l('👈 बाईं ओर तस्वीर चुनें या कैमरा चालू करके स्कैन करें', '👈 Select an image on the left or use camera to start scan')}
               </div>
             </div>
@@ -1044,137 +1228,123 @@ export default function Screening() {
 
       </div>
 
-      {/* ── ABDM FHIR Referral Modal ────────────────────────────── */}
-      {showReferralModal && result && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-border-subtle space-y-5 animate-scaleUp max-h-[90vh] overflow-y-auto">
-
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center font-bold">
-                  सं
-                </div>
-                <div>
-                  <h3 className="font-serif font-bold text-base text-primary">
-                    {l('एबीडीएम डायग्नोस्टिक रेफरल पर्चा', 'ABDM Diagnostic Referral Slip', 'ABDM Diagnostic Referral Parcha')}
-                  </h3>
-                  <p className="text-[10px] text-muted">
-                    Ayushman Bharat Digital Mission • FHIR R4 DiagnosticReport
-                  </p>
-                </div>
+      {/* ── Accessible Radix Dialog: ABDM FHIR Referral Modal ─────────────────── */}
+      <Dialog open={showReferralModal && !!result} onOpenChange={setShowReferralModal}>
+        <DialogContent className="max-w-lg w-[94vw] p-6 space-y-5 rounded-3xl">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-forest/15 text-forest flex items-center justify-center font-bold">
+                सं
               </div>
-              <button
-                type="button"
-                onClick={() => setShowReferralModal(false)}
-                className="p-2 rounded-xl text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Demo Notice inside Modal */}
-            {result.is_demo && (
-              <div className="p-3 rounded-2xl bg-red-600/10 border border-red-500/30 text-emergency text-xs font-bold text-center uppercase tracking-wide">
-                ⚠️ DEMO / SIMULATED DATA — not a real screening (Do not use for medical referral)
-              </div>
-            )}
-
-            {/* Parcha Body */}
-            <div className="bg-surface-secondary p-4 rounded-2xl text-xs space-y-2.5 border border-border-subtle font-mono">
-              <div className="flex justify-between">
-                <span className="text-muted">Patient Name:</span>
-                <span className="font-bold text-primary">{user?.name || 'Aapka Naam (Self)'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Report ID:</span>
-                <span className="font-bold text-primary">{result.fhir_report?.id || 'SANJ-REF-001'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Date / Time:</span>
-                <span>{result.dateFormatted || (result.timestamp ? formatDate(result.timestamp) : 'N/A')} {result.timeFormatted || ''}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Screening Test:</span>
-                <span className="font-bold">{result.type}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Biomarker Model:</span>
-                <span className="font-bold text-primary">{result.biomarker}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Calculated Score:</span>
-                <span className="font-bold">{toEnglishDigits(result.score)} (Cutoff: {toEnglishDigits(result.threshold)})</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Estimated Metric:</span>
-                <span className="font-bold text-sage">{toEnglishDigits(result.estimated_metric || 'N/A')}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">Risk Grade:</span>
-                <span className="font-bold">{result.risk}</span>
-              </div>
-            </div>
-
-            {/* Referral Note */}
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs leading-relaxed">
-              <span className="font-bold text-amber-800 dark:text-amber-300 block mb-1">
-                {l('प्राथमिक स्वास्थ्य केंद्र (PHC) चिकित्सक हेतु:', 'For Primary Health Centre (PHC) Physician:', 'Prathmik Swasthya Kendra (PHC) Chikitsak Hetu:')}
-              </span>
-              <p className="text-primary">
-                {result.recommendation}
-              </p>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="space-y-2 pt-2">
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (result.fhir_report) {
-                      downloadAbdmFhirBundle(result.fhir_report);
-                      toast.success(l('एबीडीएम एफएचआईआर डायग्नोस्टिक रिपोर्ट JSON डाउनलोड हुआ', 'ABDM FHIR DiagnosticReport JSON downloaded', 'ABDM FHIR DiagnosticReport JSON download hua'));
-                    }
-                  }}
-                  className="btn-primary min-h-[48px] flex-1 py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download FHIR JSON</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="btn-secondary min-h-[48px] flex-1 py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>{l('पर्चा प्रिंट करें', 'Print Referral Slip', 'Parcha Print Karein')}</span>
-                </button>
-              </div>
-
-              {result.is_demo && (
-                <p className="text-[11px] text-emergency font-bold text-center uppercase tracking-wide">
-                  ⚠️ DEMO / SIMULATED DATA — not a real screening
+              <div>
+                <DialogTitle className="font-serif font-bold text-base text-primary">
+                  {l('एबीडीएम डायग्नोस्टिक रेफरल पर्चा', 'ABDM Diagnostic Referral Slip')}
+                </DialogTitle>
+                <p className="text-xs text-muted">
+                  Ayushman Bharat Digital Mission • FHIR R4 DiagnosticReport
                 </p>
-              )}
+              </div>
             </div>
+          </DialogHeader>
 
+          {/* Demo Notice inside Modal */}
+          {result?.is_demo && (
+            <div className="p-3 rounded-2xl bg-emergency/10 border border-emergency/30 text-emergency text-xs font-bold text-center uppercase tracking-wide">
+              ⚠️ DEMO / SIMULATED DATA — not a real screening (Do not use for medical referral)
+            </div>
+          )}
+
+          {/* Referral Slip Data Sheet */}
+          <div className="bg-surface-secondary p-4 rounded-2xl text-xs space-y-2.5 border border-border-subtle font-mono">
+            <div className="flex justify-between">
+              <span className="text-muted">Patient Name:</span>
+              <span className="font-bold text-primary">{user?.name || 'Aapka Naam (Self)'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Report ID:</span>
+              <span className="font-bold text-primary">{result?.fhir_report?.id || 'SANJ-REF-001'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Date / Time:</span>
+              <span>{result?.dateFormatted || (result?.timestamp ? formatDate(result.timestamp) : 'N/A')} {result?.timeFormatted || ''}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Screening Test:</span>
+              <span className="font-bold">{result?.type}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Biomarker Model:</span>
+              <span className="font-bold text-primary">{result?.biomarker}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Calculated Score:</span>
+              <span className="font-bold">{toEnglishDigits(result?.score)} (Cutoff: {toEnglishDigits(result?.threshold)})</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Estimated Metric:</span>
+              <span className="font-bold text-forest">{toEnglishDigits(result?.estimated_metric || 'N/A')}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted">Risk Grade:</span>
+              <span className="font-bold">{result?.risk}</span>
+            </div>
           </div>
-        </div>
-      )}
+
+          {/* Referral Note */}
+          <div className="p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle text-xs leading-relaxed">
+            <span className="font-bold text-forest block mb-1">
+              {l('प्राथमिक स्वास्थ्य केंद्र (PHC) चिकित्सक हेतु:', 'For Primary Health Centre (PHC) Physician:')}
+            </span>
+            <p className="text-primary">
+              {result?.recommendation}
+            </p>
+          </div>
+
+          {/* Modal Actions */}
+          <div className="space-y-2 pt-2">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  if (result?.fhir_report) {
+                    downloadAbdmFhirBundle(result.fhir_report);
+                    toast.success(l('एबीडीएम एफएचआईआर डायग्नोस्टिक रिपोर्ट JSON डाउनलोड हुआ', 'ABDM FHIR DiagnosticReport JSON downloaded'));
+                  }
+                }}
+                className="min-h-[48px] flex-1 py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download FHIR JSON</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => window.print()}
+                className="min-h-[48px] flex-1 py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{l('पर्चा प्रिंट करें', 'Print Referral Slip')}</span>
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Safety Footer */}
-      <div className="max-w-4xl mx-auto mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted text-center sm:text-left bg-surface p-4 rounded-2xl border border-border-subtle">
+      <div className="max-w-4xl mx-auto mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted text-center sm:text-left bg-surface p-4 rounded-2xl border border-border-subtle shadow-xs">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-sage shrink-0" />
-          <span>{l('यह सुविधा केवल प्रारंभिक कंप्यूटर-विज़न सिमुलेशन हेतु है और अंतिम नैदानिक निर्णय नहीं है। किसी भी आपात स्थिति में तुरंत 108 या निकटतम पीएचसी से संपर्क करें।', 'This screening is an experimental computer-vision tool for rural triaging and not a definitive hospital diagnosis. In an emergency, call 108 immediately.')}</span>
+          <ShieldCheck className="w-4 h-4 text-forest shrink-0" />
+          <span>
+            {l('यह सुविधा केवल प्रारंभिक कंप्यूटर-विज़न सिमुलेशन हेतु है और अंतिम नैदानिक निर्णय नहीं है। किसी भी आपात स्थिति में तुरंत 108 या निकटतम पीएचसी से संपर्क करें।', 'This screening is an experimental computer-vision tool for rural triaging and not a definitive hospital diagnosis. In an emergency, call 108 immediately.')}
+          </span>
         </div>
         <a
           href="tel:108"
-          className="shrink-0 inline-flex items-center gap-1 font-bold text-emergency hover:underline"
+          className="shrink-0 inline-flex items-center gap-1 font-bold text-emergency hover:underline min-h-[48px] px-2"
         >
-          <PhoneCall className="w-3.5 h-3.5" /> 108 SOS
+          <PhoneCall className="w-4 h-4" /> 108 SOS
         </a>
       </div>
 

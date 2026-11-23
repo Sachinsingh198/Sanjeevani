@@ -23,12 +23,19 @@ import {
   RefreshCw, Search, ChevronDown, HeartPulse, Leaf,
   Download, Radio, MapPin, AlertTriangle, CheckCircle2, Megaphone,
   KeyRound, Server, Eye, Bell, Sliders, Edit3, Flame, ExternalLink,
-  Menu, X, ChevronRight, Sparkles, ShieldAlert, Cpu
+  Menu, X, ChevronRight, Sparkles, ShieldAlert, Cpu, PhoneCall, Command
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
+import CountUp from '../components/CountUp';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../design-system/primitives/Dialog';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -79,6 +86,23 @@ export default function AdminDashboard() {
   const [auditRoleFilter, setAuditRoleFilter] = useState('all');
   const [auditSearch, setAuditSearch] = useState('');
   const [loadingAudit, setLoadingAudit] = useState(false);
+
+  // Command Palette (⌘K / Ctrl+K) State
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && commandPaletteOpen) {
+        setCommandPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [commandPaletteOpen]);
 
   const loadAuditTrail = useCallback(async () => {
     setLoadingAudit(true);
@@ -364,9 +388,9 @@ export default function AdminDashboard() {
   const roleBadgeColor = (role) => {
     switch (role) {
       case 'admin': return 'bg-warm-indigo text-white';
-      case 'asha': return 'bg-gold-warm text-primary font-bold';
+      case 'asha': return 'bg-gold-warm text-slate-900 font-bold';
       case 'patient': return 'bg-sage text-white';
-      default: return 'bg-gray-200 text-gray-800';
+      default: return 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200';
     }
   };
 
@@ -400,7 +424,7 @@ export default function AdminDashboard() {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-sage bg-sage/10 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-bold uppercase tracking-wider text-sage bg-sage/10 px-2 py-0.5 rounded-full">
                   Command HQ
                 </span>
                 <span className="flex h-2 w-2 relative">
@@ -409,7 +433,7 @@ export default function AdminDashboard() {
                 </span>
               </div>
               <h2 className="font-serif font-bold text-base text-primary tracking-tight">Sanjeevani Admin</h2>
-              <p className="text-[11px] text-muted font-medium">District Health Governance</p>
+              <p className="text-xs text-muted font-medium">District Health Governance</p>
             </div>
           </div>
         </div>
@@ -418,7 +442,7 @@ export default function AdminDashboard() {
         <div className="p-4 space-y-5 flex-1 overflow-y-auto">
           {navItems.map((group, gIdx) => (
             <div key={gIdx} className="space-y-1.5">
-              <p className="px-3 text-[10px] font-bold tracking-wider uppercase text-muted">
+              <p className="px-3 text-xs font-bold tracking-wider uppercase text-muted">
                 {group.group}
               </p>
               <div className="space-y-1">
@@ -445,14 +469,14 @@ export default function AdminDashboard() {
                           <p className={`text-xs font-semibold truncate ${isActive ? 'text-white' : 'text-primary'}`}>
                             {item.label}
                           </p>
-                          <p className={`text-[10px] truncate ${isActive ? 'text-white/70' : 'text-muted'}`}>
+                          <p className={`text-xs truncate ${isActive ? 'text-white/70' : 'text-muted'}`}>
                             {item.sub}
                           </p>
                         </div>
                       </div>
 
                       {item.badge && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isActive ? 'bg-white/20 text-white' : item.badgeColor
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full shrink-0 ${isActive ? 'bg-white/20 text-white' : item.badgeColor
                           }`}>
                           {item.badge}
                         </span>
@@ -474,10 +498,10 @@ export default function AdminDashboard() {
               </div>
               <div className="truncate">
                 <p className="text-xs font-bold text-primary truncate">{user?.name || 'Administrator'}</p>
-                <p className="text-[10px] text-muted">CMO / District Staff</p>
+                <p className="text-xs text-muted">CMO / District Staff</p>
               </div>
             </div>
-            <span className="text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-1.5 py-0.5 rounded border border-emerald-500/20">
+            <span className="text-xs font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-1.5 py-0.5 rounded border border-emerald-500/20">
               HQ
             </span>
           </div>
@@ -490,7 +514,7 @@ export default function AdminDashboard() {
               className="text-xs text-muted hover:text-primary p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-all flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingUsers ? 'animate-spin' : ''}`} />
-              <span className="text-[11px] font-semibold">Sync</span>
+              <span className="text-xs font-semibold">Sync</span>
             </button>
           </div>
         </div>
@@ -509,9 +533,9 @@ export default function AdminDashboard() {
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-serif font-bold text-sm text-primary">Sanjeevani Admin</span>
-              <span className="text-[10px] font-bold px-2 py-0.2 rounded-full bg-sage/15 text-sage">CMO</span>
+              <span className="text-xs font-bold px-2 py-0.2 rounded-full bg-sage/15 text-sage">CMO</span>
             </div>
-            <p className="text-[10px] text-muted truncate">{pageInfo.title}</p>
+            <p className="text-xs text-muted truncate">{pageInfo.title}</p>
           </div>
         </div>
 
@@ -519,7 +543,7 @@ export default function AdminDashboard() {
           {unacknowledgedAlerts.length > 0 && (
             <button
               onClick={() => handleTabSelect('surveillance')}
-              className="flex items-center gap-1 bg-rose-500 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-full animate-bounce cursor-pointer shadow-xs"
+              className="flex items-center gap-1 bg-rose-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-full animate-bounce cursor-pointer shadow-xs"
             >
               🚨 {unacknowledgedAlerts.length}
             </button>
@@ -550,7 +574,7 @@ export default function AdminDashboard() {
                   </div>
                   <div>
                     <h3 className="font-serif font-bold text-sm text-primary">Admin Console</h3>
-                    <p className="text-[10px] text-muted">Chamoli Healthcare Operations</p>
+                    <p className="text-xs text-muted">Chamoli Healthcare Operations</p>
                   </div>
                 </div>
                 <button
@@ -564,7 +588,7 @@ export default function AdminDashboard() {
               <div className="py-4 space-y-5 overflow-y-auto max-h-[calc(100vh-200px)]">
                 {navItems.map((group, gIdx) => (
                   <div key={gIdx} className="space-y-1.5">
-                    <p className="text-[10px] font-extrabold tracking-wider uppercase text-muted/70 px-2">
+                    <p className="text-xs font-extrabold tracking-wider uppercase text-muted/70 px-2">
                       {group.group}
                     </p>
                     <div className="space-y-1">
@@ -585,7 +609,7 @@ export default function AdminDashboard() {
                               <span className="text-xs">{item.label}</span>
                             </div>
                             {item.badge && (
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : item.badgeColor
+                              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : item.badgeColor
                                 }`}>
                                 {item.badge}
                               </span>
@@ -607,7 +631,7 @@ export default function AdminDashboard() {
       )}
 
       {/* ── Main Viewport Container ──────────────────────────────────── */}
-      <main className="flex-1 min-w-0 flex flex-col min-h-screen overflow-y-auto">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen overflow-y-auto">
         {/* Top Header Bar inside Main Viewport */}
         <header className="bg-white/80 dark:bg-[#0f172a]/80 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800/80 px-4 sm:px-8 py-4 sm:py-5 sticky top-0 z-20">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -626,10 +650,23 @@ export default function AdminDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              {/* Command Palette Trigger Button */}
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-border-subtle bg-surface hover:bg-surface-secondary text-xs text-muted hover:text-primary transition-all cursor-pointer shadow-2xs font-medium min-h-[44px]"
+              >
+                <Command className="w-3.5 h-3.5 text-forest" />
+                <span>{l('कमांड पैलेट...', 'Command Palette...')}</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-surface-secondary border border-border-subtle text-[10px] font-mono font-bold">
+                  ⌘K
+                </kbd>
+              </button>
+
               {unacknowledgedAlerts.length > 0 && (
                 <button
                   onClick={() => handleTabSelect('surveillance')}
-                  className="touch-target flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm animate-pulse cursor-pointer"
+                  className="touch-target flex items-center gap-1.5 bg-emergency hover:bg-emergency/90 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm animate-pulse cursor-pointer"
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>{unacknowledgedAlerts.length} Red Alerts</span>
@@ -675,7 +712,7 @@ export default function AdminDashboard() {
                       <h3 className="font-serif font-bold text-sm sm:text-base text-rose-600 dark:text-rose-400">
                         Urgent Red-Tier Clinical Dispatches ({unacknowledgedAlerts.length})
                       </h3>
-                      <span className="text-[9px] bg-rose-500 text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      <span className="text-xs bg-rose-500 text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
                         Action Required
                       </span>
                     </div>
@@ -789,19 +826,19 @@ export default function AdminDashboard() {
                 {showCreateForm && (
                   <form onSubmit={handleCreateUser} className="p-5 bg-surface/80 border-b border-border-subtle grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end animate-fadeIn">
                     <div>
-                      <label className="text-[10px] font-bold text-primary uppercase">Name</label>
+                      <label className="text-xs font-bold text-primary uppercase">Name</label>
                       <input type="text" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Full name" required />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-primary uppercase">Phone</label>
+                      <label className="text-xs font-bold text-primary uppercase">Phone</label>
                       <input type="text" value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Phone" required />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-primary uppercase">Password</label>
+                      <label className="text-xs font-bold text-primary uppercase">Password</label>
                       <input type="text" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1" placeholder="Password" required />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-primary uppercase">Role</label>
+                      <label className="text-xs font-bold text-primary uppercase">Role</label>
                       <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full bg-card border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs mt-1 font-medium cursor-pointer">
                         <option value="asha">ASHA Worker</option>
                         <option value="patient">Patient (Mitra)</option>
@@ -814,14 +851,26 @@ export default function AdminDashboard() {
                   </form>
                 )}
 
-                <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                {/* Desktop Sticky Table Header */}
+                <div className="hidden sm:grid grid-cols-12 gap-4 px-5 py-3 bg-surface-secondary border-b border-border-subtle text-xs font-bold uppercase tracking-wider text-muted sticky top-0 z-10">
+                  <div className="col-span-6">{l('उपयोगकर्ता एवं संपर्क', 'User & Contact')}</div>
+                  <div className="col-span-3">{l('भूमिका', 'Role')}</div>
+                  <div className="col-span-3 text-right">{l('क्रियाएं', 'Actions')}</div>
+                </div>
+
+                <div className="divide-y divide-border-subtle">
                   {loadingUsers ? (
                     <SkeletonLoader variant="table-row" count={5} />
                   ) : filteredUsers.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-gray-400">No users found matching query</div>
+                    <div className="p-8 text-center text-sm text-muted">No users found matching query</div>
                   ) : (
-                    filteredUsers.map((u) => (
-                      <div key={u.id} className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 hover:bg-gray-50/50 dark:hover:bg-gray-800/40 transition-colors">
+                    filteredUsers.map((u, uIdx) => (
+                      <div
+                        key={u.id}
+                        className={`p-4 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                          uIdx % 2 === 1 ? 'bg-black/[0.015] dark:bg-white/[0.015]' : ''
+                        } hover:bg-black/5 dark:hover:bg-white/5`}
+                      >
                         <div className="flex items-center gap-3.5">
                           <div className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xs font-bold shadow-xs ${u.role === 'admin' ? 'bg-warm-indigo' : u.role === 'asha' ? 'bg-gold-warm text-primary' : 'bg-sage'
                             }`}>
@@ -840,7 +889,7 @@ export default function AdminDashboard() {
                           <select
                             value={u.role}
                             onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                            className={`text-[10px] font-bold px-3 py-1.5 rounded-full uppercase border-0 cursor-pointer shadow-xs ${roleBadgeColor(u.role)}`}
+                            className={`text-xs font-bold px-3 py-1.5 rounded-full uppercase border-0 cursor-pointer shadow-xs ${roleBadgeColor(u.role)}`}
                           >
                             <option value="patient">PATIENT</option>
                             <option value="asha">ASHA WORKER</option>
@@ -914,12 +963,12 @@ export default function AdminDashboard() {
                           <h3 className="font-serif font-bold text-base text-primary">
                             Clinical Triage & Screening Telemetry
                           </h3>
-                          <p className="text-[11px] text-muted">
+                          <p className="text-xs text-muted">
                             Live patient acuity distribution & point-of-care ocular screenings
                           </p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sage/15 text-sage">
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage/15 text-sage">
                         Real-time
                       </span>
                     </div>
@@ -1027,12 +1076,12 @@ export default function AdminDashboard() {
                           <h3 className="font-serif font-bold text-base text-primary">
                             System Infrastructure Health
                           </h3>
-                          <p className="text-[11px] text-muted">
+                          <p className="text-xs text-muted">
                             Microservice availability & inference pipelines
                           </p>
                         </div>
                       </div>
-                      <span className="flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <span className="flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         Operational
                       </span>
@@ -1047,10 +1096,10 @@ export default function AdminDashboard() {
                           </div>
                           <div>
                             <span className="font-bold text-xs text-primary block">API Server (FastAPI)</span>
-                            <span className="text-[10px] text-muted block">REST Endpoints & MTS Engine</span>
+                            <span className="text-xs text-muted block">REST Endpoints & MTS Engine</span>
                           </div>
                         </div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-mono">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-mono">
                           99.9% Uptime
                         </span>
                       </div>
@@ -1063,10 +1112,10 @@ export default function AdminDashboard() {
                           </div>
                           <div>
                             <span className="font-bold text-xs text-primary block">Qdrant Vector DB</span>
-                            <span className="text-[10px] text-muted block">CCRAS Ayush Embeddings</span>
+                            <span className="text-xs text-muted block">CCRAS Ayush Embeddings</span>
                           </div>
                         </div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage font-mono">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage font-mono">
                           {healthData?.qdrant || stats?.qdrant_status || 'Healthy'}
                         </span>
                       </div>
@@ -1079,17 +1128,17 @@ export default function AdminDashboard() {
                           </div>
                           <div>
                             <span className="font-bold text-xs text-primary block">LLM Gateway</span>
-                            <span className="text-[10px] text-muted block">{healthData?.llm_provider?.toUpperCase() || stats?.llm_provider?.toUpperCase() || 'GROQ LPU'}</span>
+                            <span className="text-xs text-muted block">{healthData?.llm_provider?.toUpperCase() || stats?.llm_provider?.toUpperCase() || 'GROQ LPU'}</span>
                           </div>
                         </div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gold-warm/20 text-yellow-700 dark:text-gold-warm font-mono">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-gold-warm/20 text-yellow-700 dark:text-gold-warm font-mono">
                           Online
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-border-subtle flex items-center justify-between text-[11px] text-muted">
+                  <div className="pt-3 border-t border-border-subtle flex items-center justify-between text-xs text-muted">
                     <span>Cluster: Chamoli-Region-01</span>
                     <span className="font-semibold text-sage flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> High Availability
@@ -1106,7 +1155,7 @@ export default function AdminDashboard() {
                       <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
                         <Activity className="w-4 h-4 text-emerald-500" /> Security Audit & Event Feed ({auditTotal})
                       </h3>
-                      <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
+                      <span className="text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
                         Live
                       </span>
                     </div>
@@ -1145,7 +1194,14 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[420px] overflow-y-auto">
+                {/* Desktop Sticky Audit Header */}
+                <div className="hidden sm:grid grid-cols-12 gap-4 px-5 py-2.5 bg-surface-secondary border-b border-border-subtle text-xs font-bold uppercase tracking-wider text-muted sticky top-0 z-10">
+                  <div className="col-span-2">{l('इवेंट प्रकार', 'Action')}</div>
+                  <div className="col-span-7">{l('विवरण एवं उपयोगकर्ता', 'Description & User')}</div>
+                  <div className="col-span-3 text-right">{l('समय', 'Timestamp')}</div>
+                </div>
+
+                <div className="divide-y divide-border-subtle max-h-[420px] overflow-y-auto">
                   {loadingAudit ? (
                     <SkeletonLoader variant="table-row" count={4} />
                   ) : auditActivities.length === 0 ? (
@@ -1154,10 +1210,15 @@ export default function AdminDashboard() {
                       No activity logs found matching the selected filters.
                     </div>
                   ) : (
-                    auditActivities.map((act) => (
-                      <div key={act.id} className="p-3.5 sm:px-5 flex items-start justify-between gap-3 text-xs hover:bg-gray-50/50 dark:hover:bg-card/40 transition-colors">
+                    auditActivities.map((act, actIdx) => (
+                      <div
+                        key={act.id}
+                        className={`p-3.5 sm:px-5 flex items-start justify-between gap-3 text-xs transition-colors ${
+                          actIdx % 2 === 1 ? 'bg-black/[0.015] dark:bg-white/[0.015]' : ''
+                        } hover:bg-black/5 dark:hover:bg-white/5`}
+                      >
                         <div className="flex items-start gap-3 min-w-0">
-                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 border ${act.action === 'LOGIN' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
+                          <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 border ${act.action === 'LOGIN' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
                             act.action === 'LOGOUT' ? 'bg-slate-500/10 text-slate-600 border-slate-500/20' :
                               act.action === 'EMERGENCY_SOS' ? 'bg-rose-500/10 text-rose-600 border-rose-500/20' :
                                 act.action === 'CONSULTATION' ? 'bg-sky-500/10 text-sky-600 border-sky-500/20' :
@@ -1171,7 +1232,7 @@ export default function AdminDashboard() {
                             <p className="font-semibold text-primary truncate">
                               {act.description || act.action}
                             </p>
-                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-muted font-mono">
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-muted font-mono">
                               <span className="font-sans font-medium text-primary">
                                 {act.user_name || 'System User'} ({act.user_role || 'user'})
                               </span>
@@ -1181,7 +1242,7 @@ export default function AdminDashboard() {
                           </div>
                         </div>
 
-                        <span className="text-[11px] text-muted font-mono shrink-0">
+                        <span className="text-xs text-muted font-mono shrink-0">
                           {new Date(act.created_at).toLocaleString('hi-IN', {
                             month: 'short',
                             day: 'numeric',
@@ -1197,7 +1258,7 @@ export default function AdminDashboard() {
             </div>
           )}
         </div>
-      </main>
+      </div>
 
       {/* ── Modal: Edit User Profile ──────────────────────────────────── */}
       {editModalUser && (
@@ -1213,7 +1274,7 @@ export default function AdminDashboard() {
 
             <form onSubmit={handleSaveEditUser} className="space-y-3">
               <div>
-                <label className="text-[10px] font-bold uppercase text-muted">Full Name</label>
+                <label className="text-xs font-bold uppercase text-muted">Full Name</label>
                 <input
                   type="text"
                   value={editFormData.name}
@@ -1223,7 +1284,7 @@ export default function AdminDashboard() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-bold uppercase text-muted">Phone Number</label>
+                <label className="text-xs font-bold uppercase text-muted">Phone Number</label>
                 <input
                   type="text"
                   value={editFormData.phone}
@@ -1233,7 +1294,7 @@ export default function AdminDashboard() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-bold uppercase text-muted">Village / Sector</label>
+                <label className="text-xs font-bold uppercase text-muted">Village / Sector</label>
                 <input
                   type="text"
                   value={editFormData.village}
@@ -1243,7 +1304,7 @@ export default function AdminDashboard() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-bold uppercase text-muted">Assigned Health Center (PHC/CHC)</label>
+                <label className="text-xs font-bold uppercase text-muted">Assigned Health Center (PHC/CHC)</label>
                 <input
                   type="text"
                   value={editFormData.assigned_phc}
@@ -1298,7 +1359,7 @@ export default function AdminDashboard() {
 
             <form onSubmit={handleAdminResetPasswordSubmit} className="space-y-3 pt-1">
               <div>
-                <label className="text-[10px] font-bold uppercase text-primary">New Password (Min 6 chars)</label>
+                <label className="text-xs font-bold uppercase text-primary">New Password (Min 6 chars)</label>
                 <input
                   type="password"
                   value={newPasswordValue}
@@ -1311,7 +1372,7 @@ export default function AdminDashboard() {
               </div>
 
               <div>
-                <label className="text-[10px] font-bold uppercase text-primary">Confirm Password</label>
+                <label className="text-xs font-bold uppercase text-primary">Confirm Password</label>
                 <input
                   type="password"
                   value={confirmPasswordValue}
@@ -1334,7 +1395,7 @@ export default function AdminDashboard() {
                 <button
                   type="submit"
                   disabled={resettingPassword}
-                  className="touch-target bg-gold-warm text-primary font-bold text-xs px-5 py-2.5 rounded-xl hover:bg-gold-warm/90 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                  className="touch-target bg-warning text-warning-contrast font-bold text-xs px-5 py-2.5 rounded-xl hover:bg-warning/90 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
                 >
                   {resettingPassword ? 'Updating...' : 'Update Password'}
                 </button>
@@ -1343,11 +1404,70 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
+
+      {/* ── Accessible Radix Dialog: Command Palette (⌘K) ── */}
+      <Dialog open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen}>
+        <DialogContent className="max-w-xl w-[94vw] p-0 overflow-hidden rounded-3xl border border-border-subtle shadow-card bg-surface">
+          <div className="p-4 border-b border-border-subtle flex items-center gap-3 bg-surface-secondary">
+            <Search className="w-5 h-5 text-forest shrink-0" />
+            <input
+              type="text"
+              value={commandQuery}
+              onChange={(e) => setCommandQuery(e.target.value)}
+              placeholder={l('एडमिन कमांड खोजें (जैसे: Heatmap, Users, Export, Broadcast, SOS)...', 'Type a command or search (e.g. Heatmap, Users, Export, Broadcast, SOS)...')}
+              className="w-full bg-transparent text-primary text-sm focus:outline-none placeholder:text-muted"
+              autoFocus
+            />
+            <kbd className="px-2 py-0.5 rounded bg-surface border border-border-subtle text-[11px] font-mono text-muted">
+              ESC
+            </kbd>
+          </div>
+
+          <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+            {[
+              { id: 'surveillance', label: 'Disease Heatmap & GIS', sub: 'Chamoli Topo & Outbreaks', icon: Flame, action: () => { handleTabSelect('surveillance'); setCommandPaletteOpen(false); } },
+              { id: 'broadcast', label: 'District CMO Broadcast', sub: 'Public Health Advisories (IVR/SMS)', icon: Megaphone, action: () => { handleTabSelect('broadcast'); setCommandPaletteOpen(false); } },
+              { id: 'system-config', label: 'System & AI Controls', sub: 'LLM, Speech & CDSS Configuration', icon: Sliders, action: () => { handleTabSelect('system-config'); setCommandPaletteOpen(false); } },
+              { id: 'users', label: 'User Directory & Roles', sub: 'ASHA & Staff Governance', icon: Users, action: () => { handleTabSelect('users'); setCommandPaletteOpen(false); } },
+              { id: 'audit', label: 'Telemetry & Audit Logs', sub: 'Security Trail & Infrastructure Health', icon: Activity, action: () => { handleTabSelect('audit'); setCommandPaletteOpen(false); } },
+              { id: 'new-user', label: 'Add New Staff / ASHA Worker', sub: 'Create new user account', icon: UserPlus, action: () => { handleTabSelect('users'); setShowCreateForm(true); setCommandPaletteOpen(false); } },
+              { id: 'export', label: 'Export User Registry CSV', sub: 'Download formatted audit CSV', icon: Download, action: () => { handleExportCSV(); setCommandPaletteOpen(false); } },
+              { id: 'refresh', label: 'Refresh All System Data', sub: 'Force sync with backend services', icon: RefreshCw, action: () => { loadData(); setCommandPaletteOpen(false); } },
+              { id: 'sos-108', label: '108 Emergency Ambulance', sub: 'Emergency medical hotline dispatch', icon: PhoneCall, action: () => { window.location.href = 'tel:108'; setCommandPaletteOpen(false); } },
+            ]
+              .filter(cmd => !commandQuery.trim() || cmd.label.toLowerCase().includes(commandQuery.toLowerCase()) || cmd.sub.toLowerCase().includes(commandQuery.toLowerCase()))
+              .map((cmd) => {
+                const Icon = cmd.icon;
+                return (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    onClick={cmd.action}
+                    className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-surface-secondary text-left transition-colors cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-forest/10 text-forest flex items-center justify-center shrink-0 group-hover:bg-forest group-hover:text-white transition-all">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="truncate">
+                        <p className="font-bold text-xs sm:text-sm text-primary leading-tight">{cmd.label}</p>
+                        <p className="text-[11px] text-muted truncate">{cmd.sub}</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-muted group-hover:translate-x-1 transition-transform shrink-0" />
+                  </button>
+                );
+              })}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function StatCard({ icon: Icon, label, value, colorClass = "bg-sage/15 text-sage" }) {
+function StatCard({ icon: Icon, label, value, colorClass = "bg-forest/15 text-forest" }) {
+  const num = typeof value === 'number' ? value : parseInt(value, 10);
+  const isNumeric = !isNaN(num) && typeof value !== 'string';
   return (
     <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-xs">
       <div className="flex items-center gap-3.5">
@@ -1355,7 +1475,9 @@ function StatCard({ icon: Icon, label, value, colorClass = "bg-sage/15 text-sage
           <Icon className="w-6 h-6" />
         </div>
         <div>
-          <p className="text-2xl sm:text-3xl font-bold text-primary">{value}</p>
+          <p className="text-2xl sm:text-3xl font-bold text-primary">
+            {isNumeric ? <CountUp to={num} /> : value}
+          </p>
           <p className="text-xs text-primary dark:text-muted font-extrabold uppercase tracking-wider mt-0.5">{label}</p>
         </div>
       </div>
@@ -1368,8 +1490,8 @@ const HEALTHY_STATES = new Set(['healthy', 'active', 'ok', 'operational', 'groq'
 function HealthPill({ label, status, extra }) {
   const isHealthy = HEALTHY_STATES.has(String(status).toLowerCase());
   return (
-    <div className="flex items-center gap-2.5 bg-gray-50 dark:bg-warm-indigo text-primary px-4 py-3 rounded-2xl border border-gray-200/60 dark:border-gray-800">
-      <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${isHealthy ? 'bg-sage' : 'bg-rose-soft'}`} />
+    <div className="flex items-center gap-2.5 bg-surface text-primary px-4 py-3 rounded-2xl border border-border-subtle">
+      <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${isHealthy ? 'bg-forest' : 'bg-emergency'}`} />
       <span className="text-xs font-semibold">{label}</span>
       <span className="text-xs text-muted ml-auto font-mono font-medium">{extra || (isHealthy ? 'Online' : 'Offline')}</span>
     </div>

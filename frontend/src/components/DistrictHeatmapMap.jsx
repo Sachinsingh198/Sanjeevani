@@ -32,6 +32,66 @@ export default function DistrictHeatmapMap({
   const [zoomLevel, setZoomLevel] = useState(1);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
 
+  // Pan & Pinch Gesture Refs
+  const isDraggingRef = React.useRef(false);
+  const dragStartRef = React.useRef({ x: 0, y: 0 });
+  const initialPinchDistRef = React.useRef(null);
+  const initialZoomRef = React.useRef(1);
+
+  const handleMouseDown = (e) => {
+    isDraggingRef.current = true;
+    dragStartRef.current = { x: e.clientX - panOffset.x, y: e.clientY - panOffset.y };
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isDraggingRef.current) return;
+    setPanOffset({
+      x: e.clientX - dragStartRef.current.x,
+      y: e.clientY - dragStartRef.current.y,
+    });
+  };
+
+  const handleMouseUp = () => {
+    isDraggingRef.current = false;
+  };
+
+  const handleTouchStart = (e) => {
+    if (e.touches.length === 1) {
+      isDraggingRef.current = true;
+      dragStartRef.current = { x: e.touches[0].clientX - panOffset.x, y: e.touches[0].clientY - panOffset.y };
+    } else if (e.touches.length === 2) {
+      isDraggingRef.current = false;
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      initialPinchDistRef.current = dist;
+      initialZoomRef.current = zoomLevel;
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (e.touches.length === 1 && isDraggingRef.current) {
+      setPanOffset({
+        x: e.touches[0].clientX - dragStartRef.current.x,
+        y: e.touches[0].clientY - dragStartRef.current.y,
+      });
+    } else if (e.touches.length === 2 && initialPinchDistRef.current) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const ratio = dist / initialPinchDistRef.current;
+      const newZoom = Math.min(2.5, Math.max(0.6, +(initialZoomRef.current * ratio).toFixed(2)));
+      setZoomLevel(newZoom);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    isDraggingRef.current = false;
+    initialPinchDistRef.current = null;
+  };
+
   const handleSectorClick = (sector) => {
     setActiveSector(sector);
     if (onSelectSector) onSelectSector(sector);
@@ -57,7 +117,7 @@ export default function DistrictHeatmapMap({
               Chamoli Epidemiological Surveillance Grid
             </span>
           </div>
-          <span className="text-[10px] bg-slate-800 text-slate-300 font-mono px-2 py-0.5 rounded-full border border-slate-700">
+          <span className="text-xs bg-slate-800 text-slate-300 font-mono px-2 py-0.5 rounded-full border border-slate-700">
             {sectors.length} Sectors Active
           </span>
         </div>
@@ -125,8 +185,17 @@ export default function DistrictHeatmapMap({
         </button>
       </div>
 
-      {/* ── Interactive SVG Map Canvas ──────────────────────────────────── */}
-      <div className="relative w-full h-[520px] sm:h-[580px] overflow-hidden cursor-grab active:cursor-grabbing">
+      {/* ── Interactive SVG Map Canvas with Gesture Pan & Pinch-Zoom ── */}
+      <div
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        className="relative w-full h-[520px] sm:h-[580px] overflow-hidden cursor-grab active:cursor-grabbing touch-none"
+      >
         <svg
           viewBox="0 0 1000 720"
           className="w-full h-full transition-transform duration-300 ease-out select-none"
@@ -434,7 +503,7 @@ export default function DistrictHeatmapMap({
           >
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
               <span className="font-serif font-bold text-white text-sm">{hoveredSector.name}</span>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${getStatusColor(hoveredSector.status).bg} text-white uppercase`}>
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${getStatusColor(hoveredSector.status).bg} text-white uppercase`}>
                 {hoveredSector.status}
               </span>
             </div>
@@ -463,7 +532,7 @@ export default function DistrictHeatmapMap({
                 <span className="text-amber-300 font-semibold">{hoveredSector.asha_count} Workers</span>
               </div>
             </div>
-            <div className="mt-2 pt-1 border-t border-slate-800 text-[10px] text-slate-400 text-center">
+            <div className="mt-2 pt-1 border-t border-slate-800 text-xs text-slate-400 text-center">
               Click sector to inspect & dispatch response team
             </div>
           </div>
@@ -480,7 +549,7 @@ export default function DistrictHeatmapMap({
                 <h4 className="font-serif font-bold text-base sm:text-lg text-white">
                   {activeSector.name} • {activeSector.dominant_disease_hi}
                 </h4>
-                <span className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${getStatusColor(activeSector.status).bg} text-white`}>
+                <span className={`text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full ${getStatusColor(activeSector.status).bg} text-white`}>
                   {activeSector.status} RISK
                 </span>
               </div>
@@ -519,19 +588,19 @@ export default function DistrictHeatmapMap({
           {/* Tier Counts Bar */}
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 mt-3 pt-3 border-t border-slate-800 text-xs">
             <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-              <span className="text-[10px] text-rose-400 uppercase font-extrabold block">Red Emergency</span>
+              <span className="text-xs text-rose-400 uppercase font-extrabold block">Red Emergency</span>
               <span className="font-bold text-sm text-rose-300">{activeSector.tier_counts?.red || 0} Cases</span>
             </div>
             <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-              <span className="text-[10px] text-amber-400 uppercase font-extrabold block">Yellow Moderate</span>
+              <span className="text-xs text-amber-400 uppercase font-extrabold block">Yellow Moderate</span>
               <span className="font-bold text-sm text-amber-300">{activeSector.tier_counts?.yellow || 0} Cases</span>
             </div>
             <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
-              <span className="text-[10px] text-emerald-400 uppercase font-extrabold block">Green Mild</span>
+              <span className="text-xs text-emerald-400 uppercase font-extrabold block">Green Mild</span>
               <span className="font-bold text-sm text-emerald-300">{activeSector.tier_counts?.green || 0} Cases</span>
             </div>
             <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center hidden sm:block">
-              <span className="text-[10px] text-slate-400 uppercase font-extrabold block">7-Day Trajectory</span>
+              <span className="text-xs text-slate-400 uppercase font-extrabold block">7-Day Trajectory</span>
               <span className={`font-bold text-sm ${activeSector.trend_7d > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
                 {activeSector.trend_label}
               </span>
@@ -543,26 +612,26 @@ export default function DistrictHeatmapMap({
       {/* ── Interactive Map Legend ─────────────────────────────────────── */}
       <div className="p-3.5 bg-slate-950/80 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-3">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-bold text-[10px] uppercase text-slate-500 tracking-wider">Outbreak Risk Scale:</span>
+          <span className="font-bold text-xs uppercase text-slate-500 tracking-wider">Outbreak Risk Scale:</span>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
-            <span className="text-[11px] text-slate-300">Critical (&gt;50% surge / clusters)</span>
+            <span className="text-xs text-slate-300">Critical (&gt;50% surge / clusters)</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-orange-500" />
-            <span className="text-[11px] text-slate-300">Warning (High Incidence)</span>
+            <span className="text-xs text-slate-300">Warning (High Incidence)</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-            <span className="text-[11px] text-slate-300">Elevated</span>
+            <span className="text-xs text-slate-300">Elevated</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            <span className="text-[11px] text-slate-300">Normal / Baseline</span>
+            <span className="text-xs text-slate-300">Normal / Baseline</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-[10px] text-slate-500">
+        <div className="flex items-center gap-2 text-xs text-slate-500">
           <Navigation className="w-3 h-3 text-sky-400" />
           <span>Alaknanda & Pindar Basins • IT Gopeshwar GIS Grid</span>
         </div>

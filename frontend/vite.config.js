@@ -6,7 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const enablePwa = env.VITE_ENABLE_PWA !== 'false';
+  const enablePwa = mode === 'production' && env.VITE_ENABLE_PWA !== 'false';
 
   const plugins = [
     react(),
@@ -22,8 +22,8 @@ export default defineConfig(({ mode }) => {
           name: 'Sanjeevani — AI Health Assistant',
           short_name: 'Sanjeevani',
           description: 'Bilingual AI Health Assistant for Rural India',
-          theme_color: '#166534',
-          background_color: '#ffffff',
+          theme_color: '#164E41',
+          background_color: '#F8F7F2',
           display: 'standalone',
           icons: [
             {

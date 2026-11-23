@@ -43,10 +43,10 @@ export default function FollowUpBanner({ onEscalate }) {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-forest dark:text-sage">
+              <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
                 {l('24 घंटे रिकवरी फॉलो-अप', '24-Hour Recovery Follow-Up', '24-Hour Recovery Follow-Up')}
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle font-semibold text-primary">
+              <span className="text-xs px-1.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle font-semibold text-primary">
                 {followUp.condition}
               </span>
             </div>
@@ -120,14 +120,14 @@ export default function FollowUpBanner({ onEscalate }) {
           <div className="flex gap-2">
             <a
               href="tel:104"
-              className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px]"
+              className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs"
             >
               <PhoneCall className="w-3 h-3" />
               <span>104 Medical Advice</span>
             </a>
             <a
               href="tel:108"
-              className="btn-emergency inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px]"
+              className="btn-emergency inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs"
             >
               <PhoneCall className="w-3 h-3" />
               <span>108 Emergency</span>

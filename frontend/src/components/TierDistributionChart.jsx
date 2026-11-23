@@ -64,7 +64,7 @@ export default function TierDistributionChart({ counts = { red: 0, yellow: 0, gr
             <BarChart3 className="w-4 h-4 text-sage dark:text-booti-glow" />
             <span>Triage Tier Breakdown (ट्राइएज स्तर वितरण)</span>
           </h3>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage dark:text-booti-glow">
+          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage dark:text-booti-glow">
             Live Field Stats
           </span>
         </div>
@@ -128,7 +128,7 @@ export default function TierDistributionChart({ counts = { red: 0, yellow: 0, gr
               <span className="font-serif font-bold text-base text-primary leading-tight">
                 {rCount + yCount + gCount}
               </span>
-              <span className="text-[9px] uppercase font-bold text-muted dark:text-muted">Total</span>
+              <span className="text-xs uppercase font-bold text-muted dark:text-muted">Total</span>
             </div>
           </div>
 
@@ -138,21 +138,21 @@ export default function TierDistributionChart({ counts = { red: 0, yellow: 0, gr
               <span className="w-2.5 h-2.5 rounded-full bg-[#B85042] shrink-0" />
               <div className="text-xs">
                 <span className="font-bold text-primary">{rCount}</span>
-                <span className="text-muted dark:text-muted text-[11px] ml-1">Red ({redPct}%)</span>
+                <span className="text-muted dark:text-muted text-xs ml-1">Red ({redPct}%)</span>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#D4A359] shrink-0" />
               <div className="text-xs">
                 <span className="font-bold text-primary">{yCount}</span>
-                <span className="text-muted dark:text-muted text-[11px] ml-1">Yellow ({yellowPct}%)</span>
+                <span className="text-muted dark:text-muted text-xs ml-1">Yellow ({yellowPct}%)</span>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#4A6845] shrink-0" />
               <div className="text-xs">
                 <span className="font-bold text-primary">{gCount}</span>
-                <span className="text-muted dark:text-muted text-[11px] ml-1">Green ({greenPct}%)</span>
+                <span className="text-muted dark:text-muted text-xs ml-1">Green ({greenPct}%)</span>
               </div>
             </div>
           </div>
@@ -179,14 +179,14 @@ export default function TierDistributionChart({ counts = { red: 0, yellow: 0, gr
                     style={{ width: `${t.pct}%` }}
                   />
                 </div>
-                <p className="text-[10px] text-muted dark:text-muted">{t.desc}</p>
+                <p className="text-xs text-muted dark:text-muted">{t.desc}</p>
               </div>
             );
           })}
         </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-[11px] text-muted dark:text-muted">
+      <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-muted dark:text-muted">
         <span>Protocol: Manchester Triage System (MTS)</span>
         <strong className="text-primary font-mono">{rCount + yCount + gCount} Evaluated</strong>
       </div>

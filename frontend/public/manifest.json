@@ -4,8 +4,8 @@
   "description": "Bilingual AI Health Assistant for Rural Himalayan Communities",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF8F5",
-  "theme_color": "#0f766e",
+  "background_color": "#F8F7F2",
+  "theme_color": "#164E41",
   "orientation": "portrait-primary",
   "icons": [
     {

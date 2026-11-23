@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PhoneCall, Navigation, AlertOctagon, HeartHandshake, X, MapPin, MessageSquare, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import NearbyFacilityFinder from './NearbyFacilityFinder';
@@ -8,6 +8,15 @@ export default function EscalationCard({ tier, flags = [] }) {
   const [showMapModal, setShowMapModal] = useState(false);
   const [showFinderModal, setShowFinderModal] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+
+  // Calm-but-urgent Red tier safety trigger (<300ms haptic feedback)
+  useEffect(() => {
+    if (isRed && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate([100, 50, 100, 50, 200]);
+      } catch { /* graceful ignore */ }
+    }
+  }, [isRed]);
 
   const handleEmergencySmsAndGps = () => {
     setIsLocating(true);
@@ -47,13 +56,16 @@ export default function EscalationCard({ tier, flags = [] }) {
 
   return (
     <>
-      <div className={`p-4 md:p-5 rounded-2xl border-2 my-3 shadow-card transition-all ${
+      <div
+        role="alert"
+        aria-live={isRed ? 'assertive' : 'polite'}
+        className={`p-4 md:p-5 rounded-2xl border-2 my-3 shadow-card transition-all relative overflow-hidden ${
         isRed
-          ? 'bg-surface border-rose-soft text-rose-soft'
-          : 'bg-surface border-gold-warm text-gold-warm'
+          ? 'bg-gradient-to-br from-emergency/15 via-surface to-surface border-emergency text-emergency shadow-lg'
+          : 'bg-surface border-warning text-warning'
       }`}>
         <div className="flex items-start gap-3.5">
-          <div className={`p-2.5 rounded-xl text-white shrink-0 shadow-xs ${isRed ? 'bg-rose-soft' : 'bg-gold-warm'}`}>
+          <div className={`p-2.5 rounded-xl text-white shrink-0 shadow-xs ${isRed ? 'bg-emergency' : 'bg-warning'}`}>
             <AlertOctagon className="w-5 h-5" />
           </div>
           <div className="flex-1">
@@ -68,7 +80,7 @@ export default function EscalationCard({ tier, flags = [] }) {
 
             {flags.length > 0 && (
               <div className="mt-3 text-xs bg-surface-secondary p-3 rounded-xl border border-border-subtle text-primary">
-                <span className="font-bold text-[11px] uppercase tracking-wider block mb-1 text-gold-warm">
+                <span className="font-bold text-xs uppercase tracking-wider block mb-1 text-warning">
                   Clinical Flags / गंभीर संकेत:
                 </span>
                 <ul className="list-disc list-inside space-y-0.5">
@@ -77,12 +89,14 @@ export default function EscalationCard({ tier, flags = [] }) {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2.5 mt-4">
+            <div className="flex flex-wrap gap-2.5 mt-4 items-center">
               <a
                 href="tel:108"
-                className="btn-emergency min-h-[48px] text-sm sm:text-base font-bold py-2.5 px-4 rounded-xl shadow-xs inline-flex items-center gap-2"
+                className={`btn-emergency min-h-[48px] text-sm sm:text-base font-bold py-2.5 px-5 rounded-xl shadow-md inline-flex items-center gap-2 transform active:scale-95 transition-all ${
+                  isRed ? 'scale-[1.03] ring-2 ring-emergency/50 animate-pulse-gentle' : ''
+                }`}
               >
-                <PhoneCall className="w-5 h-5" />
+                <PhoneCall className="w-5 h-5 animate-pulse" />
                 <span>🚨 108 एम्बुलेंस (Call 108)</span>
               </a>
 
@@ -91,7 +105,7 @@ export default function EscalationCard({ tier, flags = [] }) {
                 type="button"
                 onClick={handleEmergencySmsAndGps}
                 disabled={isLocating}
-                className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl border-rose-soft/40 text-rose-soft hover:bg-rose-50 inline-flex items-center gap-2"
+                className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl border-emergency/40 text-emergency hover:bg-emergency/10 inline-flex items-center gap-2"
                 title="Send pre-filled emergency SMS with GPS coordinates to 108"
               >
                 <MessageSquare className="w-4 h-4" />

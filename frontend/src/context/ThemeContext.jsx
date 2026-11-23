@@ -20,6 +20,17 @@ export const ThemeProvider = ({ children }) => {
     return localStorage.getItem('sanjeevani_high_contrast') === 'true';
   });
 
+  // Low-end device & reduced-motion auto detection
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    const saved = localStorage.getItem('sanjeevani_reduced_motion');
+    if (saved !== null) return saved === 'true';
+    const osPrefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isLowEndDevice =
+      (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 3) ||
+      (typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+    return Boolean(osPrefersReduced || isLowEndDevice);
+  });
+
   useEffect(() => {
     const root = window.document.documentElement;
     if (theme === 'dark') {
@@ -40,6 +51,24 @@ export const ThemeProvider = ({ children }) => {
     localStorage.setItem('sanjeevani_high_contrast', String(highContrast));
   }, [highContrast]);
 
+  // Sync PWA theme-color meta tag with active theme
+  useEffect(() => {
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      if (highContrast) {
+        metaThemeColor.setAttribute('content', '#FFFFFF');
+      } else if (theme === 'dark') {
+        metaThemeColor.setAttribute('content', '#0E161D');
+      } else {
+        metaThemeColor.setAttribute('content', '#F8F7F2');
+      }
+    }
+  }, [theme, highContrast]);
+
+  useEffect(() => {
+    localStorage.setItem('sanjeevani_reduced_motion', String(reducedMotion));
+  }, [reducedMotion]);
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
@@ -48,8 +77,20 @@ export const ThemeProvider = ({ children }) => {
     setHighContrast((prev) => !prev);
   };
 
+  const toggleReducedMotion = () => {
+    setReducedMotion((prev) => !prev);
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, highContrast, toggleHighContrast }}>
+    <ThemeContext.Provider value={{
+      theme,
+      toggleTheme,
+      highContrast,
+      toggleHighContrast,
+      reducedMotion,
+      setReducedMotion,
+      toggleReducedMotion
+    }}>
       {children}
     </ThemeContext.Provider>
   );

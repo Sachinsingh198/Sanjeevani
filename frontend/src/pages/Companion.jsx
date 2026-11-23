@@ -5,7 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import {
   HeartHandshake, Mic, MicOff, Send, Volume2, VolumeX,
   Sparkles, Heart, PhoneCall, BookOpen, ShieldAlert,
-  ArrowLeft, MessageSquare, Home, ArrowRight, Play, Pause, Flame
+  ArrowLeft, MessageSquare, Home, ArrowRight, Play, Pause, Flame, ChevronRight
 } from 'lucide-react';
 import { speakCue } from '../lib/audioSynthesizer';
 import toast from 'react-hot-toast';
@@ -14,13 +14,14 @@ import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import { getStories, getDailyThought, sendCompanionMessage } from '../api/companionClient';
 
-/* ── Mood options ───────────────────────────────────────────────────────── */
+/* ── Mood options (6 Concept Collages: Happy, Calm, Anxious, Sad, Stressed, Lonely) ── */
 const MOOD_OPTIONS = [
-  { id: 'lonely',    label: 'Akela Hoon',       sub: 'अकेला',      icon: '🕊️', speak: 'Akela-pan lag raha hai. Saathi se baat karke mann halka karein.', color: 'bg-gold-warm/15 text-gold-warm dark:text-gold-warm border-gold-warm/30' },
-  { id: 'sad',       label: 'Udas Hoon',         sub: 'उदास',       icon: '🌧️', speak: 'Udaasi mehsoos ho rahi hai. Saathi aapko sunne ke liye taiyaar hai.', color: 'bg-rose-soft/15 text-rose-soft dark:text-rose-soft border-rose-soft/30' },
-  { id: 'nostalgic', label: 'Yaadein Aa Rahi',   sub: 'यादें',     icon: '💭', speak: 'Purani yaadein sataa rahi hain. Aaiye baatein karein.', color: 'bg-warm-indigo/15 text-primary dark:text-muted border-warm-indigo/30' },
-  { id: 'anxious',   label: 'Chinta Hai',        sub: 'चिंता',     icon: '🍃', speak: 'Kisi baat ki chinta ya ghabrahat hai. Aaram se batayein.', color: 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-300' },
-  { id: 'peaceful',  label: 'Mann Shant Hai',    sub: 'शांत',      icon: '🌸', speak: 'Mann shaant aur prasann hai. Yeh bahut achhi बात hai.', color: 'bg-sage/15 text-sage dark:text-booti-glow border-sage/30' },
+  { id: 'happy',     label: 'Happy',     subHi: 'प्रसन्न',   icon: '😊', bg: 'bg-amber-50 dark:bg-amber-950/20 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-900/40' },
+  { id: 'calm',      label: 'Calm',      subHi: 'शांत',     icon: '😌', bg: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-900 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/40' },
+  { id: 'anxious',   label: 'Anxious',   subHi: 'चिंतित',   icon: '🍃', bg: 'bg-orange-50 dark:bg-orange-950/20 text-orange-900 dark:text-orange-300 border-orange-200 dark:border-orange-900/40' },
+  { id: 'sad',       label: 'Sad',       subHi: 'उदास',     icon: '🌧️', bg: 'bg-blue-50 dark:bg-blue-950/20 text-blue-900 dark:text-blue-300 border-blue-200 dark:border-blue-900/40' },
+  { id: 'stressed',  label: 'Stressed',  subHi: 'तनाव',     icon: '⚡', bg: 'bg-rose-50 dark:bg-rose-950/20 text-rose-900 dark:text-rose-300 border-rose-200 dark:border-rose-900/40' },
+  { id: 'lonely',    label: 'Lonely',    subHi: 'अकेला',    icon: '🕊️', bg: 'bg-stone-50 dark:bg-stone-900/30 text-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800' },
 ];
 
 /* ── Gateway Portals for Hierarchy (Pages inside Page) ─────────────────── */
@@ -88,10 +89,10 @@ const SAATHI_PORTALS = [
     icon: '🆘',
     badgeHi: 'टोल-फ्री 14416',
     badgeEn: 'Toll-Free 14416',
-    badgeColor: 'bg-rose-soft/15 text-rose-soft border-rose-soft/30',
+    badgeColor: 'bg-emergency/15 text-emergency border-emergency/30',
     btnTextHi: 'सहायता केंद्र देखें →',
     btnTextEn: 'View Help Center →',
-    btnColor: 'bg-rose-soft text-white hover:bg-rose-soft/90',
+    btnColor: 'bg-emergency text-white hover:bg-emergency/90',
   },
 ];
 
@@ -142,8 +143,8 @@ export default function Companion() {
   const activeTab = getTabFromSubpage(subpage);
 
   const basePath = location.pathname.includes('/companion')
-    ? (location.pathname.startsWith('/patient') ? '/patient/companion' : '/mitra/companion')
-    : (location.pathname.startsWith('/patient') ? '/patient/saathi' : '/mitra/saathi');
+    ? '/mitra/companion'
+    : '/mitra/saathi';
 
   const navigateToTab = (tabId) => {
     if (tabId === 'ghar') {
@@ -357,10 +358,10 @@ export default function Companion() {
           <div className="flex items-center gap-2 shrink-0">
             <a
               href="tel:14416"
-              className="btn-emergency min-h-[44px] px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-xs"
+              className="btn-emergency touch-target min-h-[48px] px-4 py-2.5 text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-xs active:scale-95"
               title={l('टेली-मानस मानसिक स्वास्थ्य हेल्पलाइन 14416', 'Tele-MANAS Mental Health Helpline 14416')}
             >
-              <PhoneCall className="w-4 h-4" />
+              <PhoneCall className="w-4 h-4 animate-pulse" />
               <span>{l('14416 टेली-मानस', '14416 Tele-MANAS')}</span>
             </a>
             <button
@@ -423,7 +424,7 @@ export default function Companion() {
               <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:-translate-x-1 transition-transform" />
               <span>{l('← साथी मुख्य द्वार', '← Back to Saathi Hub')}</span>
             </button>
-            <span className="text-[10px] sm:text-[11px] font-bold px-2.5 py-1 rounded-full bg-gold-warm/15 text-gold-warm">
+            <span className="text-xs sm:text-xs font-bold px-2.5 py-1 rounded-full bg-gold-warm/15 text-gold-warm">
               {activeTab === 'baat' ? l('💬 बातचीत कक्ष', '💬 Chat Room') : activeTab === 'kisse' ? l('📖 लोक-कहानियां', '📖 Folk Stories') : l('🆘 आपातकालीन मदद', '🆘 Emergency Help')}
             </span>
           </div>
@@ -435,6 +436,35 @@ export default function Companion() {
         {activeTab === 'ghar' && (
           <div className="space-y-6 animate-fadeIn">
 
+            {/* ── 24/7 MENTAL HEALTH CRISIS CARD (Tele-MANAS 14416) ── */}
+            <div className="p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="flex items-start sm:items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-emergency text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5 sm:mt-0">
+                  <PhoneCall className="w-5 h-5 animate-pulse" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-sm text-emergency">
+                      {l('मानसिक स्वास्थ्य संकट या भारी मन? 24/7 निःशुल्क सहायता', 'Mental Health Crisis Support • 24/7 Toll-Free')}
+                    </span>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emergency/15 text-emergency">
+                      {l('टोल-फ्री', 'Toll-Free')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted mt-0.5">
+                    {l('टेली-मानस (Tele-MANAS) हेल्पलाइन पर मनोवैज्ञानिकों से नि:संकोच बात करें।', 'Talk confidentially to trained mental health counselors anytime.')}
+                  </p>
+                </div>
+              </div>
+              <a
+                href="tel:14416"
+                className="btn-emergency touch-target min-h-[48px] px-5 py-2.5 text-xs font-bold shrink-0 flex items-center justify-center gap-2 rounded-xl shadow-xs self-stretch sm:self-auto"
+              >
+                <PhoneCall className="w-4 h-4" />
+                <span>{l('14416 पर कॉल करें', 'Call 14416 Now')}</span>
+              </a>
+            </div>
+
             {/* ── INTERACTIVE VISUAL HERO CARD FOR ACCESSIBILITY & LOW LITERACY ── */}
             <div className="clean-card overflow-hidden">
               {/* Responsive Hero Picture Container */}
@@ -445,7 +475,7 @@ export default function Companion() {
                   className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5 sm:p-6">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
                     <span>🍵 {l('अपना पहाड़ी साथी', 'Elder Companion')}</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
@@ -502,11 +532,11 @@ export default function Companion() {
                     ✨
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold uppercase text-sage tracking-wider mb-0.5">{l('आज का विचार', 'Today\'s Reflection')}</p>
+                    <p className="text-xs font-bold uppercase text-sage tracking-wider mb-0.5">{l('आज का विचार', 'Today\'s Reflection')}</p>
                     <p className="font-serif italic text-xs sm:text-sm text-primary leading-relaxed">
                       "{dailyThought.quote}"
                     </p>
-                    <p className="text-[11px] text-muted mt-1">
+                    <p className="text-xs text-muted mt-1">
                       <strong className="text-sage font-medium">{l('सुझाव:', 'Suggestion:')}</strong>{' '}
                       {dailyThought.action}
                     </p>
@@ -522,44 +552,71 @@ export default function Companion() {
               </div>
             )}
 
-            {/* Mood Check-In — COMPACT MOBILE-FRIENDLY & AUDIO-AIDED GRID */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
+            {/* Mood Check-In — Screen 5 Design Direction: You're not alone ❤️ */}
+            <div className="clean-card p-5 sm:p-6 border border-border-subtle shadow-card space-y-4">
+              <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-serif text-base sm:text-lg font-bold text-primary flex items-center gap-2">
-                    <Heart className="w-4 h-4 text-emergency" />
-                    {l('आज मन कैसा है?', 'How are you feeling today?')}
+                  <h2 className="font-serif text-lg sm:text-2xl font-bold text-primary flex items-center gap-2">
+                    <span>{l('आप अकेले नहीं हैं', "You're not alone")}</span>
+                    <span className="text-emergency">❤️</span>
                   </h2>
-                  <p className="text-xs text-muted mt-0.5">
-                    {l('अपना हाल चुनें — साथी सुनेगा', 'Select your mood — Saathi is here')}
+                  <p className="text-xs sm:text-sm text-muted mt-0.5">
+                    {l('बताइए आज आपका मन कैसा महसूस कर रहा है:', "Share how you're feeling today:")}
                   </p>
                 </div>
                 <button
-                  onClick={() => speakCue('Aaj aapka mann kaisa hai? Kisi bhi button ko dabakar batayein, saathi aapse baat karega.', 'hi-IN')}
-                  className="touch-target inline-flex items-center gap-1 text-xs text-sage font-bold hover:underline cursor-pointer"
+                  type="button"
+                  onClick={() => speakCue('Aap akele nahi hain. Bataiye aaj aapka mann kaisa mehsoos kar raha hai. Saathi aapko sunne ke liye taiyaar hai.', 'hi-IN')}
+                  className="touch-target inline-flex items-center gap-1.5 text-xs text-sage font-bold hover:underline cursor-pointer"
                 >
-                  <Volume2 className="w-3.5 h-3.5" /> {l('सुनें', 'Listen')}
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>{l('सुनें', 'Listen')}</span>
                 </button>
               </div>
-              <div className="grid grid-cols-5 gap-2">
+
+              {/* 6 Mood Cards in 3x2 Grid */}
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
                 {MOOD_OPTIONS.map((mood) => {
                   const isSel = selectedMood === mood.id;
                   return (
                     <button
                       key={mood.id}
+                      type="button"
                       onClick={() => handleSelectMood(mood)}
-                      className={`flex flex-col items-center justify-center gap-1 p-2 sm:p-3 rounded-2xl border transition-all active:scale-95 cursor-pointer min-h-[72px] sm:min-h-[88px] ${
-                        isSel
-                          ? 'bg-sage/15 border-sage text-sage font-bold shadow-xs'
-                          : 'bg-surface border-border-subtle hover:border-sage/40 hover:bg-surface-secondary'
+                      className={`flex flex-col items-center justify-center gap-1.5 p-3 sm:p-4 rounded-2xl border transition-all active:scale-95 cursor-pointer min-h-[85px] sm:min-h-[100px] ${mood.bg} ${
+                        isSel ? 'ring-2 ring-sage font-bold shadow-xs' : 'hover:scale-102 hover:shadow-xs'
                       }`}
                     >
                       <span className="text-2xl sm:text-3xl leading-none">{mood.icon}</span>
-                      <span className="text-[11px] sm:text-xs font-bold text-center text-primary leading-tight truncate w-full">{mood.sub}</span>
+                      <span className="text-xs sm:text-sm font-bold text-center leading-tight">
+                        {l(mood.subHi, mood.label)}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+
+              {/* Welcoming Prompt Tile */}
+              <button
+                type="button"
+                onClick={() => navigate(`${basePath}/chat`)}
+                className="w-full p-4 rounded-2xl bg-surface-secondary hover:bg-surface border border-border-subtle hover:border-sage/40 flex items-center justify-between gap-3 transition-all cursor-pointer group shadow-2xs"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-sage-light text-sage flex items-center justify-center shrink-0">
+                    <HeartHandshake className="w-5 h-5" />
+                  </div>
+                  <div className="text-left">
+                    <p className="text-xs sm:text-sm font-bold text-primary">
+                      {l('मैं हमेशा आपके साथ हूँ।', "I'm here for you.")}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {l('आइए थोड़ी बातचीत करें, मन हल्का होगा।', "Let's talk if you'd like.")}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-muted group-hover:text-sage group-hover:translate-x-1 transition-all" />
+              </button>
             </div>
 
             {/* ── Hierarchical Gateway Cards (Pages Inside Saathi) ─────────── */}
@@ -594,7 +651,7 @@ export default function Companion() {
                         <div className="w-10 h-10 rounded-xl bg-sage/10 text-sage flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">
                           {portal.icon}
                         </div>
-                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-muted">
+                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-muted">
                           {isHindi ? portal.badgeHi : portal.badgeEn}
                         </span>
                       </div>
@@ -641,7 +698,7 @@ export default function Companion() {
                   >
                     <span className="text-2xl sm:text-3xl">{qp.icon}</span>
                     <p className="font-bold text-xs text-primary leading-tight">{qp.label}</p>
-                    <p className="text-[10px] text-muted">{qp.sub}</p>
+                    <p className="text-xs text-muted">{qp.sub}</p>
                   </button>
                 ))}
               </div>
@@ -683,7 +740,7 @@ export default function Companion() {
                     <h4 className="font-serif font-bold text-sm text-primary leading-tight">
                       {l('संजीवनी साथी कक्ष', 'Sanjeevani Companion Room')}
                     </h4>
-                    <p className="text-[11px] text-muted flex items-center gap-1.5 mt-0.5">
+                    <p className="text-xs text-muted flex items-center gap-1.5 mt-0.5">
                       <span className="w-2 h-2 rounded-full bg-sage inline-block animate-pulse" />
                       {l('हमेशा सुनने के लिए उपस्थित', 'Here with listening care')}
                     </p>
@@ -725,7 +782,7 @@ export default function Companion() {
                       >
                         {!isUser && (
                           <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-border-subtle">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-sage">
+                            <span className="text-xs font-bold uppercase tracking-wider text-sage">
                               {l('संजीवनी साथी', 'Saathi')}
                             </span>
                             <button
@@ -743,7 +800,7 @@ export default function Companion() {
                         ) : (
                           <StructuredBotMessage text={m.text} />
                         )}
-                        <div className={`text-[10px] mt-1.5 text-right ${isUser ? 'text-white/70' : 'text-muted'}`}>
+                        <div className={`text-xs mt-1.5 text-right ${isUser ? 'text-white/70' : 'text-muted'}`}>
                           {m.timestamp}
                         </div>
                       </div>
@@ -866,7 +923,7 @@ export default function Companion() {
                   className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex flex-col justify-end p-5 sm:p-6">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
                     <span>🔥 {l('पहाड़ी अलाव कथा', 'Fireside Folklore')}</span>
                   </div>
                   <h3 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
@@ -899,7 +956,7 @@ export default function Companion() {
                       <span className="w-1.5 h-3.5 bg-sage rounded-full animate-bounce" />
                       <span className="w-1.5 h-5 bg-sage rounded-full animate-bounce delay-100" />
                       <span className="w-1.5 h-3 bg-sage rounded-full animate-bounce delay-200" />
-                      <span className="ml-1 text-[11px]">{l('ऑडियो चल रहा है...', 'Playing...')}</span>
+                      <span className="ml-1 text-xs">{l('ऑडियो चल रहा है...', 'Playing...')}</span>
                     </div>
                   )}
                 </div>
@@ -921,65 +978,95 @@ export default function Companion() {
                 return (
                   <div
                     key={story.id}
-                    className={`clean-card overflow-hidden transition-all ${
-                      isPlaying ? 'ring-2 ring-sage shadow-card' : ''
+                    className={`clean-card overflow-hidden transition-all border border-border-subtle ${
+                      isPlaying ? 'ring-2 ring-forest shadow-card' : ''
                     }`}
                   >
                     {/* Story cover */}
                     <div className="bg-surface-secondary p-4 sm:p-5 border-b border-border-subtle">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-sage/15 text-sage flex items-center justify-center text-2xl shrink-0">
+                        <div className="w-12 h-12 rounded-2xl bg-forest/15 text-forest flex items-center justify-center text-2xl shrink-0">
                           📖
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] bg-sage/10 text-sage px-2.5 py-0.5 rounded-full font-bold uppercase">
+                          <div className="flex items-center gap-2 mb-1 flex-wrap">
+                            <span className="text-xs bg-forest/10 text-forest px-2.5 py-0.5 rounded-full font-bold uppercase">
                               {story.category || 'Lok Katha'}
                             </span>
-                            <span className="text-[10px] text-muted">⏱ {story.duration}</span>
+                            <span className="text-xs text-muted">⏱ {story.duration}</span>
                             {isPlaying && (
-                              <span className="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full animate-pulse">
-                                🔊 बजाया जा रहा है
+                              <span className="text-xs bg-forest text-white font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1.5 shadow-xs">
+                                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                                {l('🔊 वाचन जारी है', '🔊 Playing Aloud')}
                               </span>
                             )}
                           </div>
-                          <h3 className="font-serif font-bold text-base sm:text-lg text-primary leading-tight">
+                          <h3 className="font-serif font-bold text-lg sm:text-xl text-primary leading-tight">
                             {story.title}
                           </h3>
-                          <p className="text-xs text-muted mt-0.5 leading-relaxed line-clamp-2">
+                          <p className="text-xs sm:text-sm text-muted mt-1 leading-relaxed">
                             {story.summary}
                           </p>
                         </div>
                       </div>
                     </div>
 
-                    {/* Story text preview */}
-                    <div className="p-4 sm:p-5 space-y-4">
-                      <p className="text-xs sm:text-sm text-primary leading-relaxed font-serif italic border-l-4 border-sage/40 pl-4 py-1 bg-surface-secondary rounded-r-xl">
+                    {/* Story text preview & Audio Waveform */}
+                    <div className="p-4 sm:p-6 space-y-4">
+                      {/* Active Waveform Visualizer */}
+                      {isPlaying && (
+                        <div className="flex items-center justify-between gap-3 p-3.5 bg-forest/10 border border-forest/20 rounded-2xl animate-fadeIn">
+                          <div className="flex items-center gap-1.5">
+                            <Volume2 className="w-4 h-4 text-forest animate-pulse" />
+                            <span className="text-xs font-bold text-forest">
+                              {l('आवाज़ तरंग (Audio Waveform)', 'Audio Waveform')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 h-8 px-2">
+                            {[10, 22, 32, 16, 28, 12, 24, 32, 18, 14, 30, 20, 26, 12, 22].map((h, i) => (
+                              <span
+                                key={i}
+                                className="w-1 bg-forest rounded-full transition-all duration-300"
+                                style={{
+                                  height: `${h}px`,
+                                  opacity: 0.6 + (i % 3) * 0.2,
+                                  animation: `pulse 0.8s ease-in-out infinite ${(i % 4) * 0.15}s`
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-xs font-mono font-bold text-forest">
+                            {story.duration}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Large, Warm, Legible Type for Elderly Users */}
+                      <p className="text-base sm:text-lg text-primary leading-relaxed font-serif italic border-l-4 border-forest/40 pl-4 py-2 bg-surface-secondary/60 rounded-r-2xl select-text">
                         "{story.text}"
                       </p>
 
                       {/* Action buttons with 48px touch targets */}
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-2 gap-3 pt-1">
                         <button
                           onClick={() => handlePlayStoryAudio(story)}
-                          className={`min-h-[48px] p-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                          className={`min-h-[48px] p-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
                             isPlaying
                               ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
                               : 'btn-primary'
                           }`}
                         >
                           {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Volume2 className="w-4 h-4" />}
-                          <span>{isPlaying ? l('रोकें', 'Pause') : l('सुनें', 'Listen Aloud')}</span>
+                          <span>{isPlaying ? l('रोकें', 'Pause') : l('सुनें (Listen Aloud)', 'Listen Aloud')}</span>
                         </button>
                         <button
                           onClick={() => {
                             handleSendMessage(`Mujhe yeh kahani sunao: ${story.title}`);
                             navigate(`${basePath}/chat`);
                           }}
-                          className="btn-secondary min-h-[48px] p-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                          className="btn-secondary min-h-[48px] p-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
                         >
-                          <MessageSquare className="w-4 h-4 text-sage" />
+                          <MessageSquare className="w-4 h-4 text-forest" />
                           <span>{l('इस पर बात करें', 'Discuss with Saathi')}</span>
                         </button>
                       </div>
@@ -1046,7 +1133,7 @@ export default function Companion() {
                   <div className="flex-1 min-w-0">
                     <p className="font-serif font-bold text-base text-primary leading-tight">{h.name}</p>
                     <p className="text-sm font-bold text-emergency mt-0.5">{h.number}</p>
-                    <p className="text-[11px] text-muted mt-0.5 truncate">{h.sub}</p>
+                    <p className="text-xs text-muted mt-0.5 truncate">{h.sub}</p>
                   </div>
                   <PhoneCall className="w-5 h-5 text-emergency shrink-0" />
                 </a>
@@ -1075,7 +1162,7 @@ export default function Companion() {
                   >
                     <span className="text-2xl">{tip.icon}</span>
                     <span className="text-xs font-bold text-primary">{tip.label}</span>
-                    <span className="text-[10px] text-muted">{tip.sub}</span>
+                    <span className="text-xs text-muted">{tip.sub}</span>
                   </button>
                 ))}
               </div>

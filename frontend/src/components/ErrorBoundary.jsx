@@ -89,7 +89,7 @@ export default class ErrorBoundary extends React.Component {
                 <summary className="cursor-pointer hover:underline font-mono font-bold text-amber-700 dark:text-amber-400">
                   तकनीकी विवरण / Technical details
                 </summary>
-                <pre className="mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-[11px] font-mono border border-gray-200 dark:border-gray-800 text-rose-600 dark:text-rose-400 whitespace-pre-wrap select-all">
+                <pre className="mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-600 dark:text-rose-400 whitespace-pre-wrap select-all">
                   {this.state.error.toString()}
                   {'\n\n'}
                   {this.state.error.stack || ''}

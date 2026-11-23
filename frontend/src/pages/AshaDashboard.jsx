@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import FollowUpPanel from '../components/FollowUpPanel';
 import SkeletonLoader from '../components/SkeletonLoader';
+import CountUp from '../components/CountUp';
 import {
   Users, WifiOff, RefreshCw, Plus, CheckCircle, Clock, MapPin,
   UserPlus, Leaf, PhoneCall, AlertTriangle, Search, Filter,
   Activity, Thermometer, Heart, ShieldAlert, Copy, Check, ChevronDown, CheckCircle2,
-  User, Bell, Stethoscope
+  User, Bell, Stethoscope, LayoutGrid
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { checkBackendHealth, syncAshaBatch } from '../api/client';
@@ -29,6 +30,16 @@ const DEFAULT_PATIENTS = [
 export default function AshaDashboard() {
   const { user } = useAuth();
   const { l, isHindi, toEnglishDigits } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeSection = searchParams.get('tab') || 'overview';
+  const setActiveSection = (tab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (tab === 'overview') next.delete('tab');
+      else next.set('tab', tab);
+      return next;
+    }, { replace: true });
+  };
 
   const [offlineQueue, setOfflineQueue] = useState(() => {
     try {
@@ -345,13 +356,13 @@ export default function AshaDashboard() {
           {/* KPI 1: Total Field Encounters */}
           <div className="clean-card p-5 flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted">
                 {l('कुल फील्ड मरीज', 'Total Field Encounters')}
               </span>
               <h3 className="text-2xl sm:text-3xl font-extrabold text-primary font-mono mt-1">
-                {toEnglishDigits(offlineQueue.length)}
+                <CountUp to={offlineQueue.length} />
               </h3>
-              <span className="text-[11px] text-sage font-medium mt-0.5 block">
+              <span className="text-xs text-sage font-medium mt-0.5 block">
                 {l('ऑफ़लाइन लॉग में सुरक्षित', 'Stored in offline queue')}
               </span>
             </div>
@@ -365,13 +376,13 @@ export default function AshaDashboard() {
             pendingCount > 0 ? 'border-warning/40 bg-warning/5' : ''
           }`}>
             <div>
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${pendingCount > 0 ? 'text-warning' : 'text-muted'}`}>
+              <span className={`text-xs font-bold uppercase tracking-wider ${pendingCount > 0 ? 'text-warning' : 'text-muted'}`}>
                 {l('सिंक प्रतीक्षित', 'Pending PHC Sync')}
               </span>
               <h3 className={`text-2xl sm:text-3xl font-extrabold font-mono mt-1 ${pendingCount > 0 ? 'text-warning' : 'text-primary'}`}>
-                {toEnglishDigits(pendingCount)}
+                <CountUp to={pendingCount} />
               </h3>
-              <span className={`text-[11px] font-medium mt-0.5 block ${pendingCount > 0 ? 'text-warning' : 'text-sage'}`}>
+              <span className={`text-xs font-medium mt-0.5 block ${pendingCount > 0 ? 'text-warning' : 'text-sage'}`}>
                 {pendingCount > 0 ? l('इंटरनेट मिलने पर सिंक करें', 'Awaiting network sync') : l('सभी सिंक पूर्ण', 'Fully synchronized')}
               </span>
             </div>
@@ -385,13 +396,13 @@ export default function AshaDashboard() {
             priorityCount > 0 ? 'border-emergency/40 bg-emergency/5' : ''
           }`}>
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emergency">
+              <span className="text-xs font-bold uppercase tracking-wider text-emergency">
                 {l('उच्च प्राथमिकता (लाल / पीली)', 'High-Priority Cases')}
               </span>
               <h3 className="text-2xl sm:text-3xl font-extrabold text-primary font-mono mt-1">
-                {toEnglishDigits(priorityCount)}
+                <CountUp to={priorityCount} />
               </h3>
-              <span className="text-[11px] text-muted font-medium mt-0.5 block">
+              <span className="text-xs text-muted font-medium mt-0.5 block">
                 {l('फॉलो-अप व पीएचसी संदर्भ', 'Red/Yellow triage urgency')}
               </span>
             </div>
@@ -406,22 +417,22 @@ export default function AshaDashboard() {
 
         {/* ── Real-Time Red-Tier Emergency Alerts (Live Field Dispatch) ── */}
         {alerts.filter(a => !a.acknowledged).length > 0 && (
-          <div className="bg-rose-500/10 border-2 border-rose-500/50 rounded-2xl p-5 sm:p-6 shadow-sm animate-pulse-gentle">
+          <div className="bg-emergency/10 border-2 border-emergency/40 rounded-2xl p-5 sm:p-6 shadow-sm animate-pulse-gentle">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center font-bold text-sm shadow-md animate-bounce">
+                <div className="w-10 h-10 rounded-xl bg-emergency text-white flex items-center justify-center font-bold text-sm shadow-md animate-bounce">
                   🚨
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base text-rose-600 dark:text-rose-400">
+                    <h3 className="font-serif font-bold text-base text-emergency">
                       {l('आपातकालीन अलर्ट', 'Emergency Alert')} • {l('सक्रिय लाल श्रेणी आपातकाल', 'Active Red-Tier Emergency')} ({toEnglishDigits(alerts.filter(a => !a.acknowledged).length)})
                     </h3>
-                    <span className="text-[10px] bg-rose-500 text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
+                    <span className="text-xs bg-emergency text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
                       {l('कार्रवाई आवश्यक', 'Action Required')}
                     </span>
                   </div>
-                  <p className="text-xs text-rose-700/80 dark:text-rose-300/80 mt-0.5">
+                  <p className="text-xs text-emergency/90 mt-0.5">
                     {l('आपके क्षेत्र में गंभीर हाइपोक्सिया या लक्षण मिले हैं। 108 एम्बुलेंस से समन्वय करें।', 'Critical hypoxia or severe symptoms reported in your sector. Coordinate 108 ambulance dispatch.')}
                   </p>
                 </div>
@@ -430,20 +441,20 @@ export default function AshaDashboard() {
 
             <div className="space-y-3">
               {alerts.filter(a => !a.acknowledged).slice(0, 4).map((alert) => (
-                <div key={alert.id} className="bg-white dark:bg-warm-indigo p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div key={alert.id} className="bg-surface p-4 rounded-xl border border-emergency/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-primary">{alert.patient_name || (isHindi ? 'नागरिक मरीज़' : 'Citizen Patient')}</span>
-                      <span className="text-xs text-muted dark:text-muted">• {alert.village || user?.village || (isHindi ? 'स्थानीय क्षेत्र' : 'Local Sector')}</span>
-                      {alert.phone && <span className="text-xs font-mono text-muted dark:text-muted">• 📞 {toEnglishDigits(alert.phone)}</span>}
+                      <span className="text-xs text-muted">• {alert.village || user?.village || (isHindi ? 'स्थानीय क्षेत्र' : 'Local Sector')}</span>
+                      {alert.phone && <span className="text-xs font-mono text-muted">• 📞 {toEnglishDigits(alert.phone)}</span>}
                     </div>
-                    <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                    <p className="text-xs text-emergency font-medium">
                       {l('लक्षण:', 'Symptoms:')} {alert.symptoms}
                     </p>
                   </div>
                   <button
                     onClick={() => handleAcknowledgeAlert(alert.id)}
-                    className="touch-target bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
+                    className="min-h-[44px] bg-emergency hover:bg-emergency/90 text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
                   >
                     {l('108 भेजा / संभाल लिया ✓', '108 Dispatched / Handled ✓')}
                   </button>
@@ -463,7 +474,7 @@ export default function AshaDashboard() {
                   {l('उत्तराखंड 108 आपातकालीन एम्बुलेंस डिस्पैचर', 'Uttarakhand Emergency 108 Ambulance Dispatcher')}
                 </h3>
               </div>
-              <span className="text-[10px] bg-rose-soft text-white px-3 py-1 rounded-full font-bold uppercase tracking-wider">
+              <span className="text-xs bg-rose-soft text-white px-3 py-1 rounded-full font-bold uppercase tracking-wider">
                 {l('आपातकालीन हेल्पलाइन', 'Emergency Hotline')}
               </span>
             </div>
@@ -496,11 +507,63 @@ export default function AshaDashboard() {
           </div>
         )}
 
+        {/* ── Tab Navigation for ASHA Workspace ─────────────────── */}
+        <div className="flex items-center gap-1.5 p-1 bg-surface rounded-2xl border border-border-subtle shadow-xs overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setActiveSection('overview')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all min-h-[44px] cursor-pointer shrink-0 ${
+              activeSection === 'overview'
+                ? 'bg-sage text-white shadow-xs'
+                : 'text-muted hover:text-primary hover:bg-surface-secondary'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+            <span>{l('फील्ड विहंगावलोकन', 'Overview')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('patients')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all min-h-[44px] cursor-pointer shrink-0 ${
+              activeSection === 'patients'
+                ? 'bg-sage text-white shadow-xs'
+                : 'text-muted hover:text-primary hover:bg-surface-secondary'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>{l('मरीज सूची', 'Patients')} ({toEnglishDigits(offlineQueue.length)})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('followups')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all min-h-[44px] cursor-pointer shrink-0 ${
+              activeSection === 'followups'
+                ? 'bg-sage text-white shadow-xs'
+                : 'text-muted hover:text-primary hover:bg-surface-secondary'
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+            <span>{l('फॉलो-अप केंद्र', 'Follow-up Center')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveSection('new'); setShowAddForm(true); }}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all min-h-[44px] cursor-pointer shrink-0 ${
+              activeSection === 'new'
+                ? 'bg-gold-warm text-white shadow-xs'
+                : 'text-muted hover:text-primary hover:bg-surface-secondary'
+            }`}
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>{l('नया मरीज जोड़ें', 'New Patient')}</span>
+          </button>
+        </div>
+
         {/* ── 2-COLUMN ASHA WORKSPACE: FIELD LOG & FOLLOW-UP ────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
           {/* LEFT COLUMN: Patient Encounter Form & Offline Field Log (7 cols) */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className={`${activeSection === 'followups' ? 'hidden' : activeSection === 'patients' || activeSection === 'new' ? 'lg:col-span-12' : 'lg:col-span-7'} space-y-6`}>
 
             {/* Add Patient Form (collapsible) with Vitals & Auto-Tier */}
             {showAddForm && (
@@ -554,46 +617,126 @@ export default function AshaDashboard() {
 
                 {/* Vitals Assistant */}
                 <div className="bg-surface-secondary p-4 rounded-2xl border border-border-subtle">
-                  <span className="text-[11px] font-bold uppercase text-muted tracking-wider block mb-2.5">
+                  <span className="text-xs font-bold uppercase text-muted tracking-wider block mb-2.5">
                     {l('फील्ड वाइटल्स सहायक (SpO2 व तापमान से स्वतः जोखिम गणना)', 'Field Vitals Assistant (SpO2 & Temp Auto-Calculates Risk)')}
                   </span>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <span className="text-xs text-muted flex items-center gap-1 mb-1 font-medium">
-                        <Activity className="w-3.5 h-3.5 text-emergency" /> SpO2 (%)
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    {/* SpO2 */}
+                    <div className="space-y-1">
+                      <span className="text-xs text-muted flex items-center justify-between font-medium">
+                        <span className="flex items-center gap-1"><Activity className="w-3.5 h-3.5 text-emergency" /> SpO2 (%)</span>
+                        <span className="text-xs text-muted">Normal: 95-100%</span>
                       </span>
-                      <input
-                        type="number"
-                        value={newPatient.spo2}
-                        onChange={(e) => updateVitalsAndAutoTier('spo2', e.target.value)}
-                        placeholder="e.g. 96"
-                        className="w-full bg-surface border border-border-subtle rounded-xl px-3.5 py-2.5 text-sm text-primary min-h-[44px]"
-                      />
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = parseFloat(newPatient.spo2) || 96;
+                            updateVitalsAndAutoTier('spo2', String(Math.max(70, cur - 1)));
+                          }}
+                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          title="Decrease SpO2"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          value={newPatient.spo2}
+                          onChange={(e) => updateVitalsAndAutoTier('spo2', e.target.value)}
+                          placeholder="96"
+                          className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = parseFloat(newPatient.spo2) || 96;
+                            updateVitalsAndAutoTier('spo2', String(Math.min(100, cur + 1)));
+                          }}
+                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          title="Increase SpO2"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-xs text-muted flex items-center gap-1 mb-1 font-medium">
-                        <Thermometer className="w-3.5 h-3.5 text-warning" /> Temp (°F)
+
+                    {/* Temp (°F) */}
+                    <div className="space-y-1">
+                      <span className="text-xs text-muted flex items-center justify-between font-medium">
+                        <span className="flex items-center gap-1"><Thermometer className="w-3.5 h-3.5 text-warning" /> Temp (°F)</span>
+                        <span className="text-xs text-muted">Normal: 98.6°F</span>
                       </span>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={newPatient.temp}
-                        onChange={(e) => updateVitalsAndAutoTier('temp', e.target.value)}
-                        placeholder="e.g. 99.2"
-                        className="w-full bg-surface border border-border-subtle rounded-xl px-3.5 py-2.5 text-sm text-primary min-h-[44px]"
-                      />
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = parseFloat(newPatient.temp) || 98.6;
+                            updateVitalsAndAutoTier('temp', (Math.max(94, cur - 0.5)).toFixed(1));
+                          }}
+                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          title="Decrease Temp"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={newPatient.temp}
+                          onChange={(e) => updateVitalsAndAutoTier('temp', e.target.value)}
+                          placeholder="98.6"
+                          className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = parseFloat(newPatient.temp) || 98.6;
+                            updateVitalsAndAutoTier('temp', (Math.min(106, cur + 0.5)).toFixed(1));
+                          }}
+                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          title="Increase Temp"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-xs text-muted flex items-center gap-1 mb-1 font-medium">
-                        <Heart className="w-3.5 h-3.5 text-sage" /> Pulse (bpm)
+
+                    {/* Pulse (bpm) */}
+                    <div className="space-y-1">
+                      <span className="text-xs text-muted flex items-center justify-between font-medium">
+                        <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5 text-sage" /> Pulse (bpm)</span>
+                        <span className="text-xs text-muted">Normal: 60-100</span>
                       </span>
-                      <input
-                        type="number"
-                        value={newPatient.pulse}
-                        onChange={(e) => setNewPatient({ ...newPatient, pulse: e.target.value })}
-                        placeholder="e.g. 78"
-                        className="w-full bg-surface border border-border-subtle rounded-xl px-3.5 py-2.5 text-sm text-primary min-h-[44px]"
-                      />
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = parseFloat(newPatient.pulse) || 72;
+                            setNewPatient(p => ({ ...p, pulse: String(Math.max(40, cur - 2)) }));
+                          }}
+                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          title="Decrease Pulse"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          value={newPatient.pulse}
+                          onChange={(e) => setNewPatient({ ...newPatient, pulse: e.target.value })}
+                          placeholder="72"
+                          className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = parseFloat(newPatient.pulse) || 72;
+                            setNewPatient(p => ({ ...p, pulse: String(Math.min(180, cur + 2)) }));
+                          }}
+                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          title="Increase Pulse"
+                        >
+                          +
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -661,12 +804,12 @@ export default function AshaDashboard() {
                       {l(`ऑफ़लाइन फील्ड लॉग (${toEnglishDigits(filteredPatients.length)} / ${toEnglishDigits(offlineQueue.length)})`, `Offline Field Log (${toEnglishDigits(filteredPatients.length)} of ${toEnglishDigits(offlineQueue.length)})`)}
                     </h3>
                     {offlineQueue === DEFAULT_PATIENTS && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300">
                         {l('नमूना डेटा', 'Sample Data')}
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-muted">{l('ब्राउज़र स्टोरेज में स्थानीय रूप से सुरक्षित', 'Auto-persisted to local browser storage')}</span>
+                  <span className="text-xs text-muted">{l('ब्राउज़र स्टोरेज में स्थानीय रूप से सुरक्षित', 'Auto-persisted to local browser storage')}</span>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -750,7 +893,7 @@ export default function AshaDashboard() {
                             <span>{patient.name}</span>
                             <span className="text-xs font-normal text-muted">• {patient.village}</span>
                             {patient.followedUp && (
-                              <span className="text-[10px] bg-sage/15 text-sage px-2 py-0.5 rounded-full font-bold">
+                              <span className="text-xs bg-sage/15 text-sage px-2 py-0.5 rounded-full font-bold">
                                 {l('फॉलो-अप पूर्ण ✓', 'Followed Up ✓')}
                               </span>
                             )}
@@ -759,7 +902,7 @@ export default function AshaDashboard() {
                             {l('लक्षण:', 'Symptoms:')} <span className="font-medium text-primary">{patient.symptom}</span>
                           </div>
                           {patient.vitals && (
-                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted mt-1 font-mono">
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-muted mt-1 font-mono">
                               {patient.vitals.spo2 !== '--' && <span>SpO2: <b className="text-primary">{toEnglishDigits(patient.vitals.spo2)}%</b></span>}
                               {patient.vitals.temp !== '--' && <span>Temp: <b className="text-primary">{toEnglishDigits(patient.vitals.temp)}°F</b></span>}
                               {patient.vitals.pulse !== '--' && <span>Pulse: <b className="text-primary">{toEnglishDigits(patient.vitals.pulse)} bpm</b></span>}
@@ -768,24 +911,53 @@ export default function AshaDashboard() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 self-end sm:self-auto shrink-0 flex-wrap">
+                      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0 flex-wrap">
+                        {/* Action 1: Follow-Up Done Toggle */}
+                        <button
+                          type="button"
+                          onClick={() => handleMarkFollowedUp(patient.id)}
+                          className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                            patient.followedUp
+                              ? 'bg-forest/15 text-forest border border-forest/30'
+                              : 'bg-surface-secondary text-primary hover:bg-forest/10 hover:text-forest border border-border-subtle'
+                          }`}
+                          title={l('फॉलो-अप पूर्ण मार्क करें', 'Mark Follow-up Complete')}
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-forest" />
+                          <span>{patient.followedUp ? l('फॉलो-अप पूर्ण', 'Done') : l('फॉलो-अप लें', 'Follow Up')}</span>
+                        </button>
+
+                        {/* Action 2: 108 Hotline Call */}
+                        <a
+                          href="tel:108"
+                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-emergency/10 hover:bg-emergency/20 text-emergency text-xs font-bold border border-emergency/30 transition-all flex items-center gap-1.5"
+                          title={l('108 कॉल करें', 'Call 108 Emergency')}
+                        >
+                          <PhoneCall className="w-3.5 h-3.5" />
+                          <span>108</span>
+                        </a>
+
+                        {/* Action 3: Triage in Chat */}
                         <Link
-                          to={`/patient/chat?symptom=${encodeURIComponent(patient.symptom)}`}
-                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sage/10 hover:bg-sage/20 text-sage text-xs font-bold border border-sage/25 transition-all flex items-center gap-1.5 shadow-2xs"
+                          to={`/mitra/chat?symptom=${encodeURIComponent(patient.symptom)}`}
+                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-forest/10 hover:bg-forest/20 text-forest text-xs font-bold border border-forest/25 transition-all flex items-center gap-1.5 shadow-2xs"
                           title={l('चैट में ट्राइएज करें', 'Triage in Chat')}
                         >
                           <Stethoscope className="w-3.5 h-3.5" />
-                          <span>{l('चैट ट्राइएज', 'Triage in Chat')}</span>
+                          <span>{l('ट्राइएज', 'Triage')}</span>
                         </Link>
 
-                        <span className={`text-xs font-bold px-3 py-1.5 rounded-xl ${patient.tier === 'Red' ? 'bg-emergency text-white' :
-                          patient.tier === 'Yellow' ? 'bg-warning text-white' :
-                            'bg-sage text-white'
-                          }`}>
+                        <span className={`text-xs font-bold px-2.5 py-1 rounded-xl ${
+                          patient.tier === 'Red'
+                            ? 'bg-emergency text-white'
+                            : patient.tier === 'Yellow'
+                              ? 'bg-warning text-warning-contrast font-bold'
+                              : 'bg-forest text-white'
+                        }`}>
                           Tier {patient.tier}
                         </span>
 
-                        <span className={`inline-flex items-center gap-1 text-xs font-bold px-1.5 ${patient.synced ? 'text-sage' : 'text-gold-warm'}`}>
+                        <span className={`inline-flex items-center gap-1 text-xs font-bold px-1.5 ${patient.synced ? 'text-forest' : 'text-warning'}`}>
                           {patient.synced ? <CheckCircle className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
                           <span>{patient.synced ? l('सिंक पूर्ण', 'Synced') : l('प्रतीक्षित', 'Pending')}</span>
                         </span>
@@ -799,7 +971,7 @@ export default function AshaDashboard() {
           </div>
 
           {/* RIGHT COLUMN: Follow-Up Action Center & Operational Guidance (5 cols) */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className={`${activeSection === 'patients' || activeSection === 'new' ? 'hidden' : activeSection === 'followups' ? 'lg:col-span-12' : 'lg:col-span-5'} space-y-6`}>
 
             {/* INTEGRATED FollowUpPanel */}
             <FollowUpPanel
@@ -810,7 +982,7 @@ export default function AshaDashboard() {
             {/* ASHA Field Guidance & Connectivity Card */}
             <div className="clean-card p-6 space-y-3">
               <div className="flex items-center gap-2">
-                <Leaf className="w-4 h-4 text-sage" />
+                <Leaf className="w-4 h-4 text-forest" />
                 <h4 className="font-serif font-bold text-sm text-primary">
                   {l('ऑफ़लाइन फील्ड ट्राइएज प्रोटोकॉल', 'Offline Field Triage Protocol')}
                 </h4>
@@ -821,7 +993,7 @@ export default function AshaDashboard() {
               <div className="bg-surface-secondary p-3.5 rounded-xl border border-border-subtle text-xs text-muted space-y-1.5">
                 <p>• <strong className="text-emergency">{l('लाल श्रेणी:', 'Red Tier:')}</strong> {l('तुरंत 108 एम्बुलेंस बुलाएं या नजदीकी उप-केंद्र ले जाएं।', 'Immediately dispatch 108 SOS or transfer to nearest health sub-centre.')}</p>
                 <p>• <strong className="text-warning">{l('पीली श्रेणी:', 'Yellow Tier:')}</strong> {l('24 घंटे के भीतर PHC डॉक्टर या CHC से परामर्श कराएं।', 'Consult PHC doctor or CHC within 24 hours.')}</p>
-                <p>• <strong className="text-sage">{l('हरी श्रेणी:', 'Green Tier:')}</strong> {l('संजीवनी घरेलू उपचार व दिनचर्या का पालन करें।', 'Follow Sanjeevani home remedies and wellness routine.')}</p>
+                <p>• <strong className="text-forest">{l('हरी श्रेणी:', 'Green Tier:')}</strong> {l('संजीवनी घरेलू उपचार व दिनचर्या का पालन करें।', 'Follow Sanjeevani home remedies and wellness routine.')}</p>
               </div>
             </div>
 
@@ -829,6 +1001,44 @@ export default function AshaDashboard() {
 
         </div>
 
+      </div>
+
+      {/* ── Sticky Field Sync Status & SOS Dock ────────────────────── */}
+      <div className="fixed bottom-16 sm:bottom-4 left-4 right-4 z-40 max-w-4xl mx-auto bg-surface/95 dark:bg-card/95 backdrop-blur-md p-3 rounded-2xl border border-border-subtle shadow-card flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className={`w-3 h-3 rounded-full shrink-0 ${pendingCount > 0 ? 'bg-warning animate-pulse' : 'bg-forest'}`} />
+          <div className="text-xs min-w-0">
+            <span className="font-bold text-primary block leading-none truncate">
+              {pendingCount > 0
+                ? l(`${toEnglishDigits(pendingCount)} रिकॉर्ड्स सिंक प्रतीक्षित`, `${toEnglishDigits(pendingCount)} records pending sync`)
+                : l('सिंक पूर्ण • चमोली PHC कनेक्टेड', 'Fully Synced with Chamoli PHC')}
+            </span>
+            <span className="text-[11px] text-muted">
+              {navigator.onLine ? l('ऑनलाइन (ऑटो-अपलिंक)', 'Online (Auto-Uplink)') : l('ऑफ़लाइन (लोकल स्टोरेज सुरक्षित)', 'Offline (Locally Secured)')}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {pendingCount > 0 && (
+            <button
+              type="button"
+              onClick={handleSyncAll}
+              disabled={isSyncing}
+              className="btn-primary min-h-[44px] px-3.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? l('सिंक जारी...', 'Syncing...') : l('सिंक करें', 'Sync Now')}</span>
+            </button>
+          )}
+          <a
+            href="tel:108"
+            className="btn-emergency min-h-[44px] px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm"
+          >
+            <PhoneCall className="w-3.5 h-3.5" />
+            <span>108 SOS</span>
+          </a>
+        </div>
       </div>
     </div>
   );

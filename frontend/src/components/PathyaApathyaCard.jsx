@@ -19,7 +19,7 @@ export default function PathyaApathyaCard({ pathya = [], apathya = [], condition
             {l('पथ्य एवं अपथ्य (आहार व दिनचर्या निर्देश)', 'Diet & Lifestyle Guidelines (Pathya & Apathya)', 'Pathya & Apathya (Diet & Lifestyle Guide)')}
           </span>
         </div>
-        <span className="text-[10px] font-semibold text-secondary">
+        <span className="text-xs font-semibold text-secondary">
           CCRAS AYUSH
         </span>
       </div>
@@ -35,7 +35,7 @@ export default function PathyaApathyaCard({ pathya = [], apathya = [], condition
           </div>
           <ul className="space-y-1.5 text-xs text-primary">
             {pathya.map((item, idx) => (
-              <li key={idx} className="flex items-start gap-1.5 text-[11px] leading-snug">
+              <li key={idx} className="flex items-start gap-1.5 text-xs leading-snug">
                 <span className="text-forest dark:text-sage font-bold shrink-0 mt-0.5">•</span>
                 <span>{item}</span>
               </li>
@@ -51,7 +51,7 @@ export default function PathyaApathyaCard({ pathya = [], apathya = [], condition
           </div>
           <ul className="space-y-1.5 text-xs text-primary">
             {apathya.map((item, idx) => (
-              <li key={idx} className="flex items-start gap-1.5 text-[11px] leading-snug">
+              <li key={idx} className="flex items-start gap-1.5 text-xs leading-snug">
                 <span className="text-emergency font-bold shrink-0 mt-0.5">•</span>
                 <span>{item}</span>
               </li>

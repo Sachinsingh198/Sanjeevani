@@ -1,10 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Award, Users, Shield, Cpu, Activity, Heart, Globe, BookOpen, Leaf, MapPin, ArrowLeft, Sparkles, Stethoscope, Compass } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import SanjeevaniOrb from '../components/SanjeevaniOrb';
 import MountainRidge from '../components/MountainRidge';
 
 export default function About() {
+  const { l } = useLanguage();
   const teamMembers = [
     { name: 'Sachin Singh', role: 'LangGraph State & Triage Engine', badge: 'Lead System Architect' },
     { name: 'Piyush Panwar', role: 'Qdrant Hybrid RAG & Knowledge Graph', badge: 'Vector Search & AI' },
@@ -55,7 +57,7 @@ export default function About() {
             className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all px-3.5 py-1.5 rounded-full hover:bg-surface"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Home Page Par Wapas</span>
+            <span>{l('मुख्य पृष्ठ पर वापस', 'Back to Home')}</span>
           </Link>
         </div>
 
@@ -78,7 +80,7 @@ export default function About() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border-subtle pt-6">
             <div className="bg-surface-secondary p-4 rounded-xl border border-border-subtle">
-              <h4 className="font-bold text-[10px] uppercase tracking-wider text-sage mb-1">
+              <h4 className="font-bold text-xs uppercase tracking-wider text-sage mb-1">
                 Project Supervision
               </h4>
               <p className="font-serif font-bold text-base text-primary">Mr. Rajendra Kumar</p>
@@ -89,7 +91,7 @@ export default function About() {
             </div>
             
             <div className="bg-surface-secondary p-4 rounded-xl border border-border-subtle">
-              <h4 className="font-bold text-[10px] uppercase tracking-wider text-sage mb-1">
+              <h4 className="font-bold text-xs uppercase tracking-wider text-sage mb-1">
                 Academic Affiliation
               </h4>
               <p className="font-serif font-bold text-base text-primary">IT Gopeshwar, Chamoli</p>
@@ -121,7 +123,7 @@ export default function About() {
                       <div className="w-10 h-10 rounded-xl bg-sage/10 text-sage flex items-center justify-center">
                         <Icon className="w-5 h-5" />
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted bg-surface-secondary px-2 py-0.5 rounded-full border border-border-subtle">
+                      <span className="text-xs font-bold uppercase tracking-wider text-muted bg-surface-secondary px-2 py-0.5 rounded-full border border-border-subtle">
                         {item.tag}
                       </span>
                     </div>
@@ -157,7 +159,7 @@ export default function About() {
                   </div>
                 </div>
                 <div className="pt-2 border-t border-border-subtle">
-                  <span className="inline-block text-[9px] font-bold uppercase bg-sage/10 text-sage px-2 py-0.5 rounded-md">
+                  <span className="inline-block text-xs font-bold uppercase bg-sage/10 text-sage px-2 py-0.5 rounded-md">
                     {member.badge}
                   </span>
                 </div>

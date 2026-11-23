@@ -19,6 +19,7 @@ import {
 import SanjeevaniOrb from '../components/SanjeevaniOrb';
 import BackButton from '../components/BackButton';
 import VoiceProviderSwitcher from '../components/VoiceProviderSwitcher';
+import Switch from '../design-system/primitives/Switch';
 import {
   getPersistedAppSettings,
   savePersistedAppSettings,
@@ -69,7 +70,7 @@ const ALL_SUPPORTED_LANGUAGES = [
 
 export default function Profile() {
   const { user, updateUser, isAdmin, isAsha, isPatient, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, highContrast, toggleHighContrast, reducedMotion, toggleReducedMotion } = useTheme();
   const { language, setLanguage, t, lang, l, isHindi, toEnglishDigits } = useLanguage();
 
   const [activeTab, setActiveTab] = useState('personal'); // personal, health_or_role, activity, settings
@@ -127,6 +128,14 @@ export default function Profile() {
   const [healthAlerts, setHealthAlerts] = useState(() => {
     try {
       const saved = localStorage.getItem('sanjeevani_health_alerts');
+      if (saved !== null) return saved === 'true';
+    } catch {}
+    return true;
+  });
+
+  const [hapticsEnabled, setHapticsEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sanjeevani_haptics_enabled');
       if (saved !== null) return saved === 'true';
     } catch {}
     return true;
@@ -369,26 +378,26 @@ export default function Profile() {
   const getActionBadgeColor = (action) => {
     switch (action) {
       case 'LOGIN':
-        return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+        return 'bg-success/10 text-success border-success/20';
       case 'LOGOUT':
-        return 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20';
+        return 'bg-surface-secondary text-muted border-border-subtle';
       case 'REGISTER':
-        return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20';
+        return 'bg-warm-indigo/10 text-warm-indigo border-warm-indigo/20';
       case 'CONSULTATION':
-        return 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20';
+        return 'bg-info/10 text-info border-info/20';
       case 'SCREENING':
-        return 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20';
+        return 'bg-warm-indigo/10 text-warm-indigo border-warm-indigo/20';
       case 'WELLNESS':
-        return 'bg-emerald-500/10 text-sage dark:text-booti-glow border-sage/20';
+        return 'bg-sage-light text-sage dark:text-booti-glow border-sage/20';
       case 'EMERGENCY_SOS':
-        return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
+        return 'bg-emergency/10 text-emergency border-emergency/20';
       case 'ASHA_SYNC':
-        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
+        return 'bg-warning/10 text-warning border-warning/20';
       case 'PROFILE_UPDATE':
       case 'PASSWORD_CHANGE':
-        return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+        return 'bg-info/10 text-info border-info/20';
       default:
-        return 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/20';
+        return 'bg-surface-secondary text-muted border-border-subtle';
     }
   };
 
@@ -442,7 +451,7 @@ export default function Profile() {
                 <h1 className="text-xl sm:text-2xl font-serif font-bold tracking-tight text-primary">
                   {profileForm.name || 'Sanjeevani User'}
                 </h1>
-                <span className={`text-[10px] sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                <span className={`text-xs sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                   isAdmin
                     ? 'bg-emergency/10 text-emergency border-emergency/30'
                     : isAsha
@@ -499,7 +508,7 @@ export default function Profile() {
                 style={{ width: `${completionPercentage}%` }}
               />
             </div>
-            <p className="text-[11px] text-muted mt-2">
+            <p className="text-xs text-muted mt-2">
               {completionPercentage >= 80 ? '✨ Complete medical profile' : 'ℹ️ Fill health details for better care'}
             </p>
           </div>
@@ -507,10 +516,11 @@ export default function Profile() {
       </div>
 
       {/* ── 2. Navigation Tabs (Responsive grid on mobile, no horizontal scrolling!) ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 p-1.5 bg-gray-100 dark:bg-warm-indigo/30 rounded-2xl border border-gray-200 dark:border-white/10">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 p-1.5 bg-surface-secondary rounded-2xl border border-border-subtle">
         <button
+          type="button"
           onClick={() => setActiveTab('personal')}
-          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-sage ${
             activeTab === 'personal'
               ? 'bg-sage text-white shadow-xs'
               : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
@@ -521,8 +531,9 @@ export default function Profile() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('health_or_role')}
-          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-sage ${
             activeTab === 'health_or_role'
               ? 'bg-sage text-white shadow-xs'
               : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
@@ -533,8 +544,9 @@ export default function Profile() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('activity')}
-          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-sage ${
             activeTab === 'activity'
               ? 'bg-sage text-white shadow-xs'
               : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
@@ -545,8 +557,9 @@ export default function Profile() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('settings')}
-          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center sm:justify-start gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-sage ${
             activeTab === 'settings'
               ? 'bg-sage text-white shadow-xs'
               : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
@@ -586,7 +599,7 @@ export default function Profile() {
                 required
                 value={profileForm.name}
                 onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -597,7 +610,7 @@ export default function Profile() {
                 type="text"
                 value={profileForm.username}
                 onChange={(e) => setProfileForm({ ...profileForm, username: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary font-mono focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary font-mono focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -605,7 +618,7 @@ export default function Profile() {
             <div>
               <label className="block text-xs font-bold text-primary mb-1.5 flex items-center justify-between">
                 <span>{l('मोबाइल नंबर', 'Phone Number')}</span>
-                <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-0.5">
+                <span className="text-xs text-emerald-600 font-bold flex items-center gap-0.5">
                   <CheckCircle2 className="w-3 h-3" /> {l('सत्यापित', 'Verified')}
                 </span>
               </label>
@@ -613,7 +626,7 @@ export default function Profile() {
                 type="text"
                 disabled
                 value={profileForm.phone}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-white/10 border border-gray-200 dark:border-white/10 text-sm text-muted cursor-not-allowed font-mono"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-muted cursor-not-allowed font-mono"
               />
             </div>
 
@@ -625,7 +638,7 @@ export default function Profile() {
                 placeholder="name@example.com"
                 value={profileForm.email}
                 onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -639,7 +652,7 @@ export default function Profile() {
                 placeholder="e.g. 35"
                 value={profileForm.age}
                 onChange={(e) => setProfileForm({ ...profileForm, age: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -649,7 +662,7 @@ export default function Profile() {
               <select
                 value={profileForm.gender}
                 onChange={(e) => setProfileForm({ ...profileForm, gender: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               >
                 <option value="Not Specified">{l('उल्लेख नहीं', 'Not Specified')}</option>
                 <option value="Female">{l('महिला', 'Female')}</option>
@@ -664,7 +677,7 @@ export default function Profile() {
               <select
                 value={profileForm.blood_group}
                 onChange={(e) => setProfileForm({ ...profileForm, blood_group: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               >
                 <option value="">{l('रक्त समूह चुनें', 'Select Blood Group')}</option>
                 <option value="A+">A+</option>
@@ -686,7 +699,7 @@ export default function Profile() {
                 placeholder="e.g. Mandal, Gopeshwar Ward 3"
                 value={profileForm.village}
                 onChange={(e) => setProfileForm({ ...profileForm, village: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -697,7 +710,7 @@ export default function Profile() {
                 type="text"
                 value={profileForm.district}
                 onChange={(e) => setProfileForm({ ...profileForm, district: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
           </div>
@@ -734,7 +747,7 @@ export default function Profile() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold text-primary">आयुष्मान भारत ABHA Health Account</h3>
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-600 px-1.5 py-0.2 rounded font-bold">National Digital Health</span>
+                      <span className="text-xs bg-emerald-500/20 text-emerald-600 px-1.5 py-0.2 rounded font-bold">National Digital Health</span>
                     </div>
                     <p className="text-xs text-muted mt-0.5">Integrate with ABDM (Ayushman Bharat Digital Mission) for digital OPD & records.</p>
                   </div>
@@ -763,7 +776,7 @@ export default function Profile() {
                     placeholder="e.g. Spouse, Parent, or Local Kin"
                     value={profileForm.emergency_contact_name}
                     onChange={(e) => setProfileForm({ ...profileForm, emergency_contact_name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
                   />
                 </div>
 
@@ -777,7 +790,7 @@ export default function Profile() {
                     placeholder="10-digit mobile number"
                     value={profileForm.emergency_contact_phone}
                     onChange={(e) => setProfileForm({ ...profileForm, emergency_contact_phone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary font-mono focus:outline-none focus:ring-2 focus:ring-sage"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary font-mono focus:outline-none focus:ring-2 focus:ring-sage"
                   />
                 </div>
               </div>
@@ -802,7 +815,7 @@ export default function Profile() {
                         className={`text-xs px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-sage text-white border-sage shadow-xs'
-                            : 'bg-gray-50 dark:bg-white/5 text-muted hover:border-sage/40'
+                            : 'bg-surface-secondary text-muted hover:border-sage/40'
                         }`}
                       >
                         {isSelected ? '✓ ' : '+ '} {label}
@@ -815,7 +828,7 @@ export default function Profile() {
                   placeholder={l('अन्य चिकित्सीय स्थिति यहां लिखें...', 'Write other medical conditions here...')}
                   value={profileForm.comorbidities}
                   onChange={(e) => setProfileForm({ ...profileForm, comorbidities: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
                 />
               </div>
 
@@ -830,7 +843,7 @@ export default function Profile() {
                   placeholder="e.g. Penicillin, Sulfa drugs, Peanuts, Pollen"
                   value={profileForm.allergies}
                   onChange={(e) => setProfileForm({ ...profileForm, allergies: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
                 />
               </div>
             </form>
@@ -860,7 +873,7 @@ export default function Profile() {
                     placeholder="e.g. ASHA-UK-CHAM-042"
                     value={profileForm.worker_id}
                     onChange={(e) => setProfileForm({ ...profileForm, worker_id: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary font-mono focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary font-mono focus:outline-none focus:ring-2 focus:ring-gold-warm"
                   />
                 </div>
 
@@ -871,7 +884,7 @@ export default function Profile() {
                     placeholder="e.g. PHC Mandal / CHC Gopeshwar"
                     value={profileForm.assigned_phc}
                     onChange={(e) => setProfileForm({ ...profileForm, assigned_phc: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-gold-warm"
                   />
                 </div>
 
@@ -881,7 +894,7 @@ export default function Profile() {
                     type="text"
                     value={profileForm.village}
                     onChange={(e) => setProfileForm({ ...profileForm, village: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-gold-warm"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-gold-warm"
                   />
                 </div>
 
@@ -891,7 +904,7 @@ export default function Profile() {
                     type="text"
                     disabled
                     value="District Hospital Gopeshwar (Chamoli)"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-white/10 border border-gray-200 dark:border-white/10 text-sm text-muted cursor-not-allowed"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-muted cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -926,7 +939,7 @@ export default function Profile() {
             <div className="flex items-center gap-2">
               {/* For ASHA worker: Scope Toggle */}
               {isAsha && (
-                <div className="flex bg-gray-100 dark:bg-white/10 p-1 rounded-xl text-xs font-bold">
+                <div className="flex bg-surface-secondary p-1 rounded-xl text-xs font-bold">
                   <button
                     onClick={() => setAshaScope('my')}
                     className={`px-3 py-1 rounded-lg transition-all ${
@@ -938,7 +951,7 @@ export default function Profile() {
                   <button
                     onClick={() => setAshaScope('village')}
                     className={`px-3 py-1 rounded-lg transition-all ${
-                      ashaScope === 'village' ? 'bg-gold-warm text-primary shadow-xs' : 'text-muted'
+                      ashaScope === 'village' ? 'bg-gold-warm text-slate-900 font-bold shadow-xs' : 'text-muted'
                     }`}
                   >
                     {l('ग्राम कार्य', 'Village Operations')}
@@ -949,7 +962,7 @@ export default function Profile() {
               <button
                 onClick={loadActivities}
                 disabled={loadingActivity}
-                className="p-2 rounded-xl bg-gray-100 dark:bg-white/10 text-muted hover:text-primary transition-all cursor-pointer"
+                className="p-2 rounded-xl bg-surface-secondary text-muted hover:text-primary transition-all cursor-pointer"
                 title="Refresh Activity"
               >
                 <RefreshCw className={`w-4 h-4 ${loadingActivity ? 'animate-spin' : ''}`} />
@@ -966,7 +979,7 @@ export default function Profile() {
                 className={`text-xs font-bold px-3 py-1.5 rounded-full border transition-all cursor-pointer whitespace-nowrap ${
                   activityFilter === actionKey
                     ? 'bg-sage text-white border-sage shadow-xs'
-                    : 'bg-gray-50 dark:bg-white/5 text-muted hover:border-sage/40'
+                    : 'bg-surface-secondary text-muted hover:border-sage/40'
                 }`}
               >
                 {actionKey}
@@ -981,7 +994,7 @@ export default function Profile() {
               <p className="text-xs text-muted">{l('गतिविधि लोड हो रही है...', 'Loading activity...')}</p>
             </div>
           ) : activities.length === 0 ? (
-            <div className="py-12 text-center text-muted text-xs bg-gray-50 dark:bg-white/5 rounded-2xl border border-dashed border-gray-200 dark:border-white/10">
+            <div className="py-12 text-center text-muted text-xs bg-surface-secondary rounded-2xl border border-dashed border-border-subtle">
               <Activity className="w-8 h-8 mx-auto mb-2 text-muted/50" />
               <p className="font-bold text-sm text-primary mb-1">{l('कोई गतिविधि रिकॉर्ड नहीं मिली', 'No activity logs found')}</p>
               <p>{l('चयनित फ़िल्टर के लिए कोई लॉग उपलब्ध नहीं है।', 'No activity logs match the selected filter.')}</p>
@@ -1002,7 +1015,7 @@ export default function Profile() {
                 return (
                   <div
                     key={act.id}
-                    className="p-4 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200/80 dark:border-white/10 flex items-start gap-3.5 hover:border-sage/40 transition-all"
+                    className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle flex items-start gap-3.5 hover:border-sage/40 transition-all"
                   >
                     <div className={`p-2.5 rounded-xl border shrink-0 ${colorClass}`}>
                       <Icon className="w-4 h-4" />
@@ -1011,17 +1024,17 @@ export default function Profile() {
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${colorClass}`}>
+                          <span className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${colorClass}`}>
                             {act.action}
                           </span>
                           {act.user_role && (
-                            <span className="text-[10px] text-muted capitalize">
+                            <span className="text-xs text-muted capitalize">
                               by {act.user_name || act.user_role}
                             </span>
                           )}
                         </div>
 
-                        <span className="text-[11px] text-muted font-mono flex items-center gap-1">
+                        <span className="text-xs text-muted font-mono flex items-center gap-1">
                           <Clock className="w-3 h-3" /> {formattedTime}
                         </span>
                       </div>
@@ -1030,7 +1043,7 @@ export default function Profile() {
                         {act.description || `${act.action} event`}
                       </p>
 
-                      <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-muted font-mono">
+                      <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-muted font-mono">
                         {act.village && (
                           <span className="flex items-center gap-1">
                             <MapPin className="w-3 h-3 text-gold-warm" /> {act.village}
@@ -1063,7 +1076,7 @@ export default function Profile() {
           <form onSubmit={handlePasswordChange} className="clean-card p-6 sm:p-8 space-y-5">
             <div className="border-b border-border-subtle pb-3">
               <h2 className="text-base font-serif font-bold text-primary flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-forest" />
+                <KeyRound className="w-4 h-4 text-forest dark:text-sage" />
                 <span>{l('पासवर्ड बदलें', 'Change Password')}</span>
               </h2>
               <p className="text-xs text-muted mt-0.5">{l('सुनिश्चित करें कि आपका खाता एक मजबूत और अद्वितीय पासवर्ड का उपयोग करता है।', 'Ensure your account uses a strong, unique health credential.')}</p>
@@ -1077,7 +1090,7 @@ export default function Profile() {
                 placeholder="••••••••"
                 value={oldPassword}
                 onChange={(e) => setOldPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -1090,7 +1103,7 @@ export default function Profile() {
                 placeholder={l('कम से कम 6 अक्षर', 'At least 6 characters')}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -1103,7 +1116,7 @@ export default function Profile() {
                 placeholder={l('नया पासवर्ड पुनः दर्ज करें', 'Re-enter new password')}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
@@ -1122,15 +1135,15 @@ export default function Profile() {
             <div className="border-b border-border-subtle pb-3 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-serif font-bold text-primary flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-forest" />
-                  <span>{l('प्राथमिकताएं', 'App Preferences')}</span>
+                  <Globe className="w-4 h-4 text-forest dark:text-sage" />
+                  <span>{l('प्राथमिकताएं एवं एक्सेसिबिलिटी', 'App & Display Preferences')}</span>
                 </h2>
-                <p className="text-xs text-muted mt-0.5">{l('ऑडियो, भाषा और सूचना प्राथमिकताएं अनुकूलित करें।', 'Customize audio, language and notification behaviors.')}</p>
+                <p className="text-xs text-muted mt-0.5">{l('ऑडियो, भाषा, धूप मोड और एनिमेशन प्राथमिकताएं अनुकूलित करें।', 'Customize audio, language, sunlight mode, and motion performance.')}</p>
               </div>
               <button
                 onClick={handleSettingsSave}
                 disabled={savingSettings}
-                className="btn-primary text-xs px-3 py-1.5 rounded-xl cursor-pointer"
+                className="btn-primary text-xs px-3.5 py-2 min-h-[44px] rounded-xl cursor-pointer"
               >
                 {savingSettings ? '...' : l('सहेजें', 'Save')}
               </button>
@@ -1144,8 +1157,9 @@ export default function Profile() {
                 onChange={(e) => {
                   setProfileForm({ ...profileForm, language_preference: e.target.value });
                   setLanguage(e.target.value);
+                  toast.success(l('भाषा बदल दी गई है', 'Language preference updated'));
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               >
                 <optgroup label={l('उत्तराखंड क्षेत्रीय व मुख्य भाषाएँ', 'Hill & Regional Languages')}>
                   {ALL_SUPPORTED_LANGUAGES.filter((item) => item.category.includes('उत्तराखंड')).map((item) => (
@@ -1172,8 +1186,11 @@ export default function Profile() {
               </label>
               <select
                 value={ttsSpeed}
-                onChange={(e) => setTtsSpeed(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/15 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
+                onChange={(e) => {
+                  setTtsSpeed(e.target.value);
+                  toast.success(l(`वाणी गति ${e.target.value}x सेट की गई`, `Voice speed set to ${e.target.value}x`));
+                }}
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl bg-surface-secondary border border-border-subtle text-sm text-primary focus:outline-none focus:ring-2 focus:ring-sage"
               >
                 <option value="0.8">{l('धीमी व स्पष्ट (0.8x)', 'Slow & Clear (0.8x)')}</option>
                 <option value="1.0">{l('सामान्य (1.0x)', 'Normal (1.0x)')}</option>
@@ -1181,44 +1198,151 @@ export default function Profile() {
               </select>
             </div>
 
-            {/* Dialect Translation Assistant Toggle */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10">
-              <div>
-                <p className="text-xs font-bold text-primary">{l('पहाड़ी बोली अनुवादक', 'Hill Dialect Assistant')}</p>
-                <p className="text-[11px] text-muted">{l('स्थानीय पहाड़ी शब्दों का स्वचालित अनुवाद करता है', 'Auto-translates local hill terms')}</p>
+            {/* Instant-Apply Toggle: Reduce Animations */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle">
+              <div className="pr-3">
+                <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-sage" />
+                  <span>{l('एनिमेशन कम करें (कमजोर फोन हेतु)', 'Reduce Animations (Lite Mode)')}</span>
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('धीमे फोन (2-3GB RAM) पर सुचारू संचालन व बैटरी बचाने हेतु मोशन बंद करें', 'Replaces animations with clean fades to preserve battery & CPU on budget phones')}
+                </p>
               </div>
-              <input
-                type="checkbox"
-                checked={dialectAssistance}
-                onChange={(e) => setDialectAssistance(e.target.checked)}
-                className="w-4 h-4 accent-sage cursor-pointer"
+              <Switch
+                checked={reducedMotion}
+                onChange={() => {
+                  toggleReducedMotion();
+                  toast.success(
+                    !reducedMotion
+                      ? l('लाइट एनिमेशन मोड चालू किया गया', 'Reduced animations enabled')
+                      : l('पूर्ण एनिमेशन मोड चालू किया गया', 'Full motion enabled')
+                  );
+                }}
+                aria-label={l('एनिमेशन टॉगल', 'Toggle reduced motion')}
               />
             </div>
 
-            {/* Health SMS / Advisory Toggle */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10">
-              <div>
-                <p className="text-xs font-bold text-primary">{l('स्वास्थ्य सलाह सूचनाएं', 'District Health Advisories')}</p>
-                <p className="text-[11px] text-muted">{l('मौसमी बदलाव और टीकाकरण अभियान के अलर्ट प्राप्त करें', 'Receive alerts for seasonal shifts & vaccination drives')}</p>
+            {/* Instant-Apply Toggle: High-Contrast Dhoop Mode */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle">
+              <div className="pr-3">
+                <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                  <Sun className="w-3.5 h-3.5 text-gold-warm" />
+                  <span>{l('धूप मोड (High-Contrast Dhoop Mode)', 'High-Contrast Dhoop Mode')}</span>
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('पहाड़ों की तेज धूप में स्क्रीन की पठनीयता को अधिकतम करता है', 'Maximizes text contrast and borders under harsh Himalayan outdoor sunlight')}
+                </p>
               </div>
-              <input
-                type="checkbox"
+              <Switch
+                checked={highContrast}
+                onChange={() => {
+                  toggleHighContrast();
+                  toast.success(
+                    !highContrast
+                      ? l('धूप मोड (High Contrast) चालू किया गया', 'High contrast mode enabled')
+                      : l('धूप मोड (High Contrast) बंद किया गया', 'High contrast mode disabled')
+                  );
+                }}
+                aria-label={l('धूप मोड टॉगल', 'Toggle high contrast')}
+              />
+            </div>
+
+            {/* Instant-Apply Toggle: Dialect Translation Assistant */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle">
+              <div className="pr-3">
+                <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-sage" />
+                  <span>{l('पहाड़ी बोली अनुवादक', 'Hill Dialect Assistant')}</span>
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('स्थानीय गढ़वाली व कुमाऊँनी शब्दों का AI द्वारा स्वतः अनुवाद करता है', 'Auto-translates Garhwali and Kumaoni dialectal expressions')}
+                </p>
+              </div>
+              <Switch
+                checked={dialectAssistance}
+                onChange={(val) => {
+                  setDialectAssistance(val);
+                  try {
+                    localStorage.setItem('sanjeevani_dialect_assistance', String(val));
+                  } catch {}
+                  toast.success(
+                    val
+                      ? l('पहाड़ी बोली अनुवादक सक्रिय', 'Hill dialect assistant enabled')
+                      : l('पहाड़ी बोली अनुवादक निष्क्रिय', 'Hill dialect assistant disabled')
+                  );
+                }}
+                aria-label={l('पहाड़ी बोली अनुवादक टॉगल', 'Toggle dialect assistant')}
+              />
+            </div>
+
+            {/* Instant-Apply Toggle: Health Advisories */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle">
+              <div className="pr-3">
+                <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                  <HeartPulse className="w-3.5 h-3.5 text-rose-soft" />
+                  <span>{l('स्वास्थ्य सलाह सूचनाएं', 'District Health Advisories')}</span>
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('चमोली जनपद स्वास्थ्य विभाग के मौसमी व टीकाकरण अलर्ट प्राप्त करें', 'Receive seasonal health alerts and vaccination camp notifications')}
+                </p>
+              </div>
+              <Switch
                 checked={healthAlerts}
-                onChange={(e) => setHealthAlerts(e.target.checked)}
-                className="w-4 h-4 accent-sage cursor-pointer"
+                onChange={(val) => {
+                  setHealthAlerts(val);
+                  try {
+                    localStorage.setItem('sanjeevani_health_alerts', String(val));
+                  } catch {}
+                  toast.success(
+                    val
+                      ? l('स्वास्थ्य अलर्ट सूचनाएं सक्रिय', 'Health alerts enabled')
+                      : l('स्वास्थ्य अलर्ट सूचनाएं निष्क्रिय', 'Health alerts disabled')
+                  );
+                }}
+                aria-label={l('स्वास्थ्य सूचनाएं टॉगल', 'Toggle health alerts')}
+              />
+            </div>
+
+            {/* Instant-Apply Toggle: Haptics & Sound Cues */}
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle">
+              <div className="pr-3">
+                <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5 text-forest" />
+                  <span>{l('हैप्टिक व ध्वनि संकेत (Haptics & Cues)', 'Haptic Cues & Sound Synthesis')}</span>
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('बटन टैप व आपातकालीन अलर्ट पर स्पर्श कंपन व घंटी ध्वनि चालू रखें', 'Enables soothing chime cues and subtle haptic vibration pulses')}
+                </p>
+              </div>
+              <Switch
+                checked={hapticsEnabled}
+                onChange={(val) => {
+                  setHapticsEnabled(val);
+                  try {
+                    localStorage.setItem('sanjeevani_haptics_enabled', String(val));
+                  } catch {}
+                  if (val && typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(60);
+                  toast.success(
+                    val
+                      ? l('ध्वनि व कंपन संकेत चालू', 'Haptics & sound cues enabled')
+                      : l('ध्वनि व कंपन संकेत बंद', 'Haptics & sound cues disabled')
+                  );
+                }}
+                aria-label={l('ध्वनि व कंपन संकेत टॉगल', 'Toggle haptics and sound cues')}
               />
             </div>
 
             {/* Session Management */}
-            <div className="pt-2 border-t border-gray-200 dark:border-white/10 flex items-center justify-between">
+            <div className="pt-2 border-t border-border-subtle flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold text-primary">{l('सक्रिय डिवाइस सत्र', 'Active Device Session')}</p>
-                <p className="text-[11px] text-muted">{l('संजीवनी 2.0 सुरक्षित टोकन द्वारा प्रमाणित', 'Authenticated via Sanjeevani 2.0 Secure Token')}</p>
+                <p className="text-xs text-muted">{l('संजीवनी 2.0 सुरक्षित टोकन द्वारा प्रमाणित', 'Authenticated via Sanjeevani 2.0 Secure Token')}</p>
               </div>
               <button
                 type="button"
                 onClick={logout}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-emergency/10 hover:bg-emergency/20 text-emergency text-xs font-bold transition-all cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{l('लॉग आउट', 'Log Out')}</span>

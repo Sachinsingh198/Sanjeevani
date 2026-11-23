@@ -154,7 +154,7 @@ export default function VoiceProviderSwitcher({
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [activePreviewId, setActivePreviewId] = useState(null); // id of voice currently playing
-  const [expandedDetails, setExpandedDetails] = useState(true); // for settings-card
+  const [expandedDetails, setExpandedDetails] = useState(false); // for settings-card
   const cancelPreviewRef = useRef(null);
 
   useEffect(() => {
@@ -303,7 +303,7 @@ export default function VoiceProviderSwitcher({
           type="button"
           onClick={togglePrimary}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sage/15 dark:bg-sage/25 hover:bg-sage/25 dark:hover:bg-sage/35 text-primary border border-sage/30 transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-sage/15 dark:bg-sage/25 hover:bg-sage/25 dark:hover:bg-sage/35 text-primary border border-sage/30 transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
           title={l(
             `प्राथमिक आवाज़ बदलने के लिए क्लिक करें (वर्तमान: ${isBhashini ? 'भाषिणी' : 'सर्वम'})`,
             `Click to switch primary voice (Current: ${isBhashini ? 'Bhashini' : 'Sarvam'})`
@@ -347,7 +347,7 @@ export default function VoiceProviderSwitcher({
               )}
             </p>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/10 text-sage dark:text-booti-glow text-[11px] font-bold self-start sm:self-center">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/10 text-sage dark:text-booti-glow text-xs font-bold self-start sm:self-center">
             <span>{l('सक्रिय: ', 'Active: ') + (isBhashini ? (isHindi ? 'भाषिणी AI' : 'Bhashini AI') : (isHindi ? 'सर्वम AI' : 'Sarvam AI'))}</span>
           </div>
         </div>
@@ -373,7 +373,7 @@ export default function VoiceProviderSwitcher({
                   </div>
                   <span className="text-sm font-bold text-primary">{isHindi ? 'भाषिणी AI' : 'Bhashini AI'}</span>
                 </div>
-                <span className="text-[10px] bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 font-bold px-2 py-0.5 rounded-full">
+                <span className="text-xs bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 font-bold px-2 py-0.5 rounded-full">
                   Digital India
                 </span>
               </div>
@@ -387,7 +387,7 @@ export default function VoiceProviderSwitcher({
             </div>
 
             <div className="pt-2.5 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between">
-              <span className={`text-[11px] font-bold ${isBhashini ? 'text-sage dark:text-booti-glow' : 'text-muted'}`}>
+              <span className={`text-xs font-bold ${isBhashini ? 'text-sage dark:text-booti-glow' : 'text-muted'}`}>
                 {isBhashini ? l('✓ प्राथमिक सक्रिय', '✓ Primary Active') : l('क्लिक करके चुनें', 'Click to Select')}
               </span>
               <button
@@ -403,7 +403,7 @@ export default function VoiceProviderSwitcher({
                     gender: config.bhashini_gender,
                   });
                 }}
-                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
                   activePreviewId === 'bhashini-main-preview'
                     ? 'bg-rose-500 text-white animate-pulse'
                     : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-primary'
@@ -437,7 +437,7 @@ export default function VoiceProviderSwitcher({
                   </div>
                   <span className="text-sm font-bold text-primary">{isHindi ? 'सर्वम AI' : 'Sarvam AI'}</span>
                 </div>
-                <span className="text-[10px] bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 font-bold px-2 py-0.5 rounded-full">
+                <span className="text-xs bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 font-bold px-2 py-0.5 rounded-full">
                   Bulbul:v3
                 </span>
               </div>
@@ -451,7 +451,7 @@ export default function VoiceProviderSwitcher({
             </div>
 
             <div className="pt-2.5 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between">
-              <span className={`text-[11px] font-bold ${!isBhashini ? 'text-sage dark:text-booti-glow' : 'text-muted'}`}>
+              <span className={`text-xs font-bold ${!isBhashini ? 'text-sage dark:text-booti-glow' : 'text-muted'}`}>
                 {!isBhashini ? l('✓ प्राथमिक सक्रिय', '✓ Primary Active') : l('क्लिक करके चुनें', 'Click to Select')}
               </span>
               <button
@@ -467,7 +467,7 @@ export default function VoiceProviderSwitcher({
                     speaker: config.sarvam_speaker,
                   });
                 }}
-                className={`text-[11px] font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
                   activePreviewId === 'sarvam-main-preview'
                     ? 'bg-rose-500 text-white animate-pulse'
                     : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-primary'
@@ -511,7 +511,7 @@ export default function VoiceProviderSwitcher({
                     <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                     <span className="text-xs font-bold text-primary">{l('सर्वम AI — मॉडल व आवाज़ चयन', 'Sarvam AI — Model & Speaker Selection')}</span>
                   </div>
-                  <span className="text-[10px] text-muted">
+                  <span className="text-xs text-muted">
                     {l('सक्रिय मॉडल: ', 'Active Model: ')}<strong>{config.sarvam_model}</strong> • {l('आवाज़: ', 'Speaker: ')}<strong>{getSpeakerName(sarvamSpeakers.find((s) => s.id === config.sarvam_speaker), isHindi) || config.sarvam_speaker}</strong>
                   </span>
                 </div>
@@ -533,9 +533,9 @@ export default function VoiceProviderSwitcher({
                         <div>
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-bold">{getModelLabel(m, isHindi)}</span>
-                            {isSelected && <span className="text-[9px] bg-purple-200 dark:bg-purple-800 text-purple-900 dark:text-white px-1.5 py-0.2 rounded font-bold">{l('चयनित', 'Selected')}</span>}
+                            {isSelected && <span className="text-xs bg-purple-200 dark:bg-purple-800 text-purple-900 dark:text-white px-1.5 py-0.2 rounded font-bold">{l('चयनित', 'Selected')}</span>}
                           </div>
-                          <p className="text-[11px] text-muted mt-0.5">{getModelDesc(m, isHindi)}</p>
+                          <p className="text-xs text-muted mt-0.5">{getModelDesc(m, isHindi)}</p>
                         </div>
                       </div>
                     );
@@ -544,7 +544,7 @@ export default function VoiceProviderSwitcher({
 
                 {/* Sarvam Speakers Grid with Preview Buttons */}
                 <div>
-                  <p className="text-[11px] font-semibold text-muted mb-2">
+                  <p className="text-xs font-semibold text-muted mb-2">
                     {l('उपलब्ध आवाज़ें — चुनने से पहले आवाज़ सुनकर परखें:', 'Available Speakers — click to preview before selecting:')}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -566,14 +566,14 @@ export default function VoiceProviderSwitcher({
                             onClick={() => handleUpdateConfig({ sarvam_speaker: spk.id })}
                             className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
                           >
-                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-[10px] ${
+                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-xs ${
                               isSelected ? 'bg-purple-600 text-white font-bold' : 'border border-gray-400'
                             }`}>
                               {isSelected && '✓'}
                             </div>
                             <div className="min-w-0 truncate">
                               <p className="text-xs font-bold text-primary truncate">{displayName}</p>
-                              <p className="text-[10px] text-muted truncate">{getGenderLabel(spk.gender, isHindi)}</p>
+                              <p className="text-xs text-muted truncate">{getGenderLabel(spk.gender, isHindi)}</p>
                             </div>
                           </div>
 
@@ -586,7 +586,7 @@ export default function VoiceProviderSwitcher({
                               model: config.sarvam_model,
                               speaker: spk.id,
                             })}
-                            className={`p-1.5 px-2 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
+                            className={`p-1.5 px-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
                               isPlaying
                                 ? 'bg-rose-500 text-white animate-pulse'
                                 : 'bg-white dark:bg-gray-800 text-primary border border-gray-200 dark:border-gray-700 hover:bg-purple-50'
@@ -613,7 +613,7 @@ export default function VoiceProviderSwitcher({
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     <span className="text-xs font-bold text-primary">{l('भाषिणी AI — मॉडल व स्वर चयन', 'Bhashini AI — Model & Voice Selection')}</span>
                   </div>
-                  <span className="text-[10px] text-muted">
+                  <span className="text-xs text-muted">
                     {l('सक्रिय: ', 'Active: ')}<strong>{getGenderLabel(config.bhashini_gender, isHindi)}</strong>
                   </span>
                 </div>
@@ -634,9 +634,9 @@ export default function VoiceProviderSwitcher({
                       >
                         <div className="flex items-center justify-between gap-1 mb-1">
                           <span className="text-xs font-bold">{getModelLabel(bm, isHindi)}</span>
-                          {isSelected && <span className="text-[9px] bg-emerald-200 dark:bg-emerald-800 text-emerald-900 dark:text-white px-1.5 py-0.2 rounded font-bold">{l('चयनित', 'Selected')}</span>}
+                          {isSelected && <span className="text-xs bg-emerald-200 dark:bg-emerald-800 text-emerald-900 dark:text-white px-1.5 py-0.2 rounded font-bold">{l('चयनित', 'Selected')}</span>}
                         </div>
-                        <p className="text-[10px] text-muted">{getModelDesc(bm, isHindi)}</p>
+                        <p className="text-xs text-muted">{getModelDesc(bm, isHindi)}</p>
                       </div>
                     );
                   })}
@@ -644,7 +644,7 @@ export default function VoiceProviderSwitcher({
 
                 {/* Bhashini Gender / Voice Selectors with Preview */}
                 <div>
-                  <p className="text-[11px] font-semibold text-muted mb-2">
+                  <p className="text-xs font-semibold text-muted mb-2">
                     {l('भाषिणी स्वर प्रकार:', 'Bhashini Voice Pitch:')}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -666,7 +666,7 @@ export default function VoiceProviderSwitcher({
                             onClick={() => handleUpdateConfig({ bhashini_gender: bg.id })}
                             className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
                           >
-                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-[10px] ${
+                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-xs ${
                               isSelected ? 'bg-emerald-600 text-white font-bold' : 'border border-gray-400'
                             }`}>
                               {isSelected && '✓'}
@@ -683,7 +683,7 @@ export default function VoiceProviderSwitcher({
                               model: config.bhashini_model,
                               gender: bg.id,
                             })}
-                            className={`p-1.5 px-2 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
+                            className={`p-1.5 px-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
                               isPlaying
                                 ? 'bg-rose-500 text-white animate-pulse'
                                 : 'bg-white dark:bg-gray-800 text-primary border border-gray-200 dark:border-gray-700 hover:bg-emerald-50'
@@ -733,7 +733,7 @@ export default function VoiceProviderSwitcher({
           <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
         )}
         <div className="text-left leading-tight">
-          <span className="text-[10px] text-muted block uppercase tracking-wider font-semibold">
+          <span className="text-xs text-muted block uppercase tracking-wider font-semibold">
             {l('वॉइस मॉडल', 'Voice Model')}
           </span>
           <span className="text-xs font-bold text-sage dark:text-booti-glow">
@@ -752,7 +752,7 @@ export default function VoiceProviderSwitcher({
           <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white dark:bg-card border border-sage/20 dark:border-gray-700 shadow-xl p-3.5 z-50 animate-fadeIn space-y-2 text-left">
             <div className="pb-2 border-b border-gray-100 dark:border-gray-800">
               <p className="text-xs font-bold text-primary">{l('प्राथमिक वॉइस प्रदाता', 'Primary Voice Provider')}</p>
-              <p className="text-[11px] text-muted leading-tight mt-0.5">
+              <p className="text-xs text-muted leading-tight mt-0.5">
                 {l('प्राथमिक वॉइस AI मॉडल चुनें। दूसरा मॉडल स्वचालित बैकअप रहेगा।', 'Choose which voice AI speaks first. The other engine serves as automatic fallback.')}
               </p>
             </div>
@@ -778,11 +778,11 @@ export default function VoiceProviderSwitcher({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-primary">{isHindi ? 'भाषिणी AI' : 'Bhashini AI'}</span>
-                  <span className="text-[10px] bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 px-1.5 py-0.2 rounded font-bold">
+                  <span className="text-xs bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 px-1.5 py-0.2 rounded font-bold">
                     MeitY
                   </span>
                 </div>
-                <p className="text-[10px] text-muted leading-tight mt-0.5">
+                <p className="text-xs text-muted leading-tight mt-0.5">
                   {l('भारत सरकार का बहुभाषी इंडिक AI। सर्वर व्यस्त होने पर सर्वम AI स्वतः सक्रिय।', 'Government of India Indic AI. Automatic failover to Sarvam AI if busy.')}
                 </p>
               </div>
@@ -809,11 +809,11 @@ export default function VoiceProviderSwitcher({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-primary">{isHindi ? 'सर्वम AI' : 'Sarvam AI'}</span>
-                  <span className="text-[10px] bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 px-1.5 py-0.2 rounded font-bold">
+                  <span className="text-xs bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 px-1.5 py-0.2 rounded font-bold">
                     Bulbul
                   </span>
                 </div>
-                <p className="text-[10px] text-muted leading-tight mt-0.5">
+                <p className="text-xs text-muted leading-tight mt-0.5">
                   {l('अल्ट्रा-फास्ट भारतीय न्यूरल स्पीच मॉडल। व्यस्त होने पर भाषिणी AI स्वतः बैकअप।', 'Ultra-low latency Neural Indic Voice. Automatic failover to Bhashini.')}
                 </p>
               </div>

@@ -55,7 +55,7 @@ export default function FollowUpPanel({ patients = [], onMarkFollowedUp }) {
             {l('ज़रूरी फॉलो-अप', 'Critical Follow-Up', 'Zaroori Follow-Up')} ({toEnglishDigits(totalUrgent)})
           </h3>
         </div>
-        <span className="text-[10px] font-bold bg-emergency text-white px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+        <span className="text-xs font-bold bg-emergency text-white px-2.5 py-0.5 rounded-full uppercase tracking-wider">
           {l('प्राथमिकता', 'Priority', 'Prathmikta')}
         </span>
       </div>
@@ -69,7 +69,7 @@ export default function FollowUpPanel({ patients = [], onMarkFollowedUp }) {
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-emergency text-white flex items-center gap-1">
+                <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded-md bg-emergency text-white flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" />
                   {l('24 घंटे फॉलो-अप चेतावनी', '24h Recovery Alert', '24h Follow-Up Alert')}
                 </span>
@@ -103,7 +103,7 @@ export default function FollowUpPanel({ patients = [], onMarkFollowedUp }) {
               <p className="text-xs text-secondary mt-0.5 truncate">{p.village} • {p.symptom}</p>
             </div>
             <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white ${
+              <span className={`text-xs font-bold px-2.5 py-1 rounded-full text-white ${
                 p.tier === 'Red' ? 'bg-emergency' : 'bg-warning text-white'
               }`}>
                 Tier {p.tier}

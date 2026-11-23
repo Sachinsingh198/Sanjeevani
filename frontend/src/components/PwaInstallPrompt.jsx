@@ -89,7 +89,7 @@ export default function PwaInstallPrompt() {
             <span>Sanjeevani App Install Karein</span>
             <Sparkles className="w-3 h-3 text-forest dark:text-sage shrink-0" />
           </p>
-          <p className="text-[11px] text-secondary truncate">
+          <p className="text-xs text-secondary truncate">
             फ़ोन पर ऑफलाइन इस्तेमाल के लिए जोड़ें
           </p>
         </div>

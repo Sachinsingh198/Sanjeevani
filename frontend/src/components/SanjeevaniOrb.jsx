@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
 
 /**
- * SanjeevaniOrb 2.0 — Upgraded visual signature for the Sanjeevani AI.
+ * SanjeevaniOrb 2.0 — Living AI Avatar for Sanjeevani.
  *
  * A multi-ring breathing orb inspired by the mythic Sanjeevani Booti herb,
  * glowing on a Himalayan mountainside. Layered SVG rings with state-driven
- * color palettes, animated particle dots, and a radiant inner leaf/flame glyph.
+ * color palettes, animated particle dots, dynamic Web Audio amplitude reactivity,
+ * and a radiant inner leaf/flame glyph.
  *
  * States:
  *  idle       → slow sage-green breath, calm
@@ -13,7 +15,7 @@ import React from 'react';
  *  thinking   → spinning mid-ring, indigo swirl
  *  processing → same as thinking
  *  speaking   → warm green wave, outward glow
- *  emergency  → rapid red/rose pulse, warning ring
+ *  emergency  → rapid red/rose pulse, warning ring, non-intrusive haptic pulse
  */
 
 const STATE_PALETTE = {
@@ -48,10 +50,10 @@ const STATE_PALETTE = {
     particles: '#8ED14C',
   },
   emergency: {
-    core: ['#FFA494', '#B85042', '#5A1A14'],
-    ring: '#B85042',
-    halo: '#FF5C4D',
-    particles: '#FF7878',
+    core: ['#FFA494', '#DC2626', '#7F1D1D'],
+    ring: '#DC2626',
+    halo: '#EF4444',
+    particles: '#F87171',
   },
 };
 
@@ -60,6 +62,7 @@ const PARTICLE_ANGLES = [0, 60, 120, 180, 240, 300]; // 6 equidistant positions
 export default function SanjeevaniOrb({
   state = 'idle',
   size = 44,
+  amplitude = 0, // 0.0 to 1.0 (from Web Audio AnalyserNode)
   onClick = null,
   label = null,
   showLabel = false,
@@ -72,6 +75,20 @@ export default function SanjeevaniOrb({
   const isListening  = state === 'listening';
   const isThinking   = state === 'thinking' || state === 'processing';
   const isSpeaking   = state === 'speaking';
+
+  // Haptic feedback for emergency tier entry
+  useEffect(() => {
+    if (isEmergency && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate([100, 50, 100]);
+      } catch {}
+    }
+  }, [isEmergency]);
+
+  // Audio amplitude dynamic scale: gentle clamp between 1.0 and 1.35
+  const normalizedAmp = Math.min(Math.max(amplitude || 0, 0), 1);
+  const amplitudeScale = 1 + normalizedAmp * 0.32;
+  const haloScale = 1 + normalizedAmp * 0.45;
 
   // Animation class for the outer halo
   const haloAnim = isEmergency ? 'sj-orb-emergency'
@@ -95,15 +112,20 @@ export default function SanjeevaniOrb({
 
   return (
     <div
-      className={`flex flex-col items-center gap-1.5 ${className}`}
+      className={`flex flex-col items-center gap-1.5 select-none ${className}`}
       onClick={onClick}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); } } : undefined}
+      tabIndex={onClick ? 0 : undefined}
       style={{ cursor: onClick ? 'pointer' : 'default' }}
-      role={onClick ? 'button' : 'img'}
-      aria-label={label || `Sanjeevani Orb: ${state}`}
+      role={onClick ? 'button' : 'presentation'}
+      aria-hidden={onClick ? undefined : true}
+      aria-label={onClick ? (label || `Sanjeevani AI: ${state}`) : undefined}
     >
-      <div
-        className={`sj-orb relative inline-flex items-center justify-center shrink-0`}
+      <motion.div
+        className="sj-orb relative inline-flex items-center justify-center shrink-0"
         style={{ width: size, height: size }}
+        animate={{ scale: isSpeaking ? amplitudeScale : 1 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 20 }}
       >
         <svg
           viewBox="-16 -16 112 112"
@@ -111,6 +133,7 @@ export default function SanjeevaniOrb({
           height="100%"
           overflow="visible"
           aria-hidden="true"
+          focusable="false"
         >
           <defs>
             {/* Core radial gradient */}
@@ -122,8 +145,8 @@ export default function SanjeevaniOrb({
 
             {/* Outer halo gradient */}
             <radialGradient id={`${uid}-halo`} cx="50%" cy="50%" r="50%">
-              <stop offset="0%"   stopColor={palette.halo} stopOpacity="0.25" />
-              <stop offset="70%"  stopColor={palette.halo} stopOpacity="0.08" />
+              <stop offset="0%"   stopColor={palette.halo} stopOpacity="0.30" />
+              <stop offset="70%"  stopColor={palette.halo} stopOpacity="0.10" />
               <stop offset="100%" stopColor={palette.halo} stopOpacity="0" />
             </radialGradient>
 
@@ -139,7 +162,7 @@ export default function SanjeevaniOrb({
               <feComposite in="SourceGraphic" in2="blur" operator="over" />
             </filter>
 
-            {/* Mid-ring dash pattern */}
+            {/* Mid-ring glow filter */}
             <filter id={`${uid}-glow-filter`} x="-30%" y="-30%" width="160%" height="160%">
               <feGaussianBlur stdDeviation="1.5" result="coloredBlur" />
               <feMerge>
@@ -154,7 +177,11 @@ export default function SanjeevaniOrb({
             cx="40" cy="40" r="36"
             fill={`url(#${uid}-halo)`}
             className={`sj-orb-halo ${haloAnim}`}
-            style={{ transformOrigin: '40px 40px' }}
+            style={{
+              transformOrigin: '40px 40px',
+              transform: isSpeaking ? `scale(${haloScale})` : undefined,
+              transition: 'transform 120ms ease-out'
+            }}
           />
 
           {/* ── Layer 2: Mid spinning ring (dashed, state-coloured) ── */}
@@ -163,7 +190,7 @@ export default function SanjeevaniOrb({
             fill="none"
             stroke={palette.ring}
             strokeWidth="1"
-            strokeOpacity="0.35"
+            strokeOpacity="0.4"
             strokeDasharray="5 3"
             className={midRingAnim}
             style={{ transformOrigin: '40px 40px' }}
@@ -176,22 +203,22 @@ export default function SanjeevaniOrb({
             fill="none"
             stroke={palette.ring}
             strokeWidth="1.5"
-            strokeOpacity="0.5"
+            strokeOpacity="0.55"
           />
 
           {/* ── Layer 4: Particle dots at 6 positions ── */}
           {PARTICLE_ANGLES.map((angle, i) => {
             const rad = (angle * Math.PI) / 180;
-            const r = 25;
+            const r = 25 * (isSpeaking ? 1 + normalizedAmp * 0.15 : 1);
             const px = 40 + r * Math.cos(rad);
             const py = 40 + r * Math.sin(rad);
             return (
               <circle
                 key={i}
                 cx={px} cy={py}
-                r="1.5"
+                r={1.5 + (isSpeaking ? normalizedAmp * 1.0 : 0)}
                 fill={palette.particles}
-                opacity="0.6"
+                opacity="0.75"
                 className={`sj-particle-${i % 3}`}
               />
             );
@@ -211,7 +238,7 @@ export default function SanjeevaniOrb({
           />
 
           {/* ── Layer 7: Sanjeevani Booti glyph (leaf/flame) ── */}
-          <g opacity="0.88">
+          <g opacity="0.92">
             {/* Central flame-leaf */}
             <path
               d="M40 26
@@ -220,7 +247,7 @@ export default function SanjeevaniOrb({
                  C36 47.5 33 43.8 33 38.5
                  C33 34 35.5 29.5 40 26Z"
               fill="white"
-              opacity="0.85"
+              opacity="0.9"
             />
             {/* Small left leaf */}
             <path
@@ -229,7 +256,7 @@ export default function SanjeevaniOrb({
                  C31.5 37.5 33 38 35 37.5
                  C36.5 37 37 36 36.5 35Z"
               fill="white"
-              opacity="0.5"
+              opacity="0.6"
             />
             {/* Small right leaf */}
             <path
@@ -238,7 +265,7 @@ export default function SanjeevaniOrb({
                  C48.5 37.5 47 38 45 37.5
                  C43.5 37 43 36 43.5 35Z"
               fill="white"
-              opacity="0.5"
+              opacity="0.6"
             />
             {/* Stem */}
             <line
@@ -246,7 +273,7 @@ export default function SanjeevaniOrb({
               stroke="white"
               strokeWidth="1.5"
               strokeLinecap="round"
-              opacity="0.5"
+              opacity="0.6"
             />
           </g>
 
@@ -255,9 +282,9 @@ export default function SanjeevaniOrb({
             <circle
               cx="40" cy="40" r="34"
               fill="none"
-              stroke="#FF5C4D"
+              stroke="#DC2626"
               strokeWidth="2"
-              strokeOpacity="0.6"
+              strokeOpacity="0.75"
               className="sj-orb-emergency-ring"
             />
           )}
@@ -269,7 +296,7 @@ export default function SanjeevaniOrb({
               fill="none"
               stroke="#F5C842"
               strokeWidth="1.5"
-              strokeOpacity="0.5"
+              strokeOpacity="0.6"
               strokeDasharray="3 5"
               className="sj-ring-spin-slow"
               style={{ transformOrigin: '40px 40px' }}
@@ -281,15 +308,15 @@ export default function SanjeevaniOrb({
         <div
           className="absolute inset-0 rounded-full pointer-events-none"
           style={{
-            background: `radial-gradient(circle, ${palette.halo}22 0%, transparent 70%)`,
+            background: `radial-gradient(circle, ${palette.halo}33 0%, transparent 70%)`,
           }}
         />
-      </div>
+      </motion.div>
 
       {/* Optional state label */}
       {showLabel && (
         <span
-          className="text-[9px] font-bold uppercase tracking-widest"
+          className="text-xs font-bold uppercase tracking-widest transition-colors duration-200"
           style={{ color: palette.ring }}
         >
           {stateText}

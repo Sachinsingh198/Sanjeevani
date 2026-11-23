@@ -8,6 +8,7 @@ import {
 } from '../api/authClient';
 import DistrictHeatmapMap from './DistrictHeatmapMap';
 import SkeletonLoader from './SkeletonLoader';
+import CountUp from './CountUp';
 import {
   Activity, AlertTriangle, ShieldAlert, BarChart3, TrendingUp,
   Download, Send, Megaphone, Users, MapPin, RefreshCw,
@@ -144,7 +145,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
       <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
               <Activity className="w-3.5 h-3.5" /> IDSP / NHM Real-Time Disease Surveillance
             </div>
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
@@ -179,7 +180,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         <div className="mt-5 pt-4 border-t border-border-subtle grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Disease Selector */}
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Disease Classification</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Disease Classification</label>
             <select
               value={diseaseFilter}
               onChange={(e) => setDiseaseFilter(e.target.value)}
@@ -198,7 +199,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
           {/* Timeframe Selector */}
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Time Horizon</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Time Horizon</label>
             <div className="grid grid-cols-4 gap-1 bg-surface-secondary p-1 rounded-xl border border-border-subtle">
               {[7, 14, 30, 90].map((days) => (
                 <button
@@ -218,7 +219,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
           {/* Triage Tier Filter */}
           <div>
-            <label className="text-[10px] font-bold text-muted uppercase block mb-1">Triage Severity Filter</label>
+            <label className="text-xs font-bold text-muted uppercase block mb-1">Triage Severity Filter</label>
             <select
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value)}
@@ -242,7 +243,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-primary">
-                {heatmapData?.total_district_cases || 0}
+                <CountUp to={heatmapData?.total_district_cases || 0} />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Total District Cases ({timeframeDays}d)
@@ -258,7 +259,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-rose-600 dark:text-rose-400">
-                {heatmapData?.total_red_cases || 0}
+                <CountUp to={heatmapData?.total_red_cases || 0} />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Red-Tier Critical Cases
@@ -274,7 +275,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-orange-600 dark:text-orange-400">
-                {heatmapData?.active_hotspots_count || 0}
+                <CountUp to={heatmapData?.active_hotspots_count || 0} />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Active Outbreak Hotspots
@@ -290,7 +291,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-primary">
-                ~124,000
+                <CountUp to={124000} prefix="~" />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Monitored Mountain Population
@@ -324,7 +325,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
               Outbreak Early Warning System (EWS) Alerts ({outbreakAlerts.length})
             </h3>
           </div>
-          <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 uppercase tracking-wider border border-rose-500/20">
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 uppercase tracking-wider border border-rose-500/20">
             Algorithmic Cluster Detection
           </span>
         </div>
@@ -341,7 +342,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
+                  <span className={`text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
                     alert.severity === 'CRITICAL' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'
                   }`}>
                     {alert.severity} OUTBREAK
@@ -358,12 +359,12 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                   {alert.disease_name}
                 </p>
 
-                <p className="text-[11px] text-muted mt-2 leading-relaxed">
+                <p className="text-xs text-muted mt-2 leading-relaxed">
                   <strong>Suspected Vector:</strong> {alert.pathogen_vector}
                 </p>
 
-                <div className="mt-3 p-3 rounded-2xl bg-white/70 dark:bg-card/70 border border-gray-200/60 dark:border-gray-800 text-[11px] text-primary">
-                  <strong className="text-muted block uppercase text-[10px] mb-1">Recommended CMO Action:</strong>
+                <div className="mt-3 p-3 rounded-2xl bg-white/70 dark:bg-card/70 border border-gray-200/60 dark:border-gray-800 text-xs text-primary">
+                  <strong className="text-muted block uppercase text-xs mb-1">Recommended CMO Action:</strong>
                   {alert.recommended_action}
                 </div>
               </div>
@@ -398,7 +399,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-sage" /> Disease Prevalence Breakdown
             </h3>
-            <span className="text-[10px] font-bold text-muted uppercase">Past {timeframeDays} Days</span>
+            <span className="text-xs font-bold text-muted uppercase">Past {timeframeDays} Days</span>
           </div>
 
           <p className="text-xs text-muted">
@@ -412,7 +413,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                   <span className="font-semibold text-primary">{item.name}</span>
                   <div className="flex items-center gap-2 font-mono">
                     <span className="font-bold text-primary">{item.count} cases ({item.percentage}%)</span>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md ${
+                    <span className={`text-xs font-bold px-1.5 py-0.2 rounded-md ${
                       item.trend.includes('⚠️') ? 'bg-rose-500/10 text-rose-600' : 'bg-gray-100 dark:bg-gray-800 text-muted'
                     }`}>
                       {item.trend}
@@ -441,7 +442,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-rose-500" /> Epidemic Curve & Daily Ingestion Trend
             </h3>
-            <span className="text-[10px] font-bold text-muted uppercase">7-Day Rolling Trajectory</span>
+            <span className="text-xs font-bold text-muted uppercase">7-Day Rolling Trajectory</span>
           </div>
 
           <p className="text-xs text-muted">
@@ -458,7 +459,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                 return (
                   <div key={idx} className="flex-1 flex flex-col items-center gap-1 group relative">
                     {/* Tooltip */}
-                    <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-[10px] py-1 px-2 rounded-lg whitespace-nowrap z-20 pointer-events-none shadow-md">
+                    <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-xs py-1 px-2 rounded-lg whitespace-nowrap z-20 pointer-events-none shadow-md">
                       {day.display_date}: {day.total_cases} cases ({day.red} Red)
                     </div>
 
@@ -474,7 +475,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
               })}
             </div>
 
-            <div className="flex justify-between text-[10px] text-muted font-mono pt-2 px-2">
+            <div className="flex justify-between text-xs text-muted font-mono pt-2 px-2">
               <span>{trendsData?.daily_timeline?.slice(-18)[0]?.display_date || 'Start'}</span>
               <span>Daily Incident Load</span>
               <span>{trendsData?.daily_timeline?.slice(-1)[0]?.display_date || 'Today'}</span>
@@ -484,19 +485,19 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
           {/* Demographic Cohort Vulnerability Cards */}
           <div className="grid grid-cols-3 gap-2.5 pt-2 text-xs">
             <div className="p-3 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800">
-              <span className="text-[10px] font-bold text-muted uppercase block">Pediatric (&lt;12)</span>
+              <span className="text-xs font-bold text-muted uppercase block">Pediatric (&lt;12)</span>
               <p className="font-bold text-sm text-primary mt-0.5">{trendsData?.demographics?.pediatric_under_12?.percentage}%</p>
-              <p className="text-[10px] text-muted truncate mt-0.5">High Diarrheal Risk</p>
+              <p className="text-xs text-muted truncate mt-0.5">High Diarrheal Risk</p>
             </div>
             <div className="p-3 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800">
-              <span className="text-[10px] font-bold text-muted uppercase block">Adults (13-59)</span>
+              <span className="text-xs font-bold text-muted uppercase block">Adults (13-59)</span>
               <p className="font-bold text-sm text-primary mt-0.5">{trendsData?.demographics?.working_adults_13_59?.percentage}%</p>
-              <p className="text-[10px] text-muted truncate mt-0.5">Viral & Typhoid</p>
+              <p className="text-xs text-muted truncate mt-0.5">Viral & Typhoid</p>
             </div>
             <div className="p-3 rounded-2xl bg-gray-50 dark:bg-card border border-gray-200/60 dark:border-gray-800">
-              <span className="text-[10px] font-bold text-muted uppercase block">Elderly (60+)</span>
+              <span className="text-xs font-bold text-muted uppercase block">Elderly (60+)</span>
               <p className="font-bold text-sm text-primary mt-0.5">{trendsData?.demographics?.geriatric_60_plus?.percentage}%</p>
-              <p className="text-[10px] text-muted truncate mt-0.5">Hypoxia / Cardiac</p>
+              <p className="text-xs text-muted truncate mt-0.5">Hypoxia / Cardiac</p>
             </div>
           </div>
         </div>
@@ -522,7 +523,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="font-bold text-sm text-primary">{s.name}</p>
-                    <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                    <span className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-full ${
                       s.status === 'CRITICAL' ? 'bg-rose-500 text-white' :
                       s.status === 'WARNING' ? 'bg-orange-500 text-white' :
                       s.status === 'ELEVATED' ? 'bg-amber-500 text-white' :
@@ -540,7 +541,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
               <div className="flex items-center gap-4">
                 <div className="text-right">
                   <span className="font-bold text-sm text-primary">{s.active_cases} Cases</span>
-                  <span className={`block text-[11px] font-bold ${s.trend_7d > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
+                  <span className={`block text-xs font-bold ${s.trend_7d > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
                     {s.trend_label} vs last week
                   </span>
                 </div>
@@ -585,7 +586,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
             <div className="space-y-3">
               <div>
-                <label className="text-[10px] font-bold text-muted uppercase">Deployment Directives & Notes</label>
+                <label className="text-xs font-bold text-muted uppercase">Deployment Directives & Notes</label>
                 <textarea
                   rows={3}
                   value={dispatchNotes}
@@ -634,7 +635,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
             <div className="space-y-3">
               <div>
-                <label className="text-[10px] font-bold text-muted uppercase">Health Directive Message</label>
+                <label className="text-xs font-bold text-muted uppercase">Health Directive Message</label>
                 <textarea
                   rows={3}
                   value={broadcastActionText}

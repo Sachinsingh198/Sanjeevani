@@ -9,6 +9,23 @@ import { initOfflineSyncListeners } from './lib/offlineSyncManager';
 
 initOfflineSyncListeners();
 
+// In development, automatically unregister stale PWA service workers and clear caches
+// so browser instantly reflects UI changes without aggressive cache persistence
+if (import.meta.env.DEV && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then((registrations) => {
+    for (const registration of registrations) {
+      registration.unregister();
+    }
+  });
+  if ('caches' in window) {
+    caches.keys().then((names) => {
+      for (const name of names) {
+        caches.delete(name);
+      }
+    });
+  }
+}
+
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 if (sentryDsn) {
   Sentry.init({
