@@ -1,0 +1,39 @@
+{
+  "colors": {
+    "background": "#F7F5EE",
+    "primary": "#164E41",
+    "secondary": "#DCEEE6",
+    "accent": "#E4B66B",
+    "text": "#243746"
+  },
+  "design_principles": [
+    "human-first",
+    "voice-first",
+    "accessible",
+    "trustworthy",
+    "responsive",
+    "progressive-disclosure"
+  ],
+  "breakpoints_px": [
+    360,
+    390,
+    768,
+    1024,
+    1440
+  ],
+  "touch_target_min_px": 44,
+  "screens": [
+    "Home",
+    "Patient Dashboard",
+    "AI Doctor/Chat",
+    "Screening",
+    "Saathi/Companion",
+    "Wellness Studio",
+    "ASHA Dashboard",
+    "Admin Dashboard",
+    "Login",
+    "Register",
+    "Profile",
+    "About"
+  ]
+}

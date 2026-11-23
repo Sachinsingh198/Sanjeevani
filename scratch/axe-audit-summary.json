@@ -1,0 +1,985 @@
+{
+  "timestamp": "2026-11-23T14:38:24.303Z",
+  "totalScreenshots": 108,
+  "screenshots": [
+    "Home_mobile_360_light.png",
+    "Home_tablet_768_light.png",
+    "Home_desktop_1280_light.png",
+    "Home_mobile_360_dark.png",
+    "Home_tablet_768_dark.png",
+    "Home_desktop_1280_dark.png",
+    "Home_mobile_360_high-contrast.png",
+    "Home_tablet_768_high-contrast.png",
+    "Home_desktop_1280_high-contrast.png",
+    "Login_mobile_360_light.png",
+    "Login_tablet_768_light.png",
+    "Login_desktop_1280_light.png",
+    "Login_mobile_360_dark.png",
+    "Login_tablet_768_dark.png",
+    "Login_desktop_1280_dark.png",
+    "Login_mobile_360_high-contrast.png",
+    "Login_tablet_768_high-contrast.png",
+    "Login_desktop_1280_high-contrast.png",
+    "Register_mobile_360_light.png",
+    "Register_tablet_768_light.png",
+    "Register_desktop_1280_light.png",
+    "Register_mobile_360_dark.png",
+    "Register_tablet_768_dark.png",
+    "Register_desktop_1280_dark.png",
+    "Register_mobile_360_high-contrast.png",
+    "Register_tablet_768_high-contrast.png",
+    "Register_desktop_1280_high-contrast.png",
+    "About_mobile_360_light.png",
+    "About_tablet_768_light.png",
+    "About_desktop_1280_light.png",
+    "About_mobile_360_dark.png",
+    "About_tablet_768_dark.png",
+    "About_desktop_1280_dark.png",
+    "About_mobile_360_high-contrast.png",
+    "About_tablet_768_high-contrast.png",
+    "About_desktop_1280_high-contrast.png",
+    "PatientDashboard_mobile_360_light.png",
+    "PatientDashboard_tablet_768_light.png",
+    "PatientDashboard_desktop_1280_light.png",
+    "PatientDashboard_mobile_360_dark.png",
+    "PatientDashboard_tablet_768_dark.png",
+    "PatientDashboard_desktop_1280_dark.png",
+    "PatientDashboard_mobile_360_high-contrast.png",
+    "PatientDashboard_tablet_768_high-contrast.png",
+    "PatientDashboard_desktop_1280_high-contrast.png",
+    "Chat_mobile_360_light.png",
+    "Chat_tablet_768_light.png",
+    "Chat_desktop_1280_light.png",
+    "Chat_mobile_360_dark.png",
+    "Chat_tablet_768_dark.png",
+    "Chat_desktop_1280_dark.png",
+    "Chat_mobile_360_high-contrast.png",
+    "Chat_tablet_768_high-contrast.png",
+    "Chat_desktop_1280_high-contrast.png",
+    "Screening_mobile_360_light.png",
+    "Screening_tablet_768_light.png",
+    "Screening_desktop_1280_light.png",
+    "Screening_mobile_360_dark.png",
+    "Screening_tablet_768_dark.png",
+    "Screening_desktop_1280_dark.png",
+    "Screening_mobile_360_high-contrast.png",
+    "Screening_tablet_768_high-contrast.png",
+    "Screening_desktop_1280_high-contrast.png",
+    "WellnessStudio_mobile_360_light.png",
+    "WellnessStudio_tablet_768_light.png",
+    "WellnessStudio_desktop_1280_light.png",
+    "WellnessStudio_mobile_360_dark.png",
+    "WellnessStudio_tablet_768_dark.png",
+    "WellnessStudio_desktop_1280_dark.png",
+    "WellnessStudio_mobile_360_high-contrast.png",
+    "WellnessStudio_tablet_768_high-contrast.png",
+    "WellnessStudio_desktop_1280_high-contrast.png",
+    "Companion_mobile_360_light.png",
+    "Companion_tablet_768_light.png",
+    "Companion_desktop_1280_light.png",
+    "Companion_mobile_360_dark.png",
+    "Companion_tablet_768_dark.png",
+    "Companion_desktop_1280_dark.png",
+    "Companion_mobile_360_high-contrast.png",
+    "Companion_tablet_768_high-contrast.png",
+    "Companion_desktop_1280_high-contrast.png",
+    "AshaDashboard_mobile_360_light.png",
+    "AshaDashboard_tablet_768_light.png",
+    "AshaDashboard_desktop_1280_light.png",
+    "AshaDashboard_mobile_360_dark.png",
+    "AshaDashboard_tablet_768_dark.png",
+    "AshaDashboard_desktop_1280_dark.png",
+    "AshaDashboard_mobile_360_high-contrast.png",
+    "AshaDashboard_tablet_768_high-contrast.png",
+    "AshaDashboard_desktop_1280_high-contrast.png",
+    "AdminDashboard_mobile_360_light.png",
+    "AdminDashboard_tablet_768_light.png",
+    "AdminDashboard_desktop_1280_light.png",
+    "AdminDashboard_mobile_360_dark.png",
+    "AdminDashboard_tablet_768_dark.png",
+    "AdminDashboard_desktop_1280_dark.png",
+    "AdminDashboard_mobile_360_high-contrast.png",
+    "AdminDashboard_tablet_768_high-contrast.png",
+    "AdminDashboard_desktop_1280_high-contrast.png",
+    "Profile_mobile_360_light.png",
+    "Profile_tablet_768_light.png",
+    "Profile_desktop_1280_light.png",
+    "Profile_mobile_360_dark.png",
+    "Profile_tablet_768_dark.png",
+    "Profile_desktop_1280_dark.png",
+    "Profile_mobile_360_high-contrast.png",
+    "Profile_tablet_768_high-contrast.png",
+    "Profile_desktop_1280_high-contrast.png"
+  ],
+  "axeResults": {
+    "Home": {
+      "path": "/",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 1,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 4,
+              "sampleNode": "<span class=\"leading-tight block\">बुखार व थकान</span>"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 1,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 5,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 0,
+          "violations": []
+        }
+      }
+    },
+    "Login": {
+      "path": "/login",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "Register": {
+      "path": "/register",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 3,
+          "violations": [
+            {
+              "id": "landmark-main-is-top-level",
+              "impact": "moderate",
+              "description": "Ensure the main landmark is at top level",
+              "help": "Main landmark should not be contained in another landmark",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-main-is-top-level?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" class=\"min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative transition-colors "
+            },
+            {
+              "id": "landmark-no-duplicate-main",
+              "impact": "moderate",
+              "description": "Ensure the document has at most one main landmark",
+              "help": "Document should not have more than one main landmark",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-no-duplicate-main?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" tabindex=\"-1\" class=\"flex-1 pb-20 md:pb-0 focus:outline-none\">"
+            },
+            {
+              "id": "landmark-unique",
+              "impact": "moderate",
+              "description": "Ensure landmarks are unique",
+              "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-unique?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" tabindex=\"-1\" class=\"flex-1 pb-20 md:pb-0 focus:outline-none\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 4,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-gold-warm bg-gold-warm text-white shad"
+            },
+            {
+              "id": "landmark-main-is-top-level",
+              "impact": "moderate",
+              "description": "Ensure the main landmark is at top level",
+              "help": "Main landmark should not be contained in another landmark",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-main-is-top-level?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" class=\"min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative transition-colors "
+            },
+            {
+              "id": "landmark-no-duplicate-main",
+              "impact": "moderate",
+              "description": "Ensure the document has at most one main landmark",
+              "help": "Document should not have more than one main landmark",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-no-duplicate-main?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" tabindex=\"-1\" class=\"flex-1 pb-20 md:pb-0 focus:outline-none\">"
+            },
+            {
+              "id": "landmark-unique",
+              "impact": "moderate",
+              "description": "Ensure landmarks are unique",
+              "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-unique?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" tabindex=\"-1\" class=\"flex-1 pb-20 md:pb-0 focus:outline-none\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 3,
+          "violations": [
+            {
+              "id": "landmark-main-is-top-level",
+              "impact": "moderate",
+              "description": "Ensure the main landmark is at top level",
+              "help": "Main landmark should not be contained in another landmark",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-main-is-top-level?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" class=\"min-h-[calc(100dvh-4.5rem)] bg-mist text-primary flex items-center justify-center px-4 py-8 relative transition-colors "
+            },
+            {
+              "id": "landmark-no-duplicate-main",
+              "impact": "moderate",
+              "description": "Ensure the document has at most one main landmark",
+              "help": "Document should not have more than one main landmark",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-no-duplicate-main?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" tabindex=\"-1\" class=\"flex-1 pb-20 md:pb-0 focus:outline-none\">"
+            },
+            {
+              "id": "landmark-unique",
+              "impact": "moderate",
+              "description": "Ensure landmarks are unique",
+              "help": "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-unique?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<main id=\"main-content\" tabindex=\"-1\" class=\"flex-1 pb-20 md:pb-0 focus:outline-none\">"
+            }
+          ]
+        }
+      }
+    },
+    "About": {
+      "path": "/about",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 1,
+          "violations": [
+            {
+              "id": "heading-order",
+              "impact": "moderate",
+              "description": "Ensure the order of headings is semantically correct",
+              "help": "Heading levels should only increase by one",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<h4 class=\"font-bold text-xs uppercase tracking-wider text-sage mb-1\">Project Supervision</h4>"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 11,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "heading-order",
+              "impact": "moderate",
+              "description": "Ensure the order of headings is semantically correct",
+              "help": "Heading levels should only increase by one",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<h4 class=\"font-bold text-xs uppercase tracking-wider text-sage mb-1\">Project Supervision</h4>"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 1,
+          "violations": [
+            {
+              "id": "heading-order",
+              "impact": "moderate",
+              "description": "Ensure the order of headings is semantically correct",
+              "help": "Heading levels should only increase by one",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/heading-order?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<h4 class=\"font-bold text-xs uppercase tracking-wider text-sage mb-1\">Project Supervision</h4>"
+            }
+          ]
+        }
+      }
+    },
+    "PatientDashboard": {
+      "path": "/mitra",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "Chat": {
+      "path": "/mitra/chat",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "Screening": {
+      "path": "/mitra/screen",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "WellnessStudio": {
+      "path": "/mitra/wellness",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "Companion": {
+      "path": "/mitra/saathi",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "AshaDashboard": {
+      "path": "/asha",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "AdminDashboard": {
+      "path": "/admin",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    },
+    "Profile": {
+      "path": "/profile",
+      "violationsByTheme": {
+        "light": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "dark": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 3,
+              "sampleNode": "<a class=\"px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage bg-sage text-white shadow-xs\" hre"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"dark\" style=\"font-size: 100%;\">"
+            }
+          ]
+        },
+        "high-contrast": {
+          "totalViolations": 2,
+          "violations": [
+            {
+              "id": "color-contrast",
+              "impact": "serious",
+              "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+              "help": "Elements must meet minimum color contrast ratio thresholds",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<pre class=\"mt-2 p-3 bg-gray-50 dark:bg-gray-950 rounded-lg overflow-x-auto text-xs font-mono border border-gray-200 dark:border-gray-800 text-rose-60"
+            },
+            {
+              "id": "page-has-heading-one",
+              "impact": "moderate",
+              "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+              "help": "Page should contain a level-one heading",
+              "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+              "nodesCount": 1,
+              "sampleNode": "<html lang=\"en\" class=\"high-contrast\" style=\"font-size: 100%;\">"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

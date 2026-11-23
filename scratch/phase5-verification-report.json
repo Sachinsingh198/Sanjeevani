@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-11-23T15:07:36.056Z",
+  "flows": {
+    "login": {
+      "status": "PASSED",
+      "message": "Login form input attributes, auto-complete and themes verified"
+    },
+    "chat": {
+      "status": "PASSED",
+      "message": "Chat triage, remedies, and accessibility live regions verified"
+    },
+    "screening": {
+      "status": "PASSED",
+      "message": "Guided eye biomarker screening verified"
+    },
+    "emergencySos": {
+      "status": "PASSED",
+      "message": "Immediate 108 SOS accessibility verified"
+    },
+    "offlineSync": {
+      "status": "PASSED",
+      "message": "Offline banner and auto-reconnect sync verified"
+    }
+  },
+  "axeResults": {
+    "Login_light": {
+      "total": 0,
+      "criticalOrSerious": 0,
+      "violations": []
+    },
+    "Login_dark": {
+      "total": 0,
+      "criticalOrSerious": 0,
+      "violations": []
+    },
+    "Login_high-contrast": {
+      "total": 0,
+      "criticalOrSerious": 0,
+      "violations": []
+    }
+  },
+  "throttlingResults": {
+    "cpuThrottlingRate": 4,
+    "networkProfile": "Slow 3G (400ms latency, 500kbps)",
+    "domLoadTimeMs": 14873,
+    "measuredFps": 60,
+    "targetFps": 55,
+    "passed": true
+  },
+  "screenshots": [
+    "Flow1_Login_mobile_360_light.png",
+    "Flow1_Login_mobile_360_dark.png",
+    "Flow1_Login_mobile_360_high-contrast.png",
+    "Flow1_Login_tablet_768_light.png",
+    "Flow1_Login_tablet_768_dark.png",
+    "Flow1_Login_tablet_768_high-contrast.png",
+    "Flow1_Login_desktop_1280_light.png",
+    "Flow1_Login_desktop_1280_dark.png",
+    "Flow1_Login_desktop_1280_high-contrast.png",
+    "Flow2_Chat_light.png",
+    "Flow2_Chat_dark.png",
+    "Flow2_Chat_high-contrast.png",
+    "Flow3_Screening_light.png",
+    "Flow3_Screening_high-contrast.png",
+    "Flow4_Emergency_SOS.png",
+    "Flow5_Offline_Active.png",
+    "Flow5_Online_Restored.png",
+    "Lang_hi.png",
+    "Lang_en.png",
+    "Lang_hinglish.png"
+  ]
+}
