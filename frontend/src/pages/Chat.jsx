@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
-  Send, Mic, MicOff, RefreshCw, User, AlertTriangle, AlertCircle, RotateCcw,
-  Volume2, VolumeX, Settings2, Wifi, WifiOff, FileDown, PhoneCall,
-  Sparkles, Stethoscope, X, ChevronLeft, ChevronRight,
-  MessageSquare, Plus, Clock, Trash2, Leaf, Edit3, ThumbsUp, ThumbsDown,
-  QrCode, Camera, Share2, MessageCircle, Pill, HeartPulse, Eye, ArrowRight
+  Send, Mic, RefreshCw, User, AlertTriangle, AlertCircle, RotateCcw,
+  Volume2, VolumeX, WifiOff, FileDown, PhoneCall,
+  Sparkles, Stethoscope, Clock, Leaf, Edit3, ThumbsUp, ThumbsDown,
+  QrCode, Camera, Share2, MessageCircle, Pill, HeartPulse, Eye, ArrowRight,
+  SlidersHorizontal, ShieldCheck, AudioWaveform
 } from 'lucide-react';
 import useTypewriter from '../lib/useTypewriter';
 import toast from 'react-hot-toast';
@@ -15,21 +15,19 @@ import RemedyCard from '../components/RemedyCard';
 import PhaseProgress from '../components/PhaseProgress';
 import CalmLoader from '../components/CalmLoader';
 import SanjeevaniOrb from '../components/SanjeevaniOrb';
-import SymptomChips from '../components/SymptomChips';
-import AccessibilityBar from '../components/AccessibilityBar';
 import StructuredBotMessage from '../components/StructuredBotMessage';
-import BackButton from '../components/BackButton';
 import AudioConsentModal from '../components/AudioConsentModal';
 import ReferralQRModal from '../components/ReferralQRModal';
 import MedicalVisionModal from '../components/MedicalVisionModal';
 import ConfirmModal from '../components/ConfirmModal';
-import FamilySelector from '../components/FamilySelector';
+import FamilyProfileSelector from '../components/FamilyProfileSelector';
 import PathyaApathyaCard from '../components/PathyaApathyaCard';
 import FollowUpBanner from '../components/FollowUpBanner';
 import LiveVoiceRoom from '../components/LiveVoiceRoom';
 import JanAushadhiCard from '../components/JanAushadhiCard';
 import VoiceProviderSwitcher from '../components/VoiceProviderSwitcher';
 import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
+import { BotanicalSprigAccent } from '../components/visuals/HimalayanVisuals';
 import { getActiveFamilyMember } from '../lib/familyStore';
 import { scheduleFollowUp } from '../lib/followUpStore';
 import {
@@ -43,6 +41,20 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { motion } from 'framer-motion';
 import { evaluateLocalRedFlags } from '../lib/localTriageFallback';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '../design-system/primitives/Dialog';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+} from '../design-system/primitives/Drawer';
 import { processOfflineConsultation } from '../lib/offlineTriageEngine';
 import { queueOfflineChat } from '../lib/offlineSyncManager';
 
@@ -149,10 +161,11 @@ export default function Chat() {
   });
   const [currentPhase, setCurrentPhase] = useState('GREETING');
   const [error, setError] = useState(null);
-  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
   const [detectedLanguage, setDetectedLanguage] = useState(lang === 'en' ? 'english' : 'hindi');
-  const [sttLangOverride, setSttLangOverride] = useState(null);
+  const [sttLangOverride] = useState(null);
   const [mobileContextOpen, setMobileContextOpen] = useState(false);
+  const [showVoiceStudioModal, setShowVoiceStudioModal] = useState(false);
+  const [voiceConfig, setVoiceConfig] = useState(() => getCachedVoiceConfig());
 
   /* Persist known conditions to both storage keys */
   useEffect(() => {
@@ -285,7 +298,17 @@ export default function Chat() {
 
   useEffect(() => {
     refreshSessions();
-    getVoiceProviderConfig().catch(() => { });
+    getVoiceProviderConfig()
+      .then((cfg) => {
+        if (cfg) setVoiceConfig(cfg);
+      })
+      .catch(() => { });
+    const onVoiceChange = (e) => {
+      if (e.detail) setVoiceConfig(e.detail);
+      else setVoiceConfig(getCachedVoiceConfig());
+    };
+    window.addEventListener('sanjeevani:voice-config-changed', onVoiceChange);
+    return () => window.removeEventListener('sanjeevani:voice-config-changed', onVoiceChange);
   }, [user, refreshSessions]);
 
   const handleFamilyMemberChange = useCallback((member) => {
@@ -1056,353 +1079,599 @@ export default function Chat() {
     }
   };
 
+  const activeVoicePrimary = voiceConfig?.primary || voiceConfig?.provider || 'bhashini';
+  const activeVoiceLabel =
+    activeVoicePrimary === 'sarvam'
+      ? `Sarvam • ${voiceConfig?.sarvam_speaker ? voiceConfig.sarvam_speaker.charAt(0).toUpperCase() + voiceConfig.sarvam_speaker.slice(1) : 'Meera'}`
+      : `Bhashini • ${voiceConfig?.bhashini_gender === 'male' ? l('पुरुष', 'Male') : l('महिला', 'Female')}`;
+
+  /* Reusable Clinical Context Cards (Shared between Desktop Rail & Mobile Sheet) */
+  const renderClinicalContextCards = () => (
+    <div className="space-y-4">
+      {/* 1. Patient & Family Context */}
+      <div className="clean-card p-4 sm:p-5">
+        <FamilyProfileSelector onProfileChange={handleFamilyMemberChange} />
+      </div>
+
+      {/* 2. Consultation Stage & Triage Stepper */}
+      <div className="clean-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
+            <Stethoscope className="w-4 h-4 text-forest dark:text-sage" />
+            <span>{l('परामर्श प्रगति', 'Consultation Progress')}</span>
+          </h3>
+          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage border border-border-subtle uppercase tracking-wider">
+            {currentPhase}
+          </span>
+        </div>
+
+        <PhaseProgress
+          currentPhase={currentPhase}
+          turnCount={messages.length}
+          symptomProfile={latestSymptomProfile}
+        />
+
+        <p className="text-xs text-secondary leading-relaxed bg-surface-secondary p-3 rounded-xl border border-border-subtle">
+          {getPhaseDescription()}
+        </p>
+      </div>
+
+      {/* 3. Pre-existing Conditions & NetworkX Safety Shield */}
+      <div className="clean-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
+            <HeartPulse className="w-4 h-4 text-terracotta" />
+            <span>{l('स्वास्थ्य प्रोफ़ाइल व सुरक्षा', 'Health Safeguards')}</span>
+          </h3>
+          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary">
+            {knownConditions.length} {l('सक्रिय', 'Active')}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {getComorbidityOptions(l).map((opt) => {
+            const on = knownConditions.includes(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggleCondition(opt.value)}
+                aria-pressed={on}
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl font-semibold transition-all text-xs border cursor-pointer ${
+                  on
+                    ? 'bg-forest text-white border-forest shadow-2xs'
+                    : 'bg-surface-secondary text-secondary hover:text-primary border-border-subtle'
+                }`}
+              >
+                <span>{opt.icon}</span>
+                <span>{on ? '✓ ' : ''}{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-xs text-muted leading-relaxed bg-surface-secondary p-3 rounded-xl border border-border-subtle flex items-start gap-2">
+          <ShieldCheck className="w-4 h-4 text-tier-green-text shrink-0 mt-0.5" />
+          <span>
+            {l(
+              'सक्रिय स्थितियां नेटवर्क-एक्स सुरक्षा ग्राफ द्वारा अनुचित जड़ी-बूटियों को स्वतः हटा देती हैं।',
+              'Active conditions automatically filter out contraindicated herbs via the NetworkX Safety Graph.'
+            )}
+          </span>
+        </p>
+      </div>
+
+      {/* 4. Audio Engine & Model Preferences */}
+      <div className="clean-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
+            <AudioWaveform className="w-4 h-4 text-forest dark:text-sage" />
+            <span>{l('आवाज़ और ऑडियो मॉडल', 'Audio Engine & Voice')}</span>
+          </h3>
+          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-tier-green-bg text-tier-green-text border border-tier-green-border">
+            {activeVoicePrimary === 'sarvam' ? 'Sarvam' : 'Bhashini'}
+          </span>
+        </div>
+
+        <div className="p-3 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-primary truncate">{activeVoiceLabel}</p>
+            <p className="text-xs text-muted truncate">
+              {activeVoicePrimary === 'sarvam'
+                ? l('बुलबुल v3 न्यूरल वाणी सक्रिय', 'Bulbul v3 Neural HD Active')
+                : l('भाषिणी इंडिक राष्ट्रीय वाणी सक्रिय', 'Bhashini Indic Coqui Active')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileContextOpen(false);
+              setShowVoiceStudioModal(true);
+            }}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-forest text-white hover:bg-forest-hover text-xs font-bold shrink-0 cursor-pointer transition-colors"
+          >
+            {l('मॉडल बदलें', 'Change')}
+          </button>
+        </div>
+
+        <Link
+          to="/mitra/screen"
+          className="flex items-center justify-between p-3 rounded-xl bg-surface-secondary hover:bg-forest-subtle text-primary border border-border-subtle transition-all text-xs font-semibold group"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-surface text-terracotta border border-border-subtle flex items-center justify-center shrink-0">
+              <Eye className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="font-bold">{l('नेत्र बायोमार्कर जांच', 'Eye Biomarker Scan')}</div>
+              <div className="text-xs text-muted">{l('एनीमिया व पीलिया परीक्षण', 'Anemia & jaundice scan')}</div>
+            </div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-muted group-hover:text-forest dark:group-hover:text-sage group-hover:translate-x-0.5 transition-all" />
+        </Link>
+
+        {sessions.length > 0 && (
+          <div className="pt-2 border-t border-border-subtle space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-muted">
+              <span>{l('हाल के सत्र', 'Recent Consults')}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileContextOpen(false);
+                  setShowHistoryDrawer(true);
+                }}
+                className="text-forest dark:text-sage hover:underline cursor-pointer"
+              >
+                {l('सभी देखें', 'View All')} ({sessions.length})
+              </button>
+            </div>
+            <div className="space-y-1">
+              {sessions.slice(0, 3).map((s) => (
+                <button
+                  key={s.conversationId}
+                  type="button"
+                  onClick={() => {
+                    handleSelectSession(s);
+                    setMobileContextOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-surface-secondary text-xs flex items-center gap-2 cursor-pointer text-secondary hover:text-primary transition-colors min-h-[38px]"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      s.tier === 'Red' ? 'bg-[#B42824]' : s.tier === 'Yellow' ? 'bg-[#C97A24]' : 'bg-[#1E6B47]'
+                    }`}
+                  />
+                  <span className="truncate flex-1 font-medium">{s.summary || 'Consultation'}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <a
+            href="tel:108"
+            className="btn-emergency min-h-[44px] text-xs py-2 px-3 rounded-xl"
+            title="108 Emergency Ambulance"
+          >
+            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+            <span>108 SOS</span>
+          </a>
+          <a
+            href="tel:104"
+            className="btn-secondary min-h-[44px] text-xs py-2 px-3 rounded-xl"
+            title="104 National Health Helpline"
+          >
+            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+            <span>104 Advice</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+
   /* ══════════════════════════════════════════════════════════════
-     RENDER — 2-Column Responsive Clinical Workspace
-     Left (8-9 cols): Main Chat Pane
-     Right (3-4 cols): Clinical Context & Safeguards Sidebar
+     RENDER — Modern Split Clinical Consultation Studio
      ════════════════════════════════════════════════════════════ */
   return (
     <div
       ref={chatContainerRef}
-      className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6 py-1.5 sm:py-2 lg:py-3 h-[calc(100dvh-3.85rem)] md:h-[calc(100dvh-4.25rem)] w-full overflow-hidden flex flex-col"
+      className="max-w-[1380px] mx-auto px-2 sm:px-4 lg:px-6 pt-2 pb-[4.5rem] lg:pb-3 h-[calc(100dvh-4rem)] w-full overflow-hidden flex flex-col"
       style={{ fontSize: `${textScale}rem` }}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 h-full overflow-hidden flex-1 min-h-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full overflow-hidden flex-1 min-h-0">
 
         {/* ════════════════════════════════════════════════════════
-            LEFT / MAIN CHAT PANE (AI AGENT WORKSPACE)
+            LEFT / PRIMARY CONVERSATION STUDIO (8 COLS)
             ════════════════════════════════════════════════════ */}
-        <div className="lg:col-span-8 xl:col-span-9 flex flex-col h-full bg-surface rounded-2xl border border-border-subtle shadow-card overflow-hidden relative min-h-0">
+        <div className="lg:col-span-8 flex flex-col h-full bg-surface rounded-3xl border border-border-subtle shadow-card overflow-hidden relative min-h-0">
 
-          {/* Slim Sticky AI Agent Command Header (Clean & Uncluttered) */}
-          <div className="px-4 sm:px-5 py-3 border-b border-border-subtle flex items-center justify-between gap-2 shrink-0 bg-surface">
-            {/* Left: Avatar + Title + Status */}
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="relative shrink-0 cursor-pointer" onClick={() => setShowLiveRoom(true)} title={l('लाइव आवाज़ शुरू करें', 'Open Live Voice Agent')}>
-                <SanjeevaniOrb state={isListening ? 'listening' : loading ? 'thinking' : 'idle'} size={32} />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-serif font-bold text-sm sm:text-base text-primary truncate leading-tight">
-                    Dr. Sanjeevani
-                  </h2>
-                  <span className="hidden sm:inline-flex items-center gap-1 text-xs font-mono uppercase tracking-wider bg-sage-light text-sage px-2 py-0.5 rounded-md border border-sage/20 font-bold shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sage animate-pulse" />
-                    Clinical AI
-                  </span>
+          {/* Calm Unified Consultation Header Bar */}
+          <header className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0 bg-surface z-10">
+            {/* Left: Doctor Avatar, Active Patient, Live Stage */}
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileContextOpen(true)}
+                className="lg:hidden h-10 w-10 rounded-xl bg-surface-secondary border border-border-subtle text-primary flex items-center justify-center shrink-0 cursor-pointer"
+                aria-label={l('मरीज व सुरक्षा पैनल खोलें', 'Open patient & safety panel')}
+                title={l('मरीज प्रोफ़ाइल व सुरक्षा', 'Patient profile & safeguards')}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowLiveRoom(true)}
+                className="relative shrink-0 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage"
+                aria-label={l('लाइव आवाज़ कक्ष शुरू करें', 'Start live voice room')}
+                title={l('लाइव आवाज़ कक्ष शुरू करें', 'Start live voice consultation')}
+              >
+                <SanjeevaniOrb
+                  state={isListening ? 'listening' : loading ? 'thinking' : speakingMsgIdx !== null ? 'speaking' : 'idle'}
+                  size={34}
+                />
+              </button>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="font-serif font-bold text-sm sm:text-base text-primary truncate leading-tight">
+                    {l('डॉ. संजीवनी', 'Dr. Sanjeevani')}
+                  </h1>
+                  {currentFamilyMember?.name && (
+                    <button
+                      type="button"
+                      onClick={() => setMobileContextOpen(true)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle truncate max-w-[140px] cursor-pointer lg:pointer-events-none"
+                    >
+                      <User className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{currentFamilyMember.name}</span>
+                    </button>
+                  )}
                   {activeTier !== 'Green' && (
                     <div className="hidden sm:inline-flex shrink-0">
-                      <TierBadge tier={activeTier} />
+                      <TierBadge tier={activeTier} size="sm" />
                     </div>
                   )}
                 </div>
-                <p className="text-xs text-muted truncate leading-tight mt-0.5 hidden xs:block">
-                  {getCachedVoiceConfig()?.primary === 'sarvam' ? 'Sarvam Neural HD' : 'Bhashini AI'} • MTS Clinical Triage
+                <p className="text-xs text-muted truncate leading-tight mt-0.5 hidden sm:block">
+                  {getPhaseDescription()}
                 </p>
               </div>
             </div>
 
-            {/* Right: Actions & Tools */}
-            <div className="flex items-center gap-2 shrink-0">
-              {/* Voice Model Switcher */}
-              <VoiceProviderSwitcher mode="compact" />
+            {/* Right Toolbar: Sarvam/Bhashini Audio Studio Pill + Live Call + History + Reset */}
+            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 min-w-0 w-full sm:w-auto shrink-0">
+              <VoiceProviderSwitcher
+                mode="compact"
+                onCustomize={() => setShowVoiceStudioModal(true)}
+                className="flex flex-1 sm:flex-initial min-w-0 max-w-full"
+              />
 
-              {/* Live Voice Button */}
-              <button
-                type="button"
-                onClick={() => setShowLiveRoom(true)}
-                className="btn-primary text-xs py-1.5 px-3 rounded-xl shadow-xs"
-                title={l('लाइव आवाज़ कॉल शुरू करें', 'Start Live Voice Call')}
-              >
-                <Mic className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{l('लाइव आवाज़', 'Live Voice')}</span>
-                <span className="sm:hidden">{l('वॉइस', 'Voice')}</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowLiveRoom(true)}
+                  className="btn-primary h-10 text-xs px-3 sm:px-3.5 rounded-xl shadow-xs cursor-pointer"
+                  title={l('हाथ-मुक्त लाइव आवाज़ कॉल', 'Hands-free Live Voice Call')}
+                >
+                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">{l('लाइव आवाज़', 'Live Voice')}</span>
+                  <span className="sm:hidden">{l('बोलें', 'Talk')}</span>
+                </button>
 
-              {/* Session History Drawer Button */}
-              <button
-                type="button"
-                onClick={() => setShowHistoryDrawer(true)}
-                className="btn-secondary text-xs p-2 rounded-xl"
-                title={l('परामर्श इतिहास', 'Session History', 'Consultation History')}
-                aria-label={l('परामर्श इतिहास खोलें', 'Open session history')}
-              >
-                <Clock className="w-3.5 h-3.5" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowHistoryDrawer(true)}
+                  className="btn-secondary h-10 w-10 p-0 rounded-xl cursor-pointer shrink-0"
+                  aria-label={l('परामर्श इतिहास खोलें', 'Open session history')}
+                  title={l('परामर्श इतिहास', 'Session History')}
+                >
+                  <Clock className="w-4 h-4" />
+                </button>
 
-              {/* New Session Button */}
-              <button
-                type="button"
-                onClick={handleNewSession}
-                className="btn-secondary text-xs p-2 rounded-xl"
-                title={l('नया सत्र शुरू करें', 'New Session', 'Naya Session')}
-                aria-label={l('नया परामर्श सत्र शुरू करें', 'Start new session')}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+                <button
+                  type="button"
+                  onClick={handleNewSession}
+                  className="btn-secondary h-10 w-10 p-0 rounded-xl cursor-pointer shrink-0"
+                  aria-label={l('नया परामर्श सत्र शुरू करें', 'Start new session')}
+                  title={l('नया सत्र शुरू करें', 'New Consultation')}
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-          </div>
+          </header>
 
-          {/* Mobile-Only Subtle Progress Strip (Only during active consultation) */}
+          {/* Compact Mobile Context Progress Strip during active consultation */}
           {!isEmptyChat && (
-            <div className="lg:hidden px-3.5 py-1.5 bg-surface/50 border-b border-border-subtle/40 shrink-0 flex items-center justify-between text-xs text-muted font-medium animate-fadeIn">
-              <span className="flex items-center gap-1.5 truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-sage animate-pulse shrink-0" />
-                <span className="font-bold text-primary truncate">{getPhaseDescription()}</span>
+            <div className="lg:hidden px-3.5 py-2 bg-surface-secondary/70 border-b border-border-subtle shrink-0 flex items-center justify-between gap-2 text-xs">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-forest dark:bg-sage shrink-0" />
+                <span className="font-semibold text-primary truncate">{getPhaseDescription()}</span>
               </span>
-              <span className="font-mono text-xs uppercase tracking-wider bg-sage/15 text-sage px-2 py-0.5 rounded-full font-bold shrink-0 ml-2">
+              <span className="font-mono text-xs uppercase tracking-wider bg-forest-subtle text-forest dark:text-sage px-2 py-0.5 rounded-full font-bold shrink-0">
                 {currentPhase}
               </span>
             </div>
           )}
 
-          {/* Sticky Offline / Technical Error Banners */}
+          {/* Offline / Technical Status Banners */}
           {backendOnline === false && (
-            <div className="shrink-0 mx-3 sm:mx-4 mt-2 bg-gold-warm/15 border border-gold-warm/40 rounded-2xl p-2.5 flex items-start gap-2.5 text-xs text-primary animate-fadeIn shadow-xs">
-              <WifiOff className="w-4 h-4 shrink-0 text-gold-warm mt-0.5" />
+            <div className="shrink-0 mx-3 sm:mx-5 mt-2.5 bg-tier-yellow-bg border border-tier-yellow-border rounded-2xl p-3 flex items-start gap-2.5 text-xs text-tier-yellow-text animate-fadeIn">
+              <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <strong className="block font-bold text-gold-warm">
-                  {l('ऑफ़लाइन मोड सक्रिय:', 'Offline Mode Active:')}
-                </strong>
+                <strong className="font-bold block">{l('ऑफ़लाइन मोड सक्रिय:', 'Offline Guidance Active:')}</strong>
                 <span>
-                  {l('सर्वर से संपर्क नहीं हो पा रहा है। यह स्थानीय ऑफ़लाइन प्राथमिक सलाह है।', 'Server unavailable. Providing offline estimated guidance.')}
+                  {l('सर्वर उपलब्ध न होने के कारण स्थानीय प्राथमिक सलाह चल रही है।', 'Server unreachable — using on-device offline triage protocol.')}
                 </span>
               </div>
             </div>
           )}
 
           {error && (
-            <div className="shrink-0 mx-3 sm:mx-4 mt-2 bg-rose-soft/10 border border-rose-soft/30 rounded-2xl p-2.5 flex items-start gap-2 text-xs text-rose-soft animate-fadeIn">
+            <div className="shrink-0 mx-3 sm:mx-5 mt-2.5 bg-tier-red-bg border border-tier-red-border rounded-2xl p-3 flex items-start gap-2.5 text-xs text-tier-red-text animate-fadeIn">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div><strong className="block font-bold">{l('तकनीकी असुविधा:', 'Technical Error:')}</strong>{error}</div>
+              <div>
+                <strong className="font-bold block">{l('तकनीकी असुविधा:', 'Notice:')}</strong>
+                <span>{error}</span>
+              </div>
             </div>
           )}
 
           <FollowUpBanner onEscalate={handleFollowUpEscalation} />
 
-          {/* Scrollable Conversation Stream / Roobinium Launchpad */}
+          {/* Main Scrollable Stage: Consultation Studio Launchpad OR Live Thread */}
           <div
             ref={chatScrollRef}
             onScroll={handleScroll}
             aria-live="polite"
             aria-relevant="additions text"
-            className="flex-1 overflow-y-auto p-3 sm:p-5 min-h-0 relative overscroll-contain"
+            className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 min-h-0 relative overscroll-contain bg-mist/35 bg-topo-pattern"
           >
             {isEmptyChat ? (
-              <div className="flex flex-col justify-between min-h-full py-2 sm:py-4 px-1 sm:px-4 animate-fadeIn">
-                
-                {/* ── TOP HERO HEADER (Roobinium frame_060.png style) ── */}
-                <div className="w-full max-w-xl mx-auto pt-1 sm:pt-4 text-left">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/10 text-xs font-semibold text-sage mb-3 border border-sage/20 shadow-xs">
-                    <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
-                    <span>{l('स्वायत्त क्लिनिकल एआई साथी तैयार', 'Autonomous Clinical AI Agent Active', 'Clinical AI Active')}</span>
+              <div className="max-w-3xl mx-auto py-2 sm:py-4 space-y-6 animate-fadeIn">
+                {/* Editorial Sanctuary Greeting */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle">
+                      <BotanicalSprigAccent className="w-3.5 h-3.5" />
+                      <span>{l('हिमालयी क्लिनिकल व आयुष परामर्श', 'Himalayan Clinical & AYUSH Consult')}</span>
+                    </span>
+                    {knownConditions.length > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-tier-green-bg text-tier-green-text border border-tier-green-border text-xs font-bold">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>{knownConditions.length} {l('सुरक्षा नियम सक्रिय', 'Safety Guards Active')}</span>
+                      </span>
+                    )}
                   </div>
 
-                  <h1 className="font-serif text-xl sm:text-3xl font-bold text-primary tracking-tight leading-tight mb-2">
-                    {l('आज आपकी सेहत कैसी है? क्या तकलीफ है?', 'What health symptoms are you experiencing today?', 'Aaj aapki sehat kaisi hai?')}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-muted leading-relaxed">
+                  <h2 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight leading-snug">
                     {l(
-                      'अपनी समस्या नीचे टेक्स्ट बोर्ड में लिखें, बोलकर बताएं, या एक क्लिक में क्लिनिकल वर्कफ़्लो शुरू करें:',
-                      'Describe your symptoms below, speak naturally, or tap a clinical workflow to begin:'
+                      `नमस्ते${user?.name ? `, ${user.name}` : ''} — आज आपकी सेहत कैसी है?`,
+                      `Hello${user?.name ? `, ${user.name}` : ''} — how are you feeling today?`,
+                      `Namaste${user?.name ? `, ${user.name}` : ''} — aaj aapki sehat kaisi hai?`
+                    )}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-secondary max-w-2xl leading-relaxed">
+                    {l(
+                      'बोलकर अपनी तकलीफ बताएं, दवा पर्चा/चकत्ते की तस्वीर अपलोड करें, या नीचे सामान्य लक्षण चुनें। आपकी स्वास्थ्य स्थिति के अनुसार सुरक्षित आयुष सलाह व आपातकालीन जांच तुरंत मिलेगी।',
+                      'Speak comfortably in your own language, scan a prescription or skin symptom photo, or choose a guided concern below for MTS triage and safety-checked care.'
                     )}
                   </p>
                 </div>
 
-                {/* ── ROOBINIUM HORIZONTAL PROMPT ACTION CARDS RAIL (frame_060.png) ── */}
-                <div className="w-full max-w-xl mx-auto my-3 sm:my-5">
-                  <div className="flex items-center gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar pb-1 px-0.5 snap-x">
-                    {/* Card 1: Fast Triage */}
+                {/* Primary Entry Modes Bento (2 Balanced Equal Cards — Zero Clipping) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="clean-card p-4 sm:p-5 bg-surface border border-border-strong flex flex-col justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-10 h-10 rounded-xl bg-[#9A3F1A] text-white flex items-center justify-center shadow-xs shrink-0">
+                          <Mic className="w-5 h-5" />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowVoiceStudioModal(true)}
+                          className="text-xs font-bold px-2.5 py-1 rounded-lg bg-surface-secondary hover:bg-forest-subtle text-primary border border-border-subtle cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Volume2 className="w-3.5 h-3.5 text-forest dark:text-sage" />
+                          <span>{activeVoiceLabel}</span>
+                        </button>
+                      </div>
+                      <h3 className="font-serif font-bold text-base text-primary pt-1">
+                        {l('बोलकर परामर्श लें (हाथ-मुक्त)', 'Speak Hands-Free Consultation')}
+                      </h3>
+                      <p className="text-xs text-muted leading-relaxed">
+                        {l(
+                          'लिखने की ज़रूरत नहीं। हिंदी, गढ़वाली या अंग्रेजी में बोलें — पसंद का सर्वम या भाषिणी स्वर चुनें।',
+                          'Speak naturally without typing. Customize Sarvam Bulbul or Bhashini Indic voice models.'
+                        )}
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => sendText(isEnglish ? "I have a sudden fever, body fatigue and severe headache" : "मुझे तेज़ बुखार, बदन दर्द और सिर में दर्द (मुंड पीड़) हो रहा है")}
-                      className="clean-card-interactive min-w-[210px] sm:min-w-[230px] p-3 sm:p-3.5 border border-border-subtle text-left shrink-0 snap-start group"
+                      onClick={() => setShowLiveRoom(true)}
+                      className="btn-accent w-full min-h-[46px] rounded-xl text-xs sm:text-sm font-bold cursor-pointer"
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="w-7 h-7 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center text-sm shadow-2xs">
-                          ⚡
+                      <Mic className="w-4 h-4 shrink-0" />
+                      <span>{l('लाइव आवाज़ परामर्श शुरू करें', 'Start Hands-Free Voice')}</span>
+                    </button>
+                  </div>
+
+                  <div className="clean-card p-4 sm:p-5 bg-surface border border-border-subtle flex flex-col justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="w-10 h-10 rounded-xl bg-info-bg text-info-text border border-info-border flex items-center justify-center shrink-0">
+                          <Camera className="w-5 h-5" />
                         </span>
-                        <span className="text-xs font-bold uppercase tracking-wider bg-rose-500/10 text-rose-500 px-2.5 py-0.5 rounded-full">
-                          Fast Triage
+                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-info-bg text-info-text border border-info-border">
+                          {l('मल्टीमॉडल एआई', 'Vision AI')}
                         </span>
                       </div>
-                      <h4 className="font-serif font-bold text-sm sm:text-base text-primary group-hover:text-sage transition-colors truncate">
-                        {l('बुखार व सिर दर्द (Mund Peed)', 'Fever & Severe Headache')}
-                      </h4>
-                      <p className="text-xs text-muted truncate mt-0.5">
-                        {l('तुरंत लाल झंडा व ट्रायज जांच', 'Immediate red-flag & triage assessment')}
+                      <h3 className="font-serif font-bold text-base text-primary pt-1">
+                        {l('दवा पर्ची या लक्षण फोटो स्कैन', 'Scan Medicine Rx or Skin Symptom')}
+                      </h3>
+                      <p className="text-xs text-muted leading-relaxed">
+                        {l(
+                          'दवा की स्ट्रिप, डॉक्टर का पर्चा या त्वचा पर चकत्ते की फोटो से तुरंत सुरक्षित जानकारी पाएं।',
+                          'Upload a prescription strip or skin area photo for safe interaction & self-care analysis.'
+                        )}
                       </p>
-                    </button>
-
-                    {/* Card 2: Ayush Kadha */}
-                    <button
-                      type="button"
-                      onClick={() => sendText(isEnglish ? "Please suggest AYUSH home remedy for dry cough and throat congestion" : "गले में खराश और सूखी खांसी के लिए आयुष प्रमाणित काढ़ा बताएं")}
-                      className="clean-card-interactive min-w-[210px] sm:min-w-[230px] p-3 sm:p-3.5 border border-border-subtle text-left shrink-0 snap-start group"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="w-7 h-7 rounded-xl bg-sage/15 text-sage flex items-center justify-center text-sm shadow-2xs">
-                          🍵
-                        </span>
-                        <span className="text-xs font-bold uppercase tracking-wider bg-sage/10 text-sage px-2.5 py-0.5 rounded-full">
-                          Ayush Care
-                        </span>
-                      </div>
-                      <h4 className="font-serif font-bold text-sm sm:text-base text-primary group-hover:text-sage transition-colors truncate">
-                        {l('खांसी व कफ हेतु आयुष काढ़ा', 'Kadha for Cough & Throat')}
-                      </h4>
-                      <p className="text-xs text-muted truncate mt-0.5">
-                        {l('CCRAS फॉर्म्युलरी आधारित उपचार', 'CCRAS formulary remedies')}
-                      </p>
-                    </button>
-
-                    {/* Card 3: Eye Biomarker */}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setShowVisionModal(true)}
-                      className="clean-card-interactive min-w-[210px] sm:min-w-[230px] p-3 sm:p-3.5 border border-border-subtle text-left shrink-0 snap-start group"
+                      className="btn-secondary w-full min-h-[46px] rounded-xl text-xs sm:text-sm font-bold cursor-pointer"
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="w-7 h-7 rounded-xl bg-gold-warm/15 text-gold-warm flex items-center justify-center text-sm shadow-2xs">
-                          👁️
-                        </span>
-                        <span className="text-xs font-bold uppercase tracking-wider bg-gold-warm/10 text-gold-warm px-2.5 py-0.5 rounded-full">
-                          Edge Vision
-                        </span>
-                      </div>
-                      <h4 className="font-serif font-bold text-sm sm:text-base text-primary group-hover:text-gold-warm transition-colors truncate">
-                        {l('नेत्र बायोमार्कर (एनीमिया)', 'Ocular Anemia & Jaundice')}
-                      </h4>
-                      <p className="text-xs text-muted truncate mt-0.5">
-                        {l('मोबाइल कैमरे से रंगमिति जांच', 'Non-invasive mobile colorimetry')}
-                      </p>
+                      <Camera className="w-4 h-4 shrink-0 text-forest dark:text-sage" />
+                      <span>{l('फोटो / पर्ची अपलोड करें', 'Upload Photo / Rx')}</span>
                     </button>
+                  </div>
+                </div>
 
-                    {/* Card 4: Vedic Calm */}
+                {/* 2x2 Structured Symptom Pathways Grid (No Horizontal Clipping) */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted">
+                      {l('त्वरित नैदानिक मार्ग', 'Guided Clinical Pathways')}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => sendText(isEnglish ? "My blood pressure is fluctuating and I feel anxious" : "मेरा बीपी घट-बढ़ रहा है और घबराहट हो रही है")}
-                      className="clean-card-interactive min-w-[210px] sm:min-w-[230px] p-3 sm:p-3.5 border border-border-subtle text-left shrink-0 snap-start group"
+                      onClick={() =>
+                        sendText(
+                          isEnglish
+                            ? 'I have a sudden fever, body fatigue and severe headache'
+                            : 'मुझे तेज़ बुखार, बदन दर्द और सिर में दर्द (मुंड पीड़) हो रहा है'
+                        )
+                      }
+                      className="clean-card-interactive p-3.5 text-left flex items-start gap-3 cursor-pointer group min-h-[74px]"
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="w-7 h-7 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-sm shadow-2xs">
-                          🧘
-                        </span>
-                        <span className="text-xs font-bold uppercase tracking-wider bg-indigo-500/10 text-indigo-400 px-2.5 py-0.5 rounded-full">
-                          Vedic Calm
-                        </span>
+                      <span className="w-9 h-9 rounded-xl bg-tier-red-bg text-tier-red-text border border-tier-red-border flex items-center justify-center shrink-0">
+                        <AlertCircle className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-serif font-bold text-sm text-primary group-hover:text-forest dark:group-hover:text-sage truncate">
+                            {l('बुखार व सिर दर्द', 'Fever & Headache')}
+                          </h4>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-tier-red-bg text-tier-red-text shrink-0">
+                            Fast Triage
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted mt-0.5 line-clamp-1">
+                          {l('तुरंत लाल झंडा व ट्राइएज मूल्यांकन', 'Immediate red-flag & fever triage')}
+                        </p>
                       </div>
-                      <h4 className="font-serif font-bold text-sm sm:text-base text-primary group-hover:text-sage transition-colors truncate">
-                        {l('बीपी व घबराहट शांति', 'High BP & Anxiety Protocol')}
-                      </h4>
-                      <p className="text-xs text-muted truncate mt-0.5">
-                        {l('भ्रामरी प्राणायाम व शांत ध्वनि', 'Bhramari breathwork audio')}
-                      </p>
                     </button>
-                  </div>
-                </div>
 
-                {/* ── CENTRAL COMPOSER CARD ── */}
-                <div className="w-full max-w-xl mx-auto mt-auto pt-2">
-                  {/* High-visibility Voice Intake CTA for Elderly / Low-literacy Users */}
-                  <button
-                    type="button"
-                    onClick={() => setShowLiveRoom(true)}
-                    className="btn-primary w-full min-h-[52px] text-base sm:text-lg font-bold flex items-center justify-center gap-3 rounded-2xl shadow-md cursor-pointer active:scale-95 mb-3"
-                    title={l('बोलकर परामर्श लें', 'Speak with Dr. Sanjeevani')}
-                  >
-                    <Mic className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
-                    <span>{l('🎙️ बोलकर बताएं (लिखने की ज़रूरत नहीं)', '🎙️ Speak to Dr. Sanjeevani (No typing needed)', '🎙️ Bolkar batayein (Likhnai zaroorat na)')}</span>
-                  </button>
-
-                  <div className="flex items-center gap-3 my-2 text-xs text-muted font-medium">
-                    <span className="flex-1 h-px bg-border-subtle" />
-                    <span>{l('— या नीचे लिखकर बताएं —', '— or type symptoms below —', '— ya neeche likhein —')}</span>
-                    <span className="flex-1 h-px bg-border-subtle" />
-                  </div>
-
-                  <div className="clean-card rounded-2xl p-3.5 sm:p-4 border border-border-subtle shadow-card space-y-3">
-                    {/* Text input area */}
-                    <div className="relative">
-                      <textarea
-                        ref={inputRef}
-                        value={inputText}
-                        onChange={(e) => setInputText(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder={
-                          isListening
-                            ? l('सुन रहा हूँ… कृपया बोलिए 🎙️', 'Listening… speak your symptoms 🎙️')
-                            : l('लक्षण लिखें या बताएं (उदा. मुझे 2 दिन से बुखार व खांसी है)...', 'Ask Dr. Sanjeevani a question or describe your symptoms...')
-                        }
-                        rows={2}
-                        disabled={loading}
-                        className="w-full text-sm sm:text-base bg-transparent text-primary placeholder:text-muted/60 focus:outline-none resize-none leading-relaxed"
-                      />
-                    </div>
-
-                    {/* Bottom Toolbar inside the Text Board Card */}
-                    <div className="flex items-center justify-between pt-2 border-t border-border-subtle">
-                      {/* Left: Camera Scanner */}
-                      <button
-                        type="button"
-                        onClick={() => setShowVisionModal(true)}
-                        disabled={loading}
-                        className="h-10 px-3 rounded-xl bg-surface-secondary border border-border-subtle hover:text-sage text-muted flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-95 text-xs font-semibold"
-                        title={l('दवा पर्ची या त्वचा फोटो स्कैन करें', 'Scan Rx prescription or symptom photo')}
-                      >
-                        <Camera className="w-4 h-4" />
-                        <span className="hidden xs:inline">{l('पर्ची / फोटो', 'Photo / Rx')}</span>
-                      </button>
-
-                      {/* Middle: Starter Symptom Chip Pills Quick Access */}
-                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-[50%]">
-                        {STARTER_SYMPTOM_CHIPS.slice(0, 2).map((chip, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => sendText(chip.text)}
-                            disabled={loading}
-                            className="text-xs px-3 py-1.5 rounded-lg bg-surface-secondary border border-border-subtle text-muted hover:text-primary transition-all font-semibold whitespace-nowrap truncate cursor-pointer active:scale-95"
-                          >
-                            {chip.label.split(' ')[1] || chip.label}
-                          </button>
-                        ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendText(
+                          isEnglish
+                            ? 'Please suggest AYUSH home remedy for dry cough and throat congestion'
+                            : 'गले में खराश और सूखी खांसी के लिए आयुष प्रमाणित काढ़ा बताएं'
+                        )
+                      }
+                      className="clean-card-interactive p-3.5 text-left flex items-start gap-3 cursor-pointer group min-h-[74px]"
+                    >
+                      <span className="w-9 h-9 rounded-xl bg-tier-green-bg text-tier-green-text border border-tier-green-border flex items-center justify-center shrink-0">
+                        <Leaf className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-serif font-bold text-sm text-primary group-hover:text-forest dark:group-hover:text-sage truncate">
+                            {l('खांसी व गले हेतु काढ़ा', 'Cough & Throat Care')}
+                          </h4>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-tier-green-bg text-tier-green-text shrink-0">
+                            Ayush Care
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted mt-0.5 line-clamp-1">
+                          {l('CCRAS फॉर्म्युलरी आधारित घरेलू उपचार', 'CCRAS verified herbal remedies')}
+                        </p>
                       </div>
+                    </button>
 
-                      {/* Right: Mic / Send Action Button */}
-                      {inputText.trim() ? (
-                        <button
-                          type="button"
-                          onClick={handleSend}
-                          disabled={loading}
-                          className="h-10 px-4 rounded-xl bg-sage hover:bg-sage-deep text-white flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 shrink-0 font-bold text-xs"
-                          aria-label="Send"
-                        >
-                          {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <><Send className="w-4 h-4" /> <span>{l('भेजें', 'Send')}</span></>}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setShowLiveRoom(true)}
-                          className="h-10 px-3.5 rounded-xl bg-sage hover:bg-sage-deep text-white flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 shrink-0 font-bold text-xs"
-                          aria-label="Start Voice Agent"
-                          title={l('लाइव आवाज़ शुरू करें', 'Start Live Voice Agent')}
-                        >
-                          <Mic className="w-4 h-4" />
-                          <span>{l('बोलें', 'Speak')}</span>
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendText(
+                          isEnglish
+                            ? 'My blood pressure is fluctuating and I feel anxious'
+                            : 'मेरा बीपी घट-बढ़ रहा है और घबराहट हो रही है'
+                        )
+                      }
+                      className="clean-card-interactive p-3.5 text-left flex items-start gap-3 cursor-pointer group min-h-[74px]"
+                    >
+                      <span className="w-9 h-9 rounded-xl bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border flex items-center justify-center shrink-0">
+                        <HeartPulse className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-serif font-bold text-sm text-primary group-hover:text-forest dark:group-hover:text-sage truncate">
+                            {l('बीपी व घबराहट शांति', 'BP & Anxiety Support')}
+                          </h4>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-tier-yellow-bg text-tier-yellow-text shrink-0">
+                            BP & Calm
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted mt-0.5 line-clamp-1">
+                          {l('रक्तचाप सुरक्षा व भ्रामरी शांत सलाह', 'Calming pranayama & BP guidance')}
+                        </p>
+                      </div>
+                    </button>
+
+                    <Link
+                      to="/mitra/screen"
+                      className="clean-card-interactive p-3.5 text-left flex items-start gap-3 group min-h-[74px]"
+                    >
+                      <span className="w-9 h-9 rounded-xl bg-info-bg text-info-text border border-info-border flex items-center justify-center shrink-0">
+                        <Eye className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-serif font-bold text-sm text-primary group-hover:text-forest dark:group-hover:text-sage truncate">
+                            {l('नेत्र एनीमिया व पीलिया जांच', 'Eye Anemia & Jaundice Scan')}
+                          </h4>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-info-bg text-info-text shrink-0">
+                            OpenCV AI
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted mt-0.5 line-clamp-1">
+                          {l('बिना सुई के पलक-स्कैन द्वारा प्रारंभिक जांच', 'Non-invasive ocular biomarker scan')}
+                        </p>
+                      </div>
+                    </Link>
                   </div>
                 </div>
 
+                {/* Common Symptom Tap Chips */}
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted">
+                    {l('एक क्लिक में लक्षण चुनें:', 'Tap a common symptom:')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {getQuickSymptoms(lang).map((sym, sIdx) => (
+                      <button
+                        key={sIdx}
+                        type="button"
+                        onClick={() => sendText(sym.value)}
+                        disabled={loading}
+                        className="min-h-[42px] px-3.5 py-2 rounded-xl bg-surface border border-border-subtle hover:border-forest text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      >
+                        <span>{sym.emoji}</span>
+                        <span>{sym.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
-              <div
-                className="max-w-3xl mx-auto w-full space-y-4 pb-14 sm:pb-20"
-                aria-live="polite"
-                aria-relevant="additions text"
-              >
+              <div className="max-w-3xl mx-auto w-full space-y-4 pb-6">
                 {messages.map((msg, idx) => (
                   <MessageBubble
                     key={idx}
@@ -1410,6 +1679,8 @@ export default function Chat() {
                     conversationId={conversationIdRef.current}
                     turnIndex={idx}
                     patientMember={currentFamilyMember}
+                    voiceEngineLabel={activeVoiceLabel}
+                    onOpenVoiceStudio={() => setShowVoiceStudioModal(true)}
                     isSpeaking={speakingMsgIdx === idx}
                     isDownloading={downloadingIdx?.startsWith(`${idx}-`)}
                     downloadingFormat={downloadingIdx?.replace(`${idx}-`, '')}
@@ -1434,253 +1705,171 @@ export default function Chat() {
                     onOpenJanAushadhi={() => setShowJanAushadhiModal(true)}
                   />
                 ))}
-                {loading && <div className="py-1"><CalmLoader /></div>}
+                {loading && (
+                  <div className="py-2">
+                    <CalmLoader />
+                  </div>
+                )}
                 <div ref={chatEndRef} />
               </div>
             )}
           </div>
 
-          {/* Active Chat Thread Composer Bar (Docked solidly at the bottom when conversation is active) */}
-          {!isEmptyChat && (
-            <div className="shrink-0 p-2.5 sm:p-3.5 bg-surface/95 border-t border-border-subtle backdrop-blur-xl shadow-lg space-y-2 z-10">
-              {/* Contextual Quick-Reply Chip Rail */}
-              {contextualQuickReplies.length > 0 && (
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar animate-fadeIn max-w-3xl mx-auto">
-                  <span className="text-xs font-bold text-muted uppercase tracking-wider shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-secondary border border-border-subtle">
-                    <Sparkles className="w-3.5 h-3.5 text-forest" />
-                    <span>{l('त्वरित उत्तर:', 'Quick Reply:', 'Jaldi Jawab:')}</span>
-                  </span>
-                  {contextualQuickReplies.map((pill, pIdx) => (
-                    <button
-                      key={pIdx}
-                      type="button"
-                      onClick={() => sendText(pill)}
-                      disabled={loading}
-                      className="touch-target min-h-[48px] shrink-0 text-xs sm:text-sm px-4 py-2.5 rounded-full bg-forest-subtle hover:bg-forest-light/30 text-forest border border-forest/30 transition-all font-semibold cursor-pointer shadow-xs active:scale-95 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-forest"
-                    >
-                      {pill}
-                    </button>
-                  ))}
-                </div>
-              )}
+          {/* Grounded Unified Multimodal Composer (Active both on Launchpad and Thread) */}
+          <div className="shrink-0 px-3 sm:px-5 py-2.5 sm:py-3 bg-surface border-t border-border-subtle z-10 space-y-2">
+            {/* Contextual Ada-Style Quick Replies during Consultation */}
+            {!isEmptyChat && contextualQuickReplies.length > 0 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar max-w-3xl mx-auto">
+                <span className="text-xs font-bold text-muted uppercase tracking-wider shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-subtle">
+                  <Sparkles className="w-3 h-3 text-forest dark:text-sage" />
+                  <span>{l('त्वरित उत्तर:', 'Quick Reply:')}</span>
+                </span>
+                {contextualQuickReplies.map((pill, pIdx) => (
+                  <button
+                    key={pIdx}
+                    type="button"
+                    onClick={() => sendText(pill)}
+                    disabled={loading}
+                    className="min-h-[44px] shrink-0 text-xs sm:text-sm px-4 py-2 rounded-full bg-forest-subtle hover:opacity-90 text-forest dark:text-sage border border-forest/25 dark:border-sage/35 transition-all font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {pill}
+                  </button>
+                ))}
+              </div>
+            )}
 
-              {/* Anchored Input Capsule (Clean, Non-floating, zero-obstruction) */}
-              <div className="max-w-3xl mx-auto">
-                <form onSubmit={handleSend} className="relative flex items-center gap-2 p-1.5 rounded-2xl bg-surface-secondary border border-border-subtle focus-within:ring-2 focus-within:ring-forest/40 focus-within:border-forest transition-all">
-                  {/* Voice Input Mic */}
+            <form
+              onSubmit={handleSend}
+              className="max-w-3xl mx-auto rounded-2xl bg-surface-secondary/75 border border-border-strong focus-within:border-forest focus-within:ring-2 focus-within:ring-forest/20 p-2 sm:p-2.5 transition-all space-y-2"
+            >
+              <textarea
+                ref={inputRef}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                aria-label={l('स्वास्थ्य लक्षण या प्रश्न लिखें', 'Describe symptoms or ask Dr. Sanjeevani')}
+                placeholder={
+                  isListening
+                    ? l('सुन रहा हूँ… कृपया अपने लक्षण बोलें', 'Listening… please speak your symptoms')
+                    : l(
+                        'लक्षण लिखें या माइक दबाकर बोलें (उदा. 2 दिन से हल्का बुखार व गले में खराश है)...',
+                        'Describe symptoms or tap Speak (e.g., mild fever & cough since 2 days)...'
+                      )
+                }
+                rows={1}
+                disabled={loading}
+                className="w-full px-2 py-1.5 text-sm sm:text-base bg-transparent text-primary placeholder:text-muted focus:outline-none resize-none leading-relaxed font-medium"
+              />
+
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border-subtle">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
                     onClick={toggleListening}
-                    className={`h-11 px-3.5 sm:px-4 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer min-w-[48px] ${isListening
-                      ? 'bg-emergency text-white font-bold animate-pulse'
-                      : 'bg-forest text-white hover:bg-forest-light'
-                      }`}
-                    aria-label="Voice input"
-                    title={isListening ? l('सुनना बंद करें', 'Stop listening') : l('बोलकर बताएं', 'Speak symptoms')}
+                    className={`min-h-[42px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer text-xs font-bold ${
+                      isListening
+                        ? 'bg-[#B42824] text-white animate-pulse'
+                        : 'bg-forest text-white hover:bg-forest-hover'
+                    }`}
+                    title={isListening ? l('सुनना बंद करें', 'Stop listening') : l('बोलकर लक्षण दर्ज करें', 'Dictate symptoms')}
                   >
                     {isListening ? (
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-1 h-3.5 bg-white rounded-full animate-wave-1" />
-                        <span className="w-1 h-5 bg-white rounded-full animate-wave-2" />
-                        <span className="w-1 h-3 bg-white rounded-full animate-wave-3" />
-                        <span className="text-xs font-bold">{l('सुन रहे हैं...', 'Listening...')}</span>
-                      </div>
+                      <>
+                        <span className="w-2 h-2 bg-white rounded-full animate-ping" />
+                        <span>{l('सुन रहे हैं...', 'Listening...')}</span>
+                      </>
                     ) : (
                       <>
-                        <Mic className="w-4 h-4" />
-                        <span className="text-xs font-bold hidden xs:inline">{l('बोलें', 'Speak')}</span>
+                        <Mic className="w-4 h-4 shrink-0" />
+                        <span>{l('बोलें', 'Speak')}</span>
                       </>
                     )}
                   </button>
 
-                  {/* Multimodal Camera Vision Scanner */}
                   <button
                     type="button"
                     onClick={() => setShowVisionModal(true)}
                     disabled={loading}
-                    className="h-11 w-11 rounded-xl border border-border-subtle bg-surface text-muted hover:text-forest flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
-                    title={l('दवा पर्ची या लक्षण फोटो स्कैन करें', 'Scan Rx, medicine strip or symptom photo')}
+                    className="min-h-[42px] px-3 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
+                    title={l('दवा पर्ची या त्वचा फोटो स्कैन करें', 'Scan Rx or rash photo')}
                   >
-                    <Camera className="w-4 h-4" />
+                    <Camera className="w-4 h-4 shrink-0 text-forest dark:text-sage" />
+                    <span className="hidden xs:inline">{l('फोटो / पर्ची', 'Photo / Rx')}</span>
                   </button>
 
-                  {/* Text Input */}
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    name="chatInput"
-                    autoComplete="off"
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder={isListening ? l('सुन रहा हूँ… 🎙️', 'Listening… 🎙️') : l('लक्षण लिखें या बोलें...', 'Type or speak symptoms...')}
-                    disabled={loading}
-                    className="flex-1 py-2 px-3 text-sm sm:text-base bg-transparent text-primary placeholder:text-muted/70 focus:outline-none transition-all font-medium"
-                  />
-
-                  {/* Send Button */}
                   <button
-                    type="submit"
-                    disabled={!inputText.trim() || loading}
-                    className="h-11 px-3.5 sm:px-4 rounded-xl bg-forest hover:bg-forest-light text-white flex items-center justify-center gap-1.5 transition-all disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer active:scale-95 shrink-0 font-bold text-xs"
-                    aria-label="Send"
+                    type="button"
+                    onClick={() => setShowVoiceStudioModal(true)}
+                    className="min-h-[42px] px-2.5 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
+                    title={l('सर्वम / भाषिणी ऑडियो मॉडल बदलें', 'Select Sarvam or Bhashini audio model')}
                   >
-                    {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <><Send className="w-4 h-4" /><span className="hidden sm:inline">{l('भेजें', 'Send')}</span></>}
+                    <AudioWaveform className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
+                    <span className="hidden md:inline truncate max-w-[140px]">{activeVoiceLabel}</span>
                   </button>
-                </form>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!inputText.trim() || loading}
+                  className="btn-primary min-h-[42px] px-4 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-xs sm:text-sm"
+                >
+                  {loading ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4 shrink-0" />
+                      <span>{l('भेजें', 'Send')}</span>
+                    </>
+                  )}
+                </button>
               </div>
-            </div>
-          )}
+            </form>
+          </div>
         </div>
 
         {/* ════════════════════════════════════════════════════════
-            RIGHT CLINICAL CONTEXT SIDEBAR (Desktop Only)
+            RIGHT CLINICAL CONTEXT RAIL (Desktop >= lg, 4 Cols)
             ════════════════════════════════════════════════════ */}
-        <div className="hidden lg:flex lg:col-span-4 xl:col-span-3 flex-col gap-4 h-full overflow-y-auto no-scrollbar">
-          {/* Card 1 — Consultation Stage */}
-          <div className="bg-surface rounded-2xl p-5 border border-border-subtle shadow-card space-y-3.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-success" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-warning" />
-                </div>
-                <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5 ml-1">
-                  <Stethoscope className="w-4 h-4 text-sage" />
-                  <span>{l('परामर्श प्रगति', 'Consultation Progress', 'Consultation Progress')}</span>
-                </h3>
-              </div>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage-light text-sage border border-sage/20 uppercase tracking-wider">
-                {currentPhase}
-              </span>
-            </div>
-
-            <PhaseProgress
-              currentPhase={currentPhase}
-              turnCount={messages.length}
-              symptomProfile={latestSymptomProfile}
-            />
-
-            <p className="text-xs text-muted leading-relaxed bg-surface-secondary p-3 rounded-xl border border-border-subtle">
-              {getPhaseDescription()}
-            </p>
-          </div>
-
-          {/* Card 2 — Patient Health Profile & Comorbidities */}
-          <div className="bg-surface rounded-2xl p-5 border border-border-subtle shadow-card space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
-                <HeartPulse className="w-4 h-4 text-rose-soft" />
-                <span>{l('स्वास्थ्य प्रोफ़ाइल व सुरक्षा', 'Health Profile & Safeguards', 'Health Profile')}</span>
-              </h3>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-muted">
-                {knownConditions.length} {l('सक्रिय', 'Active')}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {getComorbidityOptions(l).map((opt) => {
-                const on = knownConditions.includes(opt.value);
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => toggleCondition(opt.value)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all text-xs border cursor-pointer ${on
-                      ? 'bg-sage text-white border-sage font-bold shadow-2xs'
-                      : 'bg-surface-secondary text-muted hover:text-primary border-border-subtle'
-                      }`}
-                  >
-                    <span>{opt.icon}</span>
-                    <span>{on ? '✓ ' : ''}{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <p className="text-xs text-muted leading-relaxed bg-surface-secondary p-3 rounded-xl border border-border-subtle flex items-start gap-1.5">
-              <Leaf className="w-3.5 h-3.5 text-sage shrink-0 mt-0.5" />
-              <span>
-                {l(
-                  'सक्रिय स्थितियां नेटवर्क-एक्स सुरक्षा ग्राफ द्वारा अनुचित जड़ी-बूटियों को स्वतः हटा देती हैं।',
-                  'Active conditions automatically filter out contraindicated herbs via the NetworkX Safety Graph.',
-                  'Active conditions automatically filter out contraindicated remedies.'
-                )}
-              </span>
-            </p>
-          </div>
-
-          {/* Card 3 — Quick Clinical Tools */}
-          <div className="bg-surface rounded-2xl p-5 border border-border-subtle shadow-card mt-auto space-y-3.5">
-            <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
-              <Sparkles className="w-3 h-3 text-gold-warm" />
-              <span>{l('त्वरित नैदानिक साधन', 'Quick Clinical Tools', 'Quick Tools')}</span>
-            </h3>
-
-            {/* Direct shortcut to Eye Biomarker Scan */}
-            <Link
-              to="/mitra/screen"
-              className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary hover:bg-surface text-primary border border-border-subtle hover:border-border-strong transition-all text-xs font-semibold group shadow-2xs"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-surface text-gold-warm border border-border-subtle flex items-center justify-center shrink-0">
-                  <Eye className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="font-bold">{l('नेत्र बायोमार्कर जांच', 'Eye Biomarker Scan', 'Aankh Jaanch')}</div>
-                  <div className="text-xs text-muted">{l('रक्तहीन एनीमिया परीक्षण', 'Ocular anemia & jaundice scan')}</div>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-muted group-hover:text-sage group-hover:translate-x-1 transition-all" />
-            </Link>
-
-            {/* Emergency Helpline Buttons */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <a
-                href="tel:108"
-                className="btn-emergency text-xs py-2 px-3 rounded-xl"
-                title="108 Emergency Ambulance"
-              >
-                <PhoneCall className="w-3.5 h-3.5" />
-                <span>108 SOS</span>
-              </a>
-              <a
-                href="tel:104"
-                className="btn-secondary text-xs py-2 px-3 rounded-xl"
-                title="104 National Health Helpline"
-              >
-                <span>104 Health</span>
-              </a>
-            </div>
-
-            {/* Recent Sessions Quick Switcher */}
-            {sessions.length > 0 && (
-              <div className="pt-2 border-t border-border-subtle">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted mb-2 flex items-center justify-between">
-                  <span>{l('इतिहास', 'History', 'Itihas')}</span>
-                  <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-surface-secondary border border-border-subtle">{sessions.length} records</span>
-                </p>
-                <div className="space-y-1 max-h-24 overflow-y-auto no-scrollbar">
-                  {sessions.slice(0, 3).map((s) => (
-                    <button
-                      key={s.conversationId}
-                      type="button"
-                      onClick={() => handleSelectSession(s)}
-                      className="w-full text-left p-2 rounded-lg hover:bg-surface-secondary text-xs truncate flex items-center gap-2 cursor-pointer text-muted hover:text-primary transition-colors"
-                    >
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${s.tier === 'Red' ? 'bg-rose-soft' : s.tier === 'Yellow' ? 'bg-gold-warm' : 'bg-sage'}`} />
-                      <span className="truncate flex-1 font-medium">{s.summary || 'Consultation'}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
+        <aside
+          aria-label={l('मरीज व नैदानिक संदर्भ', 'Patient & Clinical Context')}
+          className="hidden lg:block lg:col-span-4 h-full overflow-y-auto no-scrollbar pr-0.5"
+        >
+          {renderClinicalContextCards()}
+        </aside>
       </div>
 
-      {/* Session History Swipe-in Drawer */}
+      {/* Mobile & Tablet Clinical Dossier Bottom Drawer */}
+      <Drawer open={mobileContextOpen} onOpenChange={setMobileContextOpen}>
+        <DrawerContent side="bottom" className="max-h-[85dvh] overflow-y-auto">
+          <DrawerHeader>
+            <DrawerTitle>{l('मरीज प्रोफ़ाइल, सुरक्षा व ऑडियो मॉडल', 'Patient Profile, Safeguards & Audio')}</DrawerTitle>
+            <DrawerDescription>
+              {l('परामर्श सदस्य चुनें, स्वास्थ्य स्थिति अपडेट करें या ऑडियो मॉडल बदलें।', 'Switch patient profile, toggle safety conditions, or select Sarvam/Bhashini audio models.')}
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="pt-2 pb-4">
+            {renderClinicalContextCards()}
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Audio Engine & Model Studio Modal (Sarvam AI vs Bhashini AI Full Customization) */}
+      <Dialog open={showVoiceStudioModal} onOpenChange={setShowVoiceStudioModal}>
+        <DialogContent className="block max-w-3xl w-[95vw] max-h-[88dvh] overflow-y-auto p-5 sm:p-6">
+          <DialogHeader className="pb-2">
+            <DialogTitle>{l('ऑडियो इंजन व वाणी मॉडल स्टूडियो', 'Voice Engine & Audio Model Studio')}</DialogTitle>
+            <DialogDescription>
+              {l(
+                'परामर्श सुनने के लिए अपनी सुविधा अनुसार सर्वम AI या भाषिणी AI मॉडल व आवाज़ चुनें और लाइव परीक्षण करें।',
+                'Switch smoothly between Sarvam Bulbul HD voices and Bhashini national models with live audio preview.'
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <VoiceProviderSwitcher mode="settings-card" defaultExpanded={true} />
+        </DialogContent>
+      </Dialog>
+
+      {/* Session History Drawer */}
       <SessionHistoryDrawer
         open={showHistoryDrawer}
         onClose={() => setShowHistoryDrawer(false)}
@@ -1690,7 +1879,7 @@ export default function Chat() {
         }}
       />
 
-      {/* Audio Voice Privacy Consent Modal */}
+      {/* Audio Privacy Consent Modal */}
       <AudioConsentModal
         isOpen={showConsentModal}
         onConsent={handleConsentGranted}
@@ -1718,29 +1907,29 @@ export default function Chat() {
       {/* Live Hands-Free Voice Consultation Room */}
       {showLiveRoom && <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />}
 
-      {/* Jan Aushadhi Generic Medicine Estimator Modal */}
-      {showJanAushadhiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto bg-surface rounded-3xl p-4 sm:p-6 border border-border-subtle shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-              <div className="flex items-center gap-2">
-                <Pill className="w-5 h-5 text-forest" />
-                <h3 className="font-serif font-bold text-base sm:text-lg text-primary">
-                  {l('जन औषधि केंद्र - सस्ती जेनेरिक दवा विकल्प', 'Jan Aushadhi Generic Alternatives & Prices', 'Jan Aushadhi Generic Dawa Rates')}
-                </h3>
+      {/* Accessible Jan Aushadhi Generic Medicine Estimator Dialog */}
+      <Dialog open={showJanAushadhiModal} onOpenChange={setShowJanAushadhiModal}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+          <DialogHeader className="pb-3 border-b border-border-subtle">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-forest-subtle text-forest dark:text-sage flex items-center justify-center shrink-0">
+                <Pill className="w-4 h-4" />
               </div>
-              <button
-                type="button"
-                onClick={() => setShowJanAushadhiModal(false)}
-                className="p-1.5 rounded-xl hover:bg-surface-secondary text-muted transition-colors cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div>
+                <DialogTitle>
+                  {l('जन औषधि केंद्र — सस्ती जेनेरिक दवा विकल्प', 'Jan Aushadhi Generic Medicine Finder')}
+                </DialogTitle>
+                <DialogDescription>
+                  {l('ब्रांडेड बनाम जन औषधि जेनेरिक दवाओं के अनुमानित मूल्य की तुलना करें।', 'Compare branded medicines with Jan Aushadhi affordable generic pricing.')}
+                </DialogDescription>
+              </div>
             </div>
+          </DialogHeader>
+          <div className="pt-2">
             <JanAushadhiCard />
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* In-app Deletion Confirmation Modal */}
       <ConfirmModal
@@ -1757,12 +1946,14 @@ export default function Chat() {
   );
 }
 
-/* ── MessageBubble ─────────────────────────────────────────────────────── */
+/* ── Editorial Consultation Message Bubble / Clinical Outcome Card ─────────── */
 function MessageBubble({
   msg,
   conversationId,
   turnIndex,
   patientMember = null,
+  voiceEngineLabel = '',
+  onOpenVoiceStudio,
   onReadAloud,
   isSpeaking,
   onStopSpeaking,
@@ -1780,22 +1971,42 @@ function MessageBubble({
   onShowReferralQR,
   onOpenJanAushadhi,
 }) {
-  const { l, isHindi } = useLanguage();
+  const { l } = useLanguage();
+  const { reducedMotion } = useTheme();
+  const [feedback, setFeedback] = useState(null);
+
+  const isUser = msg.sender === 'user' || msg.role === 'user';
+  const shouldStream = !isUser && isLatestBot && !msg.is_offline_fallback && !msg.isLiveStreaming;
+  const { displayText, isStreaming, skipToEnd } = useTypewriter(
+    msg.text || '',
+    shouldStream,
+    16,
+    3
+  );
+  const visibleText = shouldStream ? displayText : msg.text;
+
+  const handleToggleTTS = () => {
+    if (isSpeaking) {
+      onStopSpeaking?.();
+    } else {
+      onReadAloud?.();
+    }
+  };
 
   const formatShareSummary = () => {
     const patientName = patientMember?.name || 'Self';
     const patientAge = patientMember?.age ? ` (${patientMember.age}y)` : '';
     const condition = msg.consultation_summary?.condition || msg.text?.slice(0, 50) || 'Health Consultation';
     const tier = msg.tier || 'Green';
-    const remedies = msg.remedies?.map(r => `• *${r.remedy_name}*: ${r.remedy_text}`).join('\n') || '';
+    const remedies = msg.remedies?.map((r) => `• *${r.remedy_name}*: ${r.remedy_text}`).join('\n') || '';
 
     let pathyaText = '';
     if (msg.consultation_summary?.pathya?.length) {
-      pathyaText = `\n\n🥗 *Pathya (क्या खाएं / Foods to eat):*\n` + msg.consultation_summary.pathya.map(p => `• ${p}`).join('\n');
+      pathyaText = `\n\n🥗 *Pathya (क्या खाएं / Foods to eat):*\n` + msg.consultation_summary.pathya.map((p) => `• ${p}`).join('\n');
     }
     let apathyaText = '';
     if (msg.consultation_summary?.apathya?.length) {
-      apathyaText = `\n\n🚫 *Apathya (परहेज़ करें / To avoid):*\n` + msg.consultation_summary.apathya.map(a => `• ${a}`).join('\n');
+      apathyaText = `\n\n🚫 *Apathya (परहेज़ करें / To avoid):*\n` + msg.consultation_summary.apathya.map((a) => `• ${a}`).join('\n');
     }
 
     return `🌿 *Sanjeevani Health Consultation Summary*\n👤 Patient: ${patientName}${patientAge}\n🩺 *Condition:* ${condition} (${tier} Tier)\n\n🍵 *Recommended Home Remedy:*\n${remedies}${pathyaText}${apathyaText}\n\n⚠️ *Emergency Helpline:* 108 | Health Advice: 104\n_Note: This is preliminary AYUSH clinical triage guidance._`;
@@ -1810,153 +2021,160 @@ function MessageBubble({
     const text = formatShareSummary();
     window.location.href = `sms:?body=${encodeURIComponent(text)}`;
   };
-  const isUser = msg.sender === 'user' || msg.role === 'user';
-  // Typewriter streaming: only the latest bot message animates if not already streamed live
-  const shouldStream = !isUser && isLatestBot && !msg.is_offline_fallback && !msg.isLiveStreaming;
-  const { displayText, isStreaming, skipToEnd } = useTypewriter(
-    msg.text || '',
-    shouldStream,
-    16,  // speed: 16ms per tick
-    3    // chunkSize: 3 chars per tick (~185 chars/sec)
-  );
-  const visibleText = shouldStream ? displayText : msg.text;
-  const [feedback, setFeedback] = useState(null);
 
-  const handleToggleTTS = () => {
-    if (isSpeaking) {
-      onStopSpeaking?.();
-    } else {
-      onReadAloud?.();
-    }
-  };
-
-  const { reducedMotion } = useTheme();
+  const tierBorderAccent =
+    msg.tier === 'Red'
+      ? 'border-l-4 border-l-[#B42824]'
+      : msg.tier === 'Yellow'
+      ? 'border-l-4 border-l-[#C97A24]'
+      : 'border-l-4 border-l-[#1E6B47]';
 
   return (
     <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 12, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-      className={`flex gap-2 sm:gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+      initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+      className={`flex gap-2.5 sm:gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
     >
       {!isUser && (
-        <div className="shrink-0 mt-0.5">
-          <div className="hidden sm:block"><SanjeevaniOrb state={isSpeaking ? 'speaking' : (isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle')} size={30} /></div>
-          <div className="sm:hidden"><SanjeevaniOrb state={isSpeaking ? 'speaking' : (isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle')} size={24} /></div>
+        <div className="shrink-0 mt-1">
+          <div className="hidden sm:block">
+            <SanjeevaniOrb
+              state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
+              size={30}
+            />
+          </div>
+          <div className="sm:hidden">
+            <SanjeevaniOrb
+              state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
+              size={24}
+            />
+          </div>
         </div>
       )}
-      <div className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 sm:px-5 py-3.5 text-xs sm:text-sm leading-relaxed ${isUser
-        ? 'bg-sage text-white user-msg-bubble shadow-2xs rounded-tr-xs'
-        : msg.tier === 'Red'
-          ? 'bg-surface text-primary rounded-tl-xs border-2 border-rose-soft shadow-card'
-          : 'bg-surface text-primary rounded-tl-xs border border-border-subtle shadow-card'
-        }`}>
-        {isUser && (
-          <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-white/20 pb-1 text-white">
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/20 text-white font-bold text-xs sm:text-xs font-mono tracking-wide">
-              <span>👤 {patientMember?.name || l('आप (स्वयं)', 'You (Self)')}</span>
-            </div>
+
+      <div
+        className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-4 sm:px-5 py-3.5 text-xs sm:text-sm leading-relaxed ${
+          isUser
+            ? 'bg-forest text-white shadow-card rounded-tr-xs'
+            : `bg-surface text-primary rounded-tl-xs border border-border-subtle shadow-card ${tierBorderAccent}`
+        }`}
+      >
+        {isUser ? (
+          <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-white/20 pb-1.5 text-white">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/15 font-bold text-xs">
+              <User className="w-3 h-3 shrink-0" />
+              <span>{patientMember?.name || l('आप (स्वयं)', 'You (Self)')}</span>
+            </span>
             {msg.timestamp && (
               <span className="text-xs text-white/80 font-mono">
                 {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
           </div>
-        )}
-        {!isUser && (
-          <div className={`mb-2.5 flex items-center justify-between gap-2 border-b ${msg.tier === 'Red' ? 'border-rose-soft/30' : 'border-border-subtle'} pb-2`}>
+        ) : (
+          <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 border-b ${msg.tier === 'Red' ? 'border-tier-red-border' : 'border-border-subtle'} pb-2.5`}>
             {msg.tier === 'Red' ? (
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-soft text-white font-extrabold text-xs shadow-2xs">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B42824] text-white font-bold text-xs">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{l('आपातकालीन चेतावनी (108)', 'EMERGENCY ALERT (108)')}</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sage-light">
-                  <span className="w-2 h-2 rounded-full bg-sage" />
-                  <span className="text-xs sm:text-xs font-bold text-sage dark:text-booti-glow uppercase tracking-wider font-mono">
-                    Agent Dr. Sanjeevani
-                  </span>
-                </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle">
+                  <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage" />
+                  <span>{l('डॉ. संजीवनी', 'Dr. Sanjeevani')}</span>
+                </span>
                 {(msg.tier === 'Yellow' || msg.remedies?.length > 0 || msg.phase === 'CONCLUDED') && (
-                  <TierBadge tier={msg.tier} />
+                  <TierBadge tier={msg.tier} size="sm" />
                 )}
               </div>
             )}
-            {isSpeaking ? (
+
+            <div className="flex items-center gap-1.5">
+              {onOpenVoiceStudio && (
+                <button
+                  type="button"
+                  onClick={onOpenVoiceStudio}
+                  className="min-h-[34px] px-2.5 py-1 rounded-full bg-surface-secondary hover:bg-forest-subtle text-secondary hover:text-primary border border-border-subtle text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  title={l('सर्वम या भाषिणी आवाज़ बदलें', 'Switch Sarvam / Bhashini voice')}
+                >
+                  <AudioWaveform className="w-3 h-3 text-forest dark:text-sage" />
+                  <span className="hidden xs:inline truncate max-w-[100px]">{voiceEngineLabel}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleToggleTTS}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold border border-amber-500/40 transition-all cursor-pointer shadow-xs active:scale-95"
-                title={l('आवाज़ रोकें', 'Stop voice playback')}
+                className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
+                  isSpeaking
+                    ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
+                    : 'bg-forest-subtle hover:opacity-90 text-forest dark:text-sage border-forest/20 dark:border-sage/30'
+                }`}
+                title={isSpeaking ? l('आवाज़ रोकें', 'Stop playback') : l('आवाज़ में सुनें', 'Listen aloud')}
               >
-                <div className="flex items-center gap-0.5 h-3">
-                  <span className="w-0.5 h-1.5 bg-amber-500 rounded-full animate-wave-1" />
-                  <span className="w-0.5 h-3 bg-amber-500 rounded-full animate-wave-2" />
-                  <span className="w-0.5 h-2 bg-amber-500 rounded-full animate-wave-3" />
-                </div>
-                <VolumeX className="w-3 h-3 text-amber-500 ml-0.5" />
-                <span>{l('⏹️ Rokein', '⏹️ Stop')}</span>
+                {isSpeaking ? (
+                  <>
+                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                    <span>{l('रोकें', 'Stop')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{l('सुनें', 'Listen')}</span>
+                  </>
+                )}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleToggleTTS}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/15 hover:bg-sage/25 text-sage dark:text-booti-glow text-xs font-bold border border-sage/30 transition-all cursor-pointer shadow-xs active:scale-95"
-                aria-label="Read aloud"
-                title={l('आवाज़ में सुनें', 'Listen aloud')}
-              >
-                <Volume2 className="w-3 h-3 text-sage" />
-                <span>{l('🔊 Suniye', '🔊 Listen')}</span>
-              </button>
-            )}
+            </div>
           </div>
         )}
+
         {!isUser && msg.is_offline_fallback && (
-          <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 shadow-2xs">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <span>{l('ऑफ़लाइन उत्तर (अपुष्ट)', 'Answered offline (unconfirmed)')}</span>
+          <div className="mb-3 px-3 py-1.5 rounded-xl bg-tier-yellow-bg border border-tier-yellow-border text-tier-yellow-text text-xs font-bold flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{l('ऑफ़लाइन उत्तर (अपुष्ट)', 'Offline preliminary guidance')}</span>
           </div>
         )}
+
         <div className="leading-relaxed text-xs sm:text-sm">
           {msg.image && (
-            <div className="mb-2 max-w-xs rounded-xl overflow-hidden border border-black/10 dark:border-gray-700 shadow-xs">
-              <img src={msg.image} alt="Medical scan" className="w-full max-h-56 object-cover" />
+            <div className="mb-2.5 max-w-xs rounded-xl overflow-hidden border border-border-subtle shadow-xs">
+              <img src={msg.image} alt="Medical upload" className="w-full max-h-56 object-cover" />
             </div>
           )}
+
           {isUser ? (
-            <p className="whitespace-pre-wrap leading-relaxed text-white dark:text-white font-medium text-xs sm:text-sm select-text text-left">
+            <p className="whitespace-pre-wrap leading-relaxed text-white font-medium text-xs sm:text-sm select-text text-left">
               {msg.text}
             </p>
           ) : (
             <>
               {msg.visionAnalysis && (
-                <div className="mb-3.5 p-3.5 sm:p-4 rounded-2xl bg-sage/10 dark:bg-gray-800/90 border border-sage/20 dark:border-gray-700 space-y-2.5 text-left shadow-xs">
-                  {/* Header with Title & Tier Badge */}
-                  <div className="flex items-center justify-between border-b border-sage/15 dark:border-gray-700 pb-2">
-                    <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-sage dark:text-booti-glow">
+                <div className="mb-3.5 p-3.5 sm:p-4 rounded-2xl bg-surface-secondary border border-border-subtle space-y-2.5 text-left">
+                  <div className="flex items-center justify-between border-b border-border-subtle pb-2 gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-forest dark:text-sage">
                       {msg.visionAnalysis.scan_type === 'prescription_medicine' ? (
-                        <Pill className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <Pill className="w-4 h-4 shrink-0" />
                       ) : (
-                        <Sparkles className="w-4 h-4 shrink-0 text-sage dark:text-booti-glow" />
+                        <Sparkles className="w-4 h-4 shrink-0" />
                       )}
                       <span>{msg.visionAnalysis.title}</span>
                     </div>
-                    <TierBadge tier={msg.visionAnalysis.recommended_tier || 'Green'} />
+                    <TierBadge tier={msg.visionAnalysis.recommended_tier || 'Green'} size="sm" />
                   </div>
 
-                  {/* Identified Item Pills */}
                   {Array.isArray(msg.visionAnalysis.identified_items) && msg.visionAnalysis.identified_items.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {msg.visionAnalysis.identified_items.map((item, idx) => (
+                    <div className="flex flex-wrap gap-1.5">
+                      {msg.visionAnalysis.identified_items.map((item, iIdx) => (
                         <span
-                          key={idx}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-white/80 dark:bg-gray-900/80 text-primary dark:text-cream text-xs font-semibold border border-sage/20 dark:border-gray-700 shadow-2xs"
+                          key={iIdx}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-surface text-primary text-xs font-semibold border border-border-subtle"
                         >
                           {msg.visionAnalysis.scan_type === 'prescription_medicine' ? (
-                            <Pill className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <Pill className="w-3 h-3 text-tier-green-text shrink-0" />
                           ) : (
-                            <Stethoscope className="w-3 h-3 text-sage dark:text-booti-glow shrink-0" />
+                            <Stethoscope className="w-3 h-3 text-forest dark:text-sage shrink-0" />
                           )}
                           {item}
                         </span>
@@ -1964,40 +2182,37 @@ function MessageBubble({
                     </div>
                   )}
 
-                  {/* Key Findings: What this medicine / skin condition is all about */}
                   {msg.visionAnalysis.key_findings && (
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-gray-800/90 text-xs border border-sage/15 dark:border-gray-700/80 space-y-1">
-                      <strong className="block text-xs font-bold tracking-wider text-sage dark:text-booti-glow uppercase">
+                    <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
+                      <strong className="block font-bold tracking-wider text-forest dark:text-sage uppercase">
                         {msg.visionAnalysis.scan_type === 'prescription_medicine'
-                          ? l('दवा का विवरण एवं कार्य (Medicine Overview & Purpose):', 'Medicine Overview & Indications:', 'Dawa Ka Vivaran Aur Upyog:')
-                          : l('त्वचा जांच निष्कर्ष (Visual Skin & Rash Findings):', 'Skin Examination Findings:', 'Twacha Jaanch Nishkarsh:')}
+                          ? l('दवा का विवरण एवं कार्य:', 'Medicine Overview & Indications:')
+                          : l('त्वचा जांच निष्कर्ष:', 'Skin Examination Findings:')}
                       </strong>
-                      <p className="text-xs text-gray-700 dark:text-gray-300 font-medium leading-relaxed">
+                      <p className="text-secondary font-medium leading-relaxed">
                         {msg.visionAnalysis.key_findings}
                       </p>
                     </div>
                   )}
 
-                  {/* Doctor's Recommendation / Dosage instructions */}
                   {msg.visionAnalysis.dosage_instructions && (
-                    <div className="p-2.5 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/40 text-xs border border-emerald-200/70 dark:border-emerald-800/50 space-y-1 text-emerald-950 dark:text-emerald-200">
-                      <strong className="block text-xs font-bold tracking-wider text-emerald-700 dark:text-emerald-400 uppercase">
+                    <div className="p-2.5 rounded-xl bg-tier-green-bg text-xs border border-tier-green-border space-y-1 text-tier-green-text">
+                      <strong className="block font-bold tracking-wider uppercase">
                         {msg.visionAnalysis.scan_type === 'prescription_medicine'
-                          ? l('डॉक्टर की सलाह एवं खुराक (Doctor Recommendation & Dosage):', 'Doctor Recommendation & Dosage:', 'Doctor Ki Salah Aur Dosage:')
-                          : l('प्राथमिक देखभाल एवं निर्देश (First Aid & Hygiene Instructions):', 'First Aid & Hygiene Guidelines:', 'Prathmik Dekhbhal Nirdesh:')}
+                          ? l('डॉक्टर की सलाह एवं खुराक:', 'Dosage & Usage Guidance:')
+                          : l('प्राथमिक देखभाल एवं स्वच्छता निर्देश:', 'First Aid & Hygiene Guidelines:')}
                       </strong>
                       <span className="leading-relaxed font-medium block">{msg.visionAnalysis.dosage_instructions}</span>
                     </div>
                   )}
 
-                  {/* Safety Warnings & Precautions */}
                   {Array.isArray(msg.visionAnalysis.safety_warnings) && msg.visionAnalysis.safety_warnings.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/40 text-xs border border-rose-200/70 dark:border-rose-800/50 space-y-1.5 text-rose-950 dark:text-rose-200">
-                      <div className="flex items-center gap-1.5 font-bold text-xs tracking-wider uppercase text-rose-700 dark:text-rose-400">
+                    <div className="p-2.5 rounded-xl bg-tier-red-bg text-xs border border-tier-red-border space-y-1.5 text-tier-red-text">
+                      <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{l('महत्वपूर्ण चेतावनियां व सावधानियां (Safety Precautions):', 'Safety Precautions & Warnings:', 'Zaroori Chetawaniyan:')}</span>
+                        <span>{l('महत्वपूर्ण सावधानियां:', 'Safety Precautions & Warnings:')}</span>
                       </div>
-                      <ul className="list-disc list-inside space-y-0.5 text-xs text-rose-900 dark:text-rose-300">
+                      <ul className="list-disc list-inside space-y-0.5 text-xs">
                         {msg.visionAnalysis.safety_warnings.map((warn, wIdx) => (
                           <li key={wIdx} className="leading-snug">{warn}</li>
                         ))}
@@ -2005,41 +2220,38 @@ function MessageBubble({
                     </div>
                   )}
 
-                  {/* Ayurvedic Interaction Advice */}
                   {msg.visionAnalysis.ayurvedic_interaction_note && (
-                    <div className="p-2.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 text-xs border border-amber-200/70 dark:border-amber-800/50 space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold text-xs tracking-wider uppercase text-amber-800 dark:text-amber-300">
-                        <Leaf className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <div className="p-2.5 rounded-xl bg-tier-yellow-bg text-tier-yellow-text text-xs border border-tier-yellow-border space-y-1">
+                      <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase">
+                        <Leaf className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {msg.visionAnalysis.scan_type === 'prescription_medicine'
-                            ? l('आयुर्वेदिक काढ़ा व दवा का अंतर (Herb-Drug Interaction):', 'Herb-Drug Interaction Advisory:', 'Ayurvedic Kadha Aur Dawa Gap:')
-                            : l('आयुर्वेदिक देखभाल व घरेलू उपचार (Ayurvedic Soothing Care):', 'Ayurvedic Soothing Options:', 'Ayurvedic Upchar Aur Dekhbhal:')}
+                            ? l('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Interaction Advisory:')
+                            : l('आयुर्वेदिक देखभाल व घरेलू उपचार:', 'Ayurvedic Soothing Care:')}
                         </span>
                       </div>
-                      <span className="leading-relaxed font-medium text-xs block">{msg.visionAnalysis.ayurvedic_interaction_note}</span>
+                      <span className="leading-relaxed font-medium block">{msg.visionAnalysis.ayurvedic_interaction_note}</span>
                     </div>
                   )}
 
-                  {/* Annotated Image Overlay Toggle (if available for skin rash) */}
                   {msg.visionAnalysis.annotated_image_url && (
-                    <div className="pt-1">
-                      <details className="group rounded-xl border border-sage/20 dark:border-gray-700 bg-white/70 dark:bg-gray-900/70 p-2 text-xs cursor-pointer">
-                        <summary className="font-semibold text-sage dark:text-booti-glow flex items-center justify-between select-none">
-                          <span>{l('कंप्यूटर विज़न विश्लेषित तस्वीर देखें', 'View Computer Vision Biomarker Overlay', 'Computer Vision Annotated Photo Dekhein')}</span>
-                          <span className="text-xs text-muted group-open:rotate-180 transition-transform">▼</span>
-                        </summary>
-                        <div className="mt-2 rounded-lg overflow-hidden border border-sage/20">
-                          <img
-                            src={msg.visionAnalysis.annotated_image_url}
-                            alt="Annotated clinical vision overlay"
-                            className="w-full max-h-56 object-contain mx-auto bg-black/5"
-                          />
-                        </div>
-                      </details>
-                    </div>
+                    <details className="group rounded-xl border border-border-subtle bg-surface p-2 text-xs cursor-pointer">
+                      <summary className="font-semibold text-forest dark:text-sage flex items-center justify-between select-none">
+                        <span>{l('कंप्यूटर विज़न विश्लेषित तस्वीर देखें', 'View Annotated Biomarker Overlay')}</span>
+                        <span className="text-xs text-muted group-open:rotate-180 transition-transform">▼</span>
+                      </summary>
+                      <div className="mt-2 rounded-lg overflow-hidden border border-border-subtle">
+                        <img
+                          src={msg.visionAnalysis.annotated_image_url}
+                          alt="Annotated clinical vision overlay"
+                          className="w-full max-h-56 object-contain mx-auto bg-surface-secondary"
+                        />
+                      </div>
+                    </details>
                   )}
                 </div>
               )}
+
               <StructuredBotMessage
                 text={visibleText}
                 tier={msg.tier}
@@ -2052,14 +2264,15 @@ function MessageBubble({
                 isSpeaking={isSpeaking}
                 onStopSpeaking={onStopSpeaking}
               />
-              {/* Streaming cursor & skip button */}
+
               {(isStreaming || msg.isLiveStreaming) && (
-                <div className="flex items-center gap-2 mt-1.5">
-                  <span className="inline-block w-1.5 h-4 bg-sage dark:bg-booti-glow rounded-full animate-pulse" />
+                <div className="flex items-center gap-2 mt-2">
+                  <span className="inline-block w-1.5 h-4 bg-forest dark:bg-sage rounded-full animate-pulse" />
                   {isStreaming && (
                     <button
+                      type="button"
                       onClick={skipToEnd}
-                      className="text-xs text-muted dark:text-muted hover:text-primary transition-colors cursor-pointer opacity-70 hover:opacity-100"
+                      className="text-xs text-muted hover:text-primary transition-colors cursor-pointer font-semibold"
                     >
                       {l('पूरा दिखाएं ↓', 'Show full response ↓')}
                     </button>
@@ -2070,43 +2283,42 @@ function MessageBubble({
           )}
         </div>
 
-        {/* In-consultation symptom correction */}
+        {/* In-consultation Symptom Correction */}
         {!isUser && isLatestBot && currentPhase === 'CONSULTATION' && (
-          <div className="mt-2 pt-1.5 border-t border-sage/10 dark:border-gray-700/40">
+          <div className="mt-2.5 pt-2 border-t border-border-subtle">
             {!isCorrecting ? (
               <button
                 type="button"
                 onClick={onStartCorrection}
-                className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-sage dark:hover:text-booti-glow transition-colors cursor-pointer"
-                title={l('पिछला लक्षण सुधारें', 'Correct previous symptom')}
+                className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-forest dark:hover:text-sage transition-colors cursor-pointer font-semibold"
               >
-                <Edit3 className="w-3 h-3" />
-                <span>{l('सुधार करें', 'Correct this')}</span>
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>{l('लक्षण सुधारें', 'Correct symptom')}</span>
               </button>
             ) : (
-              <form onSubmit={onSubmitCorrection} className="mt-1 space-y-1.5 animate-fadeIn">
-                <p className="text-xs font-semibold text-sage dark:text-booti-glow">
-                  {l('अपना लक्षण सही करें:', 'Correct your symptom:')}
+              <form onSubmit={onSubmitCorrection} className="mt-1 space-y-2 animate-fadeIn">
+                <p className="text-xs font-bold text-forest dark:text-sage">
+                  {l('अपना लक्षण सही करें:', 'Update symptom note:')}
                 </p>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2 flex-wrap">
                   <input
                     type="text"
                     value={correctionText}
                     onChange={(e) => onCorrectionChange(e.target.value)}
-                    className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-[#131E2B] text-primary focus:outline-none focus:ring-1 focus:ring-sage"
+                    className="flex-1 min-w-[180px] min-h-[38px] px-3 py-1.5 text-xs rounded-xl border border-border-strong bg-surface-secondary text-primary focus:outline-none focus:ring-2 focus:ring-forest/30"
                     placeholder={l('सही लक्षण लिखें...', 'Type corrected symptom...')}
                     autoFocus
                   />
                   <button
                     type="submit"
-                    className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-sage text-white hover:bg-sage/90 transition-colors cursor-pointer"
+                    className="min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-xl bg-forest text-white hover:bg-forest-hover cursor-pointer"
                   >
-                    {l('भेजें', 'Send')}
+                    {l('अपडेट करें', 'Update')}
                   </button>
                   <button
                     type="button"
                     onClick={onCancelCorrection}
-                    className="px-2 py-1 text-xs font-semibold rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 cursor-pointer"
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl bg-surface-secondary text-secondary hover:text-primary border border-border-subtle cursor-pointer"
                   >
                     {l('रद्द', 'Cancel')}
                   </button>
@@ -2115,83 +2327,87 @@ function MessageBubble({
             )}
           </div>
         )}
+
+        {/* Emergency & PHC Referral Escalation */}
         {!isUser && (msg.tier === 'Red' || msg.tier === 'Yellow') && (
-          <div className="mt-2 sm:mt-2.5 space-y-2">
+          <div className="mt-3 space-y-2">
             <EscalationCard tier={msg.tier} flags={msg.flags ?? []} />
             {onShowReferralQR && (
               <button
                 type="button"
-                onClick={() => onShowReferralQR({
-                  conversationId,
-                  tier: msg.tier,
-                  flags: msg.flags,
-                  remedies: msg.remedies,
-                  consultationSummary: msg.text,
-                  timestamp: new Date().toISOString(),
-                })}
-                className="touch-target w-full flex items-center justify-center gap-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold py-2 px-3 rounded-xl border border-rose-500/30 transition-all cursor-pointer shadow-xs"
+                onClick={() =>
+                  onShowReferralQR({
+                    conversationId,
+                    tier: msg.tier,
+                    flags: msg.flags,
+                    remedies: msg.remedies,
+                    consultationSummary: msg.text,
+                    timestamp: new Date().toISOString(),
+                  })
+                }
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-tier-red-bg hover:opacity-90 text-tier-red-text text-xs font-bold py-2 px-3 rounded-xl border border-tier-red-border transition-all cursor-pointer"
               >
-                <QrCode className="w-3.5 h-3.5 text-rose-500" />
+                <QrCode className="w-4 h-4 shrink-0" />
                 <span>{l('तत्काल डॉक्टर रेफरल पास (QR)', 'Emergency Doctor Referral Pass (QR)')}</span>
               </button>
             )}
           </div>
         )}
 
-        {/* Safety Notice Banner for Blocked/Contraindicated Remedies */}
+        {/* Contraindicated Remedies Safety Notice */}
         {!isUser && Array.isArray(msg.blocked_remedies) && msg.blocked_remedies.length > 0 && (
-          <div className="mt-2.5 p-3 rounded-xl bg-amber-500/10 dark:bg-amber-950/30 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs space-y-1.5 shadow-2xs animate-fadeIn">
-            <div className="flex items-center gap-1.5 font-bold text-xs uppercase tracking-wider text-amber-700 dark:text-amber-300">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>{l('सुरक्षा सूचना • रोके गए घरेलू उपचार (Safety Notice)', 'Safety Notice • Contraindicated Remedies Withheld', 'Suraksha Suchna • Withheld Remedies')}</span>
+          <div className="mt-3 p-3.5 rounded-xl bg-tier-yellow-bg border border-tier-yellow-border text-tier-yellow-text text-xs space-y-2">
+            <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{l('सुरक्षा सूचना • रोके गए घरेलू उपचार', 'Safety Notice • Withheld Contraindicated Remedies')}</span>
             </div>
-            <p className="text-xs leading-relaxed">
+            <p className="leading-relaxed">
               {l(
-                'आपकी मौजूदा स्वास्थ्य स्थिति के अनुसार निम्नलिखित उपचार सुरक्षित नहीं पाए गए और सुरक्षा कारणों से रोक दिए गए हैं:',
-                'Based on your reported health condition, the following remedies were identified as contraindicated and safely withheld:',
-                'Aapki svasthya sthiti ke mutabik yeh nuskhe surakshit nahi hain aur rok diye gaye hain:'
+                'आपकी स्वास्थ्य स्थिति के कारण निम्नलिखित उपचार सुरक्षा कारणों से रोक दिए गए हैं:',
+                'Based on your health conditions, these remedies were safely filtered out:'
               )}
             </p>
-            <ul className="space-y-1 pt-0.5">
+            <ul className="space-y-1.5">
               {msg.blocked_remedies.map((b, bIdx) => (
-                <li key={bIdx} className="flex items-start gap-1.5 text-xs bg-white/70 dark:bg-gray-900/60 p-2 rounded-lg border border-amber-500/20">
-                  <span className="font-semibold text-amber-800 dark:text-amber-300">
-                    {typeof b === 'object' ? (b.remedy_name || b.remedy || 'Remedy') : b}:
-                  </span>
-                  <span className="text-gray-700 dark:text-gray-300">
-                    {typeof b === 'object' ? (b.reason || 'Contraindicated for your condition') : ''}
-                  </span>
+                <li key={bIdx} className="bg-surface p-2 rounded-lg border border-tier-yellow-border text-primary">
+                  <strong className="text-tier-yellow-text">
+                    {typeof b === 'object' ? b.remedy_name || b.remedy || 'Remedy' : b}:{' '}
+                  </strong>
+                  <span>{typeof b === 'object' ? b.reason || 'Contraindicated for your condition' : ''}</span>
                 </li>
               ))}
             </ul>
           </div>
         )}
 
-        {/* Roobinium Clinical Reasoning & Guard Telemetry Pill */}
+        {/* Clinical Protocol Verification Pill */}
         {!isUser && (msg.phase === 'CONCLUDED' || (msg.remedies && msg.remedies.length > 0) || msg.consultation_summary) && (
-          <div className="my-2.5 px-3 py-1.5 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between text-xs text-muted font-mono">
-            <span className="flex items-center gap-1.5 text-sage dark:text-booti-glow font-semibold">
-              <Sparkles className="w-3 h-3" />
-              <span>{l('MTS नैदानिक प्रोटोकॉल सक्रिय', 'MTS Clinical Triage Active', 'MTS Protocol Active')}</span>
+          <div className="my-3 px-3 py-2 rounded-xl bg-surface-secondary border border-border-subtle flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <span className="flex items-center gap-1.5 text-forest dark:text-sage font-bold">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>{l('MTS नैदानिक प्रोटोकॉल सक्रिय', 'MTS Clinical Protocol Verified')}</span>
             </span>
-            <span className="text-xs uppercase tracking-wider text-muted/80">
-              NetworkX Guard • 0 Contraindications
+            <span className="text-xs text-muted uppercase tracking-wider">
+              NetworkX Guard • 0 Conflicts
             </span>
           </div>
         )}
 
+        {/* Concluded AYUSH Prescription, Diet & Action Grid */}
         {!isUser && msg.phase === 'CONCLUDED' && msg.remedies?.length > 0 && (
-          <div className="mt-3 space-y-2.5 pt-2 border-t border-border-subtle">
-            <div className="flex items-center justify-between">
-              <div className="text-xs sm:text-xs font-bold text-sage dark:text-booti-glow uppercase tracking-wider flex items-center gap-1.5">
-                <Leaf className="w-3.5 h-3.5" />
-                <span>{l('आयुष प्रमाणित उपचार पर्चा:', 'AYUSH Verified Clinical Prescription:')}</span>
+          <div className="mt-3 space-y-3 pt-3 border-t border-border-subtle">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-forest dark:text-sage uppercase tracking-wider flex items-center gap-1.5">
+                <Leaf className="w-4 h-4 shrink-0" />
+                <span>{l('आयुष प्रमाणित उपचार पर्चा', 'AYUSH Verified Care Plan')}</span>
               </div>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-muted">
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary">
                 CCRAS Formularies
               </span>
             </div>
+
             <RemedyCard remedies={msg.remedies} />
+
             {(msg.consultation_summary?.pathya?.length > 0 || msg.consultation_summary?.apathya?.length > 0) && (
               <PathyaApathyaCard
                 pathya={msg.consultation_summary.pathya}
@@ -2199,99 +2415,105 @@ function MessageBubble({
                 condition={msg.consultation_summary.condition}
               />
             )}
-            <div className="py-2.5 px-3.5 bg-warning/10 border border-warning/25 rounded-xl text-xs text-warning text-center font-medium italic">
-              {l('यह AI का प्रारंभिक अनुमान है, डॉक्टर का निश्चित निदान नहीं।', "This is an AI estimation, not a doctor's definitive diagnosis.")}
+
+            <div className="py-2.5 px-3.5 bg-tier-yellow-bg border border-tier-yellow-border rounded-xl text-xs text-tier-yellow-text text-center font-medium italic">
+              {l('यह AI का प्रारंभिक अनुमान है, डॉक्टर का निश्चित निदान नहीं।', "Preliminary clinical AI triage guidance — not a doctor's final diagnosis.")}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
+
+            {/* Grouped Prescription Export & Share Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => onDownloadReport('docx')}
                 disabled={isDownloading}
-                className="btn-secondary min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 text-primary text-xs font-bold py-2.5 px-3.5 rounded-xl transition-all disabled:opacity-60 cursor-pointer shadow-xs active:scale-95"
+                className="btn-secondary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer disabled:opacity-60"
               >
                 {isDownloading && downloadingFormat === 'docx' ? (
                   <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('तैयार हो रहा है…', 'Preparing…')}</>
                 ) : (
-                  <><FileDown className="w-3.5 h-3.5" /> {l('उपचार पर्चा (.docx)', 'Prescription (.docx)')}</>
+                  <><FileDown className="w-3.5 h-3.5" /> {l('पर्चा (.docx)', 'Slip (.docx)')}</>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => onDownloadReport('pdf')}
                 disabled={isDownloading}
-                className="btn-secondary min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 text-primary text-xs font-bold py-2.5 px-3.5 rounded-xl transition-all disabled:opacity-60 cursor-pointer shadow-xs active:scale-95"
+                className="btn-secondary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer disabled:opacity-60"
               >
                 {isDownloading && downloadingFormat === 'pdf' ? (
-                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('PDF बन रहा है…', 'Generating PDF…')}</>
+                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('PDF बन रहा है…', 'Generating…')}</>
                 ) : (
-                  <><FileDown className="w-3.5 h-3.5 text-emergency" /> {l('उपचार पर्चा (PDF)', 'Prescription (PDF)')}</>
+                  <><FileDown className="w-3.5 h-3.5 text-tier-red-text" /> {l('पर्चा (PDF)', 'Slip (PDF)')}</>
                 )}
               </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
               <button
                 type="button"
                 onClick={handleWhatsAppShare}
-                className="btn-primary min-h-[44px] flex items-center justify-center gap-2 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition-all shadow-xs cursor-pointer active:scale-95"
+                className="btn-primary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
-                <span>{l('व्हाट्सएप पर शेयर करें', 'Share to WhatsApp', 'WhatsApp Par Share Karein')}</span>
+                <span>{l('व्हाट्सएप शेयर', 'Share WhatsApp')}</span>
               </button>
               <button
                 type="button"
                 onClick={handleSmsShare}
-                className="btn-secondary min-h-[44px] flex items-center justify-center gap-2 text-primary text-xs font-bold py-2.5 px-4 rounded-xl transition-all shadow-xs cursor-pointer active:scale-95"
+                className="btn-secondary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span>{l('SMS सारांश भेजें', 'Send SMS Summary', 'SMS Summary Bhejein')}</span>
+                <span>{l('SMS सारांश', 'Send SMS')}</span>
               </button>
             </div>
-            {onShowReferralQR && (
-              <button
-                type="button"
-                onClick={() => onShowReferralQR({
-                  conversationId,
-                  tier: msg.tier,
-                  flags: msg.flags,
-                  remedies: msg.remedies,
-                  consultationSummary: msg.text,
-                  timestamp: new Date().toISOString(),
-                })}
-                className="btn-secondary min-h-[44px] w-full flex items-center justify-center gap-2 text-sage text-xs font-bold py-2.5 px-4 rounded-xl border border-sage/40 transition-all cursor-pointer mt-1 shadow-xs active:scale-95"
-              >
-                <QrCode className="w-4 h-4" />
-                <span>{l('प्राथमिक स्वास्थ्य केंद्र रेफरल पास (QR)', 'PHC Doctor Referral Pass (QR)')}</span>
-              </button>
-            )}
-            {onOpenJanAushadhi && (
-              <button
-                type="button"
-                onClick={onOpenJanAushadhi}
-                className="btn-secondary min-h-[44px] w-full flex items-center justify-center gap-2 text-sage text-xs font-bold py-2.5 px-4 rounded-xl border border-sage/40 transition-all cursor-pointer mt-1 shadow-xs active:scale-95"
-              >
-                <Pill className="w-3.5 h-3.5 text-sage" />
-                <span>{l('💊 जन औषधि सस्ती जेनेरिक दवाएं (90% बचत)', '💊 Jan Aushadhi Generic Prices (Save up to 90%)', '💊 Jan Aushadhi Sasti Generic Dawa (90% Bachat)')}</span>
-              </button>
-            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {onShowReferralQR && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onShowReferralQR({
+                      conversationId,
+                      tier: msg.tier,
+                      flags: msg.flags,
+                      remedies: msg.remedies,
+                      consultationSummary: msg.text,
+                      timestamp: new Date().toISOString(),
+                    })
+                  }
+                  className="btn-secondary min-h-[44px] text-forest dark:text-sage text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4 shrink-0" />
+                  <span>{l('PHC रेफरल QR पास', 'PHC Referral QR')}</span>
+                </button>
+              )}
+              {onOpenJanAushadhi && (
+                <button
+                  type="button"
+                  onClick={onOpenJanAushadhi}
+                  className="btn-secondary min-h-[44px] text-forest dark:text-sage text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
+                >
+                  <Pill className="w-4 h-4 shrink-0" />
+                  <span>{l('जन औषधि सस्ती दवाएं', 'Jan Aushadhi Generics')}</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Helpful Feedback row for Bot responses */}
+        {/* Helpful Feedback Footer */}
         {!isUser && !isStreaming && (
-          <div className="mt-3 pt-2 flex items-center justify-between gap-2 text-xs text-muted border-t border-border-subtle">
-            <span className="truncate">{l('क्या यह सलाह उपयोगी रही?', 'Was this advice helpful?')}</span>
+          <div className="mt-3 pt-2.5 flex items-center justify-between gap-2 text-xs text-muted border-t border-border-subtle">
+            <span className="truncate">{l('क्या यह सलाह उपयोगी रही?', 'Was this guidance helpful?')}</span>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setFeedback('yes');
-                  toast.success(l('धन्यवाद! आपकी प्रतिक्रिया दर्ज की गई। 🙏', 'Thank you! Your feedback has been recorded. 🙏'));
+                  toast.success(l('धन्यवाद! आपकी प्रतिक्रिया दर्ज की गई।', 'Thank you! Feedback recorded.'));
                 }}
-                className={`px-2.5 py-1 rounded-full flex items-center gap-1 transition-all cursor-pointer ${feedback === 'yes'
-                  ? 'bg-sage text-white font-bold shadow-xs'
-                  : 'bg-surface-secondary hover:bg-black/5 dark:hover:bg-white/5 text-muted'
-                  }`}
-                title={l('हाँ, उपयोगी रही', 'Yes, it was helpful')}
+                className={`min-h-[34px] px-3 py-1 rounded-full inline-flex items-center gap-1 transition-all cursor-pointer font-semibold ${
+                  feedback === 'yes'
+                    ? 'bg-forest text-white'
+                    : 'bg-surface-secondary hover:bg-forest-subtle text-secondary hover:text-primary'
+                }`}
               >
                 <ThumbsUp className="w-3 h-3" />
                 <span>{l('हाँ', 'Yes')}</span>
@@ -2300,13 +2522,13 @@ function MessageBubble({
                 type="button"
                 onClick={() => {
                   setFeedback('no');
-                  toast.success(l('धन्यवाद! हम इसे और सुधारेंगे।', 'Thank you! We will improve this.'));
+                  toast.success(l('धन्यवाद! हम इसे और सुधारेंगे।', 'Thank you! We will improve.'));
                 }}
-                className={`px-2.5 py-1 rounded-full flex items-center gap-1 transition-all cursor-pointer ${feedback === 'no'
-                  ? 'bg-emergency text-white font-bold shadow-xs'
-                  : 'bg-surface-secondary hover:bg-black/5 dark:hover:bg-white/5 text-muted'
-                  }`}
-                title={l('नहीं', 'No')}
+                className={`min-h-[34px] px-3 py-1 rounded-full inline-flex items-center gap-1 transition-all cursor-pointer font-semibold ${
+                  feedback === 'no'
+                    ? 'bg-[#B42824] text-white'
+                    : 'bg-surface-secondary hover:bg-tier-red-bg text-secondary hover:text-tier-red-text'
+                }`}
               >
                 <ThumbsDown className="w-3 h-3" />
                 <span>{l('नहीं', 'No')}</span>
@@ -2315,9 +2537,10 @@ function MessageBubble({
           </div>
         )}
       </div>
+
       {isUser && (
-        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-tr from-sage to-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-md">
-          <User className="w-3.5 h-3.5" />
+        <div className="w-8 h-8 rounded-full bg-forest text-white flex items-center justify-center shrink-0 mt-1 shadow-xs">
+          <User className="w-4 h-4" />
         </div>
       )}
     </motion.div>

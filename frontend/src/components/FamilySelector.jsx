@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Users, Plus, ChevronDown, Check, UserPlus, X, HeartPulse } from 'lucide-react';
 import { getFamilyMembers, getActiveFamilyMember, setActiveFamilyMember, saveFamilyMember } from '../lib/familyStore';
 import { useLanguage } from '../context/LanguageContext';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/Dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../design-system/primitives/Dialog';
 
 export default function FamilySelector({ onMemberChange }) {
   const { l } = useLanguage();

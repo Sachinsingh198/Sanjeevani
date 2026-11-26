@@ -328,18 +328,18 @@ export default function Companion() {
 
   /* ── RENDER ─────────────────────────────────────────────────────────── */
   return (
-    <div className="min-h-screen bg-mist dark:bg-card text-primary pb-20 safe-bottom-nav transition-colors duration-300">
+    <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav transition-colors duration-300">
 
-      {/* ── Sleek Static Top Bar (Compact, minimal screen footprint) ──────────────── */}
-      <div className="bg-surface/90 border-b border-border-subtle py-3 px-4 sm:px-6">
+      {/* ── Top Bar ──────────────── */}
+      <div className="glass-header py-3 px-4 sm:px-6">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BackButton fallback="/mitra" />
             <div className="min-w-0">
-              <h1 className="font-serif text-base sm:text-lg font-bold text-primary truncate flex items-center gap-2">
+              <h1 className="font-serif text-lg sm:text-xl font-bold text-primary truncate flex items-center gap-2">
                 <span>{l('संजीवनी साथी', 'Sanjeevani Saathi')}</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-sage/10 text-sage font-sans font-bold">
-                  {l('बुजुर्ग साथी', 'Companion')}
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage font-bold border border-forest/15">
+                  {l('स्नेहिल साथी', 'Companion')}
                 </span>
               </h1>
             </div>
@@ -347,7 +347,7 @@ export default function Companion() {
               <button
                 type="button"
                 onClick={() => navigate(basePath)}
-                className="hidden xs:inline-flex items-center gap-1 text-xs font-bold text-sage hover:text-sage-dark bg-sage/10 hover:bg-sage/15 px-2.5 py-1 rounded-xl transition-all cursor-pointer"
+                className="hidden xs:inline-flex items-center gap-1 text-xs font-bold text-forest dark:text-sage hover:underline bg-sage-wash px-3 py-1.5 rounded-xl border border-forest/15 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{l('मुख्य द्वार', 'Hub')}</span>
@@ -358,22 +358,22 @@ export default function Companion() {
           <div className="flex items-center gap-2 shrink-0">
             <a
               href="tel:14416"
-              className="btn-emergency touch-target min-h-[48px] px-4 py-2.5 text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-xs active:scale-95"
+              className="btn-emergency touch-target min-h-[46px] px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-2 rounded-2xl"
               title={l('टेली-मानस मानसिक स्वास्थ्य हेल्पलाइन 14416', 'Tele-MANAS Mental Health Helpline 14416')}
             >
-              <PhoneCall className="w-4 h-4 animate-pulse" />
+              <PhoneCall className="w-4 h-4" />
               <span>{l('14416 टेली-मानस', '14416 Tele-MANAS')}</span>
             </a>
             <button
               type="button"
               onClick={() => setAutoSpeak(!autoSpeak)}
-              className={`px-3 py-2 rounded-xl border text-xs sm:text-sm font-bold transition-all cursor-pointer min-h-[44px] flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer min-h-[44px] flex items-center gap-1.5 ${
                 autoSpeak
-                  ? 'bg-sage text-white border-sage shadow-xs'
-                  : 'bg-surface text-muted border-border-subtle hover:text-primary'
+                  ? 'bg-forest text-white border-forest shadow-xs'
+                  : 'bg-surface text-secondary border-border-subtle hover:text-primary'
               }`}
               title={autoSpeak ? l("आवाज़ चालू है", "Voice On") : l("आवाज़ बंद है", "Voice Muted")}
-              aria-label="Toggle Voice"
+              aria-label={autoSpeak ? l('आवाज़ चालू', 'Voice On') : l('आवाज़ बंद', 'Voice Off')}
             >
               {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               <span className="hidden sm:inline">{autoSpeak ? l('आवाज़ चालू', 'Voice On') : l('आवाज़ बंद', 'Voice Off')}</span>
@@ -382,7 +382,7 @@ export default function Companion() {
         </div>
       </div>
 
-      {/* ── Sub-Nav Tabs (Clean solid surface, Apple-style clarity) ─────────────── */}
+      {/* ── Sub-Nav Tabs ─────────────── */}
       <div className="relative z-10 bg-surface border-b border-border-subtle shadow-2xs">
         <div className="max-w-3xl mx-auto flex">
           {TABS.map((tab) => {
@@ -391,16 +391,16 @@ export default function Companion() {
               <button
                 key={tab.id}
                 onClick={() => navigateToTab(tab.id)}
-                className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 transition-all relative cursor-pointer min-h-[52px] ${
+                className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 transition-colors relative cursor-pointer min-h-[54px] ${
                   active
-                    ? 'text-sage font-bold'
+                    ? 'text-forest dark:text-sage font-bold'
                     : 'text-muted hover:text-primary'
                 }`}
               >
                 <span className="text-lg leading-none">{tab.icon}</span>
                 <span className="text-xs font-bold tracking-wide">{isHindi ? tab.labelHi : tab.labelEn}</span>
                 {active && (
-                  <span className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-sage rounded-full" />
+                  <span className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-terracotta rounded-full" />
                 )}
               </button>
             );
@@ -409,23 +409,22 @@ export default function Companion() {
       </div>
 
       {/* ── Tab Content ──────────────────────────────────────────────── */}
-      <div className="max-w-3xl mx-auto px-3.5 sm:px-6 mt-4 sm:mt-6">
+      <div className="max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6">
 
-        {/* ── Page Voice Guide ────────────────────────────────────── */}
-        <PageVoiceGuide pageKey="companion" className="mb-4 sm:mb-5" />
+        <PageVoiceGuide pageKey="companion" className="mb-5" />
 
-        {/* ── Sub-view Breadcrumb Header (When inside dedicated Sub-pages) ── */}
         {activeTab !== 'ghar' && (
-          <div className="flex items-center justify-between bg-white/95 dark:bg-card p-3 sm:p-4 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-xs mb-4 sm:mb-5 animate-fadeIn">
+          <div className="flex items-center justify-between clean-card p-3.5 sm:p-4 mb-5 animate-fadeIn">
             <button
+              type="button"
               onClick={() => navigate(basePath)}
-              className="inline-flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold text-gold-warm dark:text-gold-warm hover:underline cursor-pointer group"
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-forest dark:text-sage hover:underline cursor-pointer group"
             >
-              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:-translate-x-1 transition-transform" />
-              <span>{l('← साथी मुख्य द्वार', '← Back to Saathi Hub')}</span>
+              <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+              <span>{l('साथी मुख्य द्वार पर लौटें', 'Back to Saathi Hub')}</span>
             </button>
-            <span className="text-xs sm:text-xs font-bold px-2.5 py-1 rounded-full bg-gold-warm/15 text-gold-warm">
-              {activeTab === 'baat' ? l('💬 बातचीत कक्ष', '💬 Chat Room') : activeTab === 'kisse' ? l('📖 लोक-कहानियां', '📖 Folk Stories') : l('🆘 आपातकालीन मदद', '🆘 Emergency Help')}
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
+              {activeTab === 'baat' ? l('बातचीत कक्ष', 'Chat Room') : activeTab === 'kisse' ? l('पहाड़ी लोक-कहानियां', 'Folk Stories') : l('आपातकालीन मदद', 'Crisis Support')}
             </span>
           </div>
         )}
@@ -439,7 +438,7 @@ export default function Companion() {
             {/* ── 24/7 MENTAL HEALTH CRISIS CARD (Tele-MANAS 14416) ── */}
             <div className="p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-start sm:items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-emergency text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5 sm:mt-0">
+                <div className="w-11 h-11 rounded-xl bg-[#B42824] text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5 sm:mt-0">
                   <PhoneCall className="w-5 h-5 animate-pulse" />
                 </div>
                 <div>
@@ -475,7 +474,7 @@ export default function Companion() {
                   className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5 sm:p-6">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
                     <span>🍵 {l('अपना पहाड़ी साथी', 'Elder Companion')}</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
@@ -840,7 +839,7 @@ export default function Companion() {
                     onClick={handleToggleMic}
                     className={`p-3 rounded-xl font-bold transition-all shrink-0 cursor-pointer min-h-[48px] min-w-[48px] flex items-center justify-center ${
                       isListening
-                        ? 'bg-emergency text-white animate-pulse ring-2 ring-emergency/50'
+                        ? 'bg-[#B42824] text-white animate-pulse ring-2 ring-[#B42824]/40'
                         : 'bg-sage/10 text-sage hover:bg-sage/15 border border-sage/20'
                     }`}
                     title={isListening ? l('सुनना बंद करें', 'Stop listening') : l('बोलिए', 'Speak (Mic)')}
@@ -923,7 +922,7 @@ export default function Companion() {
                   className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex flex-col justify-end p-5 sm:p-6">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
                     <span>🔥 {l('पहाड़ी अलाव कथा', 'Fireside Folklore')}</span>
                   </div>
                   <h3 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">

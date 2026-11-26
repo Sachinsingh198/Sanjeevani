@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { speakText } from '../api/voiceClient';
 import { useLanguage } from '../context/LanguageContext';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/Dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../design-system/primitives/Dialog';
 
 export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
   const [currentStep, setCurrentStep] = useState(0);

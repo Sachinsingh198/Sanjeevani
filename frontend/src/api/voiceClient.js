@@ -312,7 +312,18 @@ export const setVoiceProviderConfig = async (payload) => {
   // Update localStorage immediately so frontend never resets even if connection lags
   try {
     const existing = getCachedVoiceConfig() || {};
-    const optimistic = { ...existing, ...req };
+    const resolvedProvider = req.primary || req.provider || existing.primary;
+    const optimistic = {
+      ...existing,
+      ...req,
+      ...(resolvedProvider
+        ? {
+            primary: resolvedProvider,
+            provider: resolvedProvider,
+            fallback: resolvedProvider === 'bhashini' ? 'sarvam' : 'bhashini',
+          }
+        : {}),
+    };
     localStorage.setItem(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(optimistic));
   } catch {}
 

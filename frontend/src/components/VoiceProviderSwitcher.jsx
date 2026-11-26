@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Volume2, VolumeX, ArrowLeftRight, Check, Sparkles, RefreshCw, User, Play, Square, Radio, ChevronDown, ChevronUp } from 'lucide-react';
-import { getVoiceProviderConfig, setVoiceProviderConfig, previewVoiceAudio, stopAllVoiceAudio, getCachedVoiceConfig } from '../api/voiceClient';
+import {
+  Volume2, ArrowLeftRight, Check, Sparkles, RefreshCw, Play, Square,
+  ChevronDown, ChevronUp, SlidersHorizontal, Radio, ShieldCheck
+} from 'lucide-react';
+import {
+  getVoiceProviderConfig,
+  setVoiceProviderConfig,
+  previewVoiceAudio,
+  stopAllVoiceAudio,
+  getCachedVoiceConfig,
+} from '../api/voiceClient';
 import { useLanguage } from '../context/LanguageContext';
 import toast from 'react-hot-toast';
 
@@ -38,80 +47,62 @@ const DEFAULT_SARVAM_SPEAKERS_BY_MODEL = {
 const DEFAULT_BHASHINI_MODELS = [
   {
     id: 'ai4bharat/indic-tts-coqui-indo_aryan-gpu--t4',
-    nameHi: 'कोकी इंडो-आर्यन',
-    nameEn: 'Coqui Indo-Aryan',
+    nameHi: 'कोकी इंडो-आर्यन (हिंदी / गढ़वाली)',
+    nameEn: 'Coqui Indo-Aryan (Hindi / Pahari)',
     name: 'Coqui Indo-Aryan',
-    descHi: 'AI4Bharat राष्ट्रीय वाणी मॉडल — हिंदी, पहाड़ी (गढ़वाली/कुमाऊँनी) व उत्तर भारतीय भाषाएँ',
-    descEn: 'AI4Bharat National Voice Model — Hindi, Pahari (Garhwali/Kumaoni) and North Indian languages',
+    descHi: 'AI4Bharat राष्ट्रीय वाणी मॉडल — हिंदी, गढ़वाली, कुमाऊँनी व उत्तर भारतीय भाषाएँ',
+    descEn: 'AI4Bharat National Voice Model — Hindi, Garhwali, Kumaoni & North Indian languages',
   },
   {
     id: 'ai4bharat/indic-tts-coqui-dravidian-gpu--t4',
-    nameHi: 'कोकी द्रविड़ियन',
-    nameEn: 'Coqui Dravidian',
+    nameHi: 'कोकी द्रविड़ियन (दक्षिण भारतीय)',
+    nameEn: 'Coqui Dravidian (South Indic)',
     name: 'Coqui Dravidian',
-    descHi: 'AI4Bharat राष्ट्रीय वाणी मॉडल — दक्षिण भारतीय भाषाएँ (तमिल, तेलुगु, कन्नड़, मलयालम)',
-    descEn: 'AI4Bharat National Voice Model — South Indian languages (Tamil, Telugu, Kannada, Malayalam)',
+    descHi: 'AI4Bharat राष्ट्रीय वाणी मॉडल — तमिल, तेलुगु, कन्नड़ व मलयालम भाषाएँ',
+    descEn: 'AI4Bharat National Voice Model — Tamil, Telugu, Kannada & Malayalam languages',
   },
 ];
 
 const DEFAULT_BHASHINI_GENDERS = [
-  { id: 'female', nameHi: 'महिला स्वर', nameEn: 'Female Voice', name: 'Female Voice', sampleHi: 'नमस्ते! यह भाषिणी राष्ट्रीय महिला वाणी मॉडल का पूर्वावलोकन है।', sampleEn: 'Hello! This is a preview of the Bhashini national female voice model.' },
-  { id: 'male', nameHi: 'पुरुष स्वर', nameEn: 'Male Voice', name: 'Male Voice', sampleHi: 'नमस्कार! यह भाषिणी राष्ट्रीय पुरुष वाणी मॉडल का पूर्वावलोकन है।', sampleEn: 'Hello! This is a preview of the Bhashini national male voice model.' },
+  { id: 'female', nameHi: 'महिला स्वर (Female)', nameEn: 'Female Voice', name: 'Female Voice', sampleHi: 'नमस्ते! यह भाषिणी राष्ट्रीय महिला वाणी मॉडल का पूर्वावलोकन है।', sampleEn: 'Hello! This is a preview of the Bhashini national female voice model.' },
+  { id: 'male', nameHi: 'पुरुष स्वर (Male)', nameEn: 'Male Voice', name: 'Male Voice', sampleHi: 'नमस्कार! यह भाषिणी राष्ट्रीय पुरुष वाणी मॉडल का पूर्वावलोकन है।', sampleEn: 'Hello! This is a preview of the Bhashini national male voice model.' },
 ];
 
 const getSpeakerName = (spk, isHindi) => {
   if (!spk) return '';
-  if (spk.nameHi && spk.nameEn) {
-    return isHindi ? spk.nameHi : spk.nameEn;
-  }
+  if (spk.nameHi && spk.nameEn) return isHindi ? spk.nameHi : spk.nameEn;
   if (!spk.name) return spk.id || '';
   const match = spk.name.match(/^([^(]+)\s*\(([^)]+)\)$/);
   if (match) {
     const part1 = match[1].trim();
     const part2 = match[2].trim();
-    const isPart1Dev = /[\u0900-\u097F]/.test(part1);
-    if (isPart1Dev) {
-      return isHindi ? part1 : part2;
-    } else {
-      return isHindi ? part2 : part1;
-    }
+    return /[\u0900-\u097F]/.test(part1) ? (isHindi ? part1 : part2) : (isHindi ? part2 : part1);
   }
   return spk.name;
 };
 
 const getModelLabel = (model, isHindi) => {
   if (!model) return '';
-  if (model.nameHi && model.nameEn) {
-    return isHindi ? model.nameHi : model.nameEn;
-  }
+  if (model.nameHi && model.nameEn) return isHindi ? model.nameHi : model.nameEn;
   if (!model.name) return model.id || '';
   const match = model.name.match(/^([^(]+)\s*\(([^)]+)\)$/);
   if (match) {
     const part1 = match[1].trim();
     const part2 = match[2].trim();
-    const isPart1Dev = /[\u0900-\u097F]/.test(part1);
-    if (isPart1Dev) {
-      return isHindi ? part1 : part2;
-    } else {
-      return isHindi ? part2 : part1;
-    }
+    return /[\u0900-\u097F]/.test(part1) ? (isHindi ? part1 : part2) : (isHindi ? part2 : part1);
   }
   return model.name;
 };
 
 const getModelDesc = (model, isHindi) => {
   if (!model) return '';
-  if (model.descHi && model.descEn) {
-    return isHindi ? model.descHi : model.descEn;
-  }
+  if (model.descHi && model.descEn) return isHindi ? model.descHi : model.descEn;
   return model.desc || '';
 };
 
 const getGenderLabel = (g, isHindi) => {
   if (!g) return '';
-  if (g.nameHi && g.nameEn) {
-    return isHindi ? g.nameHi : g.nameEn;
-  }
+  if (g.nameHi && g.nameEn) return isHindi ? g.nameHi : g.nameEn;
   if (g.id === 'female' || g === 'female') return isHindi ? 'महिला स्वर' : 'Female Voice';
   if (g.id === 'male' || g === 'male') return isHindi ? 'पुरुष स्वर' : 'Male Voice';
   return g.name || g;
@@ -120,16 +111,18 @@ const getGenderLabel = (g, isHindi) => {
 /**
  * VoiceProviderSwitcher
  *
- * Allows 1-click runtime switching between Bhashini AI (Government of India Indic Engine)
- * and Sarvam AI (Bulbul:v3/v2 Neural Indic Voice), plus model and speaker customization
- * with interactive audio preview before selection.
+ * Allows 1-click runtime switching between Bhashini AI (MeitY / AI4Bharat Indic Engine)
+ * and Sarvam AI (Bulbul:v3 Neural Indic Voice), plus model, speaker/pitch & speed customization
+ * with live interactive audio preview before selecting.
  */
 export default function VoiceProviderSwitcher({
   compact = false,
   mode = 'dropdown', // 'dropdown' | 'compact' | 'settings-card'
+  defaultExpanded = true,
+  onCustomize,
   className = '',
 }) {
-  const { l, isHindi } = useLanguage();
+  const { l, isHindi, toEnglishDigits } = useLanguage();
   const [config, setConfig] = useState(() => {
     const cached = getCachedVoiceConfig();
     const currentModel = cached?.sarvam_model || 'bulbul:v3';
@@ -153,34 +146,51 @@ export default function VoiceProviderSwitcher({
 
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
-  const [activePreviewId, setActivePreviewId] = useState(null); // id of voice currently playing
-  const [expandedDetails, setExpandedDetails] = useState(false); // for settings-card
+  const [activePreviewId, setActivePreviewId] = useState(null);
+  const [expandedDetails, setExpandedDetails] = useState(defaultExpanded);
+  const [speakerGenderFilter, setSpeakerGenderFilter] = useState('all'); // 'all' | 'female' | 'male'
   const cancelPreviewRef = useRef(null);
+  const previewReqIdRef = useRef(0);
+
+  const normalizeStateWithCfg = (prev, cfg) => {
+    const speakersByModel = cfg.available_sarvam_speakers_by_model || prev.available_sarvam_speakers_by_model || DEFAULT_SARVAM_SPEAKERS_BY_MODEL;
+    const currentModel = cfg.sarvam_model || prev.sarvam_model || 'bulbul:v3';
+    const modelSpeakers = speakersByModel[currentModel] || speakersByModel['bulbul:v3'] || DEFAULT_SARVAM_SPEAKERS;
+    const resolvedPrimary = cfg.provider || cfg.primary || prev.primary;
+    return {
+      ...prev,
+      ...cfg,
+      primary: resolvedPrimary,
+      provider: resolvedPrimary,
+      fallback: resolvedPrimary === 'bhashini' ? 'sarvam' : 'bhashini',
+      available_sarvam_models: cfg.available_sarvam_models?.length ? cfg.available_sarvam_models : prev.available_sarvam_models,
+      available_sarvam_speakers: modelSpeakers,
+      available_sarvam_speakers_by_model: speakersByModel,
+      available_bhashini_models: cfg.available_bhashini_models?.length ? cfg.available_bhashini_models : prev.available_bhashini_models,
+      available_bhashini_genders: cfg.available_bhashini_genders?.length ? cfg.available_bhashini_genders : prev.available_bhashini_genders,
+    };
+  };
 
   useEffect(() => {
     let mounted = true;
     getVoiceProviderConfig()
       .then((cfg) => {
         if (mounted && cfg) {
-          const speakersByModel = cfg.available_sarvam_speakers_by_model || DEFAULT_SARVAM_SPEAKERS_BY_MODEL;
-          const currentModel = cfg.sarvam_model || 'bulbul:v3';
-          const modelSpeakers = speakersByModel[currentModel] || speakersByModel['bulbul:v3'] || DEFAULT_SARVAM_SPEAKERS;
-
-          setConfig((prev) => ({
-            ...prev,
-            ...cfg,
-            available_sarvam_models: cfg.available_sarvam_models?.length ? cfg.available_sarvam_models : DEFAULT_SARVAM_MODELS,
-            available_sarvam_speakers: modelSpeakers,
-            available_sarvam_speakers_by_model: speakersByModel,
-            available_bhashini_models: cfg.available_bhashini_models?.length ? cfg.available_bhashini_models : DEFAULT_BHASHINI_MODELS,
-            available_bhashini_genders: cfg.available_bhashini_genders?.length ? cfg.available_bhashini_genders : DEFAULT_BHASHINI_GENDERS,
-          }));
+          setConfig((prev) => normalizeStateWithCfg(prev, cfg));
         }
       })
       .catch((err) => console.warn('Could not load voice provider config:', err));
 
+    const handleSync = (e) => {
+      if (mounted && e.detail) {
+        setConfig((prev) => normalizeStateWithCfg(prev, e.detail));
+      }
+    };
+    window.addEventListener('sanjeevani:voice-config-changed', handleSync);
+
     return () => {
       mounted = false;
+      window.removeEventListener('sanjeevani:voice-config-changed', handleSync);
       stopAllVoiceAudio();
       cancelPreviewRef.current?.();
     };
@@ -198,20 +208,22 @@ export default function VoiceProviderSwitcher({
         tts_speed: patch.tts_speed ?? config.tts_speed,
         clear_cache: true,
       };
+      const prevPrimary = config.primary;
       const res = await setVoiceProviderConfig(updated);
-      setConfig((prev) => {
-        const nextCfg = { ...prev, ...res };
-        const speakersByModel = nextCfg.available_sarvam_speakers_by_model || prev.available_sarvam_speakers_by_model || DEFAULT_SARVAM_SPEAKERS_BY_MODEL;
-        const currentModel = nextCfg.sarvam_model || 'bulbul:v3';
-        nextCfg.available_sarvam_speakers = speakersByModel[currentModel] || speakersByModel['bulbul:v3'] || DEFAULT_SARVAM_SPEAKERS;
-        return nextCfg;
+      const resolvedCfg = normalizeStateWithCfg(config, {
+        ...res,
+        provider: patch.provider ?? res?.provider ?? res?.primary ?? updated.provider,
+        primary: patch.provider ?? res?.primary ?? res?.provider ?? updated.provider,
       });
-      if (patch.provider) {
+      setConfig(resolvedCfg);
+      window.dispatchEvent(new CustomEvent('sanjeevani:voice-config-changed', { detail: resolvedCfg }));
+
+      if (patch.provider && patch.provider !== prevPrimary) {
         const primaryName = patch.provider === 'bhashini' ? (isHindi ? 'भाषिणी AI' : 'Bhashini AI') : (isHindi ? 'सर्वम AI' : 'Sarvam AI');
         const fallbackName = patch.provider === 'bhashini' ? (isHindi ? 'सर्वम AI' : 'Sarvam AI') : (isHindi ? 'भाषिणी AI' : 'Bhashini AI');
-        toast.success(l(`🎙️ प्राथमिक: ${primaryName} • बैकअप: ${fallbackName}`, `🎙️ Primary: ${primaryName} • Fallback: ${fallbackName}`), { duration: 3500 });
+        toast.success(l(`प्राथमिक: ${primaryName} • बैकअप: ${fallbackName}`, `Primary: ${primaryName} • Fallback: ${fallbackName}`), { duration: 3000 });
       } else {
-        toast.success(l('वाणी मॉडल व आवाज़ सेटिंग सुरक्षित की गई', 'Voice model & speaker settings saved'), { duration: 2500 });
+        toast.success(l('वाणी मॉडल व आवाज़ सेटिंग सुरक्षित की गई', 'Voice model & speaker settings saved'), { duration: 2200 });
       }
     } catch (err) {
       console.error('Failed to update voice config:', err);
@@ -246,8 +258,6 @@ export default function VoiceProviderSwitcher({
 
   const isBhashini = config.primary === 'bhashini';
 
-  const previewReqIdRef = useRef(0);
-
   const stopActivePreview = () => {
     previewReqIdRef.current++;
     stopAllVoiceAudio();
@@ -270,7 +280,7 @@ export default function VoiceProviderSwitcher({
     try {
       const cleanup = await previewVoiceAudio({
         text,
-        language: 'hi',
+        language: isHindi ? 'hi' : 'en',
         gender: gender || 'female',
         provider: provider || config.primary,
         model,
@@ -295,105 +305,136 @@ export default function VoiceProviderSwitcher({
     }
   };
 
+  const sarvamModels = config.available_sarvam_models || DEFAULT_SARVAM_MODELS;
+  const sarvamSpeakersByModel = config.available_sarvam_speakers_by_model || DEFAULT_SARVAM_SPEAKERS_BY_MODEL;
+  const sarvamSpeakers = sarvamSpeakersByModel[config.sarvam_model] || sarvamSpeakersByModel['bulbul:v3'] || DEFAULT_SARVAM_SPEAKERS;
+  const bhashiniModels = config.available_bhashini_models || DEFAULT_BHASHINI_MODELS;
+  const bhashiniGenders = config.available_bhashini_genders || DEFAULT_BHASHINI_GENDERS;
+
+  const activeSpeakerObj = sarvamSpeakers.find((s) => s.id === config.sarvam_speaker);
+  const activeSpeakerLabel = getSpeakerName(activeSpeakerObj, isHindi) || config.sarvam_speaker;
+  const activeVoiceBadge = isBhashini
+    ? `${isHindi ? 'भाषिणी' : 'Bhashini'} • ${config.bhashini_gender === 'male' ? l('पुरुष', 'Male') : l('महिला', 'Female')}`
+    : `${isHindi ? 'सर्वम' : 'Sarvam'} • ${activeSpeakerLabel}`;
+
   // ── COMPACT BADGE MODE ──────────────────────────────────────────────────────
   if (compact || mode === 'compact') {
     return (
-      <div className={`relative inline-flex items-center ${className}`}>
+      <div className={`${className.includes('hidden') ? '' : 'inline-flex '}items-center gap-1 min-w-0 max-w-full ${className}`}>
         <button
           type="button"
-          onClick={togglePrimary}
+          onClick={onCustomize || togglePrimary}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-sage/15 dark:bg-sage/25 hover:bg-sage/25 dark:hover:bg-sage/35 text-primary border border-sage/30 transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
-          title={l(
-            `प्राथमिक आवाज़ बदलने के लिए क्लिक करें (वर्तमान: ${isBhashini ? 'भाषिणी' : 'सर्वम'})`,
-            `Click to switch primary voice (Current: ${isBhashini ? 'Bhashini' : 'Sarvam'})`
-          )}
+          className="inline-flex items-center gap-1.5 sm:gap-2 h-10 px-2.5 sm:px-3 min-w-0 max-w-full w-full sm:w-auto rounded-xl text-xs font-bold bg-surface-secondary hover:bg-forest-subtle text-primary border border-border-subtle hover:border-forest/40 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+          title={
+            onCustomize
+              ? l('भाषिणी / सर्वम वाणी मॉडल व आवाज़ बदलें', 'Choose Sarvam or Bhashini audio model & voice')
+              : l(`प्राथमिक आवाज़ बदलें (${isBhashini ? 'भाषिणी' : 'सर्वम'})`, `Switch engine (${isBhashini ? 'Bhashini' : 'Sarvam'})`)
+          }
         >
           {loading ? (
-            <RefreshCw className="w-3 h-3 animate-spin text-sage" />
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-forest dark:text-sage shrink-0" />
           ) : (
-            <Volume2 className="w-3 h-3 text-sage dark:text-booti-glow" />
+            <Volume2 className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
           )}
-          <span className="font-semibold">
-            {isBhashini ? (isHindi ? 'भाषिणी AI' : 'Bhashini AI') : (isHindi ? 'सर्वम AI' : 'Sarvam AI')}
-          </span>
-          <ArrowLeftRight className="w-2.5 h-2.5 opacity-60 ml-0.5" />
+          <span className="truncate min-w-0">{activeVoiceBadge}</span>
+          {onCustomize ? (
+            <SlidersHorizontal className="w-3.5 h-3.5 text-muted shrink-0" />
+          ) : (
+            <ArrowLeftRight className="w-3 h-3 text-muted shrink-0" />
+          )}
         </button>
       </div>
     );
   }
 
-  // ── SETTINGS CARD MODE (Mounted in Profile / Settings) ───────────────────────
+  // ── SETTINGS CARD MODE (Mounted in Profile, Consultation Audio Studio, & Live Room) ─
   if (mode === 'settings-card') {
-    const sarvamModels = config.available_sarvam_models || DEFAULT_SARVAM_MODELS;
-    const sarvamSpeakersByModel = config.available_sarvam_speakers_by_model || DEFAULT_SARVAM_SPEAKERS_BY_MODEL;
-    const sarvamSpeakers = sarvamSpeakersByModel[config.sarvam_model] || sarvamSpeakersByModel['bulbul:v3'] || DEFAULT_SARVAM_SPEAKERS;
-    const bhashiniModels = config.available_bhashini_models || DEFAULT_BHASHINI_MODELS;
-    const bhashiniGenders = config.available_bhashini_genders || DEFAULT_BHASHINI_GENDERS;
+    const filteredSarvamSpeakers = sarvamSpeakers.filter((spk) =>
+      speakerGenderFilter === 'all' ? true : spk.gender === speakerGenderFilter
+    );
 
     return (
-      <div className={`space-y-4 ${className}`}>
+      <div className={`space-y-5 ${className}`}>
         {/* Header Strip */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-gray-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border-subtle">
           <div>
-            <h3 className="text-sm font-serif font-bold text-primary flex items-center gap-2">
-              <Volume2 className="w-4 h-4 text-sage dark:text-booti-glow" />
-              <span>{l('वाणी प्रदाता व मॉडल चयन', 'Voice Provider & Audio Model')}</span>
+            <h3 className="text-base sm:text-lg font-serif font-bold text-primary flex items-center gap-2">
+              <Volume2 className="w-5 h-5 text-forest dark:text-sage shrink-0" />
+              <span>{l('वाणी इंजन व ऑडियो मॉडल चयन (Sarvam / Bhashini)', 'Voice Engine & Audio Model Selection')}</span>
             </h3>
-            <p className="text-xs text-muted mt-0.5 leading-relaxed">
+            <p className="text-xs sm:text-sm text-muted mt-0.5 leading-relaxed">
               {l(
-                'अपनी पसंद का प्राथमिक वॉइस AI इंजन, मॉडल व आवाज़ चुनें और परीक्षण करें।',
-                'Select your preferred primary voice AI engine, model, and speaker with live audio preview.'
+                'अपनी सुविधा अनुसार भाषिणी (राष्ट्रीय इंडिक) या सर्वम (न्यूरल HD) इंजन, मॉडल और आवाज़ सुनकर चुनें।',
+                'Choose between Bhashini (MeitY Indic) and Sarvam AI (Bulbul Neural), select voice models, and preview audio live.'
               )}
             </p>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage/10 text-sage dark:text-booti-glow text-xs font-bold self-start sm:self-center">
-            <span>{l('सक्रिय: ', 'Active: ') + (isBhashini ? (isHindi ? 'भाषिणी AI' : 'Bhashini AI') : (isHindi ? 'सर्वम AI' : 'Sarvam AI'))}</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-tier-green-bg text-tier-green-text border border-tier-green-border text-xs font-bold self-start sm:self-center shrink-0">
+            <Radio className="w-3.5 h-3.5" />
+            <span>{activeVoiceBadge}</span>
           </div>
         </div>
 
-        {/* 2-Column Responsive Card Grid for Primary Switch */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {/* Card 1: Bhashini */}
+        {/* 2-Column Responsive Cards for Primary Engine Selection */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Engine Card 1: Bhashini AI */}
           <div
-            onClick={() => handleSwitchProvider('bhashini')}
-            className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+            className={`p-4 sm:p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
               isBhashini
-                ? 'bg-sage/10 dark:bg-sage/20 border-sage ring-2 ring-sage/30 shadow-xs'
-                : 'bg-white dark:bg-card border-gray-200 dark:border-gray-700/80 hover:border-sage/40'
+                ? 'bg-forest-subtle border-forest dark:border-sage ring-2 ring-forest/20 dark:ring-sage/30 shadow-xs'
+                : 'bg-surface border-border-subtle hover:border-border-strong'
             }`}
           >
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-xs ${
-                    isBhashini ? 'bg-sage text-white' : 'border-2 border-gray-300 dark:border-gray-600'
-                  }`}>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchProvider('bhashini')}
+                  aria-pressed={isBhashini}
+                  className="flex items-center gap-2.5 text-left cursor-pointer min-h-[44px]"
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                      isBhashini ? 'bg-forest text-white' : 'border-2 border-border-strong bg-surface'
+                    }`}
+                  >
                     {isBhashini && <Check className="w-3 h-3 stroke-[3]" />}
-                  </div>
-                  <span className="text-sm font-bold text-primary">{isHindi ? 'भाषिणी AI' : 'Bhashini AI'}</span>
-                </div>
-                <span className="text-xs bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 font-bold px-2 py-0.5 rounded-full">
+                  </span>
+                  <span className="text-sm sm:text-base font-serif font-bold text-primary">
+                    {isHindi ? 'भाषिणी AI (Bhashini)' : 'Bhashini AI'}
+                  </span>
+                </button>
+                <span className="text-xs bg-tier-green-bg text-tier-green-text border border-tier-green-border font-bold px-2.5 py-0.5 rounded-full shrink-0">
                   Digital India
                 </span>
               </div>
 
-              <p className="text-xs text-muted leading-relaxed mb-3">
+              <p className="text-xs text-secondary leading-relaxed">
                 {l(
-                  'भारत सरकार का MeitY राष्ट्रीय इंडिक AI। यदि सर्वर व्यस्त हो तो स्वतः सर्वम AI पर स्विच होगा।',
-                  'Government of India MeitY Indic AI. Automatic failover to Sarvam AI if server is busy.'
+                  'भारत सरकार का MeitY / AI4Bharat राष्ट्रीय इंडिक वाणी इंजन। हिंदी, गढ़वाली व क्षेत्रीय उच्चारण के लिए उपयुक्त।',
+                  'Government of India MeitY / AI4Bharat Indic engine. Tailored for Hindi, Pahari dialects, and regional clarity.'
                 )}
               </p>
             </div>
 
-            <div className="pt-2.5 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between">
-              <span className={`text-xs font-bold ${isBhashini ? 'text-sage dark:text-booti-glow' : 'text-muted'}`}>
-                {isBhashini ? l('✓ प्राथमिक सक्रिय', '✓ Primary Active') : l('क्लिक करके चुनें', 'Click to Select')}
-              </span>
+            <div className="pt-3 border-t border-border-subtle flex items-center justify-between gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={() => handleSwitchProvider('bhashini')}
+                disabled={isBhashini || loading}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  isBhashini
+                    ? 'bg-forest text-white'
+                    : 'bg-surface-secondary text-primary border border-border-subtle hover:bg-forest hover:text-white'
+                }`}
+              >
+                {isBhashini ? l('✓ प्राथमिक सक्रिय', '✓ Primary Active') : l('भाषिणी चुनें', 'Select Bhashini')}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
                   playPreview('bhashini-main-preview', {
                     text: isHindi
                       ? 'नमस्ते! यह भाषिणी वाणी मॉडल का परीक्षण संदेश है। हम आपकी स्वास्थ्य सहायता के लिए तत्पर हैं।'
@@ -401,63 +442,80 @@ export default function VoiceProviderSwitcher({
                     provider: 'bhashini',
                     model: config.bhashini_model,
                     gender: config.bhashini_gender,
-                  });
-                }}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                  })
+                }
+                className={`min-h-[40px] text-xs font-bold px-3 py-1.5 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer border ${
                   activePreviewId === 'bhashini-main-preview'
-                    ? 'bg-rose-500 text-white animate-pulse'
-                    : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-primary'
+                    ? 'bg-[#B42824] text-white border-[#B42824]'
+                    : 'bg-surface text-primary border-border-subtle hover:border-border-strong'
                 }`}
               >
                 {activePreviewId === 'bhashini-main-preview' ? (
-                  <><Square className="w-3 h-3" /> <span>{l('रोकें', 'Stop')}</span></>
+                  <><Square className="w-3.5 h-3.5" /> <span>{l('रोकें', 'Stop')}</span></>
                 ) : (
-                  <><Volume2 className="w-3 h-3" /> <span>{l('आवाज़ सुनें', 'Preview Voice')}</span></>
+                  <><Volume2 className="w-3.5 h-3.5" /> <span>{l('सुनकर परखें', 'Preview Audio')}</span></>
                 )}
               </button>
             </div>
           </div>
 
-          {/* Card 2: Sarvam */}
+          {/* Engine Card 2: Sarvam AI */}
           <div
-            onClick={() => handleSwitchProvider('sarvam')}
-            className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+            className={`p-4 sm:p-5 rounded-2xl border transition-all flex flex-col justify-between gap-4 ${
               !isBhashini
-                ? 'bg-sage/10 dark:bg-sage/20 border-sage ring-2 ring-sage/30 shadow-xs'
-                : 'bg-white dark:bg-card border-gray-200 dark:border-gray-700/80 hover:border-sage/40'
+                ? 'bg-forest-subtle border-forest dark:border-sage ring-2 ring-forest/20 dark:ring-sage/30 shadow-xs'
+                : 'bg-surface border-border-subtle hover:border-border-strong'
             }`}
           >
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 text-xs ${
-                    !isBhashini ? 'bg-sage text-white' : 'border-2 border-gray-300 dark:border-gray-600'
-                  }`}>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchProvider('sarvam')}
+                  aria-pressed={!isBhashini}
+                  className="flex items-center gap-2.5 text-left cursor-pointer min-h-[44px]"
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                      !isBhashini ? 'bg-forest text-white' : 'border-2 border-border-strong bg-surface'
+                    }`}
+                  >
                     {!isBhashini && <Check className="w-3 h-3 stroke-[3]" />}
-                  </div>
-                  <span className="text-sm font-bold text-primary">{isHindi ? 'सर्वम AI' : 'Sarvam AI'}</span>
-                </div>
-                <span className="text-xs bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 font-bold px-2 py-0.5 rounded-full">
-                  Bulbul:v3
+                  </span>
+                  <span className="text-sm sm:text-base font-serif font-bold text-primary">
+                    {isHindi ? 'सर्वम AI (Sarvam)' : 'Sarvam AI'}
+                  </span>
+                </button>
+                <span className="text-xs bg-info-bg text-info-text border border-info-border font-bold px-2.5 py-0.5 rounded-full shrink-0">
+                  Bulbul v3 HD
                 </span>
               </div>
 
-              <p className="text-xs text-muted leading-relaxed mb-3">
+              <p className="text-xs text-secondary leading-relaxed">
                 {l(
-                  'अल्ट्रा-फास्ट भारतीय न्यूरल स्पीच मॉडल। यदि सीमा या त्रुटि आए तो स्वतः भाषिणी AI पर ट्रांसफर होगा।',
-                  'Ultra-low latency Neural Indic Voice model. Automatic failover to Bhashini AI if busy.'
+                  'अल्ट्रा-लो लेटेंसी भारतीय न्यूरल वाणी मॉडल। 12 प्राकृतिक वक्ताओं और अत्यंत स्पष्ट उच्चारण के साथ।',
+                  'Ultra-low latency Neural Indic voice engine featuring 12 natural voices and expressively clear phrasing.'
                 )}
               </p>
             </div>
 
-            <div className="pt-2.5 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between">
-              <span className={`text-xs font-bold ${!isBhashini ? 'text-sage dark:text-booti-glow' : 'text-muted'}`}>
-                {!isBhashini ? l('✓ प्राथमिक सक्रिय', '✓ Primary Active') : l('क्लिक करके चुनें', 'Click to Select')}
-              </span>
+            <div className="pt-3 border-t border-border-subtle flex items-center justify-between gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={() => handleSwitchProvider('sarvam')}
+                disabled={!isBhashini || loading}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  !isBhashini
+                    ? 'bg-forest text-white'
+                    : 'bg-surface-secondary text-primary border border-border-subtle hover:bg-forest hover:text-white'
+                }`}
+              >
+                {!isBhashini ? l('✓ प्राथमिक सक्रिय', '✓ Primary Active') : l('सर्वम चुनें', 'Select Sarvam')}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
                   playPreview('sarvam-main-preview', {
                     text: isHindi
                       ? 'नमस्ते! यह सर्वम बुलबुल न्यूरल वाणी मॉडल का परीक्षण संदेश है। उत्तराखंड के पहाड़ी क्षेत्रों में आपका स्वागत है।'
@@ -465,39 +523,40 @@ export default function VoiceProviderSwitcher({
                     provider: 'sarvam',
                     model: config.sarvam_model,
                     speaker: config.sarvam_speaker,
-                  });
-                }}
-                className={`text-xs font-bold px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                  })
+                }
+                className={`min-h-[40px] text-xs font-bold px-3 py-1.5 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer border ${
                   activePreviewId === 'sarvam-main-preview'
-                    ? 'bg-rose-500 text-white animate-pulse'
-                    : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-primary'
+                    ? 'bg-[#B42824] text-white border-[#B42824]'
+                    : 'bg-surface text-primary border-border-subtle hover:border-border-strong'
                 }`}
               >
                 {activePreviewId === 'sarvam-main-preview' ? (
-                  <><Square className="w-3 h-3" /> <span>{l('रोकें', 'Stop')}</span></>
+                  <><Square className="w-3.5 h-3.5" /> <span>{l('रोकें', 'Stop')}</span></>
                 ) : (
-                  <><Volume2 className="w-3 h-3" /> <span>{l('आवाज़ सुनें', 'Preview Voice')}</span></>
+                  <><Volume2 className="w-3.5 h-3.5" /> <span>{l('सुनकर परखें', 'Preview Audio')}</span></>
                 )}
               </button>
             </div>
           </div>
         </div>
 
-        {/* ── EXPANDABLE DETAILED MODEL & SPEAKER CUSTOMIZATION ── */}
-        <div className="bg-white dark:bg-card border border-sage/20 dark:border-gray-700/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-5">
-          <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-3">
+        {/* ── MODEL, SPEAKER & PITCH CUSTOMIZATION STUDIO ── */}
+        <div className="bg-surface border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-gold-warm" />
-              <h4 className="font-serif font-bold text-sm text-primary">
-                {l('मॉडल व आवाज़ अनुकूलन', 'Model & Speaker Customization')}
+              <Sparkles className="w-4 h-4 text-terracotta shrink-0" />
+              <h4 className="font-serif font-bold text-sm sm:text-base text-primary">
+                {l('ऑडियो मॉडल, वक्ता व गति अनुकूलन', 'Audio Models, Speakers & Speed')}
               </h4>
             </div>
             <button
               type="button"
               onClick={() => setExpandedDetails(!expandedDetails)}
-              className="text-xs text-muted hover:text-primary flex items-center gap-1 cursor-pointer"
+              className="min-h-[36px] px-2.5 py-1 rounded-lg bg-surface-secondary text-xs font-semibold text-secondary hover:text-primary inline-flex items-center gap-1 cursor-pointer"
+              aria-expanded={expandedDetails}
             >
-              <span>{expandedDetails ? l('संक्षिप्त करें', 'Collapse') : l('विस्तार देखें', 'Expand Details')}</span>
+              <span>{expandedDetails ? l('संक्षिप्त करें', 'Hide Models') : l('सभी मॉडल दिखाएं', 'Show Models')}</span>
               {expandedDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -506,97 +565,137 @@ export default function VoiceProviderSwitcher({
             <div className="space-y-6 animate-fadeIn">
               {/* SECTION A: SARVAM AI MODELS & SPEAKERS */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
-                    <span className="text-xs font-bold text-primary">{l('सर्वम AI — मॉडल व आवाज़ चयन', 'Sarvam AI — Model & Speaker Selection')}</span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-info shrink-0" />
+                    <span className="text-xs sm:text-sm font-bold text-primary">
+                      {l('सर्वम AI — मॉडल व वक्ता चयन', 'Sarvam AI — Model & Speaker Selection')}
+                    </span>
                   </div>
                   <span className="text-xs text-muted">
-                    {l('सक्रिय मॉडल: ', 'Active Model: ')}<strong>{config.sarvam_model}</strong> • {l('आवाज़: ', 'Speaker: ')}<strong>{getSpeakerName(sarvamSpeakers.find((s) => s.id === config.sarvam_speaker), isHindi) || config.sarvam_speaker}</strong>
+                    {l('सक्रिय: ', 'Active: ')}<strong className="text-primary">{config.sarvam_model}</strong> • <strong className="text-primary">{activeSpeakerLabel}</strong>
                   </span>
                 </div>
 
-                {/* Sarvam Model Pills */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {/* Sarvam Models Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {sarvamModels.map((m) => {
                     const isSelected = config.sarvam_model === m.id;
                     return (
-                      <div
+                      <button
                         key={m.id}
+                        type="button"
                         onClick={() => handleSelectSarvamModel(m.id)}
-                        className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-start justify-between gap-2 ${
+                        aria-pressed={isSelected}
+                        className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex items-start justify-between gap-2 min-h-[60px] ${
                           isSelected
-                            ? 'bg-purple-50 dark:bg-purple-950/30 border-purple-400 text-purple-900 dark:text-purple-200'
-                            : 'border-gray-200 dark:border-gray-700 hover:border-purple-300'
+                            ? 'bg-info-bg border-info-border text-info-text ring-1 ring-info-border'
+                            : 'bg-surface-secondary/50 border-border-subtle hover:border-border-strong text-primary'
                         }`}
                       >
-                        <div>
-                          <div className="flex items-center gap-1.5">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-bold">{getModelLabel(m, isHindi)}</span>
-                            {isSelected && <span className="text-xs bg-purple-200 dark:bg-purple-800 text-purple-900 dark:text-white px-1.5 py-0.2 rounded font-bold">{l('चयनित', 'Selected')}</span>}
+                            {isSelected && (
+                              <span className="text-xs bg-forest text-white px-2 py-0.5 rounded-full font-bold">
+                                {l('चयनित', 'Selected')}
+                              </span>
+                            )}
                           </div>
-                          <p className="text-xs text-muted mt-0.5">{getModelDesc(m, isHindi)}</p>
+                          <p className="text-xs text-muted leading-snug">{getModelDesc(m, isHindi)}</p>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
 
-                {/* Sarvam Speakers Grid with Preview Buttons */}
-                <div>
-                  <p className="text-xs font-semibold text-muted mb-2">
-                    {l('उपलब्ध आवाज़ें — चुनने से पहले आवाज़ सुनकर परखें:', 'Available Speakers — click to preview before selecting:')}
-                  </p>
+                {/* Sarvam Speakers Filter + Grid */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-secondary">
+                      {l('उपलब्ध वक्ता (चुनने से पहले सुनें):', 'Available Speakers (Preview before selecting):')}
+                    </p>
+                    <div className="inline-flex bg-surface-secondary p-0.5 rounded-lg border border-border-subtle">
+                      {[
+                        { id: 'all', label: l('सभी', 'All') },
+                        { id: 'female', label: l('महिला', 'Female') },
+                        { id: 'male', label: l('पुरुष', 'Male') },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setSpeakerGenderFilter(tab.id)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors ${
+                            speakerGenderFilter === tab.id
+                              ? 'bg-forest text-white'
+                              : 'text-secondary hover:text-primary'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {sarvamSpeakers.map((spk) => {
+                    {filteredSarvamSpeakers.map((spk) => {
                       const isSelected = config.sarvam_speaker === spk.id;
                       const isPlaying = activePreviewId === `sarvam-spk-${spk.id}`;
                       const displayName = getSpeakerName(spk, isHindi);
-                      const sampleText = (isHindi ? spk.sampleHi : spk.sampleEn) || spk.sample || (isHindi ? `नमस्ते, मैं ${displayName} हूँ।` : `Hello, I am ${displayName}.`);
+                      const sampleText =
+                        (isHindi ? spk.sampleHi : spk.sampleEn) ||
+                        spk.sample ||
+                        (isHindi ? `नमस्ते, मैं ${displayName} हूँ।` : `Hello, I am ${displayName}.`);
+
                       return (
                         <div
                           key={spk.id}
                           className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
                             isSelected
-                              ? 'bg-purple-500/10 border-purple-500 ring-1 ring-purple-500/30'
-                              : 'bg-mist/30 dark:bg-card/40 border-gray-200 dark:border-gray-700/80 hover:border-gray-400'
+                              ? 'bg-forest-subtle border-forest dark:border-sage ring-1 ring-forest/20'
+                              : 'bg-surface-secondary/40 border-border-subtle hover:border-border-strong'
                           }`}
                         >
-                          <div
-                            onClick={() => handleUpdateConfig({ sarvam_speaker: spk.id })}
-                            className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
-                          >
-                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-xs ${
-                              isSelected ? 'bg-purple-600 text-white font-bold' : 'border border-gray-400'
-                            }`}>
-                              {isSelected && '✓'}
-                            </div>
-                            <div className="min-w-0 truncate">
-                              <p className="text-xs font-bold text-primary truncate">{displayName}</p>
-                              <p className="text-xs text-muted truncate">{getGenderLabel(spk.gender, isHindi)}</p>
-                            </div>
-                          </div>
-
-                          {/* Listen Preview Button */}
                           <button
                             type="button"
-                            onClick={() => playPreview(`sarvam-spk-${spk.id}`, {
-                              text: sampleText,
-                              provider: 'sarvam',
-                              model: config.sarvam_model,
-                              speaker: spk.id,
-                            })}
-                            className={`p-1.5 px-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
+                            onClick={() => handleUpdateConfig({ sarvam_speaker: spk.id, provider: 'sarvam' })}
+                            aria-pressed={isSelected}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer min-h-[40px]"
+                          >
+                            <span
+                              className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-xs ${
+                                isSelected ? 'bg-forest text-white font-bold' : 'border border-border-strong bg-surface'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </span>
+                            <span className="min-w-0 truncate block">
+                              <span className="text-xs font-bold text-primary block truncate">{displayName}</span>
+                              <span className="text-xs text-muted block truncate">{getGenderLabel(spk.gender, isHindi)}</span>
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              playPreview(`sarvam-spk-${spk.id}`, {
+                                text: sampleText,
+                                provider: 'sarvam',
+                                model: config.sarvam_model,
+                                speaker: spk.id,
+                              })
+                            }
+                            aria-label={`${isPlaying ? l('रोकें', 'Stop') : l('सुनें', 'Play')} ${displayName}`}
+                            className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-all shrink-0 cursor-pointer border ${
                               isPlaying
-                                ? 'bg-rose-500 text-white animate-pulse'
-                                : 'bg-white dark:bg-gray-800 text-primary border border-gray-200 dark:border-gray-700 hover:bg-purple-50'
+                                ? 'bg-[#B42824] text-white border-[#B42824]'
+                                : 'bg-surface text-primary border-border-subtle hover:border-border-strong'
                             }`}
-                            title={l('इस आवाज़ का नमूना सुनें', 'Listen to voice sample')}
                           >
                             {isPlaying ? (
-                              <><Square className="w-2.5 h-2.5" /> <span>{l('रोकें', 'Stop')}</span></>
+                              <><Square className="w-3 h-3" /> <span>{l('रोकें', 'Stop')}</span></>
                             ) : (
-                              <><Play className="w-2.5 h-2.5" /> <span>{l('सुनें', 'Listen')}</span></>
+                              <><Play className="w-3 h-3" /> <span>{l('सुनें', 'Play')}</span></>
                             )}
                           </button>
                         </div>
@@ -607,140 +706,190 @@ export default function VoiceProviderSwitcher({
               </div>
 
               {/* SECTION B: BHASHINI AI MODELS & GENDERS */}
-              <div className="space-y-3 pt-4 border-t border-gray-100 dark:border-gray-800">
-                <div className="flex items-center justify-between">
+              <div className="space-y-3 pt-4 border-t border-border-subtle">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                    <span className="text-xs font-bold text-primary">{l('भाषिणी AI — मॉडल व स्वर चयन', 'Bhashini AI — Model & Voice Selection')}</span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-tier-green-accent shrink-0" />
+                    <span className="text-xs sm:text-sm font-bold text-primary">
+                      {l('भाषिणी AI — क्षेत्रीय मॉडल व स्वर चयन', 'Bhashini AI — Regional Model & Voice Pitch')}
+                    </span>
                   </div>
                   <span className="text-xs text-muted">
-                    {l('सक्रिय: ', 'Active: ')}<strong>{getGenderLabel(config.bhashini_gender, isHindi)}</strong>
+                    {l('सक्रिय स्वर: ', 'Active Pitch: ')}<strong className="text-primary">{getGenderLabel(config.bhashini_gender, isHindi)}</strong>
                   </span>
                 </div>
 
                 {/* Bhashini Model Options */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {bhashiniModels.map((bm) => {
                     const isSelected = config.bhashini_model === bm.id;
                     return (
-                      <div
+                      <button
                         key={bm.id}
-                        onClick={() => handleUpdateConfig({ bhashini_model: bm.id })}
-                        className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between ${
+                        type="button"
+                        onClick={() => handleUpdateConfig({ bhashini_model: bm.id, provider: 'bhashini' })}
+                        aria-pressed={isSelected}
+                        className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex flex-col justify-between gap-1.5 min-h-[68px] ${
                           isSelected
-                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-400 text-emerald-900 dark:text-emerald-200'
-                            : 'border-gray-200 dark:border-gray-700 hover:border-emerald-300'
+                            ? 'bg-tier-green-bg border-tier-green-border text-tier-green-text ring-1 ring-tier-green-border'
+                            : 'bg-surface-secondary/50 border-border-subtle hover:border-border-strong text-primary'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1 mb-1">
+                        <div className="flex items-center justify-between gap-2 w-full">
                           <span className="text-xs font-bold">{getModelLabel(bm, isHindi)}</span>
-                          {isSelected && <span className="text-xs bg-emerald-200 dark:bg-emerald-800 text-emerald-900 dark:text-white px-1.5 py-0.2 rounded font-bold">{l('चयनित', 'Selected')}</span>}
+                          {isSelected && (
+                            <span className="text-xs bg-forest text-white px-2 py-0.5 rounded-full font-bold shrink-0">
+                              {l('चयनित', 'Selected')}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-xs text-muted">{getModelDesc(bm, isHindi)}</p>
-                      </div>
+                        <p className="text-xs text-muted leading-snug">{getModelDesc(bm, isHindi)}</p>
+                      </button>
                     );
                   })}
                 </div>
 
-                {/* Bhashini Gender / Voice Selectors with Preview */}
-                <div>
-                  <p className="text-xs font-semibold text-muted mb-2">
-                    {l('भाषिणी स्वर प्रकार:', 'Bhashini Voice Pitch:')}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {bhashiniGenders.map((bg) => {
-                      const isSelected = config.bhashini_gender === bg.id;
-                      const isPlaying = activePreviewId === `bhashini-gender-${bg.id}`;
-                      const genderLabel = getGenderLabel(bg, isHindi);
-                      const sampleText = (isHindi ? bg.sampleHi : bg.sampleEn) || bg.sample || (isHindi ? `नमस्ते, यह भाषिणी ${genderLabel} का परीक्षण है।` : `Hello, this is a test of Bhashini ${genderLabel}.`);
-                      return (
-                        <div
-                          key={bg.id}
-                          className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
-                            isSelected
-                              ? 'bg-emerald-500/10 border-emerald-500 ring-1 ring-emerald-500/30'
-                              : 'bg-mist/30 dark:bg-card/40 border-gray-200 dark:border-gray-700/80 hover:border-gray-400'
-                          }`}
-                        >
-                          <div
-                            onClick={() => handleUpdateConfig({ bhashini_gender: bg.id })}
-                            className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
-                          >
-                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-xs ${
-                              isSelected ? 'bg-emerald-600 text-white font-bold' : 'border border-gray-400'
-                            }`}>
-                              {isSelected && '✓'}
-                            </div>
-                            <span className="text-xs font-bold text-primary">{genderLabel}</span>
-                          </div>
+                {/* Bhashini Voice Pitch Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {bhashiniGenders.map((bg) => {
+                    const isSelected = config.bhashini_gender === bg.id;
+                    const isPlaying = activePreviewId === `bhashini-gender-${bg.id}`;
+                    const genderLabel = getGenderLabel(bg, isHindi);
+                    const sampleText =
+                      (isHindi ? bg.sampleHi : bg.sampleEn) ||
+                      bg.sample ||
+                      (isHindi ? `नमस्ते, यह भाषिणी ${genderLabel} का परीक्षण है।` : `Hello, this is a test of Bhashini ${genderLabel}.`);
 
-                          {/* Listen Preview Button */}
-                          <button
-                            type="button"
-                            onClick={() => playPreview(`bhashini-gender-${bg.id}`, {
+                    return (
+                      <div
+                        key={bg.id}
+                        className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-tier-green-bg border-tier-green-border ring-1 ring-tier-green-border'
+                            : 'bg-surface-secondary/40 border-border-subtle hover:border-border-strong'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateConfig({ bhashini_gender: bg.id, provider: 'bhashini' })}
+                          aria-pressed={isSelected}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer min-h-[40px]"
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 text-xs ${
+                              isSelected ? 'bg-forest text-white font-bold' : 'border border-border-strong bg-surface'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </span>
+                          <span className="text-xs font-bold text-primary truncate">{genderLabel}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            playPreview(`bhashini-gender-${bg.id}`, {
                               text: sampleText,
                               provider: 'bhashini',
                               model: config.bhashini_model,
                               gender: bg.id,
-                            })}
-                            className={`p-1.5 px-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
-                              isPlaying
-                                ? 'bg-rose-500 text-white animate-pulse'
-                                : 'bg-white dark:bg-gray-800 text-primary border border-gray-200 dark:border-gray-700 hover:bg-emerald-50'
-                            }`}
-                            title={l('इस स्वर का नमूना सुनें', 'Listen to voice sample')}
-                          >
-                            {isPlaying ? (
-                              <><Square className="w-2.5 h-2.5" /> <span>{l('रोकें', 'Stop')}</span></>
-                            ) : (
-                              <><Play className="w-2.5 h-2.5" /> <span>{l('सुनें', 'Listen')}</span></>
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                            })
+                          }
+                          aria-label={`${isPlaying ? l('रोकें', 'Stop') : l('सुनें', 'Play')} ${genderLabel}`}
+                          className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition-all shrink-0 cursor-pointer border ${
+                            isPlaying
+                              ? 'bg-[#B42824] text-white border-[#B42824]'
+                              : 'bg-surface text-primary border-border-subtle hover:border-border-strong'
+                          }`}
+                        >
+                          {isPlaying ? (
+                            <><Square className="w-3 h-3" /> <span>{l('रोकें', 'Stop')}</span></>
+                          ) : (
+                            <><Play className="w-3 h-3" /> <span>{l('सुनें', 'Play')}</span></>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* SECTION C: VOICE PLAYBACK SPEED */}
+              <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold text-primary block">
+                    {l('बोलने की गति (Voice Speed)', 'Audio Playback Pace')}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {l('बुजुर्गों के लिए धीमी गति या सामान्य गति चुनें।', 'Adjust clarity pace for elderly or rapid listening.')}
+                  </span>
+                </div>
+                <div className="inline-flex bg-surface-secondary p-1 rounded-xl border border-border-subtle gap-1">
+                  {[
+                    { value: 0.85, label: l('धीमी (0.85x)', 'Slow 0.85x') },
+                    { value: 1.0, label: l('सामान्य (1.0x)', 'Normal 1.0x') },
+                    { value: 1.15, label: l('तेज़ (1.15x)', 'Fast 1.15x') },
+                  ].map((sp) => {
+                    const active = Math.abs((config.tts_speed || 1.0) - sp.value) < 0.05;
+                    return (
+                      <button
+                        key={sp.value}
+                        type="button"
+                        onClick={() => handleUpdateConfig({ tts_speed: sp.value })}
+                        className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          active ? 'bg-forest text-white shadow-2xs' : 'text-secondary hover:text-primary'
+                        }`}
+                      >
+                        {toEnglishDigits ? toEnglishDigits(sp.label) : sp.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Fallback Information Callout */}
-        <div className="p-3 rounded-xl bg-mist/60 dark:bg-card/60 border border-sage/15 flex items-center gap-2 text-xs text-muted">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
+        {/* Fallback Information Banner */}
+        <div className="p-3.5 rounded-xl bg-surface-secondary border border-border-subtle flex items-center gap-2.5 text-xs text-secondary">
+          <ShieldCheck className="w-4 h-4 text-tier-green-text shrink-0" />
           <span>
-            <strong>{l('द्वि-स्तरीय बैकअप सक्रिय:', 'Dual-tier fallback active:')}</strong> {l('प्राथमिक ', 'Primary ')}{isBhashini ? (isHindi ? 'भाषिणी AI' : 'Bhashini AI') : (isHindi ? 'सर्वम AI' : 'Sarvam AI')} → {l('प्रथम बैकअप ', 'First fallback ')}{isBhashini ? (isHindi ? 'सर्वम AI' : 'Sarvam AI') : (isHindi ? 'भाषिणी AI' : 'Bhashini AI')} → {l('द्वितीय ऑफ़लाइन बैकअप Microsoft Swara Neural', 'Second offline fallback Microsoft Swara Neural')}
+            <strong className="text-primary">{l('स्वचालित बैकअप श्रृंखला सक्रिय:', 'Automatic Failover Chain Active:')}</strong>{' '}
+            {isBhashini ? (isHindi ? 'भाषिणी AI' : 'Bhashini AI') : (isHindi ? 'सर्वम AI' : 'Sarvam AI')}
+            {' → '}
+            {isBhashini ? (isHindi ? 'सर्वम AI' : 'Sarvam AI') : (isHindi ? 'भाषिणी AI' : 'Bhashini AI')}
+            {' → '}
+            {l('ऑफ़लाइन ब्राउज़र वाणी', 'Offline Browser Neural Voice')}
           </span>
         </div>
       </div>
     );
   }
 
-  // ── DROPDOWN MODE (For headers / floating menus) ─────────────────────────────
+  // ── DROPDOWN MODE (Header / Quick Popover) ──────────────────────────────────
   return (
     <div className={`relative inline-block ${className}`}>
       <button
         type="button"
         onClick={() => setShowDropdown(!showDropdown)}
         disabled={loading}
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-card hover:bg-mist dark:hover:bg-gray-800 text-primary border border-sage/30 dark:border-gray-700 transition-all cursor-pointer shadow-xs"
+        className="inline-flex items-center gap-2 min-h-[42px] px-3 py-1.5 rounded-xl text-xs font-bold bg-surface hover:bg-surface-secondary text-primary border border-border-subtle hover:border-border-strong transition-all cursor-pointer shadow-2xs"
         aria-expanded={showDropdown}
       >
         {loading ? (
-          <RefreshCw className="w-3.5 h-3.5 animate-spin text-sage" />
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-forest dark:text-sage" />
         ) : (
-          <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
+          <Volume2 className="w-3.5 h-3.5 text-forest dark:text-sage" />
         )}
         <div className="text-left leading-tight">
-          <span className="text-xs text-muted block uppercase tracking-wider font-semibold">
+          <span className="text-[11px] text-muted block uppercase tracking-wider font-semibold">
             {l('वॉइस मॉडल', 'Voice Model')}
           </span>
-          <span className="text-xs font-bold text-sage dark:text-booti-glow">
-            {isBhashini ? (isHindi ? 'भाषिणी' : 'Bhashini') : (isHindi ? 'सर्वम' : 'Sarvam')} <span className="text-muted font-normal">→ {isBhashini ? (isHindi ? 'सर्वम' : 'Sarvam') : (isHindi ? 'भाषिणी' : 'Bhashini')}</span>
+          <span className="text-xs font-bold text-primary">
+            {activeVoiceBadge}
           </span>
         </div>
-        <ArrowLeftRight className="w-3 h-3 text-muted ml-1" />
+        <ArrowLeftRight className="w-3.5 h-3.5 text-muted ml-0.5" />
       </button>
 
       {showDropdown && (
@@ -749,15 +898,16 @@ export default function VoiceProviderSwitcher({
             className="fixed inset-0 z-40"
             onClick={() => setShowDropdown(false)}
           />
-          <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white dark:bg-card border border-sage/20 dark:border-gray-700 shadow-xl p-3.5 z-50 animate-fadeIn space-y-2 text-left">
-            <div className="pb-2 border-b border-gray-100 dark:border-gray-800">
-              <p className="text-xs font-bold text-primary">{l('प्राथमिक वॉइस प्रदाता', 'Primary Voice Provider')}</p>
-              <p className="text-xs text-muted leading-tight mt-0.5">
-                {l('प्राथमिक वॉइस AI मॉडल चुनें। दूसरा मॉडल स्वचालित बैकअप रहेगा।', 'Choose which voice AI speaks first. The other engine serves as automatic fallback.')}
-              </p>
+          <div className="absolute right-0 mt-2 w-80 max-w-[92vw] rounded-2xl bg-surface border border-border-subtle shadow-elevated p-3.5 z-50 animate-fadeIn space-y-2.5 text-left">
+            <div className="pb-2 border-b border-border-subtle flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold text-primary">{l('ऑडियो इंजन व मॉडल चुनें', 'Audio Engine & Voice Model')}</p>
+                <p className="text-xs text-muted leading-tight mt-0.5">
+                  {l('प्राथमिक इंजन चुनें; दूसरा स्वतः बैकअप रहेगा।', 'Select primary engine; the other remains automatic fallback.')}
+                </p>
+              </div>
             </div>
 
-            {/* Option 1: Bhashini */}
             <button
               type="button"
               onClick={() => {
@@ -766,29 +916,28 @@ export default function VoiceProviderSwitcher({
               }}
               className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                 isBhashini
-                  ? 'bg-sage/10 dark:bg-sage/20 border-sage text-primary font-bold shadow-xs'
-                  : 'bg-transparent border-gray-200 dark:border-gray-700 hover:bg-mist dark:hover:bg-gray-800 text-primary'
+                  ? 'bg-forest-subtle border-forest dark:border-sage text-primary font-bold'
+                  : 'bg-surface border-border-subtle hover:bg-surface-secondary text-primary'
               }`}
             >
-              <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs ${
-                isBhashini ? 'bg-sage text-white' : 'border border-gray-300 dark:border-gray-600'
+              <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                isBhashini ? 'bg-forest text-white' : 'border border-border-strong'
               }`}>
-                {isBhashini && <Check className="w-3 h-3 stroke-[3]" />}
-              </div>
+                {isBhashini && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+              </span>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-primary">{isHindi ? 'भाषिणी AI' : 'Bhashini AI'}</span>
-                  <span className="text-xs bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 px-1.5 py-0.2 rounded font-bold">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-primary">{isHindi ? 'भाषिणी AI (Coqui)' : 'Bhashini AI (Coqui)'}</span>
+                  <span className="text-[11px] bg-tier-green-bg text-tier-green-text border border-tier-green-border px-1.5 py-0.5 rounded font-bold">
                     MeitY
                   </span>
                 </div>
-                <p className="text-xs text-muted leading-tight mt-0.5">
-                  {l('भारत सरकार का बहुभाषी इंडिक AI। सर्वर व्यस्त होने पर सर्वम AI स्वतः सक्रिय।', 'Government of India Indic AI. Automatic failover to Sarvam AI if busy.')}
+                <p className="text-xs text-muted leading-tight mt-0.5 font-normal">
+                  {config.bhashini_gender === 'male' ? l('पुरुष स्वर • इंडिक AI', 'Male Voice • Indic AI') : l('महिला स्वर • इंडिक AI', 'Female Voice • Indic AI')}
                 </p>
               </div>
             </button>
 
-            {/* Option 2: Sarvam */}
             <button
               type="button"
               onClick={() => {
@@ -797,27 +946,41 @@ export default function VoiceProviderSwitcher({
               }}
               className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                 !isBhashini
-                  ? 'bg-sage/10 dark:bg-sage/20 border-sage text-primary font-bold shadow-xs'
-                  : 'bg-transparent border-gray-200 dark:border-gray-700 hover:bg-mist dark:hover:bg-gray-800 text-primary'
+                  ? 'bg-forest-subtle border-forest dark:border-sage text-primary font-bold'
+                  : 'bg-surface border-border-subtle hover:bg-surface-secondary text-primary'
               }`}
             >
-              <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs ${
-                !isBhashini ? 'bg-sage text-white' : 'border border-gray-300 dark:border-gray-600'
+              <span className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                !isBhashini ? 'bg-forest text-white' : 'border border-border-strong'
               }`}>
-                {!isBhashini && <Check className="w-3 h-3 stroke-[3]" />}
-              </div>
+                {!isBhashini && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+              </span>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-primary">{isHindi ? 'सर्वम AI' : 'Sarvam AI'}</span>
-                  <span className="text-xs bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 px-1.5 py-0.2 rounded font-bold">
-                    Bulbul
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-primary">{isHindi ? 'सर्वम AI (Bulbul v3)' : 'Sarvam AI (Bulbul v3)'}</span>
+                  <span className="text-[11px] bg-info-bg text-info-text border border-info-border px-1.5 py-0.5 rounded font-bold">
+                    {activeSpeakerLabel}
                   </span>
                 </div>
-                <p className="text-xs text-muted leading-tight mt-0.5">
-                  {l('अल्ट्रा-फास्ट भारतीय न्यूरल स्पीच मॉडल। व्यस्त होने पर भाषिणी AI स्वतः बैकअप।', 'Ultra-low latency Neural Indic Voice. Automatic failover to Bhashini.')}
+                <p className="text-xs text-muted leading-tight mt-0.5 font-normal">
+                  {l('न्यूरल HD वाणी • 12 भारतीय आवाज़ें', 'Neural HD Voice • 12 Indic speakers')}
                 </p>
               </div>
             </button>
+
+            {onCustomize && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDropdown(false);
+                  onCustomize();
+                }}
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-surface-secondary hover:bg-forest hover:text-white border border-border-subtle text-xs font-bold text-primary transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{l('सभी मॉडल व वक्ता चुनें', 'Choose Models, Speakers & Preview')}</span>
+              </button>
+            )}
           </div>
         </>
       )}

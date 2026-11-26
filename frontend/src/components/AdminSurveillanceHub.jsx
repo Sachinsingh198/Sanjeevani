@@ -15,6 +15,13 @@ import {
   Calendar, Filter, CheckCircle2, ChevronRight, Wind, HeartPulse, Flame
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '../design-system/primitives/Dialog';
 
 export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
   const [diseaseFilter, setDiseaseFilter] = useState('ALL');
@@ -48,9 +55,32 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         fetchOutbreakAlerts(timeframeDays),
         fetchSurveillanceTrends(timeframeDays),
       ]);
-      setHeatmapData(heatRes);
-      setOutbreakAlerts(alertsRes || []);
-      setTrendsData(trendsRes);
+      const safeHeat = heatRes && Array.isArray(heatRes.sectors)
+        ? heatRes
+        : {
+            ...(heatRes && typeof heatRes === 'object' ? heatRes : {}),
+            sectors: Array.isArray(heatRes?.sectors) ? heatRes.sectors : [],
+            total_cases: heatRes?.total_cases ?? 0,
+            high_risk_count: heatRes?.high_risk_count ?? 0,
+            active_clusters: heatRes?.active_clusters ?? 0,
+          };
+      const safeAlerts = Array.isArray(alertsRes)
+        ? alertsRes
+        : Array.isArray(alertsRes?.data)
+        ? alertsRes.data
+        : Array.isArray(alertsRes?.alerts)
+        ? alertsRes.alerts
+        : [];
+      const safeTrends = trendsRes && typeof trendsRes === 'object'
+        ? {
+            ...trendsRes,
+            disease_distribution: Array.isArray(trendsRes.disease_distribution) ? trendsRes.disease_distribution : [],
+            daily_timeline: Array.isArray(trendsRes.daily_timeline) ? trendsRes.daily_timeline : [],
+          }
+        : null;
+      setHeatmapData(safeHeat);
+      setOutbreakAlerts(safeAlerts);
+      setTrendsData(safeTrends);
     } catch (err) {
       console.error('Surveillance data load error', err);
       toast.error('Failed to load district epidemiological surveillance data');
@@ -145,7 +175,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
       <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-1.5 bg-tier-red-bg text-tier-red-text border border-tier-red-border text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
               <Activity className="w-3.5 h-3.5" /> IDSP / NHM Real-Time Disease Surveillance
             </div>
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
@@ -180,8 +210,10 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         <div className="mt-5 pt-4 border-t border-border-subtle grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Disease Selector */}
           <div>
-            <label className="text-xs font-bold text-muted uppercase block mb-1">Disease Classification</label>
+            <label htmlFor="surveillance-disease-filter" className="text-xs font-bold text-muted uppercase block mb-1">Disease Classification</label>
             <select
+              id="surveillance-disease-filter"
+              aria-label="Disease Classification"
               value={diseaseFilter}
               onChange={(e) => setDiseaseFilter(e.target.value)}
               className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
@@ -207,7 +239,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                   onClick={() => setTimeframeDays(days)}
                   className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     timeframeDays === days
-                      ? 'bg-sage text-white shadow-xs'
+                      ? 'bg-forest text-white shadow-xs'
                       : 'text-muted hover:text-primary'
                   }`}
                 >
@@ -219,8 +251,10 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
           {/* Triage Tier Filter */}
           <div>
-            <label className="text-xs font-bold text-muted uppercase block mb-1">Triage Severity Filter</label>
+            <label htmlFor="surveillance-tier-filter" className="text-xs font-bold text-muted uppercase block mb-1">Triage Severity Filter</label>
             <select
+              id="surveillance-tier-filter"
+              aria-label="Triage Severity Filter"
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value)}
               className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
@@ -254,11 +288,11 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
         <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-xs">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-rose-500/15 text-rose-600">
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-tier-red-bg text-tier-red-text border border-tier-red-border">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-2xl sm:text-3xl font-bold text-rose-600 dark:text-rose-400">
+              <p className="text-2xl sm:text-3xl font-bold text-tier-red-text">
                 <CountUp to={heatmapData?.total_red_cases || 0} />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
@@ -270,11 +304,11 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
         <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-xs">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-orange-500/15 text-orange-600">
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border">
               <Flame className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-2xl sm:text-3xl font-bold text-orange-600 dark:text-orange-400">
+              <p className="text-2xl sm:text-3xl font-bold text-tier-yellow-text">
                 <CountUp to={heatmapData?.active_hotspots_count || 0} />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
@@ -286,7 +320,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
         <div className="bg-card rounded-3xl p-5 border border-border-subtle shadow-xs">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-emerald-500/15 text-emerald-600">
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-tier-green-bg text-tier-green-text border border-tier-green-border">
               <Users className="w-6 h-6" />
             </div>
             <div>
@@ -325,7 +359,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
               Outbreak Early Warning System (EWS) Alerts ({outbreakAlerts.length})
             </h3>
           </div>
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 uppercase tracking-wider border border-rose-500/20">
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-tier-red-bg text-tier-red-text uppercase tracking-wider border border-tier-red-border">
             Algorithmic Cluster Detection
           </span>
         </div>
@@ -523,11 +557,10 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="font-bold text-sm text-primary">{s.name}</p>
-                    <span className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                      s.status === 'CRITICAL' ? 'bg-rose-500 text-white' :
-                      s.status === 'WARNING' ? 'bg-orange-500 text-white' :
-                      s.status === 'ELEVATED' ? 'bg-amber-500 text-white' :
-                      'bg-emerald-500 text-white'
+                    <span className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-full border ${
+                      s.status === 'CRITICAL' ? 'bg-tier-red-bg text-tier-red-text border-tier-red-border' :
+                      s.status === 'WARNING' || s.status === 'ELEVATED' ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border' :
+                      'bg-tier-green-bg text-tier-green-text border-tier-green-border'
                     }`}>
                       {s.status}
                     </span>
@@ -556,7 +589,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
                   </button>
                   <button
                     onClick={() => handleOpenBroadcast(s)}
-                    className="touch-target bg-gold-warm/20 hover:bg-gold-warm/30 text-amber-700 dark:text-gold-warm font-bold px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+                    className="touch-target bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 font-bold px-3 py-1.5 rounded-xl transition-all cursor-pointer"
                     title="Issue Health Advisory"
                   >
                     Advisory
@@ -568,103 +601,99 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         </div>
       </div>
 
-      {/* ── Modal: Rapid Response ASHA Team Deployment ────────────────── */}
-      {dispatchModalSector && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 max-w-md w-full border border-gray-200 dark:border-gray-800 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-primary">
-                <Send className="w-5 h-5 text-rose-500" />
-                <h3 className="font-serif font-bold text-base">Deploy Field Rapid Response Unit</h3>
+      {/* ── Dialog: Rapid Response ASHA Team Deployment ────────────────── */}
+      <Dialog open={Boolean(dispatchModalSector)} onOpenChange={(open) => { if (!open) setDispatchModalSector(null); }}>
+        <DialogContent className="max-w-md p-6 space-y-4">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5 text-primary">
+              <div className="w-9 h-9 rounded-xl bg-tier-red-bg text-tier-red-text flex items-center justify-center shrink-0">
+                <Send className="w-4 h-4" />
               </div>
-              <button onClick={() => setDispatchModalSector(null)} className="text-muted hover:text-primary font-bold">✕</button>
-            </div>
-
-            <p className="text-xs text-muted">
-              Dispatching rapid epidemiological intervention team to <strong className="text-primary">{dispatchModalSector.name}</strong> for active case finding, chlorine tablet distribution, and mobile triage.
-            </p>
-
-            <div className="space-y-3">
               <div>
-                <label className="text-xs font-bold text-muted uppercase">Deployment Directives & Notes</label>
-                <textarea
-                  rows={3}
-                  value={dispatchNotes}
-                  onChange={(e) => setDispatchNotes(e.target.value)}
-                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl p-3 text-xs mt-1 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                />
+                <DialogTitle>Deploy Field Rapid Response Unit</DialogTitle>
+                <DialogDescription>
+                  Dispatching team to <strong className="text-primary">{dispatchModalSector?.name}</strong> for active case finding and triage.
+                </DialogDescription>
               </div>
             </div>
+          </DialogHeader>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDispatchModalSector(null)}
-                className="touch-target text-xs text-muted hover:text-primary px-3 py-2 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={dispatching}
-                onClick={handleConfirmDispatch}
-                className="touch-target bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-              >
-                {dispatching ? 'Dispatching...' : 'Confirm Dispatch Order'}
-              </button>
-            </div>
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-muted uppercase block">Deployment Directives & Notes</label>
+            <textarea
+              rows={3}
+              value={dispatchNotes}
+              onChange={(e) => setDispatchNotes(e.target.value)}
+              className="w-full bg-surface-secondary border border-border-strong text-primary rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-forest/30"
+            />
           </div>
-        </div>
-      )}
 
-      {/* ── Modal: Issue Targeted Sector Advisory ────────────────────── */}
-      {broadcastModalSector && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
-          <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 max-w-md w-full border border-gray-200 dark:border-gray-800 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-primary">
-                <Megaphone className="w-5 h-5 text-gold-warm" />
-                <h3 className="font-serif font-bold text-base">Issue Sector Health Advisory</h3>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setDispatchModalSector(null)}
+              className="btn-secondary text-xs px-4 py-2.5 rounded-xl min-h-[42px] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={dispatching}
+              onClick={handleConfirmDispatch}
+              className="btn-emergency text-xs px-5 py-2.5 rounded-xl min-h-[42px] disabled:opacity-50 cursor-pointer"
+            >
+              {dispatching ? 'Dispatching...' : 'Confirm Dispatch Order'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Dialog: Issue Targeted Sector Advisory ────────────────────── */}
+      <Dialog open={Boolean(broadcastModalSector)} onOpenChange={(open) => { if (!open) setBroadcastModalSector(null); }}>
+        <DialogContent className="max-w-md p-6 space-y-4">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5 text-primary">
+              <div className="w-9 h-9 rounded-xl bg-tier-yellow-bg text-tier-yellow-text flex items-center justify-center shrink-0">
+                <Megaphone className="w-4 h-4" />
               </div>
-              <button onClick={() => setBroadcastModalSector(null)} className="text-muted hover:text-primary font-bold">✕</button>
-            </div>
-
-            <p className="text-xs text-muted">
-              Broadcasting official CMO warning to all residents and ASHA tablets in <strong className="text-primary">{broadcastModalSector.name}</strong>.
-            </p>
-
-            <div className="space-y-3">
               <div>
-                <label className="text-xs font-bold text-muted uppercase">Health Directive Message</label>
-                <textarea
-                  rows={3}
-                  value={broadcastActionText}
-                  onChange={(e) => setBroadcastActionText(e.target.value)}
-                  className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl p-3 text-xs mt-1 focus:outline-none focus:ring-2 focus:ring-gold-warm"
-                />
+                <DialogTitle>Issue Sector Health Advisory</DialogTitle>
+                <DialogDescription>
+                  Broadcasting official CMO warning to residents and ASHA tablets in <strong className="text-primary">{broadcastModalSector?.name}</strong>.
+                </DialogDescription>
               </div>
             </div>
+          </DialogHeader>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setBroadcastModalSector(null)}
-                className="touch-target text-xs text-muted hover:text-primary px-3 py-2 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={broadcasting}
-                onClick={handleConfirmBroadcast}
-                className="touch-target bg-gold-warm text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl hover:bg-gold-warm/90 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-              >
-                {broadcasting ? 'Publishing...' : 'Publish CMO Advisory'}
-              </button>
-            </div>
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-muted uppercase block">Health Directive Message</label>
+            <textarea
+              rows={3}
+              value={broadcastActionText}
+              onChange={(e) => setBroadcastActionText(e.target.value)}
+              className="w-full bg-surface-secondary border border-border-strong text-primary rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-forest/30"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setBroadcastModalSector(null)}
+              className="btn-secondary text-xs px-4 py-2.5 rounded-xl min-h-[42px] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={broadcasting}
+              onClick={handleConfirmBroadcast}
+              className="btn-accent text-xs px-5 py-2.5 rounded-xl min-h-[42px] disabled:opacity-50 cursor-pointer"
+            >
+              {broadcasting ? 'Publishing...' : 'Publish CMO Advisory'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

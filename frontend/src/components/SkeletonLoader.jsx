@@ -18,7 +18,7 @@ export default function SkeletonLoader({
 
   if (variant === 'card') {
     return (
-      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 ${className}`} aria-busy="true" aria-label="Loading data">
+      <div role="status" className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 ${className}`} aria-busy="true" aria-label="Loading data">
         {items.map((_, i) => (
           <div
             key={i}
@@ -39,7 +39,7 @@ export default function SkeletonLoader({
 
   if (variant === 'table-row') {
     return (
-      <div className={`divide-y divide-border-subtle ${className}`} aria-busy="true" aria-label="Loading list">
+      <div role="status" className={`divide-y divide-border-subtle ${className}`} aria-busy="true" aria-label="Loading list">
         {items.map((_, i) => (
           <div key={i} className="p-4 sm:p-5 flex items-center justify-between gap-4 animate-pulse">
             <div className="flex items-center gap-3.5 flex-1 min-w-0">
@@ -61,7 +61,7 @@ export default function SkeletonLoader({
 
   if (variant === 'list-item') {
     return (
-      <div className={`space-y-3 ${className}`} aria-busy="true" aria-label="Loading items">
+      <div role="status" className={`space-y-3 ${className}`} aria-busy="true" aria-label="Loading items">
         {items.map((_, i) => (
           <div key={i} className="p-3.5 rounded-2xl border border-border-subtle bg-surface animate-pulse flex items-center justify-between">
             <div className="space-y-1.5 flex-1">
@@ -77,7 +77,7 @@ export default function SkeletonLoader({
 
   if (variant === 'chat-bubble') {
     return (
-      <div className={`space-y-4 p-4 ${className}`} aria-busy="true" aria-label="Loading messages">
+      <div role="status" className={`space-y-4 p-4 ${className}`} aria-busy="true" aria-label="Loading messages">
         {items.map((_, i) => (
           <div key={i} className={`flex items-start gap-3 ${i % 2 === 0 ? 'justify-start' : 'justify-end'}`}>
             {i % 2 === 0 && <div className="w-8 h-8 rounded-full bg-surface-secondary shrink-0 animate-pulse" />}

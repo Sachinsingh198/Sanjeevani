@@ -71,8 +71,18 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <Toaster
         position="top-right"
         toastOptions={{
-          style: { borderRadius: '12px', fontFamily: 'Manrope, sans-serif', fontSize: '13px' },
-          success: { iconTheme: { primary: '#5F7A52', secondary: 'white' } },
+          style: {
+            borderRadius: '14px',
+            background: 'var(--surface)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-elevated)',
+            fontFamily: 'var(--font-sans)',
+            fontSize: '13px',
+            fontWeight: 600,
+          },
+          success: { iconTheme: { primary: '#123B32', secondary: '#FFFFFF' } },
+          error: { iconTheme: { primary: '#B42824', secondary: '#FFFFFF' } },
         }}
       />
     </BrowserRouter>

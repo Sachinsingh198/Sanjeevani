@@ -13,6 +13,7 @@ import SanjeevaniOrb from './components/SanjeevaniOrb';
 import ErrorBoundary from './components/ErrorBoundary';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import Skeleton from './design-system/primitives/Skeleton';
+import NamasteFooter from './components/NamasteFooter';
 
 // Public pages (lazy loaded)
 const Home = React.lazy(() => import('./pages/Home'));
@@ -66,7 +67,7 @@ function AppContent() {
       }`}>
         <OfflineBanner />
         <Navbar />
-        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
+        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
@@ -189,38 +190,11 @@ function AppContent() {
       <MobileBottomNav />
       <PwaInstallPrompt />
 
-      {!isChatPage && (
-            <footer className="border-t border-border-subtle bg-surface text-muted text-xs py-7 px-4 mt-auto">
-              <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-sage" />
-                  <span className="font-medium">Project Sanjeevani 2.0 • Institute of Technology, Gopeshwar • Chamoli, Uttarakhand</span>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold">
-                  <a
-                    href="tel:108"
-                    className="inline-flex items-center gap-1.5 text-emergency hover:underline font-bold"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    <span>Emergency: 108</span>
-                  </a>
-                  <span className="opacity-25">|</span>
-                  <a
-                    href="tel:104"
-                    className="hover:underline text-muted hover:text-primary"
-                  >
-                    Helpline: 104
-                  </a>
-                  <span className="opacity-25">|</span>
-                  <Link to="/about" className="hover:underline text-muted hover:text-primary">
-                    About Project
-                  </Link>
-                </div>
-              </div>
-            </footer>
-          )}
-        </div>
-      </MotionConfig>
+      {!isChatPage && !location.pathname.startsWith('/admin') && (
+        <NamasteFooter />
+      )}
+    </div>
+  </MotionConfig>
   );
 }
 

@@ -1,52 +1,43 @@
 import React, { useState, useEffect } from 'react';
-import { PhoneCall, Navigation, AlertOctagon, HeartHandshake, X, MapPin, MessageSquare, Copy } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { PhoneCall, Navigation, AlertOctagon, HeartHandshake, X, MapPin, MessageSquare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import NearbyFacilityFinder from './NearbyFacilityFinder';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function EscalationCard({ tier, flags = [] }) {
+  const { l, toEnglishDigits } = useLanguage();
   const isRed = tier === 'Red';
   const [showMapModal, setShowMapModal] = useState(false);
   const [showFinderModal, setShowFinderModal] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
 
-  // Calm-but-urgent Red tier safety trigger (<300ms haptic feedback)
+  // Calm-but-urgent Red tier haptic trigger (<300ms)
   useEffect(() => {
     if (isRed && typeof navigator !== 'undefined' && navigator.vibrate) {
       try {
         navigator.vibrate([100, 50, 100, 50, 200]);
-      } catch { /* graceful ignore */ }
+      } catch {}
     }
   }, [isRed]);
 
   const handleEmergencySmsAndGps = () => {
     setIsLocating(true);
-
     const dispatchPayload = (lat, lon) => {
-      const flagSummary = flags.length > 0 ? ` Gambhir lakshan: ${flags.join(', ')}.` : '';
-      const text = `🚨 आपातकालीन 108 एम्बुलेंस अनुरोध (EMERGENCY 108 AMBULANCE DISPATCH): Chamoli/Gopeshwar Uttarakhand. Triage Tier: ${tier}.${flagSummary} GPS: ${lat}° N, ${lon}° E. Kripya turant ambulance bhejein.`;
-
-      // Copy triage packet to clipboard
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text);
-        toast.success('आपातकालीन GPS व ट्राइएज संदेश कॉपी हो गया! 📋');
-      }
-
-      // Open pre-filled SMS intent
+      const mapsLink = `https://maps.google.com/?q=${lat},${lon}`;
+      const text = `EMERGENCY SOS - Sanjeevani Triage (${tier}). Need urgent 108 medical dispatch. GPS Location: ${lat}, ${lon} (${mapsLink}). Flags: ${flags.join(', ') || 'Critical symptoms'}.`;
+      try {
+        navigator.clipboard?.writeText(text);
+        toast.success(l('108 आपातकालीन लोकेशन SMS तैयार है (क्लिपबोर्ड पर कॉपी हो गया)', 'Emergency 108 GPS payload copied & SMS ready!'));
+      } catch {}
       window.location.href = `sms:108?body=${encodeURIComponent(text)}`;
       setIsLocating(false);
     };
 
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lat = pos.coords.latitude.toFixed(4);
-          const lon = pos.coords.longitude.toFixed(4);
-          dispatchPayload(lat, lon);
-        },
-        () => {
-          // Gopeshwar / Chamoli headquarters fallback coordinates
-          dispatchPayload('30.4079', '79.3176');
-        },
+        (pos) => dispatchPayload(pos.coords.latitude.toFixed(4), pos.coords.longitude.toFixed(4)),
+        () => dispatchPayload('30.4079', '79.3176'),
         { timeout: 4000 }
       );
     } else {
@@ -59,32 +50,43 @@ export default function EscalationCard({ tier, flags = [] }) {
       <div
         role="alert"
         aria-live={isRed ? 'assertive' : 'polite'}
-        className={`p-4 md:p-5 rounded-2xl border-2 my-3 shadow-card transition-all relative overflow-hidden ${
-        isRed
-          ? 'bg-gradient-to-br from-emergency/15 via-surface to-surface border-emergency text-emergency shadow-lg'
-          : 'bg-surface border-warning text-warning'
-      }`}>
+        className={`p-4 md:p-5 rounded-2xl border-2 my-3 shadow-card transition-all ${
+          isRed
+            ? 'bg-tier-red-bg border-tier-red-border text-tier-red-text'
+            : 'bg-tier-yellow-bg border-tier-yellow-border text-tier-yellow-text'
+        }`}
+      >
         <div className="flex items-start gap-3.5">
-          <div className={`p-2.5 rounded-xl text-white shrink-0 shadow-xs ${isRed ? 'bg-emergency' : 'bg-warning'}`}>
+          <div className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 ${isRed ? 'bg-[#B42824]' : 'bg-[#C97A24]'}`}>
             <AlertOctagon className="w-5 h-5" />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <h4 className="font-serif font-bold text-base md:text-lg text-primary">
-              {isRed ? '🚨 आपातकाल चेतावनी (Immediate Emergency Alert)' : '⚠️ चिकित्सकीय मूल्यांकन अनुशंसित (Clinical Assessment Recommended)'}
+              {isRed
+                ? l('तत्काल आपातकाल चेतावनी (Emergency Escalation)', 'Immediate Emergency Alert (Red Triage)')
+                : l('चिकित्सकीय मूल्यांकन अनुशंसित (PHC Review)', 'Clinical Assessment Recommended (Yellow Triage)')}
             </h4>
             <p className="text-xs md:text-sm text-primary mt-1 font-medium leading-relaxed">
               {isRed
-                ? 'हमारे क्लिनिकल इंजन ने गंभीर लक्षणों की पहचान की है। घरेलू नुस्खों पर निर्भर न रहें — तुरंत अस्पताल जाएं या 108 डायल करें।'
-                : 'ये लक्षण 24 घंटे के भीतर पीएचसी डॉक्टर को दिखाने आवश्यक हैं।'}
+                ? l(
+                    'गंभीर लक्षणों की पहचान हुई है। केवल घरेलू नुस्खों पर निर्भर न रहें — तुरंत नजदीकी अस्पताल जाएं या 108 डायल करें।',
+                    'High-risk warning signs detected. Do not wait for home care — seek emergency hospital care or dial 108 immediately.'
+                  )
+                : l(
+                    'ये लक्षण 24 घंटे के भीतर प्राथमिक स्वास्थ्य केंद्र (PHC) डॉक्टर को दिखाने आवश्यक हैं।',
+                    'Please visit a Primary Health Centre (PHC) physician within 24 hours for clinical examination.'
+                  )}
             </p>
 
             {flags.length > 0 && (
-              <div className="mt-3 text-xs bg-surface-secondary p-3 rounded-xl border border-border-subtle text-primary">
-                <span className="font-bold text-xs uppercase tracking-wider block mb-1 text-warning">
-                  Clinical Flags / गंभीर संकेत:
+              <div className="mt-3 text-xs bg-surface p-3 rounded-xl border border-border-subtle text-primary">
+                <span className="font-bold text-xs uppercase tracking-wider block mb-1 text-muted">
+                  {l('चिह्नित क्लिनिकल संकेत:', 'Detected Clinical Flags:')}
                 </span>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {flags.map((f, i) => <li key={i}>{f}</li>)}
+                <ul className="list-disc list-inside space-y-0.5 text-secondary">
+                  {flags.map((f, i) => (
+                    <li key={i}>{f}</li>
+                  ))}
                 </ul>
               </div>
             )}
@@ -92,92 +94,91 @@ export default function EscalationCard({ tier, flags = [] }) {
             <div className="flex flex-wrap gap-2.5 mt-4 items-center">
               <a
                 href="tel:108"
-                className={`btn-emergency min-h-[48px] text-sm sm:text-base font-bold py-2.5 px-5 rounded-xl shadow-md inline-flex items-center gap-2 transform active:scale-95 transition-all ${
-                  isRed ? 'scale-[1.03] ring-2 ring-emergency/50 animate-pulse-gentle' : ''
+                className={`btn-emergency min-h-[48px] text-sm font-bold py-2.5 px-5 rounded-xl inline-flex items-center gap-2 ${
+                  isRed ? 'ring-2 ring-[#B42824]/30 animate-pulse-gentle' : ''
                 }`}
               >
-                <PhoneCall className="w-5 h-5 animate-pulse" />
-                <span>🚨 108 एम्बुलेंस (Call 108)</span>
+                <PhoneCall className="w-4 h-4" />
+                <span>{toEnglishDigits('108')} {l('एम्बुलेंस कॉल करें', 'Call 108 Ambulance')}</span>
               </a>
 
-              {/* Emergency SMS / Copy GPS Payload */}
               <button
                 type="button"
                 onClick={handleEmergencySmsAndGps}
                 disabled={isLocating}
-                className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl border-emergency/40 text-emergency hover:bg-emergency/10 inline-flex items-center gap-2"
-                title="Send pre-filled emergency SMS with GPS coordinates to 108"
+                className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                title="Send emergency SMS with GPS coordinates to 108"
               >
-                <MessageSquare className="w-4 h-4" />
-                <span>{isLocating ? 'GPS प्राप्त कर रहे हैं…' : '108 आपातकालीन SMS / GPS'}</span>
+                <MessageSquare className="w-4 h-4 text-tier-red-text" />
+                <span>{isLocating ? l('GPS प्राप्त कर रहे हैं…', 'Locating GPS…') : l('108 GPS / SMS भेजें', 'Send 108 GPS SMS')}</span>
               </button>
 
               <a
                 href="tel:104"
                 className="btn-secondary min-h-[48px] text-xs sm:text-sm font-bold py-2.5 px-4 rounded-xl inline-flex items-center gap-2"
               >
-                <HeartHandshake className="w-4 h-4 text-gold-warm" />
-                <span>📞 104 स्वास्थ्य सलाह</span>
+                <HeartHandshake className="w-4 h-4 text-forest dark:text-sage" />
+                <span>{toEnglishDigits('104')} {l('स्वास्थ्य सलाह', 'Health Helpline')}</span>
               </a>
+
               <button
                 type="button"
                 onClick={() => setShowFinderModal(true)}
-                className="min-h-[48px] flex items-center gap-2 bg-sage hover:bg-sage/90 text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+                className="btn-primary min-h-[48px] flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm cursor-pointer"
               >
                 <MapPin className="w-4 h-4" />
-                <span>🏥 नज़दीकी स्वास्थ्य केंद्र</span>
+                <span>{l('नज़दीकी अस्पताल / PHC', 'Nearest PHC / Hospital')}</span>
               </button>
+
               <button
                 type="button"
                 onClick={() => setShowMapModal(true)}
-                className="min-h-[48px] flex items-center gap-2 bg-card border border-border-subtle text-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-xs hover:bg-surface transition-colors cursor-pointer"
+                className="btn-secondary min-h-[48px] flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm cursor-pointer"
               >
-                <Navigation className="w-4 h-4 text-gold-warm" />
-                <span>🗺️ अस्पताल मार्ग (Route)</span>
+                <Navigation className="w-4 h-4 text-terracotta" />
+                <span>{l('पहाड़ी मार्ग मानचित्र', 'Transit Route Map')}</span>
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Facility Finder Modal */}
-      {showFinderModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="w-full max-w-lg relative animate-fadeIn">
+      {/* Accessible Facility Finder Dialog */}
+      <Dialog.Root open={showFinderModal} onOpenChange={setShowFinderModal}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs radix-dialog-overlay" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[90] w-[92vw] max-w-lg radix-dialog-content focus:outline-none">
+            <Dialog.Title className="sr-only">Nearby Healthcare Facilities</Dialog.Title>
+            <Dialog.Description className="sr-only">Locate nearby PHCs and emergency hospitals via GPS.</Dialog.Description>
             <NearbyFacilityFinder onClose={() => setShowFinderModal(false)} />
-            <button
-              onClick={() => setShowFinderModal(false)}
-              className="absolute top-4 right-4 p-2 rounded-full hover:bg-surface text-muted hover:text-primary touch-target cursor-pointer"
-              aria-label="Close modal"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-      )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
-      {/* Hospital Route Map Modal */}
-      {showMapModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-surface text-primary w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[80vh] border border-border-subtle">
-
-            <div className="flex items-center justify-between px-6 py-4 bg-card border-b border-border-subtle">
+      {/* Accessible Hospital Route Map Dialog */}
+      <Dialog.Root open={showMapModal} onOpenChange={setShowMapModal}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs radix-dialog-overlay" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[90] bg-surface text-primary w-[94vw] max-w-4xl rounded-3xl shadow-elevated overflow-hidden flex flex-col h-[80vh] border border-border-subtle radix-dialog-content focus:outline-none">
+            <div className="flex items-center justify-between px-6 py-4 bg-surface-secondary border-b border-border-subtle">
               <div>
-                <h3 className="font-serif font-bold text-xl text-primary flex items-center gap-2">
-                  <Navigation className="w-5 h-5 text-gold-warm" />
-                  Pahadi Yatra Route (Mountain Transit Route)
-                </h3>
-                <p className="text-xs text-muted font-sans mt-0.5">
-                  District Hospital Gopeshwar Route • Anumanit Samay: ~42 mins
-                </p>
+                <Dialog.Title className="font-serif font-bold text-lg sm:text-xl text-primary flex items-center gap-2">
+                  <Navigation className="w-5 h-5 text-terracotta" />
+                  <span>{l('पहाड़ी यात्रा मार्ग (District Hospital Route)', 'Mountain Transit Route (District Hospital)')}</span>
+                </Dialog.Title>
+                <Dialog.Description className="text-xs text-muted mt-0.5">
+                  District Hospital Gopeshwar • {l('मार्ग व आपातकालीन पहुंच संदर्भ', 'Regional CHC referral transit view')}
+                </Dialog.Description>
               </div>
-              <button
-                onClick={() => setShowMapModal(false)}
-                className="touch-target p-2 text-muted hover:text-rose-soft hover:bg-surface rounded-full transition-all cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="w-6 h-6" />
-              </button>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  className="touch-target p-2 text-muted hover:text-primary hover:bg-surface rounded-full transition-colors cursor-pointer"
+                  aria-label="Close route map"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </Dialog.Close>
             </div>
 
             <div className="flex-1 w-full bg-surface">
@@ -191,15 +192,18 @@ export default function EscalationCard({ tier, flags = [] }) {
               />
             </div>
 
-            <div className="px-6 py-4 bg-card border-t border-border-subtle">
-              <p className="text-xs text-muted leading-relaxed font-sans">
-                <strong className="text-primary">Dhyan Dein:</strong> Pahadi raasto par mausam ka asar ho sakta hai. Agar baarish ya landslide ki soochana ho to 108 driver se sampark banaye rakhein.
+            <div className="px-6 py-3.5 bg-surface-secondary border-t border-border-subtle">
+              <p className="text-xs text-secondary leading-relaxed">
+                <strong className="text-primary">{l('ध्यान दें:', 'Road Advisory:')}</strong>{' '}
+                {l(
+                  'पहाड़ी रास्तों पर मौसम का असर हो सकता है। बारिश या भूस्खलन की स्थिति में 108 ड्राइवर से संपर्क बनाए रखें।',
+                  'Mountain transit times vary with rain or landslides. Keep in touch with 108 dispatch before departure.'
+                )}
               </p>
             </div>
-
-          </div>
-        </div>
-      )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   );
 }

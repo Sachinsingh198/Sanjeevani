@@ -169,16 +169,16 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
                     }
                     onClose();
                   }}
-                  className="clean-card-interactive p-3.5 border border-border-subtle group transition-all cursor-pointer relative select-none"
+                  className="clean-card p-3.5 hover:border-border-strong group transition-all cursor-pointer relative select-none"
                 >
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5">
                     <span
-                      className={`text-xs font-bold px-2 py-0.5 rounded-full text-white ${
+                      className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
                         s.tier === 'Red'
-                          ? 'bg-emergency'
+                          ? 'bg-tier-red-bg text-tier-red-text border-tier-red-border'
                           : s.tier === 'Yellow'
-                          ? 'bg-warning text-white'
-                          : 'bg-forest'
+                          ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
+                          : 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
                       }`}
                     >
                       {s.tier}

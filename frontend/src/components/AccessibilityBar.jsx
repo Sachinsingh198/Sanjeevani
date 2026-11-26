@@ -1,20 +1,18 @@
 import React from 'react';
-import { Minus, Plus, Eye } from 'lucide-react';
+import { Minus, Plus, Sun } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 
 /**
- * AccessibilityBar — global accessibility controls.
- * Bumps rem-based root text size up/down, toggles high-contrast sunlight mode,
- * and provides a 3-mode language switcher:
- * - 'EN': Pure English
- * - 'हिं': Pure Hindi (Devanagari with 0-9 digits)
- * - 'Hing': Hinglish (Hindi language in English alphabet)
+ * AccessibilityBar — compact clinical accessibility controls.
+ * Adjusts rem-based root font scaling (0.9x-1.4x), toggles Dhoop Sunlight High-Contrast mode,
+ * and switches cleanly between EN / हिं (Hindi) / Hing (Hinglish).
  */
-export default function AccessibilityBar({ scale: propScale, onScaleChange, lang: propLang, onLangChange }) {
+export default function AccessibilityBar({ scale: propScale, onScaleChange, lang: propLang, onLangChange, compact = false }) {
   const langCtx = useLanguage();
   const themeCtx = useTheme();
-  const currentLang = propLang || langCtx?.lang || 'hi';
+  const rawLang = propLang || langCtx?.lang || 'hi';
+  const currentLang = rawLang === 'hing' ? 'hinglish' : rawLang;
   const scale = propScale ?? langCtx?.textScale ?? 1.0;
   const handleScale = onScaleChange || langCtx?.setTextScale;
   const highContrast = themeCtx?.highContrast || false;
@@ -31,98 +29,86 @@ export default function AccessibilityBar({ scale: propScale, onScaleChange, lang
   const isEn = currentLang === 'en';
 
   return (
-    <div className="flex items-center gap-1.5 select-none" role="toolbar" aria-label={isEn ? "Accessibility options" : "सुगमता विकल्प"}>
+    <div
+      className="flex flex-wrap items-center gap-1.5 select-none"
+      role="toolbar"
+      aria-label={isEn ? 'Accessibility options' : 'सुगमता विकल्प'}
+    >
       {/* Font Size Adjuster */}
-      <div className="flex items-center bg-surface border border-border-subtle rounded-xl overflow-hidden h-11 px-1.5 shadow-2xs">
-        <button
-          type="button"
-          onClick={() => handleScale && handleScale(Math.max(0.9, +(scale - 0.1).toFixed(1)))}
-          className="min-w-[40px] h-full flex items-center justify-center text-secondary hover:text-primary transition-colors cursor-pointer rounded-lg hover:bg-black/5 dark:hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-primary outline-none"
-          aria-label={isEn ? "Decrease text size" : "छोटा अक्षर"}
-          title={isEn ? "Decrease text size" : "छोटा अक्षर"}
-        >
-          <Minus className="w-4 h-4" />
-        </button>
-        <span className="text-xs font-bold text-primary px-2 min-w-[34px] text-center" aria-live="polite">
-          {scale.toFixed(1)}x
-        </span>
-        <button
-          type="button"
-          onClick={() => handleScale && handleScale(Math.min(1.4, +(scale + 0.1).toFixed(1)))}
-          className="min-w-[40px] h-full flex items-center justify-center text-secondary hover:text-primary transition-colors cursor-pointer rounded-lg hover:bg-black/5 dark:hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-primary outline-none"
-          aria-label={isEn ? "Increase text size" : "बड़ा अक्षर"}
-          title={isEn ? "Increase text size" : "बड़ा अक्षर"}
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-      </div>
+      {!compact && (
+        <div className="flex items-center bg-surface border border-border-subtle rounded-xl h-10 px-1 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => handleScale && handleScale(Math.max(0.9, +(scale - 0.1).toFixed(1)))}
+            className="min-w-[36px] h-8 flex items-center justify-center text-secondary hover:text-primary hover:bg-surface-secondary rounded-lg transition-colors cursor-pointer"
+            aria-label={isEn ? 'Decrease text size' : 'छोटा अक्षर'}
+            title={isEn ? 'Decrease text size' : 'छोटा अक्षर'}
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <span className="text-xs font-mono font-bold text-primary px-1.5 min-w-[38px] text-center" aria-live="polite">
+            {scale.toFixed(1)}x
+          </span>
+          <button
+            type="button"
+            onClick={() => handleScale && handleScale(Math.min(1.4, +(scale + 0.1).toFixed(1)))}
+            className="min-w-[36px] h-8 flex items-center justify-center text-secondary hover:text-primary hover:bg-surface-secondary rounded-lg transition-colors cursor-pointer"
+            aria-label={isEn ? 'Increase text size' : 'बड़ा अक्षर'}
+            title={isEn ? 'Increase text size' : 'बड़ा अक्षर'}
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
-      {/* High Contrast Mode Toggle */}
+      {/* High Contrast (Dhoop Sunlight) Mode Toggle */}
       {toggleHighContrast && (
         <button
           type="button"
           onClick={toggleHighContrast}
-          className={`flex items-center gap-1.5 h-11 px-3.5 rounded-xl border transition-all cursor-pointer text-xs font-bold focus-visible:ring-2 focus-visible:ring-primary outline-none ${
+          className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border transition-all cursor-pointer text-xs font-bold ${
             highContrast
-              ? 'bg-black text-white border-black ring-2 ring-yellow-400 font-bold'
+              ? 'bg-forest text-white border-black ring-2 ring-amber-400'
               : 'bg-surface border-border-subtle hover:border-border-strong text-primary shadow-2xs'
           }`}
           aria-pressed={highContrast}
-          aria-label={isEn ? "Toggle high-contrast sunlight mode" : "धूप में स्पष्ट देखने हेतु"}
-          title={isEn ? (highContrast ? "High Contrast Active" : "High Contrast Mode") : (highContrast ? "धूप मोड सक्रिय" : "धूप मोड")}
+          aria-label={isEn ? 'Toggle high-contrast sunlight mode' : 'धूप मोड (High Contrast)'}
+          title={isEn ? 'Sunlight High-Contrast Mode' : 'धूप में स्पष्ट देखने हेतु'}
         >
-          <Eye className="w-4 h-4 text-gold-warm" />
-          <span className="hidden md:inline text-xs">{isEn ? (highContrast ? 'Sun ON' : 'Sun') : (highContrast ? 'धूप ON' : 'धूप')}</span>
+          <Sun className="w-3.5 h-3.5 text-terracotta dark:text-amber-400 shrink-0" />
+          <span className="hidden sm:inline">{isEn ? (highContrast ? 'Sun ON' : 'Sunlight') : (highContrast ? 'धूप ON' : 'धूप')}</span>
         </button>
       )}
 
       {/* 3-Mode Language Selector: EN | हिं | Hing */}
       <div
-        className="flex items-center bg-surface border border-border-subtle rounded-xl p-0.5 h-11 shadow-2xs"
+        className="flex items-center bg-surface border border-border-subtle rounded-xl p-0.5 h-10 shadow-2xs"
         role="group"
         aria-label="Language Mode Selector"
       >
-        <button
-          type="button"
-          onClick={() => handleSelectLang('en')}
-          className={`h-full min-w-[38px] px-3 rounded-lg text-xs font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary outline-none ${
-            currentLang === 'en'
-              ? 'bg-sage text-white shadow-xs'
-              : 'text-secondary hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
-          }`}
-          title="Pure English (100% English)"
-          aria-pressed={currentLang === 'en'}
-        >
-          EN
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectLang('hi')}
-          className={`h-full min-w-[38px] px-3 rounded-lg text-xs font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary outline-none ${
-            currentLang === 'hi'
-              ? 'bg-sage text-white shadow-xs'
-              : 'text-secondary hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
-          }`}
-          title="Pure Hindi (शुद्ध हिंदी)"
-          aria-pressed={currentLang === 'hi'}
-        >
-          हिं
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleSelectLang('hing')}
-          className={`h-full min-w-[38px] px-3 rounded-lg text-xs font-bold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary outline-none ${
-            currentLang === 'hing'
-              ? 'bg-sage text-white shadow-xs'
-              : 'text-secondary hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
-          }`}
-          title="Hinglish (Hindi written in English)"
-          aria-pressed={currentLang === 'hing'}
-        >
-          Hing
-        </button>
+        {[
+          { id: 'en', label: 'EN', title: 'Pure English' },
+          { id: 'hi', label: 'हिं', title: 'शुद्ध हिंदी' },
+          { id: 'hinglish', label: 'Hing', title: 'Hinglish (Roman Hindi)' },
+        ].map((item) => {
+          const active = currentLang === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectLang(item.id)}
+              className={`h-full min-w-[38px] px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                active
+                  ? 'bg-forest text-white shadow-xs'
+                  : 'text-secondary hover:text-primary hover:bg-surface-secondary'
+              }`}
+              title={item.title}
+              aria-pressed={active}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

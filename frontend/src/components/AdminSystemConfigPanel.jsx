@@ -13,6 +13,7 @@ import {
   Database, Gauge, Shield, Server, Volume2, Globe, Plus, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import ConfirmModal from './ConfirmModal';
 
 export default function AdminSystemConfigPanel() {
   const [config, setConfig] = useState(null);
@@ -27,6 +28,7 @@ export default function AdminSystemConfigPanel() {
 
   // New Keyword input
   const [newKeyword, setNewKeyword] = useState('');
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
     loadConfig();
@@ -62,8 +64,11 @@ export default function AdminSystemConfigPanel() {
     }
   };
 
-  const handleResetDefaults = async () => {
-    if (!window.confirm('Reset all system settings, models, and triage thresholds to factory defaults?')) return;
+  const handleResetDefaults = () => {
+    setConfirmResetOpen(true);
+  };
+
+  const executeResetDefaults = async () => {
     try {
       const res = await resetSystemConfig();
       if (res?.config) {
@@ -72,6 +77,8 @@ export default function AdminSystemConfigPanel() {
       toast.success('System settings restored to defaults.');
     } catch {
       toast.error('Failed to reset configuration');
+    } finally {
+      setConfirmResetOpen(false);
     }
   };
 
@@ -581,11 +588,22 @@ export default function AdminSystemConfigPanel() {
               type="checkbox"
               checked={!!config.offline_sync_mode}
               onChange={(e) => setConfig({ ...config, offline_sync_mode: e.target.checked })}
-              className="w-4 h-4 accent-sky-600"
+              className="w-4 h-4 accent-forest"
             />
           </label>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmResetOpen}
+        onClose={() => setConfirmResetOpen(false)}
+        onConfirm={executeResetDefaults}
+        title="Reset System Settings?"
+        message="Reset all system settings, AI providers, and triage thresholds back to factory defaults?"
+        confirmText="Reset Defaults"
+        cancelText="Cancel"
+        isDestructive={true}
+      />
     </form>
   );
 }

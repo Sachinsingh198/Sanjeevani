@@ -1,26 +1,28 @@
 import React from 'react';
 import { BarChart3, AlertCircle, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 /**
- * TierDistributionChart — production-grade triage tier visualization
- * featuring an interactive SVG Donut chart alongside detailed risk progress bars.
+ * TierDistributionChart — Clinical MTS triage breakdown donut & progress tracks.
+ * Handles empty/zero totals transparently without rendering misleading metrics.
  */
 export default function TierDistributionChart({ counts = { red: 0, yellow: 0, green: 0 } }) {
-  const rCount = counts.red || 0;
-  const yCount = counts.yellow || 0;
-  const gCount = counts.green || 0;
-  const total = rCount + yCount + gCount || 1;
+  const { l, toEnglishDigits } = useLanguage();
+  const rCount = Number(counts?.red || 0);
+  const yCount = Number(counts?.yellow || 0);
+  const gCount = Number(counts?.green || 0);
+  const sum = rCount + yCount + gCount;
+  const divisor = sum > 0 ? sum : 1;
 
-  const redPct = Math.round((rCount / total) * 100);
-  const yellowPct = Math.round((yCount / total) * 100);
-  const greenPct = Math.round((gCount / total) * 100);
+  const redPct = sum > 0 ? Math.round((rCount / divisor) * 100) : 0;
+  const yellowPct = sum > 0 ? Math.round((yCount / divisor) * 100) : 0;
+  const greenPct = sum > 0 ? Math.max(0, 100 - redPct - yellowPct) : 0;
 
-  // SVG Donut calculation (circumference = 2 * PI * 38 ≈ 238.76)
   const radius = 38;
   const circ = 2 * Math.PI * radius;
-  const redStroke = (rCount / total) * circ;
-  const yellowStroke = (yCount / total) * circ;
-  const greenStroke = (gCount / total) * circ;
+  const redStroke = (rCount / divisor) * circ;
+  const yellowStroke = (yCount / divisor) * circ;
+  const greenStroke = (gCount / divisor) * circ;
 
   const redOffset = 0;
   const yellowOffset = -redStroke;
@@ -28,167 +30,132 @@ export default function TierDistributionChart({ counts = { red: 0, yellow: 0, gr
 
   const tiers = [
     {
-      label: 'Red — आपातकाल / Urgent 108',
-      desc: 'Immediate clinical dispatch & CHC escalation',
+      label: l('Red — तत्काल आपातकाल (108)', 'Red — Immediate Emergency (108)', 'Red — Tatkal Emergency'),
+      desc: l('तत्काल CHC रेफरल एवं एम्बुलेंस सहायता', 'Immediate clinical dispatch & CHC escalation'),
       value: rCount,
       pct: redPct,
-      color: '#B85042',
-      bgBar: 'bg-[#B85042]',
+      colorClass: 'bg-[#B42824]',
+      textClass: 'text-tier-red-text',
       icon: AlertCircle,
     },
     {
-      label: 'Yellow — मध्यम / Clinic Review',
-      desc: 'PHC doctor follow-up within 24 hours',
+      label: l('Yellow — प्राथमिकता जांच (PHC)', 'Yellow — Urgent Clinic Review (PHC)', 'Yellow — Priority Clinic Review'),
+      desc: l('24 घंटे के भीतर प्राथमिक स्वास्थ्य केंद्र जांच', 'PHC medical follow-up within 24 hours'),
       value: yCount,
       pct: yellowPct,
-      color: '#D4A359',
-      bgBar: 'bg-[#D4A359]',
+      colorClass: 'bg-[#C97A24]',
+      textClass: 'text-tier-yellow-text',
       icon: AlertTriangle,
     },
     {
-      label: 'Green — सामान्य / Self-Care',
-      desc: 'AYUSH herbal remedies & home monitoring',
+      label: l('Green — सामान्य घरेलू देखभाल', 'Green — Routine Home Care', 'Green — Home Care'),
+      desc: l('आयुष घरेलू देखभाल व लक्षण निगरानी', 'AYUSH guidance & self-monitoring'),
       value: gCount,
       pct: greenPct,
-      color: '#4A6845',
-      bgBar: 'bg-[#4A6845]',
+      colorClass: 'bg-[#1E6B47]',
+      textClass: 'text-tier-green-text',
       icon: ShieldCheck,
     },
   ];
 
   return (
-    <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm flex flex-col justify-between">
+    <div className="clean-card p-5 sm:p-6 flex flex-col justify-between">
       <div>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-sage dark:text-booti-glow" />
-            <span>Triage Tier Breakdown (ट्राइएज स्तर वितरण)</span>
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <h3 className="font-serif font-bold text-base sm:text-lg text-primary flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-forest dark:text-sage shrink-0" />
+            <span>{l('ट्राइएज स्तर वितरण', 'Triage Tier Distribution', 'Triage Tier Distribution')}</span>
           </h3>
-          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage dark:text-booti-glow">
-            Live Field Stats
+          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
+            {sum > 0 ? l('लाइव डेटा', 'Live Cases') : l('प्रतीक्षारत', 'No Cases')}
           </span>
         </div>
-        <p className="text-xs text-muted dark:text-muted mb-4">
-          Gopeshwar & Chamoli block ke swasthya mamlo ka risk-tier anupaat.
+        <p className="text-xs text-muted mb-4">
+          {l('परामर्श मामलों का क्लिनिकल प्राथमिकता अनुपात', 'Proportion of encounters across clinical MTS urgency tiers')}
         </p>
 
-        {/* Donut Chart + Summary Stats Row */}
-        <div className="flex flex-col sm:flex-row items-center gap-5 my-4 bg-mist/60 dark:bg-card/40 p-4 rounded-2xl border border-sage/15">
-          {/* SVG Donut */}
+        {/* Donut Chart + Summary */}
+        <div className="flex flex-col sm:flex-row items-center gap-5 my-3 bg-surface-secondary/65 p-4 rounded-2xl border border-border-subtle">
           <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+            <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
               <circle
                 cx="50"
                 cy="50"
                 r={radius}
                 fill="transparent"
-                stroke="currentColor"
+                stroke="var(--border-subtle)"
                 strokeWidth="11"
-                className="text-gray-100 dark:text-gray-800"
               />
-              {/* Green Segment */}
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                fill="transparent"
-                stroke="#4A6845"
-                strokeWidth="11"
-                strokeDasharray={`${greenStroke} ${circ - greenStroke}`}
-                strokeDashoffset={greenOffset}
-                strokeLinecap="round"
-                className="transition-all duration-700"
-              />
-              {/* Yellow Segment */}
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                fill="transparent"
-                stroke="#D4A359"
-                strokeWidth="11"
-                strokeDasharray={`${yellowStroke} ${circ - yellowStroke}`}
-                strokeDashoffset={yellowOffset}
-                className="transition-all duration-700"
-              />
-              {/* Red Segment */}
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                fill="transparent"
-                stroke="#B85042"
-                strokeWidth="11"
-                strokeDasharray={`${redStroke} ${circ - redStroke}`}
-                strokeDashoffset={redOffset}
-                className="transition-all duration-700"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-              <span className="font-serif font-bold text-base text-primary leading-tight">
-                {rCount + yCount + gCount}
-              </span>
-              <span className="text-xs uppercase font-bold text-muted dark:text-muted">Total</span>
-            </div>
-          </div>
-
-          {/* Quick Metrics Key */}
-          <div className="grid grid-cols-3 sm:grid-cols-1 gap-2 flex-1 w-full text-center sm:text-left">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#B85042] shrink-0" />
-              <div className="text-xs">
-                <span className="font-bold text-primary">{rCount}</span>
-                <span className="text-muted dark:text-muted text-xs ml-1">Red ({redPct}%)</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D4A359] shrink-0" />
-              <div className="text-xs">
-                <span className="font-bold text-primary">{yCount}</span>
-                <span className="text-muted dark:text-muted text-xs ml-1">Yellow ({yellowPct}%)</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#4A6845] shrink-0" />
-              <div className="text-xs">
-                <span className="font-bold text-primary">{gCount}</span>
-                <span className="text-muted dark:text-muted text-xs ml-1">Green ({greenPct}%)</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Detailed Horizontal Progress Bars */}
-        <div className="space-y-3.5 mt-2">
-          {tiers.map((t) => {
-            const Icon = t.icon;
-            return (
-              <div key={t.label} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-primary flex items-center gap-1.5">
-                    <Icon className="w-3.5 h-3.5" style={{ color: t.color }} />
-                    <span>{t.label}</span>
-                  </span>
-                  <span className="font-mono font-bold text-primary">
-                    {t.value} ({t.pct}%)
-                  </span>
-                </div>
-                <div className="w-full h-2.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full ${t.bgBar} rounded-full transition-all duration-700`}
-                    style={{ width: `${t.pct}%` }}
+              {sum > 0 && (
+                <>
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    fill="transparent"
+                    stroke="#1E6B47"
+                    strokeWidth="11"
+                    strokeDasharray={`${greenStroke} ${circ - greenStroke}`}
+                    strokeDashoffset={greenOffset}
                   />
-                </div>
-                <p className="text-xs text-muted dark:text-muted">{t.desc}</p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    fill="transparent"
+                    stroke="#C97A24"
+                    strokeWidth="11"
+                    strokeDasharray={`${yellowStroke} ${circ - yellowStroke}`}
+                    strokeDashoffset={yellowOffset}
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r={radius}
+                    fill="transparent"
+                    stroke="#B42824"
+                    strokeWidth="11"
+                    strokeDasharray={`${redStroke} ${circ - redStroke}`}
+                    strokeDashoffset={redOffset}
+                  />
+                </>
+              )}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span className="text-xl font-serif font-bold text-primary leading-none">
+                {toEnglishDigits(sum)}
+              </span>
+              <span className="text-xs font-semibold text-muted mt-0.5">
+                {l('कुल', 'Total')}
+              </span>
+            </div>
+          </div>
 
-      <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-muted dark:text-muted">
-        <span>Protocol: Manchester Triage System (MTS)</span>
-        <strong className="text-primary font-mono">{rCount + yCount + gCount} Evaluated</strong>
+          <div className="flex-1 w-full space-y-2.5">
+            {tiers.map((tier) => {
+              const Icon = tier.icon;
+              return (
+                <div key={tier.label} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold text-primary truncate">
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${tier.textClass}`} />
+                      <span className="truncate">{tier.label}</span>
+                    </span>
+                    <span className="font-mono font-bold text-primary shrink-0">
+                      {toEnglishDigits(tier.value)} ({toEnglishDigits(tier.pct)}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-surface border border-border-subtle overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${tier.colorClass}`}
+                      style={{ width: `${tier.pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

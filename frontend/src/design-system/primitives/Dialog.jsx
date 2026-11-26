@@ -37,7 +37,7 @@ export const DialogContent = React.forwardRef(function DialogContent(
         className={cn(
           'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50',
           'w-[92vw] max-w-lg clean-card border border-border-subtle shadow-card',
-          'overflow-hidden flex flex-col max-h-[90vh] radix-dialog-content rounded-2xl',
+          'overflow-y-auto flex flex-col max-h-[90vh] radix-dialog-content rounded-2xl',
           'focus:outline-none select-text p-6',
           className
         )}

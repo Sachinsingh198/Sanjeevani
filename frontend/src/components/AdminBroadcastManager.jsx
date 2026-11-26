@@ -10,6 +10,7 @@ import {
   RefreshCw, CheckCircle2, Trash2, Eye, MapPin, Radio
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import ConfirmModal from './ConfirmModal';
 
 export default function AdminBroadcastManager() {
   const [activeBroadcast, setActiveBroadcast] = useState(null);
@@ -23,6 +24,7 @@ export default function AdminBroadcastManager() {
   const [severity, setSeverity] = useState('warning');
   const [targetVillage, setTargetVillage] = useState('all');
   const [diseaseTag, setDiseaseTag] = useState('');
+  const [confirmDeactivateId, setConfirmDeactivateId] = useState(null);
 
   useEffect(() => {
     loadBroadcasts();
@@ -71,14 +73,20 @@ export default function AdminBroadcastManager() {
     }
   };
 
-  const handleDeactivate = async (broadcastId) => {
-    if (!window.confirm('Deactivate this broadcast advisory?')) return;
+  const handleDeactivate = (broadcastId) => {
+    setConfirmDeactivateId(broadcastId);
+  };
+
+  const executeDeactivate = async () => {
+    if (!confirmDeactivateId) return;
     try {
-      await deactivateBroadcast(broadcastId);
+      await deactivateBroadcast(confirmDeactivateId);
       toast.success('Advisory deactivated.');
       loadBroadcasts();
     } catch {
       toast.error('Failed to deactivate advisory');
+    } finally {
+      setConfirmDeactivateId(null);
     }
   };
 
@@ -294,30 +302,30 @@ export default function AdminBroadcastManager() {
       </div>
 
       {/* ── Historical Broadcast Notices Log ────────────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50/60 dark:bg-card">
+      <div className="clean-card overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-border-subtle flex items-center justify-between bg-surface-secondary/70">
           <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
             <Clock className="w-4 h-4 text-muted" /> Advisory Issuance History ({history.length})
           </h3>
           <span className="text-xs text-muted">Audited CMO Broadcast Records</span>
         </div>
 
-        <div className="divide-y divide-gray-100 dark:divide-gray-800 max-h-[300px] overflow-y-auto">
+        <div className="divide-y divide-border-subtle max-h-[300px] overflow-y-auto">
           {history.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted">No historical broadcasts on record.</div>
           ) : (
             history.map((b) => (
-              <div key={b.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-gray-50/50 dark:hover:bg-card/40 transition-colors">
+              <div key={b.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-surface-secondary/45 transition-colors">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-primary">{b.title}</span>
-                    <span className={`text-xs font-extrabold uppercase px-2 py-0.2 rounded-full ${
-                      b.is_active ? 'bg-emerald-500/10 text-emerald-600' : 'bg-gray-200 text-gray-500'
+                    <span className={`text-xs font-bold uppercase px-2.5 py-0.5 rounded-full border ${
+                      b.is_active ? 'bg-tier-green-bg text-tier-green-text border-tier-green-border' : 'bg-surface-secondary text-muted border-border-subtle'
                     }`}>
                       {b.is_active ? 'Active' : 'Archived'}
                     </span>
                   </div>
-                  <p className="text-xs text-muted line-clamp-1">{b.message}</p>
+                  <p className="text-xs text-secondary line-clamp-1">{b.message}</p>
                   <p className="text-xs text-muted font-mono">
                     Target: {b.target_village || 'all'} • {new Date(b.created_at).toLocaleString()}
                   </p>
@@ -325,8 +333,9 @@ export default function AdminBroadcastManager() {
 
                 {b.is_active && (
                   <button
+                    type="button"
                     onClick={() => handleDeactivate(b.id)}
-                    className="touch-target text-rose-500 hover:text-rose-700 font-bold p-1.5 cursor-pointer"
+                    className="touch-target text-tier-red-text hover:bg-tier-red-bg font-bold p-2 rounded-xl cursor-pointer"
                     title="Deactivate"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -337,6 +346,17 @@ export default function AdminBroadcastManager() {
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmDeactivateId)}
+        onClose={() => setConfirmDeactivateId(null)}
+        onConfirm={executeDeactivate}
+        title="Deactivate Health Advisory?"
+        message="This removes the active health broadcast from citizen and ASHA dashboards."
+        confirmText="Deactivate"
+        cancelText="Cancel"
+        isDestructive={true}
+      />
     </div>
   );
 }

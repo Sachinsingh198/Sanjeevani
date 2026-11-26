@@ -1,123 +1,131 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { AlertTriangle, Clock, CheckCircle2, ShieldAlert, PhoneCall, HeartPulse } from 'lucide-react';
-import { getWorsenedFollowUps, markFollowUpHandled } from '../lib/followUpStore';
+import React, { useState, useEffect } from 'react';
+import { Clock, AlertTriangle, CheckCircle2, PhoneCall, RefreshCw, ShieldAlert } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getAllFollowUps, markFollowUpHandled } from '../lib/followUpStore';
 import { useLanguage } from '../context/LanguageContext';
 
-/**
- * FollowUpPanel — surfaces Red/Yellow tier patients and community 24h
- * post-consultation escalations (patients who marked 'Worsened / No Relief')
- * so an ASHA worker can immediately conduct a home visit or phone check-in.
- */
-export default function FollowUpPanel({ patients = [], onMarkFollowedUp }) {
+export default function FollowUpPanel() {
   const { l, toEnglishDigits } = useLanguage();
-  const [worsenedCheckins, setWorsenedCheckins] = useState(getWorsenedFollowUps);
+  const [followUps, setFollowUps] = useState(getAllFollowUps);
 
   useEffect(() => {
-    setWorsenedCheckins(getWorsenedFollowUps());
+    const refresh = () => setFollowUps(getAllFollowUps());
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
   }, []);
 
-  const handleResolveCheckin = (id) => {
-    markFollowUpHandled(id);
-    setWorsenedCheckins(getWorsenedFollowUps());
+  const worsened = followUps.filter((f) => f.status === 'worsened');
+  const pending = followUps.filter((f) => f.status === 'pending');
+
+  const handleResolve = (id) => {
+    const updated = markFollowUpHandled(id);
+    setFollowUps(updated);
+    toast.success(l('फॉलो-अप पूर्ण चिह्नित किया गया!', 'Follow-up marked as resolved!'));
   };
 
-  const needsFollowUp = useMemo(
-    () =>
-      patients
-        .filter((p) => (p.tier === 'Red' || p.tier === 'Yellow') && !p.followedUp)
-        .sort((a, b) => (a.tier === 'Red' ? -1 : 1)),
-    [patients]
-  );
-
-  const totalUrgent = needsFollowUp.length + worsenedCheckins.length;
-
-  if (totalUrgent === 0) {
+  if (worsened.length === 0 && pending.length === 0) {
     return (
-      <div className="clean-card p-5 border border-forest/30 flex items-center gap-3 text-xs sm:text-sm text-forest dark:text-sage font-semibold shadow-card">
-        <CheckCircle2 className="w-5 h-5 shrink-0" />
-        <span>
-          {l(
-            'सभी लाल व पीली श्रेणी मरीजों का फॉलो-अप व रिकवरी चेक-इन पूरा हो चुका है। ✨',
-            'All high-priority patient follow-ups and recovery check-ins are up to date. ✨',
-            'Sabhi Red aur Yellow tier marijon ka follow-up check-in pura ho chuka hai. ✨'
-          )}
-        </span>
+      <div className="clean-card p-6 sm:p-8 text-center space-y-2.5">
+        <div className="w-12 h-12 rounded-2xl bg-tier-green-bg text-tier-green-text flex items-center justify-center mx-auto">
+          <CheckCircle2 className="w-6 h-6" />
+        </div>
+        <h3 className="font-serif text-base font-bold text-primary">
+          {l('कोई लंबित फॉलो-अप अलर्ट नहीं है', 'No Pending 24h Follow-Up Alerts')}
+        </h3>
+        <p className="text-xs sm:text-sm text-secondary">
+          {l('सभी ग्रामीण मरीज सुरक्षित और स्वस्थ स्थिति में हैं।', 'All checked village citizens are currently stable.')}
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="clean-card border border-emergency/30 shadow-card overflow-hidden space-y-0">
-      <div className="p-4 sm:p-5 bg-emergency/10 border-b border-emergency/20 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 text-emergency">
-          <ShieldAlert className="w-5 h-5 shrink-0" />
-          <h3 className="font-serif font-bold text-base text-primary">
-            {l('ज़रूरी फॉलो-अप', 'Critical Follow-Up', 'Zaroori Follow-Up')} ({toEnglishDigits(totalUrgent)})
-          </h3>
+    <div className="clean-card overflow-hidden">
+      <div className="p-4 sm:p-5 bg-surface-secondary/60 border-b border-border-subtle flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-tier-red-bg text-tier-red-text flex items-center justify-center">
+            <ShieldAlert className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="font-serif font-bold text-sm sm:text-base text-primary">
+              {l('24 घंटे रिकवरी फॉलो-अप अलर्ट्स', '24-Hour Recovery Escalation Alerts')}
+            </h2>
+            <p className="text-xs text-muted">
+              {l('वे मरीज जिनकी तबीयत नहीं सुधरी या दोबारा जांच जरूरी है', 'Patients needing check-in after prior consultation')}
+            </p>
+          </div>
         </div>
-        <span className="text-xs font-bold bg-emergency text-white px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-          {l('प्राथमिकता', 'Priority', 'Prathmikta')}
-        </span>
+        <button
+          type="button"
+          onClick={() => setFollowUps(getAllFollowUps())}
+          className="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface border border-border-subtle cursor-pointer"
+          aria-label="Refresh follow-ups"
+        >
+          <RefreshCw className="w-4 h-4" />
+        </button>
       </div>
 
       <div className="divide-y divide-border-subtle">
-        {/* 1. Community 24h Check-in Escalations (Patient Reported 'Worsened') */}
-        {worsenedCheckins.map((fu) => (
-          <div
-            key={fu.id}
-            className="p-4 sm:p-5 bg-emergency/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-emergency/10 transition-colors border-l-4 border-l-emergency"
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded-md bg-emergency text-white flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" />
-                  {l('24 घंटे फॉलो-अप चेतावनी', '24h Recovery Alert', '24h Follow-Up Alert')}
-                </span>
-                <span className="text-xs font-bold text-primary truncate">
-                  {fu.patientName || l('मरीज', 'Patient', 'Mareez')}
-                </span>
+        {worsened.map((w) => (
+          <div key={w.id} className="p-4 sm:p-5 bg-tier-red-bg/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-[#B42824]">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-tier-red-text shrink-0 mt-0.5" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-primary">{w.patientName || 'Patient'}</span>
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-tier-red-bg text-tier-red-text border border-tier-red-border">
+                    {l('तबीयत बढ़ी / WORSENED', 'WORSENED')}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-secondary mt-0.5">
+                  {l('लक्षण:', 'Condition:')} <strong className="text-primary">{w.condition}</strong>
+                </p>
               </div>
-              <p className="text-xs text-emergency font-semibold mt-1">
-                {l('मरीज ने बताया: आराम नहीं मिला / लक्षण बिगड़े', 'Patient reported: No relief / worsening symptoms', 'Mareez ne bataya: Aaram nahi mila / lakshan bigde')} • {fu.condition}
-              </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href="tel:104"
+                className="btn-emergency px-3.5 py-2 rounded-xl text-xs inline-flex items-center gap-1.5 min-h-[42px]"
+              >
+                <PhoneCall className="w-3.5 h-3.5" />
+                <span>{toEnglishDigits('104')}</span>
+              </a>
               <button
                 type="button"
-                onClick={() => handleResolveCheckin(fu.id)}
-                className="btn-secondary flex items-center gap-1.5 text-xs text-emergency hover:text-emergency px-3.5 py-2 rounded-xl cursor-pointer"
-                title="Mark handled"
+                onClick={() => handleResolve(w.id)}
+                className="btn-primary px-3.5 py-2 rounded-xl text-xs inline-flex items-center gap-1.5 min-h-[42px] cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{l('जांच पूरी की', 'Mark Handled', 'Check Pura Kiya')}</span>
+                <span>{l('संपर्क पूर्ण', 'Mark Contacted')}</span>
               </button>
             </div>
           </div>
         ))}
 
-        {/* 2. Standard Red/Yellow queue cases */}
-        {needsFollowUp.map((p) => (
-          <div key={p.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-primary truncate">{p.name}</p>
-              <p className="text-xs text-secondary mt-0.5 truncate">{p.village} • {p.symptom}</p>
+        {pending.map((p) => (
+          <div key={p.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-secondary/40 transition-colors">
+            <div className="flex items-start gap-3">
+              <Clock className="w-5 h-5 text-tier-yellow-text shrink-0 mt-0.5" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-primary">{p.patientName || 'Patient'}</span>
+                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border">
+                    {l('फ़ॉलो-अप प्रतीक्षारत', 'Pending Check-In')}
+                  </span>
+                </div>
+                <p className="text-xs text-secondary mt-0.5">{p.condition}</p>
+              </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-              <span className={`text-xs font-bold px-2.5 py-1 rounded-full text-white ${
-                p.tier === 'Red' ? 'bg-emergency' : 'bg-warning text-white'
-              }`}>
-                Tier {p.tier}
-              </span>
-              <button
-                type="button"
-                onClick={() => onMarkFollowedUp(p.id)}
-                className="btn-primary flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-xl cursor-pointer"
-                title="Mark as followed up"
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span>{l('पूरा हुआ', 'Mark Done', 'Pura Hua')}</span>
-              </button>
-            </div>
+
+            <button
+              type="button"
+              onClick={() => handleResolve(p.id)}
+              className="btn-secondary px-3.5 py-2 rounded-xl text-xs inline-flex items-center gap-1.5 min-h-[40px] shrink-0 cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-forest dark:text-sage" />
+              <span>{l('जांच पूर्ण', 'Complete')}</span>
+            </button>
           </div>
         ))}
       </div>

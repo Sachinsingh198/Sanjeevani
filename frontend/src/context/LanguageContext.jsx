@@ -24,24 +24,34 @@ export const LanguageProvider = ({ children }) => {
   });
 
   useEffect(() => {
+    const normalized = lang === 'hing' ? LANGS.HINGLISH : lang;
     try {
-      localStorage.setItem('sanjeevani_ui_lang', lang);
-      localStorage.setItem('app_lang', lang);
+      localStorage.setItem('sanjeevani_ui_lang', normalized);
+      localStorage.setItem('app_lang', normalized);
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang =
+          normalized === 'garhwali' || normalized === 'garh'
+            ? 'garh'
+            : normalized === 'hinglish'
+            ? 'en'
+            : normalized;
+      }
     } catch (e) {
       console.warn('Failed saving lang to localStorage', e);
     }
 
     // Sync to profile in background if user is authenticated
     try {
-      const token = localStorage.getItem('sanjeevani_access_token');
+      const token = localStorage.getItem('sanjeevani_token') || localStorage.getItem('sanjeevani_access_token');
       if (token) {
-        fetch('/api/auth/profile', {
+        const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+        fetch(`${apiBase}/auth/profile`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`
           },
-          body: JSON.stringify({ language_preference: lang })
+          body: JSON.stringify({ language_preference: normalized })
         }).catch(() => {});
       }
     } catch {}
@@ -60,7 +70,7 @@ export const LanguageProvider = ({ children }) => {
   }, [textScale]);
 
   const setLang = (newLang) => {
-    setLangState(newLang);
+    setLangState(newLang === 'hing' ? LANGS.HINGLISH : newLang);
   };
 
   /**

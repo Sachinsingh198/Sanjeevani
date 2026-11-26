@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-23T15:07:36.056Z",
+  "timestamp": "2026-11-26T15:13:03.318Z",
   "flows": {
     "login": {
       "status": "PASSED",
@@ -42,10 +42,10 @@
   "throttlingResults": {
     "cpuThrottlingRate": 4,
     "networkProfile": "Slow 3G (400ms latency, 500kbps)",
-    "domLoadTimeMs": 14873,
-    "measuredFps": 60,
+    "domLoadTimeMs": 15474,
+    "measuredFps": 52,
     "targetFps": 55,
-    "passed": true
+    "passed": false
   },
   "screenshots": [
     "Flow1_Login_mobile_360_light.png",

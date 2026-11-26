@@ -7,8 +7,8 @@ const variantClasses = {
   primary: 'bg-forest text-white hover:bg-forest-deep shadow-subtle border border-white/10 active:scale-[0.98]',
   'voice-hero': 'btn-voice-hero text-white active:scale-[0.98]',
   secondary: 'bg-surface text-primary border border-border-strong hover:bg-surface-secondary active:scale-[0.98] shadow-2xs',
-  emergency: 'bg-emergency text-white hover:bg-[#A82E2A] shadow-md active:scale-[0.98] border border-white/20',
-  gold: 'bg-accent text-white hover:bg-[#9B5F1D] shadow-2xs active:scale-[0.98]',
+  emergency: 'bg-[#B42824] text-white hover:bg-[#911E1B] shadow-md active:scale-[0.98] border border-transparent',
+  gold: 'bg-[#9E411C] text-white hover:bg-[#823415] shadow-2xs active:scale-[0.98]',
   outline: 'bg-transparent text-primary border border-border-strong hover:bg-surface-secondary active:scale-[0.98]',
   ghost: 'bg-transparent text-primary hover:bg-surface-secondary active:scale-[0.98]',
 };

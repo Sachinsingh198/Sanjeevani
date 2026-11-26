@@ -15,6 +15,8 @@ import { queueOfflineScreening } from '../lib/offlineSyncManager';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import SuccessCheckmark from '../components/SuccessCheckmark';
+import { ScreeningGuideSVG } from '../components/visuals/HimalayanVisuals';
+import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../design-system/primitives/Button';
@@ -457,16 +459,16 @@ export default function Screening() {
       </div>
 
       {/* ── Compact Header & Mode Switcher Bar ────────────────────────── */}
-      <div className="clean-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 border border-border-subtle shadow-card">
+      <div className="clean-card p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div>
-          <div className="inline-flex items-center gap-1.5 bg-forest/10 text-forest px-3 py-1 rounded-full text-xs font-bold mb-2">
-            <Eye className="w-3.5 h-3.5 text-forest" />
-            <span>{l('एआई डायग्नोस्टिक सुइट', 'Non-Invasive Diagnostic Suite')}</span>
+          <div className="inline-flex items-center gap-1.5 bg-sage-wash text-forest dark:text-sage border border-forest/15 px-3 py-1 rounded-full text-xs font-bold mb-2">
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>{l('आयुर्-विज़न एआई डायग्नोस्टिक सुइट', 'Ayur-Vision Non-Invasive Diagnostic Suite')}</span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
             {l('नेत्र व स्वास्थ्य बायोमार्कर जांच', 'Non-Invasive Health Biomarker Screening')}
           </h1>
-          <p className="text-xs sm:text-sm text-muted mt-1 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-secondary mt-1 max-w-2xl leading-relaxed">
             {l('कंप्यूटर विज़न तकनीक • बिना सुई चुभाए एनीमिया, पीलिया, मुख व त्वचा रोग की प्रारंभिक जांच', 'Point-of-care computer vision • Early screening for Anemia, Jaundice, Oral & Skin lesions')}
           </p>
         </div>
@@ -486,10 +488,10 @@ export default function Screening() {
                   setActiveStep(1);
                   setScreeningError(null);
                 }}
-                className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`min-h-[48px] px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer ${
                   isSelected
                     ? 'bg-forest text-white shadow-xs'
-                    : 'text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5'
+                    : 'text-secondary hover:text-primary hover:bg-surface'
                 }`}
               >
                 <ModIcon className="w-4 h-4 shrink-0" />
@@ -514,8 +516,8 @@ export default function Screening() {
               activeStep === s.step
                 ? 'bg-surface border-forest shadow-xs'
                 : activeStep > s.step
-                  ? 'bg-surface/60 border-border-subtle text-muted'
-                  : 'bg-surface/30 border-border-subtle/50 text-muted/70'
+                  ? 'bg-surface border-border-subtle text-secondary'
+                  : 'bg-surface-secondary/70 border-border-subtle text-muted'
             }`}
           >
             <div className="flex items-center justify-between text-xs font-bold">
@@ -753,17 +755,15 @@ export default function Screening() {
                 </div>
               </div>
             ) : (
-              /* Dropzone Placeholder */
-              <div className="py-6 sm:py-8 space-y-4">
-                <div className="w-16 h-16 rounded-3xl bg-forest/10 text-forest flex items-center justify-center mx-auto shadow-inner">
-                  <Camera className="w-8 h-8" />
-                </div>
+              /* Dropzone Placeholder with Anatomical Screening Diagram */
+              <div className="py-5 sm:py-7 space-y-4 w-full">
+                <ScreeningGuideSVG type={screeningType} className="mx-auto shadow-xs rounded-2xl" />
                 <div>
                   <span className="text-sm sm:text-base font-bold text-primary block">
-                    {l('तस्वीर अपलोड करें या कैमरा से खींचें', 'Upload Image or Capture Photo')}
+                    {l('ऊपर दिए चित्र के अनुसार फोटो लें या अपलोड करें', 'Follow guide above to capture or upload photo')}
                   </span>
                   <span className="text-xs text-muted mt-1 block max-w-sm mx-auto leading-relaxed">
-                    {l('फोन गैलरी से फोटो चुनें या सीधे लाइव कैमरा शुरू करें', 'Select photo from gallery or launch live camera')}
+                    {l('साफ प्राकृतिक रोशनी में कैमरा स्थिर रखें या नीचे डेमो नमूने से परीक्षण करें', 'Use even daylight and steady framing, or try the demo sample')}
                   </span>
                 </div>
 
@@ -811,9 +811,9 @@ export default function Screening() {
                   <button
                     type="button"
                     onClick={handleLoadDemoSample}
-                    className="min-h-[48px] px-4 py-2.5 bg-warning/10 hover:bg-warning/20 border border-warning/30 text-warning rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
+                    className="min-h-[48px] px-4 py-2.5 bg-tier-yellow-bg hover:opacity-90 border border-tier-yellow-border text-tier-yellow-text rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
                   >
-                    <Sparkles className="w-4 h-4 text-warning" />
+                    <Sparkles className="w-4 h-4 text-tier-yellow-text" />
                     <span>{l('डेमो नमूना जांचें', 'Demo Photo')}</span>
                   </button>
                 </div>
@@ -1144,7 +1144,7 @@ export default function Screening() {
             /* Biomarker Reference & Calibration Guide (Pre-Scan Idle State) */
             <div className="space-y-4 animate-fadeIn">
               <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
-                <div className="w-8 h-8 rounded-xl bg-forest/15 text-forest flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-forest-subtle text-forest dark:text-sage flex items-center justify-center shrink-0">
                   <FlaskConical className="w-4 h-4" />
                 </div>
                 <div>
@@ -1161,10 +1161,10 @@ export default function Screening() {
                 <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-warning" />
+                      <Sparkles className="w-3.5 h-3.5 text-tier-yellow-text" />
                       Gray-World & CLAHE Normalization
                     </span>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest/15 text-forest">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage border border-border-subtle">
                       Preprocessing
                     </span>
                   </div>
@@ -1176,10 +1176,10 @@ export default function Screening() {
                 <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Eye className="w-3.5 h-3.5 text-emergency" />
+                      <Eye className="w-3.5 h-3.5 text-tier-red-text" />
                       CIELAB a*/L* Erythema Index
                     </span>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-emergency/15 text-emergency">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-tier-red-bg text-tier-red-text border border-tier-red-border">
                       Cutoff: 0.20
                     </span>
                   </div>
@@ -1191,10 +1191,10 @@ export default function Screening() {
                 <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-warning" />
+                      <Activity className="w-3.5 h-3.5 text-tier-yellow-text" />
                       HSV Scleral Icterus Ratio
                     </span>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-warning/20 text-warning">
+                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border">
                       Cutoff: 0.35
                     </span>
                   </div>
@@ -1206,10 +1206,10 @@ export default function Screening() {
                 <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-forest" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-forest dark:text-sage" />
                       ABDM FHIR Diagnostic Report
                     </span>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest/15 text-forest">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage border border-border-subtle">
                       Compliance
                     </span>
                   </div>
@@ -1219,7 +1219,7 @@ export default function Screening() {
                 </div>
               </div>
 
-              <div className="p-3 rounded-2xl bg-forest/10 text-center text-xs text-forest font-medium">
+              <div className="p-3 rounded-2xl bg-forest-subtle text-center text-xs text-forest dark:text-sage font-medium border border-border-subtle">
                 {l('👈 बाईं ओर तस्वीर चुनें या कैमरा चालू करके स्कैन करें', '👈 Select an image on the left or use camera to start scan')}
               </div>
             </div>

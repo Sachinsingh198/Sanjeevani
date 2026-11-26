@@ -1,173 +1,126 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Users, Shield, Cpu, Activity, Heart, Globe, BookOpen, Leaf, MapPin, ArrowLeft, Sparkles, Stethoscope, Compass } from 'lucide-react';
+import { ShieldCheck, Stethoscope, Eye, Users, Leaf, MapPin, ArrowRight, HeartPulse, PhoneCall } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import SanjeevaniOrb from '../components/SanjeevaniOrb';
-import MountainRidge from '../components/MountainRidge';
+import PageHeader from '../design-system/primitives/PageHeader';
+import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
 
 export default function About() {
-  const { l } = useLanguage();
-  const teamMembers = [
-    { name: 'Sachin Singh', role: 'LangGraph State & Triage Engine', badge: 'Lead System Architect' },
-    { name: 'Piyush Panwar', role: 'Qdrant Hybrid RAG & Knowledge Graph', badge: 'Vector Search & AI' },
-    { name: 'Anurag Jhinkwan', role: 'Edge CV Screening & Bhashini Voice', badge: 'Vision & Neural Speech' },
-    { name: 'Lakshya Raturi', role: 'Offline PWA Frontend & ABDM / FHIR', badge: 'Health Informatics' },
-  ];
+  const { l, toEnglishDigits } = useLanguage();
 
   const pillars = [
     {
-      icon: Heart,
-      title: 'Mission & Rural Himalayan Challenge',
-      desc: 'High-altitude Himalayan communities in Chamoli and surrounding valleys face geographic isolation, harsh winter passes, and long transit times to tertiary care. Sanjeevani provides immediate, calm, and voice-guided health reassurance in local dialects.',
-      tag: 'Healthcare Equity',
-      color: 'bg-sage/10 text-sage dark:text-booti-glow',
+      icon: ShieldCheck,
+      title: l('क्लिनिकल सुरक्षा सर्वप्रथम', 'Deterministic Clinical Guardrails'),
+      desc: l(
+        'मैनचेस्टर ट्राइएज सिस्टम (MTS) के नियमों से लाल श्रेणी के लक्षणों में घरेलू नुस्खे स्वतः अवरुद्ध होकर 108 रेफरल सक्रिय होता है।',
+        'Manchester Triage System (MTS) rules evaluate red-flag symptoms deterministically, preventing unsafe self-care and escalating immediately to 108/PHC.'
+      ),
     },
     {
-      icon: Cpu,
-      title: 'State-of-the-Art Clinical AI & Triage',
-      desc: 'Powered by LangGraph multi-turn clinical state machines, Qdrant hybrid retrieval-augmented generation (RAG), and deterministic emergency escalation rules to safeguard patient health with Ministry of AYUSH certified home remedies.',
-      tag: 'LangGraph + Qdrant',
-      color: 'bg-gold-warm/15 text-gold-warm dark:text-gold-warm',
+      icon: Stethoscope,
+      title: l('आवाज़-प्रथम एवं बहुभाषी', 'Voice-First & Regional Access'),
+      desc: l(
+        'ग्रामीण व बुजुर्ग नागरिकों के लिए हिंदी, गढ़वाली, हिंग्लिश और अंग्रेजी में सहज ऑडियो परामर्श व बड़े स्पर्श बटन।',
+        'Natural speech workflows in Hindi, English, and Hinglish tailored for elderly users, low-literacy households, and ASHA field workers.'
+      ),
     },
     {
-      icon: Activity,
-      title: 'Holistic Wellness & Posture Vision',
-      desc: 'Beyond acute triage, Sanjeevani incorporates Vedic Pranayama breathwork, pure Web Audio harmonic soundscapes, real-time Mediapipe computer vision posture tracking, and compassionate conversational companionship for elderly residents living alone.',
-      tag: 'Vedic Wellness + CV',
-      color: 'bg-warm-indigo/15 text-primary dark:text-muted',
-    },
-    {
-      icon: Globe,
-      title: 'Offline-First & ABDM Interoperability',
-      desc: 'Designed for zero-connectivity mountain corridors. ASHA workers can log patient encounters offline with automatic background sync, and generate ABDM FHIR DiagnosticReport referral bundles and printable physician summaries.',
-      tag: 'ABDM / FHIR Ready',
-      color: 'bg-rose-soft/15 text-rose-soft dark:text-rose-soft',
+      icon: Eye,
+      title: l('गैर-आक्रामक विज़न स्क्रीनिंग', 'Non-Invasive Edge Vision'),
+      desc: l(
+        'कंजाक्तिवा (एनीमिया), स्क्लेरा (पीलिया), मुख और त्वचा की प्रारंभिक रंग व बनावट जांच तथा ABDM FHIR रिपोर्ट निर्यात।',
+        'Client/edge optical biomarker checks for pallor, icterus, oral lessons, and skin rashes with structured ABDM DiagnosticReport JSON export.'
+      ),
     },
   ];
 
   return (
-    <div className="min-h-[calc(100dvh-4.5rem)] bg-mist text-primary pb-20 md:pb-12 transition-colors duration-300 relative overflow-hidden">
+    <div className="min-h-screen bg-mist text-primary py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-5xl mx-auto space-y-8">
+        <PageHeader
+          backTo="/"
+          eyebrow={l('संजीवनी 2.0 • वास्तुकला व सुरक्षा', 'Platform Overview & Safety')}
+          title={l('पहाड़ी समुदायों के लिए संवेदनशील और सुरक्षित डिजिटल स्वास्थ्य सेवा', 'Humane digital health triage built for mountain communities')}
+          subtitle={l(
+            'संजीवनी 2.0 दूरदराज़ ग्रामीण परिवारों, बुजुर्गों, आशा दीदियों और जिला स्वास्थ्य प्रशासकों को एक सुरक्षित, ऑफलाइन-तैयार मंच पर जोड़ती है।',
+            'Sanjeevani 2.0 connects rural citizens, ASHA field workers, and district health administrators on a single resilient, offline-capable platform.'
+          )}
+        />
 
-      <div className="max-w-5xl mx-auto px-4 lg:px-8 py-8 space-y-8 relative z-10">
-        
-        {/* Back Link */}
-        <div>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-muted hover:text-primary transition-all px-3.5 py-1.5 rounded-full hover:bg-surface"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{l('मुख्य पृष्ठ पर वापस', 'Back to Home')}</span>
-          </Link>
-        </div>
+        <DisclaimerBanner variant="clinical" title={l('चिकित्सीय पारदर्शिता सूचना', 'Clinical Scope & AI Transparency')}>
+          {l(
+            'संजीवनी AI प्रारंभिक लक्षण ट्राइएज, आयुष घरेलू देखभाल मार्गदर्शन और रेफरल सहायता प्रदान करती है। यह किसी प्रमाणित एमबीबीएस/आयुष चिकित्सक के प्रत्यक्ष निदान का विकल्प नहीं है।',
+            'Sanjeevani provides supportive clinical triage, grounded wellness guidance, and referral summaries. It does not replace in-person diagnosis by a licensed clinician.'
+          )}
+        </DisclaimerBanner>
 
-        {/* ── Hero Banner ────────────────────────────────────────────── */}
-        <div className="clean-card p-6 sm:p-8 space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <SanjeevaniOrb state="idle" size={36} />
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold text-sage bg-sage/10">
-              <Award className="w-4 h-4 text-sage" />
-              <span>Academic Capstone Project (B.Tech Computer Science & Engineering)</span>
+        {/* Core Architecture Pillars */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {pillars.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.title} className="clean-card p-6 space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center">
+                  <Icon className="w-5 h-5" />
+                </div>
+                <h2 className="font-serif font-bold text-lg text-primary">{item.title}</h2>
+                <p className="text-sm text-secondary leading-relaxed">{item.desc}</p>
+              </div>
+            );
+          })}
+        </section>
+
+        {/* Regional Grounding & Roles */}
+        <section className="clean-card p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-terracotta">
+              <MapPin className="w-4 h-4" />
+              <span>{l('गोपेश्वर, चमोली एवं उत्तराखंड संदर्भ', 'Chamoli & Garhwal Regional Grounding')}</span>
             </div>
-          </div>
-
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-primary tracking-tight">
-            Project Sanjeevani (संजीवनी 2.0)
-          </h1>
-          <p className="text-sm sm:text-base text-muted leading-relaxed max-w-3xl">
-            Developed at the <strong>Institute of Technology, Gopeshwar, Chamoli</strong> (<em>Veer Madho Singh Bhandari Uttarakhand Technical University</em>), under the academic supervision and mentorship of <strong>Mr. Rajendra Kumar</strong> (Assistant Professor, Department of Computer Science & Engineering).
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border-subtle pt-6">
-            <div className="bg-surface-secondary p-4 rounded-xl border border-border-subtle">
-              <h4 className="font-bold text-xs uppercase tracking-wider text-sage mb-1">
-                Project Supervision
-              </h4>
-              <p className="font-serif font-bold text-base text-primary">Mr. Rajendra Kumar</p>
-              <p className="text-xs text-muted">Assistant Professor, Dept. of CSE</p>
-              <p className="text-xs text-muted flex items-center gap-1 mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-sage" /> IT Gopeshwar, Chamoli
-              </p>
-            </div>
-            
-            <div className="bg-surface-secondary p-4 rounded-xl border border-border-subtle">
-              <h4 className="font-bold text-xs uppercase tracking-wider text-sage mb-1">
-                Academic Affiliation
-              </h4>
-              <p className="font-serif font-bold text-base text-primary">IT Gopeshwar, Chamoli</p>
-              <p className="text-xs text-muted">Veer Madho Singh Bhandari Uttarakhand Technical University</p>
-              <p className="text-xs text-muted mt-0.5">State Government University, Uttarakhand</p>
-            </div>
-          </div>
-        </div>
-
-        {/* ── 4 Architecture & Mission Pillars ────────────────────────── */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Leaf className="w-5 h-5 text-sage" />
-            <h2 className="font-serif font-bold text-xl text-primary tracking-tight">
-              The Sanjeevani Ecosystem & Philosophy
+            <h2 className="font-serif font-bold text-2xl text-primary">
+              {l('हर भूमिका के लिए केंद्रित कार्यक्षेत्र', 'Dedicated tools for citizens, ASHAs, and administrators')}
             </h2>
+            <p className="text-sm text-secondary leading-relaxed">
+              {l(
+                'पहाड़ी रास्तों और अस्थिर नेटवर्क को ध्यान में रखते हुए प्रत्येक पोर्टल 48px बड़े बटन, धूप (High-Contrast) मोड, और बिना इंटरनेट ऑफलाइन कतार के साथ बनाया गया है।',
+                'Engineered around mountain terrain and intermittent connectivity: 48px clinical touch targets, Sunlight high-contrast mode, and automatic offline queue sync.'
+              )}
+            </p>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link to="/mitra/chat" className="btn-primary px-5 py-2.5 rounded-xl text-sm inline-flex items-center gap-2 min-h-[44px]">
+                <HeartPulse className="w-4 h-4" />
+                <span>{l('परामर्श शुरू करें', 'Start Consultation')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link to="/design-system" className="btn-secondary px-4 py-2.5 rounded-xl text-sm inline-flex items-center gap-2 min-h-[44px]">
+                <Leaf className="w-4 h-4 text-forest dark:text-sage" />
+                <span>{l('डिज़ाइन सिस्टम देखें', 'View Design System')}</span>
+              </Link>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {pillars.map((item, idx) => {
-              const Icon = item.icon;
+          <div className="space-y-3">
+            {[
+              { role: l('नागरिक / मित्र पोर्टल', 'Citizen / Mitra Workspace'), detail: l('वॉइस व चैट परामर्श, परिवार प्रोफ़ाइल, जन औषधि बचत और योग स्टूडियो।', 'Voice/text consultations, shared family records, Jan Aushadhi savings, & wellness.'), icon: Users },
+              { role: l('आशा फील्ड पोर्टल', 'ASHA Field Worker Portal'), detail: l('गांवों का मरीज रजिस्टर, ऑफलाइन ट्राइएज सिंक और 24h फॉलो-अप अलर्ट।', 'Offline village registry, 108 GPS escalation, & 24-hour follow-up closure.'), icon: ShieldCheck },
+              { role: l('आपातकालीन हेल्पलाइन', '24x7 Helplines'), detail: `${toEnglishDigits('108')} Ambulance • ${toEnglishDigits('104')} State Health • ${toEnglishDigits('14416')} Tele-MANAS`, icon: PhoneCall },
+            ].map((row) => {
+              const Icon = row.icon;
               return (
-                <div
-                  key={idx}
-                  className="clean-card p-5 flex flex-col justify-between space-y-3"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-sage/10 text-sage flex items-center justify-center">
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <span className="text-xs font-bold uppercase tracking-wider text-muted bg-surface-secondary px-2 py-0.5 rounded-full border border-border-subtle">
-                        {item.tag}
-                      </span>
-                    </div>
-                    <h3 className="font-serif font-bold text-base text-primary leading-snug">{item.title}</h3>
-                    <p className="text-xs text-muted leading-relaxed">{item.desc}</p>
+                <div key={row.role} className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-surface text-forest dark:text-sage flex items-center justify-center shrink-0 border border-border-subtle">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-primary">{row.role}</h3>
+                    <p className="text-xs text-secondary mt-0.5 leading-relaxed">{row.detail}</p>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
-
-        {/* ── Student Development Team ───────────────────────────────── */}
-        <div className="space-y-4">
-          <h3 className="font-serif text-xl font-bold text-primary flex items-center gap-2 tracking-tight">
-            <Users className="w-5 h-5 text-sage" />
-            <span>Capstone Engineering Team</span>
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {teamMembers.map((member, idx) => (
-              <div
-                key={idx}
-                className="clean-card p-5 flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-sage/15 text-sage flex items-center justify-center font-bold text-sm shrink-0">
-                    {member.name.split(' ').map(n => n[0]).join('')}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-serif font-bold text-sm sm:text-base text-primary truncate">{member.name}</h4>
-                    <p className="text-xs text-muted mt-0.5 leading-snug">{member.role}</p>
-                  </div>
-                </div>
-                <div className="pt-2 border-t border-border-subtle">
-                  <span className="inline-block text-xs font-bold uppercase bg-sage/10 text-sage px-2 py-0.5 rounded-md">
-                    {member.badge}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
+        </section>
       </div>
     </div>
   );

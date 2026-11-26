@@ -1,116 +1,93 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import CountUp from '../components/CountUp';
-import { useAuth } from '../context/AuthContext';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
-  Mic, MessageSquare, Eye, Heart, Leaf, MapPin, Clock, ShieldCheck,
-  PhoneCall, Plus, CheckCircle2, ChevronRight,
-  ChevronDown, ChevronUp, Sparkles, Navigation,
-  Wind, Activity, HeartHandshake, ArrowRight, Hospital,
-  Volume2, FileText, Bandage, FileDown, Share2, RefreshCw,
-  Bell, QrCode, Trash2, Moon
+  Mic, MessageSquare, Eye, Sparkles, HeartHandshake, PhoneCall,
+  Building2, Pill, ShieldCheck, Clock, Plus, CheckCircle2, Trash2,
+  QrCode, FileText, Volume2, VolumeX, ChevronDown, ChevronUp,
+  AlertTriangle, Bandage, ArrowRight, History, Stethoscope, Calendar
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
+import { listSessions, deleteSession, clearSessionHistory, fetchServerSessions } from '../lib/sessionStore';
+import { setStoredConversationId } from '../api/client';
+import { downloadConsultationReport } from '../api/reportsClient';
+import { fetchCurrentBroadcast } from '../api/authClient';
+import { getActiveFamilyMember } from '../lib/familyStore';
+import { speakCue, stopCue } from '../lib/audioSynthesizer';
+
 import LiveVoiceRoom from '../components/LiveVoiceRoom';
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder';
 import JanAushadhiCard from '../components/JanAushadhiCard';
-import SanjeevaniOrb from '../components/SanjeevaniOrb';
-import MountainRidge from '../components/MountainRidge';
 import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
-import SkeletonLoader from '../components/SkeletonLoader';
 import ReferralQRModal from '../components/ReferralQRModal';
 import FamilyProfileSelector from '../components/FamilyProfileSelector';
+import FollowUpBanner from '../components/FollowUpBanner';
+import PageVoiceGuide from '../components/PageVoiceGuide';
+import SkeletonLoader from '../components/SkeletonLoader';
+
 import Button from '../design-system/primitives/Button';
-import { Card } from '../design-system/primitives/Card';
-import Badge from '../design-system/primitives/Badge';
 import TierBadge from '../design-system/primitives/TierBadge';
-import Dialog, {
+import StatTile from '../design-system/primitives/StatTile';
+import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
+import EmptyState from '../design-system/primitives/EmptyState';
+import {
+  Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter
+  DialogFooter,
 } from '../design-system/primitives/Dialog';
-import { listSessions, deleteSession, clearSessionHistory } from '../lib/sessionStore';
-import { getChatHistory, setStoredConversationId } from '../api/client';
-import { downloadConsultationReport } from '../api/reportsClient';
-import { speakCue, stopCue } from '../lib/audioSynthesizer';
-import PageVoiceGuide from '../components/PageVoiceGuide';
-import { useLanguage } from '../context/LanguageContext';
-import toast from 'react-hot-toast';
+import { pageTransition } from '../design-system/motion';
 
 const REMEDIES_STORAGE_KEY = 'sanjeevani_patient_remedies_v1';
 const ADVISORY_STORAGE_KEY = 'sanjeevani_district_advisory';
 
 const DEFAULT_REMEDIES = [
-  { id: 'rem-1', name: 'Tulsi & Adrak Kadha', timing: 'Subah (Morning)', note: 'Drink warm after light breakfast for dry throat', completed: true },
+  { id: 'rem-1', name: 'Tulsi & Adrak Kadha', timing: 'Subah (Morning)', note: 'Drink warm after light breakfast for dry throat', completed: false },
   { id: 'rem-2', name: 'Steam Inhalation with Nilgiri / Pudina', timing: 'Dophar (Afternoon)', note: '5-7 mins deep breathing for airway congestion', completed: false },
-  { id: 'rem-3', name: 'Haldi Doodh (Golden Milk) with Kali Mirch', timing: 'Raat (Night)', note: '1 cup warm milk with 1/2 tsp turmeric before sleep', completed: false },
+  { id: 'rem-3', name: 'Haldi Doodh with Kali Mirch', timing: 'Raat (Night)', note: '1 cup warm milk with 1/2 tsp turmeric before sleep', completed: false },
+];
+
+const COMORBIDITY_OPTIONS = [
+  { id: 'diabetes', hi: 'मधुमेह (Diabetes)', en: 'Diabetes' },
+  { id: 'hypertension', hi: 'उच्च रक्तचाप (BP)', en: 'High BP' },
+  { id: 'asthma', hi: 'दमा / सांस', en: 'Asthma / Respiratory' },
+  { id: 'thyroid', hi: 'थायराइड', en: 'Thyroid' },
+  { id: 'heart', hi: 'हृदय रोग', en: 'Heart Condition' },
+  { id: 'pregnancy', hi: 'गर्भावस्था देखभाल', en: 'Pregnancy Care' },
 ];
 
 export default function PatientDashboard() {
+  const navigate = useNavigate();
   const { user } = useAuth();
-  const { lang, l, isHindi, isEnglish, toEnglishDigits, formatDate } = useLanguage();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'hub';
+  const { lang, l, toEnglishDigits } = useLanguage();
+  const { reducedMotion } = useTheme();
 
-  const setActiveTab = (tab) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (tab === 'hub') {
-        next.delete('tab');
-      } else {
-        next.set('tab', tab);
-      }
-      return next;
-    }, { replace: true });
-  };
-
+  const [activeTab, setActiveTab] = useState('overview'); // overview | remedies | facilities | firstaid
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
-  const [openFirstAidIndex, setOpenFirstAidIndex] = useState(null);
-
-  // Dynamic Consultation History
-  const [consultations, setConsultations] = useState([]);
-  const [loadingConsultations, setLoadingConsultations] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [downloadingId, setDownloadingId] = useState(null);
   const [selectedReferral, setSelectedReferral] = useState(null);
-  const [activeFamilyMember, setActiveFamilyMember] = useState(null);
-  const [deleteModalConfig, setDeleteModalConfig] = useState({
-    isOpen: false,
-    type: 'single',
-    targetId: null,
-    title: '',
-    message: '',
-  });
+  const [activeFamilyMember, setActiveFamilyMember] = useState(getActiveFamilyMember);
 
-  // Persistent Known Conditions synced with Chat
+  // Real local/server consultation history
+  const [consultations, setConsultations] = useState([]);
+  const [loadingConsults, setLoadingConsults] = useState(true);
+
+  // Active Conditions
   const [knownConditions, setKnownConditions] = useState(() => {
     try {
-      const saved = localStorage.getItem('sanjeevani_conditions');
-      if (saved) return JSON.parse(saved);
-      const kSaved = localStorage.getItem('sanjeevani_known_conditions');
-      if (kSaved) return JSON.parse(kSaved);
-    } catch { }
-    return ['BP / Hypertension'];
+      const saved = localStorage.getItem('sanjeevani_conditions') || localStorage.getItem('sanjeevani_known_conditions');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
 
-  const toggleCondition = (condition) => {
-    setKnownConditions((prev) => {
-      const next = prev.includes(condition)
-        ? prev.filter((c) => c !== condition)
-        : [...prev, condition];
-      localStorage.setItem('sanjeevani_conditions', JSON.stringify(next));
-      localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(next));
-      return next;
-    });
-    toast.success(l('स्वास्थ्य स्थिति अपडेट हुई! 🌿', 'Health condition updated! 🌿', 'Svasthya sthiti update hui! 🌿'));
-  };
-
-  // District Health Advisory
-  const [advisory, setAdvisory] = useState('');
-
-  // Daily Herbal & Medicine Schedule
+  // Daily Remedies Checklist
   const [remedies, setRemedies] = useState(() => {
     try {
       const saved = localStorage.getItem(REMEDIES_STORAGE_KEY);
@@ -119,235 +96,98 @@ export default function PatientDashboard() {
       return [];
     }
   });
-
+  const [showAddRemedy, setShowAddRemedy] = useState(false);
   const [newRemedyName, setNewRemedyName] = useState('');
   const [newRemedyTiming, setNewRemedyTiming] = useState('Subah (Morning)');
-  const [showAddRemedy, setShowAddRemedy] = useState(false);
 
-  const handlePlayRemedyReminder = (remedy) => {
-    const text = isEnglish
-      ? `It is time to take your remedy: ${remedy.name}. Please take with warm water or as directed.`
-      : isHindi
-        ? `${remedy.name} लेने का समय हो गया है! कृपया गुनगुने पानी या निर्देशित मात्रा के साथ लें।`
-        : `${remedy.name} lene ka samay ho gaya hai! Kripya gungune paani ya nirdeshit matra ke sath lein.`;
-    speakCue(text, isEnglish ? 'en-IN' : 'hi-IN');
-    toast.success(
-      l(
-        `दवा / नुस्खा स्मरण: ${remedy.name} 🔔`,
-        `Remedy Reminder: ${remedy.name} 🔔`,
-        `Dawa / Kadha Reminder: ${remedy.name} 🔔`
-      ),
-      { icon: '🌿' }
-    );
-    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate([100, 50, 100]);
+  // District Advisory
+  const [advisory, setAdvisory] = useState(() => {
+    try {
+      return localStorage.getItem(ADVISORY_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  // Wellness & Screening real local stats (zero fake numbers)
+  const wellnessSummary = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('sanjeevani_wellness_stats');
+      return raw ? JSON.parse(raw) : { streakDays: 0, totalSessions: 0 };
+    } catch {
+      return { streakDays: 0, totalSessions: 0 };
+    }
+  }, []);
+
+  // Delete Confirm Modal
+  const [deleteModalConfig, setDeleteModalConfig] = useState({
+    isOpen: false,
+    type: 'single',
+    targetId: null,
+    title: '',
+    message: '',
+  });
+
+  // First Aid Accordion
+  const [openFirstAidIndex, setOpenFirstAidIndex] = useState(0);
+  const [isReadingFirstAid, setIsReadingFirstAid] = useState(false);
+
+  const loadConsultations = useCallback(async () => {
+    setLoadingConsults(true);
+    try {
+      const local = listSessions(user?.id);
+      setConsultations(local || []);
+      const remote = await fetchServerSessions(user?.id).catch(() => null);
+      if (remote && remote.length > 0) {
+        setConsultations(remote);
+      }
+    } finally {
+      setLoadingConsults(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadConsultations();
+    fetchCurrentBroadcast()
+      .then((res) => {
+        const msg = res?.broadcast?.message || res?.message;
+        if (msg) {
+          setAdvisory(msg);
+          localStorage.setItem(ADVISORY_STORAGE_KEY, msg);
+        }
+      })
+      .catch(() => {});
+    return () => stopCue();
+  }, [loadConsultations]);
+
+  const toggleCondition = (condId) => {
+    setKnownConditions((prev) => {
+      const next = prev.includes(condId) ? prev.filter((c) => c !== condId) : [...prev, condId];
+      try {
+        localStorage.setItem('sanjeevani_conditions', JSON.stringify(next));
+        localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
 
   const handleLoadSampleRemedies = () => {
     setRemedies(DEFAULT_REMEDIES);
     try {
       localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(DEFAULT_REMEDIES));
-    } catch { }
-    toast.success('Sample remedies schedule loaded! 🌿');
+    } catch {}
+    toast.success(l('उदाहरण आयुष दिनचर्या जोड़ी गई!', 'Sample remedy schedule added!'));
   };
-
-  const handleLoadSampleConsultations = () => {
-    setConsultations([
-      { conversationId: 'demo-1', updatedAt: '2026-09-15T09:30:00.000Z', summary: 'Gale me kharash aur sookhi khasi (Dry Cough)', tier: 'Green' },
-      { conversationId: 'demo-2', updatedAt: '2026-09-12T14:15:00.000Z', summary: 'Do din se bukhar aur thakan (Mild Fever)', tier: 'Yellow' },
-    ]);
-    toast.success('Sample consultation records loaded.');
-  };
-
-  const refreshConsultations = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      const historyData = await getChatHistory();
-      if (Array.isArray(historyData) && historyData.length > 0) {
-        setConsultations(historyData.map((item) => ({
-          conversationId: item.conversation_id,
-          summary: item.summary,
-          tier: item.tier,
-          updatedAt: item.updated_at || item.created_at,
-        })));
-        toast.success(l('पर्चा इतिहास ताज़ा हो गया! 🔄', 'Prescription history refreshed! 🔄', 'Parcha itihas taaza ho gaya! 🔄'));
-        setIsRefreshing(false);
-        return;
-      }
-    } catch (err) {
-      console.debug('Failed to fetch backend chat history, falling back to local storage:', err);
-    }
-    const stored = listSessions();
-    setConsultations(stored || []);
-    toast.success(l('इतिहास ताज़ा हो गया! 🔄', 'History refreshed! 🔄', 'Itihas taaza ho gaya! 🔄'));
-    setIsRefreshing(false);
-  }, [l]);
-
-  const handleDeleteConsultation = (conversationId, e) => {
-    e?.stopPropagation();
-    e?.preventDefault();
-    setDeleteModalConfig({
-      isOpen: true,
-      type: 'single',
-      targetId: conversationId,
-      title: l('परामर्श हटाएं', 'Delete Consultation', 'Paramarsh hatayein'),
-      message: l('क्या आप इस परामर्श रिकॉर्ड को हटाना चाहते हैं?', 'Are you sure you want to delete this consultation record?', 'Kya aap is paramarsh record ko hatana chahte hain?'),
-    });
-  };
-
-  const handleClearAllConsultations = () => {
-    setDeleteModalConfig({
-      isOpen: true,
-      type: 'all',
-      targetId: null,
-      title: l('संपूर्ण इतिहास साफ करें', 'Clear All Consultation History', 'Itihas saaf karein'),
-      message: l('क्या आप सभी परामर्श इतिहास हटाना चाहते हैं? यह वापस नहीं लाया जा सकता।', 'Are you sure you want to delete all consultation history? This cannot be undone.', 'Kya aap sabhi paramarsh itihas hatana chahte hain?'),
-    });
-  };
-
-  const handleConfirmDeleteConsultation = async () => {
-    if (deleteModalConfig.type === 'single') {
-      const conversationId = deleteModalConfig.targetId;
-      if (!conversationId) return;
-      try {
-        await deleteSession(conversationId, user?.id);
-        setConsultations((prev) => prev.filter((c) => c.conversationId !== conversationId));
-        toast.success(l('परामर्श इतिहास हटा दिया गया 🗑️', 'Consultation deleted 🗑️', 'Paramarsh itihas hata diya gaya 🗑️'));
-      } catch (err) {
-        console.warn('Failed to delete consultation:', err);
-        toast.error(l('परामर्श हटाने में विफल', 'Failed to delete consultation', 'Paramarsh hatane mein vifal'));
-      }
-    } else if (deleteModalConfig.type === 'all') {
-      try {
-        await clearSessionHistory(user?.id);
-        setConsultations([]);
-        toast.success(l('संपूर्ण परामर्श इतिहास साफ कर दिया गया 🗑️', 'All consultation history cleared 🗑️', 'Sampoorn paramarsh itihas saaf kar diya gaya 🗑️'));
-      } catch (err) {
-        console.warn('Failed to clear consultations:', err);
-        toast.error(l('इतिहास साफ करने में विफल', 'Failed to clear history', 'Itihas saaf karne mein vifal'));
-      }
-    }
-    setDeleteModalConfig((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  const handleDownloadParcha = async (item, e) => {
-    e?.stopPropagation();
-    e?.preventDefault();
-    setDownloadingId(item.conversationId);
-    try {
-      await downloadConsultationReport({
-        conversationId: item.conversationId,
-        tier: item.tier || 'Green',
-        consultationSummary: item.summary || 'Consultation Summary',
-        format: 'pdf',
-      });
-      toast.success(l('पर्चा (PDF) डाउनलोड हो गया! 📄', 'Prescription (PDF) downloaded! 📄', 'Parcha (PDF) download ho gaya! 📄'));
-    } catch (err) {
-      console.warn('Backend PDF download error, attempting browser printable parcha fallback:', err);
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <title>Sanjeevani Health Summary</title>
-              <style>
-                body { font-family: sans-serif; padding: 24px; color: #1C2826; line-height: 1.5; }
-                h1 { color: #1B4D3E; border-bottom: 2px solid #D8DDD8; padding-bottom: 8px; font-size: 20px; }
-                .meta { margin: 12px 0; font-size: 13px; color: #4A5D57; }
-                .summary { background: #F8F7F2; padding: 16px; border-radius: 8px; margin: 16px 0; font-size: 14px; }
-                .footer { margin-top: 32px; font-size: 11px; color: #4A5D57; border-top: 1px solid #D8DDD8; padding-top: 8px; }
-              </style>
-            </head>
-            <body>
-              <h1>Sanjeevani 2.0 • Tele-Consultation Summary</h1>
-              <div class="meta">
-                <strong>Patient:</strong> ${activeFamilyMember?.name || user?.name || 'Citizen'}<br/>
-                <strong>Date:</strong> ${item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : 'Recent'}<br/>
-                <strong>Triage Tier:</strong> ${item.tier || 'Green'}
-              </div>
-              <div class="summary">
-                <strong>Clinical Notes & Advice:</strong><br/>
-                ${item.summary || 'General health consultation.'}
-              </div>
-              <div class="footer">
-                Institute of Technology, Gopeshwar (Chamoli), Uttarakhand • Emergency Helpline: 108
-              </div>
-              <script>window.print();</script>
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-      }
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
-  const handleShareParcha = (item, e) => {
-    e?.stopPropagation();
-    e?.preventDefault();
-    const shareText = `*Sanjeevani Health Consultation*\nPatient: ${activeFamilyMember?.name || user?.name || 'Citizen'}\nDate: ${item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : 'Recent'}\nTriage Tier: ${item.tier || 'Green'}\n\nSummary:\n${item.summary || 'Consultation record'}\n\nEmergency Helpline: 108`;
-    if (navigator.share) {
-      navigator.share({
-        title: isEnglish ? 'Sanjeevani Consultation Summary' : 'Sanjeevani Consultation Parcha',
-        text: shareText,
-        url: window.location.origin + '/mitra/chat',
-      }).catch(() => { });
-    } else {
-      const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-      window.open(waUrl, '_blank');
-    }
-  };
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadConsultations() {
-      setLoadingConsultations(true);
-      try {
-        const historyData = await getChatHistory();
-        if (active && Array.isArray(historyData) && historyData.length > 0) {
-          setConsultations(historyData.map((item) => ({
-            conversationId: item.conversation_id,
-            summary: item.summary,
-            tier: item.tier,
-            updatedAt: item.updated_at || item.created_at,
-          })));
-          setLoadingConsultations(false);
-          return;
-        }
-      } catch (err) {
-        console.debug('Failed to fetch backend chat history, falling back to local storage:', err);
-      }
-
-      if (active) {
-        const stored = listSessions();
-        if (stored.length > 0) {
-          setConsultations(stored);
-        } else {
-          setConsultations([]);
-        }
-        setLoadingConsultations(false);
-      }
-    }
-
-    loadConsultations();
-
-    const storedAdvisory = localStorage.getItem(ADVISORY_STORAGE_KEY);
-    if (storedAdvisory) {
-      setAdvisory(storedAdvisory);
-    }
-
-    return () => { active = false; };
-  }, []);
 
   const handleToggleRemedy = (id) => {
     setRemedies((prev) => {
       const updated = prev.map((r) => (r.id === id ? { ...r, completed: !r.completed } : r));
-      localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
+      try {
+        localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
+      } catch {}
       return updated;
     });
-    toast.success(l('खुराक ट्रैकर अपडेट हुआ! 🌿', 'Dose tracker updated! 🌿', 'Dose tracker update ho gaya! 🌿'));
+    toast.success(l('खुराक स्थिति अपडेट हुई!', 'Remedy check-in updated!'));
   };
 
   const handleAddRemedy = (e) => {
@@ -357,1024 +197,602 @@ export default function PatientDashboard() {
       id: `rem-${Date.now()}`,
       name: newRemedyName.trim(),
       timing: newRemedyTiming,
-      note: 'Added from prescription / consultation advice',
+      note: l('डॉ. संजीवनी या स्वयं की देखभाल सूची से जोड़ा गया', 'Added to daily recovery schedule'),
       completed: false,
     };
-    const updated = [...remedies, item];
+    const updated = [item, ...remedies];
     setRemedies(updated);
-    localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
     setNewRemedyName('');
     setShowAddRemedy(false);
-    toast.success(l('नया नुस्खा दिनचर्या में जुड़ गया 🌿', 'New remedy added to schedule 🌿', 'Naya nuskha schedule mein jud gaya 🌿'));
+    toast.success(l('नया नुस्खा दिनचर्या में जुड़ गया!', 'Added to your daily care list!'));
   };
 
-  const [tabNarrationEnabled] = useState(() => {
-    return localStorage.getItem('sanjeevani_tab_narration') === 'true';
-  });
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const handleResumeConsultation = (item) => {
+    setStoredConversationId(item.conversationId);
+    navigate(`/mitra/chat?conv=${encodeURIComponent(item.conversationId)}`);
+  };
 
-  const handleAudioGuide = (text, force = false) => {
-    if (!force && !tabNarrationEnabled) return;
-    if (isSpeaking) {
+  const handleDownloadPdf = async (item) => {
+    try {
+      await downloadConsultationReport({
+        conversationId: item.conversationId,
+        tier: item.tier || 'Green',
+        consultationSummary: item.summary || 'Consultation Summary',
+        format: 'pdf',
+      });
+      toast.success(l('PDF पर्चा डाउनलोड हो रहा है!', 'Downloading PDF summary...'));
+    } catch {
+      toast.error(l('PDF डाउनलोड विफल रहा।', 'Could not download PDF report.'));
+    }
+  };
+
+  const handleConfirmDeleteConsultation = async () => {
+    if (deleteModalConfig.type === 'all') {
+      await clearSessionHistory(user?.id);
+      setConsultations([]);
+      toast.success(l('परामर्श इतिहास साफ हो गया।', 'Consultation history cleared.'));
+    } else if (deleteModalConfig.targetId) {
+      await deleteSession(deleteModalConfig.targetId, user?.id);
+      setConsultations((prev) => prev.filter((c) => c.conversationId !== deleteModalConfig.targetId));
+      toast.success(l('परामर्श हटाया गया।', 'Consultation deleted.'));
+    }
+    setDeleteModalConfig((prev) => ({ ...prev, isOpen: false }));
+  };
+
+  const handleAudioGuide = (text, play = true) => {
+    if (!play || isReadingFirstAid) {
       stopCue();
-      setIsSpeaking(false);
+      setIsReadingFirstAid(false);
       return;
     }
-    setIsSpeaking(true);
-    speakCue(text, isHindi ? 'hi-IN' : 'en-IN', {
-      onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
+    setIsReadingFirstAid(true);
+    speakCue(text, lang === 'en' ? 'en-IN' : 'hi-IN', {
+      onEnd: () => setIsReadingFirstAid(false),
     });
   };
 
+  const completedRemedyCount = remedies.filter((r) => r.completed).length;
+
   const firstAidGuides = [
     {
-      title: l('उंचाई पर चक्कर या ठंड लगना (हाइपोथर्मिया)', 'High-Altitude Sickness & Hypothermia', 'Uunchai par chakkar ya thand lagna'),
+      title: l('सांप या कीट दंश (पहाड़ी क्षेत्र प्राथमिक सहायता)', 'Snakebite / Venomous Bite First-Aid'),
       content: l(
-        'चढ़ाई तुरंत रोकें। रोगी को ऊनी कंबल से गर्म और सूखा रखें। अदरक या गुड़ का गुनगुना पेय दें। यदि सांस लेने में कठिनाई हो या होंठ नीले पड़ने लगें (SpO2 < 90%), तो तुरंत 108 पर कॉल करें।',
-        'Immediately halt ascent. Keep the patient warm and dry with woolen blankets. Sip warm liquids with ginger or jaggery. If breathing is labored or lips turn pale/blue (SpO2 < 90%), dial 108 for descent support immediately.',
-        'Chadhai turant rokein. Mareez ko garam kambal odhayein. Adrak ya gud ka gunguna paani dein. Agar saans lene me takleef ho, toh turant 108 par call karein.'
+        'शांत रहें, अंग को दिल के स्तर से नीचे स्थिर रखें। घाव को काटें या चूसें नहीं। तुरंत 108 पर कॉल करें और नजदीकी CHC पहुंचें जहां एंटी-वेनम उपलब्ध हो।',
+        'Keep the person calm and immobilize the bitten limb below heart level. Do not cut, suck, or apply tight tourniquets. Immediately dial 108 for emergency anti-venom care.'
       ),
-      audio: 'Uunchai par chhatpatana ya thand lagne par chadhai turant rokein, garam kambal odhein aur 108 ko call karein.',
     },
     {
-      title: l('दस्त और उल्टी में ओआरएस (ORS)', 'ORS Rehydration for Diarrhea & Vomiting', 'Dast aur ulti me ORS ghol'),
+      title: l('अत्यधिक ठंड या बर्फीली जलन (Cold Injury / Hypothermia)', 'Mountain Cold Exposure & Hypothermia'),
       content: l(
-        '1 लीटर साफ या उबले पानी में 6 चम्मच चीनी और 1/2 चम्मच नमक मिलाएं। दिनभर छोटे-छोटे घूंट पिलाते रहें। शिशुओं को मां का दूध जारी रखें।',
-        'Mix 1 liter of clean/boiled water with 6 level teaspoons of sugar and 1/2 level teaspoon of salt. Give small frequent sips throughout the day. Continue breast milk for infants.',
-        '1 liter saaf uble paani me 6 chammach cheeni aur 1/2 chammach namak milayein. Din bhar thoda thoda pilate rahein.'
+        'गीले कपड़े बदलकर सूखे ऊनी कपड़े पहनाएं। अंगों को सीधे आग से या तेज़ रगड़ से गर्म न करें — हल्के गुनगुने पानी और शरीर की गर्मी से धीरे-धीरे तापमान बढ़ाएं।',
+        'Move indoors, remove wet layers, and wrap in dry blankets. Do not rub frozen skin vigorously or expose directly to intense fire; warm gradually with body heat and lukewarm drinks if alert.'
       ),
-      audio: 'Dast ya ulti hone par ek liter uble paani me chhah chammach cheeni aur aadha chammach namak milakar piyen.',
     },
     {
-      title: l('पहाड़ी रास्तों पर चोट और रक्तस्राव', 'Bleeding & Cuts on Mountain Terrain', 'Chot lagna aur khoon behna'),
+      title: l('गंभीर चोट व रक्तस्राव रोकना', 'Severe Bleeding & Wound Stabilization'),
       content: l(
-        'साफ कपड़े से 5 मिनट तक बिना हटाए सीधा दबाव बनाएं। अंग को दिल के स्तर से ऊपर उठाएं। खून रुकने पर उबले पानी से धीरे-धीरे धोएं।',
-        'Apply firm direct pressure with clean cloth for 5 full minutes without lifting. Elevate limb above heart level. Wash gently with boiled water once bleeding slows.',
-        'Saaf kapde se 5 minute tak seedha dabaav banayein. Khoon rukne par gungune paani se saaf karein.'
+        'साफ सूती कपड़े या पट्टी से घाव पर सीधे और लगातार दबाव डालें। यदि संभव हो तो चोट वाले हिस्से को ऊपर उठाएं और एम्बुलेंस (108) पहुंचने तक दबाव न छोड़ें।',
+        'Apply steady firm direct pressure using a clean dry cloth. Elevate the injured limb if no fracture is suspected and maintain pressure until 108 medical responders arrive.'
       ),
-      audio: 'Chot lagne par saaf kapde se paanch minute tak dabaav banaye rakhein.',
+    },
+    {
+      title: l('सीने में दर्द या अचानक बेहोशी', 'Acute Chest Pain or Sudden Fainting'),
+      content: l(
+        'व्यक्ति को अर्ध-बैठी या आरामदायक स्थिति में लिटाएं, तंग कपड़े ढीले करें। पानी या भारी भोजन न दें — तुरंत 108 पर आपातकालीन सहायता बुलाएं।',
+        'Help the person rest in a semi-reclined position, loosen tight clothing, avoid giving food or liquid if drowsy, and call 108 immediately.'
+      ),
     },
   ];
 
-  const completedRemediesCount = remedies.filter(r => r.completed).length;
+  const greetingHour = new Date().getHours();
+  const greetingText =
+    greetingHour < 12
+      ? l('सुप्रभात', 'Good morning')
+      : greetingHour < 17
+      ? l('नमस्कार', 'Good afternoon')
+      : l('शुभ संध्या', 'Good evening');
 
-  const tabs = [
-    { id: 'hub', label: l('मुख्य सेवा', 'Main Workspace', 'Mukhya Seva'), sub: l('डैशबोर्ड', 'Dashboard', 'Dashboard'), icon: Hospital },
-    { id: 'remedies', label: l('दवा व काढ़ा', 'Remedies', 'Dawa Aur Kadha'), sub: l('दिनचर्या', 'Routine', 'Dincharya'), icon: Leaf, badge: `${toEnglishDigits(completedRemediesCount)}/${toEnglishDigits(remedies.length)}` },
-    { id: 'history', label: l('पर्चा इतिहास', 'Records', 'Purana Parcha'), sub: l('रिकॉर्ड्स', 'History', 'Paramarsh Itihas'), icon: FileText, badge: `${toEnglishDigits(consultations.length)}` },
-    { id: 'facilities', label: l('अस्पताल व केंद्र', 'Facilities', 'Paas Ke Kendra'), sub: l('निकटतम केंद्र', 'Nearby Care', 'Paas Ke Kendra'), icon: MapPin },
-    { id: 'firstaid', label: l('प्राथमिक उपचार', 'First-Aid', 'Prathmik Upchar'), sub: l('आपातकालीन गाइड', 'Emergency Guide', 'Aapaatkaal Guide'), icon: Bandage },
-  ];
+  const displayName = activeFamilyMember?.name && activeFamilyMember.id !== 'self'
+    ? activeFamilyMember.name
+    : user?.name || l('मित्र', 'Friend');
 
   return (
-    <div className="min-h-screen bg-mist text-primary transition-colors duration-200 relative overflow-hidden pb-20 safe-bottom-nav">
-
-      {/* Live Voice Room Modal */}
+    <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav">
       {showLiveRoom && <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />}
 
-      {/* Subtle Mountain Silhouette */}
-      <div className="absolute top-8 left-0 right-0 pointer-events-none opacity-20 dark:opacity-10 z-0">
-        <MountainRidge tone="pine" className="w-full h-44 object-cover" />
-      </div>
-
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 relative z-10">
-
-        {/* ── TOP USER BAR (Greeting & Settings) ─────────────────────── */}
-        <Card className="p-5 sm:p-6 border border-border-subtle shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-13 h-13 rounded-2xl bg-forest-subtle text-forest flex items-center justify-center shrink-0 shadow-2xs">
-              <SanjeevaniOrb state="idle" size={42} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-forest flex items-center gap-1.5">
-                  <Leaf className="w-3.5 h-3.5 text-gold-warm" />
-                  {l('नागरिक स्वास्थ्य कार्यक्षेत्र', 'Citizen Health Workspace', 'Citizen Health Workspace')}
-                </span>
-              </div>
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary mt-0.5">
-                {l('नमस्ते', 'Namaste', 'Namaste')}, {activeFamilyMember?.name ? activeFamilyMember.name : (user?.name || l('आदरणीय मित्र', 'Friend', 'Mitra'))} 🙏
-              </h1>
-              <p className="text-xs text-muted mt-1 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-gold-warm shrink-0" />
-                <span>{user?.village || l('चमोली, उत्तराखंड', 'Chamoli, Uttarakhand', 'Chamoli, Uttarakhand')}</span>
-              </p>
-            </div>
-          </div>
-
-          {/* Comorbidity / Known Conditions Quick Selector */}
-          <div className="flex flex-col md:items-end gap-2 border-t md:border-t-0 pt-3 md:pt-0 border-border-subtle">
-            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-forest">
-              <ShieldCheck className="w-4 h-4 text-forest" />
-              <span>{l('स्वास्थ्य सुरक्षा प्रोफ़ाइल (Health Safeguards)', 'My Health Profile (Safeguards)', 'Health Safeguards')}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'BP / Hypertension', label: 'BP / Hypertension' },
-                { id: 'Gastric Ulcer', label: l('पेट में छाला (Ulcer)', 'Gastric Ulcer', 'Gastric Ulcer') },
-                { id: 'Pregnancy', label: l('गर्भावस्था', 'Pregnancy', 'Garbhavastha') },
-                { id: 'Diabetes', label: l('मधुमेह (Diabetes)', 'Diabetes', 'Diabetes') },
-              ].map((cond) => {
-                const isChecked = knownConditions.includes(cond.id);
-                return (
-                  <button
-                    key={cond.id}
-                    type="button"
-                    onClick={() => toggleCondition(cond.id)}
-                    className={`min-h-[48px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${
-                      isChecked
-                        ? 'bg-forest text-white shadow-xs'
-                        : 'bg-surface-secondary text-primary hover:bg-forest-subtle border border-border-subtle'
-                    }`}
-                    aria-pressed={isChecked}
-                  >
-                    <span>{cond.label}</span>
-                    <CheckCircle2 className={`w-4 h-4 ${isChecked ? 'opacity-100 text-white' : 'opacity-30'}`} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </Card>
-
-        {/* Family Member Profile Selector */}
-        <FamilyProfileSelector onProfileChange={setActiveFamilyMember} />
-
-        {/* Page Voice Guide */}
+      <motion.div
+        variants={pageTransition}
+        initial={reducedMotion ? false : 'initial'}
+        animate="animate"
+        className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
+      >
+        {/* Top Audio Overview */}
         <PageVoiceGuide pageKey="mitra" />
 
-        {/* ── WORKSPACE TABS STRIP ───────────────────────────────────── */}
-        <div className="clean-card p-1.5 border border-border-subtle shadow-card flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  if (tabNarrationEnabled) {
-                    handleAudioGuide(`${tab.label} khula`);
-                  }
-                }}
-                className={`flex-1 min-w-[80px] sm:min-w-[130px] py-2.5 px-2 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer min-h-[52px] ${
-                  isActive
-                    ? 'bg-forest text-white font-bold shadow-xs'
-                    : 'text-muted hover:text-primary hover:bg-surface-secondary'
-                }`}
-                aria-pressed={isActive}
-              >
-                <div className="relative">
-                  <Icon className="w-5 h-5 mb-0.5" />
-                  {tab.badge && (
-                    <span className={`absolute -top-1.5 -right-3 text-[11px] font-bold px-1.5 py-0.2 rounded-full ${
-                      isActive ? 'bg-white text-forest' : 'bg-surface-secondary text-forest border border-border-subtle'
-                    }`}>
-                      {tab.badge}
-                    </span>
-                  )}
-                </div>
-                <span className="text-xs sm:text-sm font-bold tracking-tight text-center leading-tight mt-0.5">
-                  {tab.label}
+        {/* District Advisory Banner (Only renders if genuine broadcast exists) */}
+        {advisory && (
+          <DisclaimerBanner
+            variant="warning"
+            title={l('जिला स्वास्थ्य चेतावनी • District Health Advisory', 'District CMO Health Advisory')}
+          >
+            {advisory}
+          </DisclaimerBanner>
+        )}
+
+        {/* Proactive 24h Follow-Up Reminder */}
+        <FollowUpBanner onEscalate={() => navigate('/mitra/chat')} />
+
+        {/* ── HERO CARE LAUNCHPAD ── */}
+        <section className="clean-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
+                  {l('व्यक्तिगत स्वास्थ्य कार्यक्षेत्र', 'Citizen Health Workspace')}
                 </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* ── TAB 1: MAIN WORKSPACE (HUB) ───────────────────────────── */}
-        {activeTab === 'hub' && (
-          <div className="space-y-6">
-
-            {/* ── 1. HEALTH SCORE & VITALS ── */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
-                    {l('आपकी स्वास्थ्य स्थिति', 'Your Health Dashboard', 'Aapki Swasthya Sthiti')}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-muted">
-                    {l('आज आपकी सेहत का समग्र विवरण:', "Here's how you're doing today:", 'Aaj aapki sehat ka vivaran:')}
-                  </p>
-                </div>
-                <Badge variant="sage" size="md">
-                  {l('स्वस्थ स्थिति', 'Good Condition', 'Swasth Sthiti')}
-                </Badge>
+                {activeFamilyMember?.isPediatric && (
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-info-bg text-info-text border border-info-border">
+                    {l('शिशु सुरक्षा मोड सक्रिय', 'Pediatric Safety Active')}
+                  </span>
+                )}
               </div>
 
-              {/* Health Score Banner with Sparkline */}
-              <Card className="p-5 sm:p-6 border border-border-subtle shadow-card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-forest-subtle text-forest flex items-center justify-center shrink-0 border border-forest/20 shadow-xs">
-                    <Heart className="w-7 h-7 fill-forest" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                      {l('समग्र स्वास्थ्य स्कोर', 'Overall Health Score', 'Health Score')}
-                    </span>
-                    <div className="flex items-baseline gap-2 mt-0.5">
-                      <span className="font-serif text-3xl sm:text-4xl font-bold text-primary">
-                        <CountUp to={87} />
-                      </span>
-                      <span className="text-sm font-semibold text-muted">/100</span>
-                      <span className="text-xs font-bold text-success flex items-center gap-0.5 ml-1">
-                        ↑ +2 {l('अंक', 'pts', 'pts')}
-                      </span>
-                    </div>
-                  </div>
+              <h1 className="font-serif font-bold text-2xl sm:text-4xl text-primary tracking-tight">
+                {greetingText}, {displayName}
+              </h1>
+              <p className="text-sm sm:text-base text-secondary max-w-2xl">
+                {l(
+                  'आज आपकी तबीयत कैसी है? बोलकर या लिखकर डॉक्टर परामर्श शुरू करें, अथवा प्राथमिक जांच चुनें।',
+                  'Start a guided voice or text consultation, check eye/skin biomarkers, or review your daily care routine.'
+                )}
+              </p>
+            </div>
+
+            {/* Family Switcher */}
+            <div className="w-full lg:w-auto lg:min-w-[300px]">
+              <FamilyProfileSelector onProfileChange={setActiveFamilyMember} />
+            </div>
+          </div>
+
+          {/* Unmistakable Dual Primary Consultation Actions */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+            <button
+              type="button"
+              onClick={() => navigate('/mitra/chat')}
+              className="btn-primary min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-5 h-5 text-white" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm sm:text-base font-bold text-white">
+                    {l('डॉ. संजीवनी से परामर्श लें', 'Consult Dr. Sanjeevani')}
+                  </p>
+                  <p className="text-xs text-white/80 truncate">
+                    {l('लक्षण लिखें, फोटो स्कैन करें व सलाह पाएं', 'Symptom triage chat, Rx vision scan & remedies')}
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-white shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowLiveRoom(true)}
+              className="btn-accent min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <Mic className="w-5 h-5 text-white" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm sm:text-base font-bold text-white">
+                    {l('बोलकर बात करें (Live Voice)', 'Speak Directly (Live Voice)')}
+                  </p>
+                  <p className="text-xs text-white/90 truncate">
+                    {l('बिना टाइप किए हिंदी या गढ़वाली में आवाज़ संवाद', 'Hands-free natural voice consultation room')}
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-5 h-5 text-white shrink-0" />
+            </button>
+          </div>
+
+          {/* 4 Quick Care Destinations */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Link
+              to="/mitra/screen"
+              className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-info-bg text-info-text flex items-center justify-center shrink-0">
+                <Eye className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-primary truncate">{l('नेत्र/त्वचा जांच', 'Vision Screen')}</p>
+                <p className="text-xs text-muted truncate">{l('एनीमिया व पीलिया', 'Anemia, Jaundice')}</p>
+              </div>
+            </Link>
+
+            <Link
+              to="/mitra/wellness"
+              className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-tier-green-bg text-tier-green-text flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-primary truncate">{l('योग व प्राणायाम', 'Wellness Studio')}</p>
+                <p className="text-xs text-muted truncate">{l('श्वास व दोष संतुलन', 'Pranayama, Yoga AI')}</p>
+              </div>
+            </Link>
+
+            <Link
+              to="/mitra/saathi"
+              className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-tier-yellow-bg text-tier-yellow-text flex items-center justify-center shrink-0">
+                <HeartHandshake className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-primary truncate">{l('संजीवनी साथी', 'Saathi Care')}</p>
+                <p className="text-xs text-muted truncate">{l('मन व कहानी साथी', 'Mood & Stories')}</p>
+              </div>
+            </Link>
+
+            <a
+              href="tel:108"
+              className="p-4 rounded-2xl bg-tier-red-bg border border-tier-red-border hover:brightness-95 transition-all flex items-center gap-3 min-h-[68px]"
+            >
+              <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center shrink-0">
+                <PhoneCall className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-tier-red-text truncate">{toEnglishDigits('108')} {l('आपातकाल', 'Emergency')}</p>
+                <p className="text-xs text-tier-red-text/80 truncate">{l('त्वरित एम्बुलेंस', '24x7 Ambulance')}</p>
+              </div>
+            </a>
+          </div>
+        </section>
+
+        {/* ── REAL ACTIVITY SNAPSHOT (Honest Tracked Data Only) ── */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatTile
+            icon={Stethoscope}
+            label={l('सहेजे गए परामर्श', 'Saved Consultations')}
+            value={consultations.length}
+            meta={consultations.length > 0 ? l('इतिहास व QR उपलब्ध', 'History & QR ready') : l('अभी कोई सत्र दर्ज नहीं', 'Start your first check')}
+            tone="forest"
+            onClick={() => setActiveTab('overview')}
+          />
+          <StatTile
+            icon={CheckCircle2}
+            label={l('दैनिक देखभाल कार्य', 'Daily Care Checklist')}
+            value={remedies.length > 0 ? `${toEnglishDigits(completedRemedyCount)}/${toEnglishDigits(remedies.length)}` : '0/0'}
+            meta={remedies.length > 0 ? l('आज पूर्ण की गई खुराक', 'Doses checked today') : l('उपचार सूची जोड़ें', 'Add remedies to track')}
+            tone="success"
+            onClick={() => setActiveTab('remedies')}
+          />
+          <StatTile
+            icon={Sparkles}
+            label={l('वेलनेस अभ्यास सत्र', 'Wellness Sessions')}
+            value={wellnessSummary.totalSessions || 0}
+            meta={
+              wellnessSummary.streakDays > 0
+                ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिन स्ट्रीक', 'day streak')}`
+                : l('प्राणायाम से शुरुआत करें', 'Begin Pranayama practice')
+            }
+            tone="terracotta"
+            onClick={() => navigate('/mitra/wellness')}
+          />
+          <StatTile
+            icon={ShieldCheck}
+            label={l('स्वास्थ्य सावधानियां', 'Safety Flags')}
+            value={knownConditions.length}
+            meta={knownConditions.length > 0 ? l('परामर्श में स्वतः सुरक्षित', 'Applied in consults') : l('कोई शर्त चिह्नित नहीं', 'Tap below to set')}
+            tone="info"
+          />
+        </section>
+
+        {/* ── WORKSPACE TABS ── */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-surface-secondary border border-border-subtle" role="tablist">
+            {[
+              { id: 'overview', label: l('परामर्श इतिहास व सावधानियां', 'Consultations & Profile'), icon: History },
+              { id: 'remedies', label: l('दैनिक नुस्खे व दवाई', 'Daily Remedies'), icon: Pill },
+              { id: 'facilities', label: l('अस्पताल व जन औषधि', 'Hospitals & Jan Aushadhi'), icon: Building2 },
+              { id: 'firstaid', label: l('प्राथमिक चिकित्सा', 'First-Aid Guide'), icon: Bandage },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold min-h-[44px] cursor-pointer transition-colors ${
+                    active ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary hover:bg-surface'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <Button variant="secondary" size="sm" leftIcon={Clock} onClick={() => setShowHistoryDrawer(true)}>
+            {l('सभी सत्र ड्रॉअर', 'Session Drawer')}
+          </Button>
+        </div>
+
+        {/* ── TAB CONTENT: OVERVIEW & HISTORY ── */}
+        {activeTab === 'overview' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Past Consultations List (7 cols) */}
+            <div className="lg:col-span-7 clean-card p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
+                <div>
+                  <h2 className="font-serif font-bold text-lg text-primary">
+                    {l('पिछले डॉक्टर परामर्श', 'Recent Health Consultations')}
+                  </h2>
+                  <p className="text-xs text-muted">
+                    {l('पर्चा PDF डाउनलोड करें, PHC QR दिखाएं या बातचीत जारी रखें', 'Resume consultation, view PHC Referral QR, or download PDF')}
+                  </p>
                 </div>
 
-                {/* Gentle Sparkline Visualizer */}
-                <div className="w-full md:w-64 h-12 flex items-end gap-1.5 px-2 py-1 bg-surface-secondary rounded-xl border border-border-subtle">
-                  {[45, 52, 58, 65, 70, 78, 82, 80, 85, 87].map((val, idx) => (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                      <div
-                        className="w-full bg-forest rounded-t transition-all"
-                        style={{ height: `${val}%`, opacity: 0.4 + (idx * 0.06) }}
-                        title={`Day ${idx + 1}: ${val}`}
-                      />
+                {consultations.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setDeleteModalConfig({
+                        isOpen: true,
+                        type: 'all',
+                        targetId: null,
+                        title: l('सभी परामर्श हटाएं?', 'Clear all history?'),
+                        message: l('यह आपके डिवाइस से सहेजे गए सभी परामर्श हटा देगा।', 'This removes all saved consultation summaries from history.'),
+                      })
+                    }
+                    className="text-tier-red-text"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>{l('सब साफ करें', 'Clear')}</span>
+                  </Button>
+                )}
+              </div>
+
+              {loadingConsults ? (
+                <SkeletonLoader variant="list-item" count={3} />
+              ) : consultations.length === 0 ? (
+                <EmptyState
+                  icon={MessageSquare}
+                  title={l('अभी कोई परामर्श इतिहास नहीं है', 'No Consultations Recorded Yet')}
+                  description={l(
+                    'डॉ. संजीवनी से अपनी स्वास्थ्य समस्या पूछें — आपका सारांश और PHC QR पास यहीं सुरक्षित रहेगा।',
+                    'Start a chat or voice consultation with Dr. Sanjeevani. Your summary and QR pass will be saved here.'
+                  )}
+                  actionLabel={l('पहला परामर्श शुरू करें', 'Start First Consultation')}
+                  onAction={() => navigate('/mitra/chat')}
+                />
+              ) : (
+                <div className="space-y-3">
+                  {consultations.map((c) => (
+                    <div key={c.conversationId} className="p-4 rounded-2xl bg-surface-secondary/60 border border-border-subtle space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <TierBadge tier={c.tier || 'Green'} size="sm" />
+                        <span className="text-xs font-mono text-muted flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {c.updatedAt
+                            ? toEnglishDigits(new Date(c.updatedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }))
+                            : ''}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-primary leading-snug line-clamp-2">{c.summary || l('स्वास्थ्य परामर्श सत्र', 'Health consultation session')}</p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <Button size="sm" variant="primary" onClick={() => handleResumeConsultation(c)}>
+                          {l('जारी रखें', 'Open Chat')}
+                        </Button>
+                        <Button size="sm" variant="secondary" leftIcon={QrCode} onClick={() => setSelectedReferral(c)}>
+                          {l('PHC QR पास', 'QR Pass')}
+                        </Button>
+                        <Button size="sm" variant="secondary" leftIcon={FileText} onClick={() => handleDownloadPdf(c)}>
+                          PDF
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteModalConfig({
+                              isOpen: true,
+                              type: 'single',
+                              targetId: c.conversationId,
+                              title: l('यह परामर्श हटाएं?', 'Delete Consultation?'),
+                              message: l('इस सत्र का रिकॉर्ड स्थायी रूप से हट जाएगा।', 'This consultation summary will be deleted permanently.'),
+                            })
+                          }
+                          className="ml-auto p-2 rounded-xl text-muted hover:text-tier-red-text hover:bg-tier-red-bg cursor-pointer"
+                          aria-label={l('हटाएं', 'Delete')}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
-              </Card>
-
-              {/* 3 Vital Metric Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                {/* Blood Pressure */}
-                <Card className="p-4 sm:p-5 flex items-center gap-3.5 border border-border-subtle">
-                  <div className="w-11 h-11 rounded-xl bg-gold-subtle text-gold-warm flex items-center justify-center shrink-0 border border-gold-warm/20">
-                    <Activity className="w-5 h-5 text-gold-warm" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-muted uppercase tracking-wider">{l('रक्तचाप', 'Blood Pressure', 'Blood Pressure')}</p>
-                    <p className="font-serif text-lg sm:text-xl font-bold text-primary">120/80</p>
-                    <span className="text-xs font-semibold text-success">{l('सामान्य', 'Normal', 'Normal')}</span>
-                  </div>
-                </Card>
-
-                {/* Sleep / Vitals */}
-                <Card className="p-4 sm:p-5 flex items-center gap-3.5 border border-border-subtle">
-                  <div className="w-11 h-11 rounded-xl bg-info/10 text-info flex items-center justify-center shrink-0 border border-info/20">
-                    <Moon className="w-5 h-5 text-info" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-muted uppercase tracking-wider">{l('विश्राम व नींद', 'Sleep', 'Neend')}</p>
-                    <p className="font-serif text-lg sm:text-xl font-bold text-primary">7h 30m</p>
-                    <span className="text-xs font-semibold text-success">{l('उत्तम', 'Good', 'Uttam')}</span>
-                  </div>
-                </Card>
-
-                {/* Activity / Vitals */}
-                <Card className="p-4 sm:p-5 flex items-center gap-3.5 border border-border-subtle">
-                  <div className="w-11 h-11 rounded-xl bg-forest-subtle text-forest flex items-center justify-center shrink-0 border border-forest/20">
-                    <Leaf className="w-5 h-5 text-forest" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-muted uppercase tracking-wider">{l('दैनिक गतिविधि', 'Daily Movement', 'Activity')}</p>
-                    <p className="font-serif text-lg sm:text-xl font-bold text-primary">
-                      <CountUp to={6200} />
-                    </p>
-                    <span className="text-xs font-semibold text-success">{l('लक्ष्य अनुरूप', 'On Track', 'On Track')}</span>
-                  </div>
-                </Card>
-              </div>
-
-              {/* Next Scheduled Follow-up Banner */}
-              <Card className="p-4 sm:p-5 border border-border-subtle shadow-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-forest-subtle text-forest flex items-center justify-center shrink-0">
-                    <Clock className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                      {l('आगामी स्वास्थ्य फॉलो-अप', 'Your Next Follow-up', 'Next Follow-up')}
-                    </span>
-                    <h4 className="font-serif text-base sm:text-lg font-bold text-primary">
-                      {consultations.length > 0
-                        ? `Consultation Follow-up • ${consultations[0].tier || 'Green'} Tier`
-                        : 'Thu, 24 Apr • 10:00 AM • Community PHC'}
-                    </h4>
-                    <p className="text-xs text-muted">
-                      {l('डॉक्टर परामर्श समीक्षा एवं काढ़ा खुराक जांच', 'Consultation review & dose checkup', 'Doctor paramarsh samiksha')}
-                    </p>
-                  </div>
-                </div>
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setActiveTab('history')}
-                  className="shrink-0"
-                >
-                  <span>{l('विवरण देखें', 'View Details', 'Details dekhein')}</span>
-                  <ChevronRight className="w-3.5 h-3.5 ml-1" />
-                </Button>
-              </Card>
+              )}
             </div>
 
-            {/* ── 2. PRIMARY HERO CONSULTATION CARD ── */}
-            <Card className="p-6 sm:p-8 border border-border-subtle shadow-card relative overflow-hidden space-y-6">
-              <div className="max-w-2xl space-y-2">
-                <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-forest bg-forest-subtle px-3 py-1 rounded-full border border-forest/20">
-                  <span>🌿 {l('प्राथमिक स्वास्थ्य परामर्श', 'Primary Consultation', 'Prathmik Paramarsh')}</span>
-                  <span className="hidden sm:inline">•</span>
-                  <span className="hidden sm:inline text-muted">{l('बोलकर या लिखकर बताएं', 'Voice or Text', 'Bolkar ya likhkar')}</span>
-                </div>
-                <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-primary leading-tight">
-                  {l('आज हम आपकी क्या सहायता कर सकते हैं?', 'How can we help you today?', 'Aaj hum aapki kya sahayata karein?')}
+            {/* Medical Safeguards & Conditions Selector (5 cols) */}
+            <div className="lg:col-span-5 clean-card p-5 sm:p-6 space-y-4">
+              <div className="space-y-1 border-b border-border-subtle pb-3">
+                <h2 className="font-serif font-bold text-lg text-primary">
+                  {l('व्यक्तिगत स्वास्थ्य सावधानियां', 'Medical Safeguards & Conditions')}
                 </h2>
-                <p className="text-sm sm:text-base text-muted leading-relaxed">
+                <p className="text-xs text-secondary">
                   {l(
-                    'अपनी भाषा में बोलें या लक्षण लिखकर बताएं। डॉ. संजीवनी तुरंत क्लिनिकल ट्रायज, सुरक्षित घरेलू आयुष उपचार और आवश्यकता पड़ने पर अस्पताल रेफरल प्रदान करती है।',
-                    'Speak naturally or describe your symptoms. Dr. Sanjeevani provides instant clinical triage, verified AYUSH home remedies, and nearest hospital guidance.',
-                    'Apni boli mein bolein ya likhkar batayein. Dr. Sanjeevani turant triage aur AYUSH upchaar pradan karti hai.'
+                    'चयनित स्थितियों के अनुसार डॉ. संजीवनी सुरक्षित जड़ी-बूटियां व चेतावनी देगी।',
+                    'Selected conditions automatically adjust herbal & medication safety warnings during consultations.'
                   )}
                 </p>
               </div>
 
-              {/* Prominent Action Pair */}
-              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-4 pt-2">
-                <Button
-                  variant="voice-hero"
-                  size="lg"
-                  onClick={() => setShowLiveRoom(true)}
-                  className="shadow-md"
-                >
-                  <Mic className="w-5 h-5 animate-pulse" />
-                  <span>{l('🎙️ संजीवनी से बोलकर बात करें', '🎙️ Speak to Sanjeevani', '🎙️ Sanjeevani se bolkar baat karein')}</span>
-                </Button>
-
-                <Button
-                  variant="secondary"
-                  size="lg"
-                  onClick={() => window.location.href = '/mitra/chat'}
-                  className="shadow-2xs"
-                >
-                  <MessageSquare className="w-5 h-5 text-forest" />
-                  <span>{l('लक्षण लिखकर बताएं', 'Describe your symptoms', 'Llakshan likhkar batayein')}</span>
-                  <ArrowRight className="w-4 h-4 ml-1" />
-                </Button>
-              </div>
-            </Card>
-
-            {/* ── BENTO HEALTHCARE SERVICES GRID (4 Clean Cards) ── */}
-            <div>
-              <h3 className="font-serif text-xl sm:text-2xl font-bold text-primary mb-3">
-                {l('स्वास्थ्य सेवाएं', 'Healthcare Services', 'Swasthya Sevaayein')}
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                
-                {/* 1. Health Screening */}
-                <Link
-                  to="/mitra/screen"
-                  className="clean-card-interactive p-5 sm:p-6 flex flex-col justify-between min-h-[160px]"
-                >
-                  <div className="space-y-3">
-                    <div className="w-12 h-12 rounded-xl bg-info/10 text-info border border-info/20 flex items-center justify-center">
-                      <Eye className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-serif font-bold text-base sm:text-lg text-primary">
-                        {l('नेत्र व स्वास्थ्य जांच', 'Health Screening', 'Health Screening')}
-                      </h4>
-                      <p className="text-sm text-muted mt-1 leading-relaxed">
-                        {l('पलक व आंख से एनीमिया और पीलिया की गैर-आक्रामक जांच।', 'Non-invasive ocular screening for anemia & jaundice.', 'Anemia aur peeliya ki camera screening.')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-border-subtle flex items-center text-sm font-bold text-forest">
-                    <span>{l('जांच शुरू करें', 'Open screening', 'Jaanch karein')}</span>
-                    <ArrowRight className="w-4 h-4 ml-1" />
-                  </div>
-                </Link>
-
-                {/* 2. My Health Records */}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('history')}
-                  className="clean-card-interactive p-5 sm:p-6 flex flex-col justify-between text-left cursor-pointer min-h-[160px]"
-                >
-                  <div className="space-y-3">
-                    <div className="w-12 h-12 rounded-xl bg-gold-subtle text-gold-warm border border-gold-warm/20 flex items-center justify-center">
-                      <FileText className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-serif font-bold text-base sm:text-lg text-primary">
-                        {l('स्वास्थ्य पर्चा व रिकॉर्ड्स', 'My Health Records', 'Health Records')}
-                      </h4>
-                      <p className="text-sm text-muted mt-1 leading-relaxed">
-                        {l('पिछले परामर्श, डॉक्टर पर्चा और पीडीएफ डाउनलोड।', 'Past consultations, doctor prescriptions & PDF download.', 'Parcha aur PDF download.')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-border-subtle flex items-center text-sm font-bold text-gold-warm">
-                    <span>{l('पर्चा देखें', 'View records', 'Records dekhein')}</span>
-                    <ArrowRight className="w-4 h-4 ml-1" />
-                  </div>
-                </button>
-
-                {/* 3. Sanjeevani Saathi */}
-                <Link
-                  to="/mitra/saathi"
-                  className="clean-card-interactive p-5 sm:p-6 flex flex-col justify-between min-h-[160px]"
-                >
-                  <div className="space-y-3">
-                    <div className="w-12 h-12 rounded-xl bg-forest-subtle text-forest border border-forest/20 flex items-center justify-center">
-                      <HeartHandshake className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-serif font-bold text-base sm:text-lg text-primary">
-                        {l('संजीवनी साथी', 'Sanjeevani Saathi', 'Sanjeevani Saathi')}
-                      </h4>
-                      <p className="text-sm text-muted mt-1 leading-relaxed">
-                        {l('बुजुर्गों के लिए स्नेही साथी, लोक-कहानियां व टेली-मानस।', 'Elderly companionship, Pahadi stories & mental support.', 'Buzurgon ke liye sneh-poorna saathi.')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-border-subtle flex items-center text-sm font-bold text-forest">
-                    <span>{l('साथी से बात करें', 'Talk to Saathi', 'Saathi se baat karein')}</span>
-                    <ArrowRight className="w-4 h-4 ml-1" />
-                  </div>
-                </Link>
-
-                {/* 4. Yoga & Meditation */}
-                <Link
-                  to="/mitra/wellness"
-                  className="clean-card-interactive p-5 sm:p-6 flex flex-col justify-between min-h-[160px]"
-                >
-                  <div className="space-y-3">
-                    <div className="w-12 h-12 rounded-xl bg-forest-subtle text-forest border border-forest/20 flex items-center justify-center">
-                      <Wind className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-serif font-bold text-base sm:text-lg text-primary">
-                        {l('आरोग्य योग व ध्यान', 'Yoga & Meditation', 'Yoga & Meditation')}
-                      </h4>
-                      <p className="text-sm text-muted mt-1 leading-relaxed">
-                        {l('वैदिक प्राणायाम श्वास पेसर और सिंगिंग बाउल ध्वनि।', 'Vedic breathwork pacer & Himalayan soundscapes.', 'Pranayama pacer aur dhyan.')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-border-subtle flex items-center text-sm font-bold text-forest">
-                    <span>{l('स्टूडियो खोलें', 'Open studio', 'Studio kholein')}</span>
-                    <ArrowRight className="w-4 h-4 ml-1" />
-                  </div>
-                </Link>
-
-              </div>
-            </div>
-
-            {/* ── 24/7 EMERGENCY ASSISTANCE BANNER (108 SOS) ── */}
-            <Card className="p-5 sm:p-6 border-2 border-emergency bg-emergency/10 shadow-card flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-4 text-center sm:text-left">
-                <div className="w-14 h-14 rounded-2xl bg-emergency text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <PhoneCall className="w-7 h-7 animate-pulse" />
-                </div>
-                <div>
-                  <h4 className="font-serif font-bold text-lg sm:text-xl text-primary">
-                    {l('आपातकालीन चिकित्सा सहायता (108 SOS)', 'Emergency Medical Assistance (108 SOS)', 'Emergency Medical Help (108 SOS)')}
-                  </h4>
-                  <p className="text-xs sm:text-sm text-muted font-medium mt-1">
-                    {l('गंभीर लक्षण, सीने में दर्द या सांस की तकलीफ में बिना देरी 108 डायल करें', 'In acute distress, chest pain or breathlessness, call 108 immediately', 'Gambhir lakshan hone par turant 108 dial karein')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto justify-center">
-                <a
-                  href="tel:108"
-                  className="btn-emergency min-h-[48px] text-base px-6 py-3 font-bold flex items-center justify-center gap-2 shadow-xs"
-                >
-                  <PhoneCall className="w-5 h-5 animate-pulse" />
-                  <span>{l('🚨 108 एम्बुलेंस पर कॉल करें', 'Call 108 Ambulance', '108 Ambulance call karein')}</span>
-                </a>
-                <a
-                  href="tel:104"
-                  className="btn-secondary min-h-[48px] text-base px-5 py-3 font-bold flex items-center justify-center gap-2"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                  <span>{l('104 स्वास्थ्य सलाह', '104 Medical Advice', '104 Medical advice')}</span>
-                </a>
-              </div>
-            </Card>
-
-            {/* ── RECENT CONSULTATIONS & SCREENING SUMMARY ─────────────── */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              
-              {/* Left (7 cols): Recent Consultations */}
-              <Card className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-surface-secondary text-forest flex items-center justify-center">
-                        <MessageSquare className="w-4 h-4" />
-                      </div>
-                      <h4 className="font-serif font-bold text-base text-primary">
-                        {l('हाल के परामर्श', 'Recent Consultations', 'Recent Consultations')}
-                      </h4>
-                    </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                {COMORBIDITY_OPTIONS.map((opt) => {
+                  const active = knownConditions.includes(opt.id);
+                  return (
                     <button
+                      key={opt.id}
                       type="button"
-                      onClick={() => setActiveTab('history')}
-                      className="text-xs font-semibold text-forest hover:underline cursor-pointer min-h-[36px] px-1"
+                      onClick={() => toggleCondition(opt.id)}
+                      className={`p-3 rounded-xl border text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 min-h-[46px] cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-forest text-white border-forest'
+                          : 'bg-surface-secondary/70 text-primary border-border-subtle hover:border-border-strong'
+                      }`}
                     >
-                      {l('सभी देखें', 'View all', 'Sabhi dekhein')}
+                      <span>{l(opt.hi, opt.en)}</span>
+                      {active && <CheckCircle2 className="w-4 h-4 shrink-0" />}
                     </button>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {consultations.length === 0 ? (
-                      <div className="py-8 text-center text-xs text-muted border border-dashed border-border-subtle rounded-xl">
-                        {l('कोई पूर्व परामर्श नहीं मिला। नया परामर्श शुरू करें।', 'No prior consultations found. Start a new session.', 'Pehle ka koi consult nahi mila.')}
-                      </div>
-                    ) : (
-                      consultations.slice(0, 3).map((item, idx) => (
-                        <div
-                          key={item.conversationId || idx}
-                          className="p-3.5 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <TierBadge tier={item.tier || 'green'} size="sm" />
-                              <span className="text-xs text-muted">
-                                {item.updatedAt ? formatDate(item.updatedAt, lang) : l('हाल ही में', 'Recent', 'Recent')}
-                              </span>
-                            </div>
-                            <p className="font-semibold text-primary truncate">{item.summary || 'Clinical Consultation'}</p>
-                          </div>
-                          <Link
-                            to={`/mitra/chat?conv=${encodeURIComponent(item.conversationId)}`}
-                            className="px-3 py-1.5 rounded-lg bg-surface border border-border-subtle text-forest hover:bg-surface-secondary font-semibold text-xs shrink-0 flex items-center gap-1 shadow-2xs min-h-[36px]"
-                          >
-                            <span>{l('खोलें', 'Open', 'Kholein')}</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </Card>
-
-              {/* Right (5 cols): Daily Remedies & Hill Advisory */}
-              <div className="lg:col-span-5 space-y-4">
-                
-                {/* Remedies Quick Peek */}
-                <Card className="p-5">
-                  <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-surface-secondary text-forest flex items-center justify-center">
-                        <Leaf className="w-4 h-4" />
-                      </div>
-                      <h4 className="font-serif font-bold text-base text-primary">
-                        {l('आज की घरेलू दिनचर्या', "Today's Remedies", 'Aaj ki dincharya')}
-                      </h4>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('remedies')}
-                      className="text-xs font-semibold text-forest hover:underline cursor-pointer min-h-[36px] px-1"
-                    >
-                      {l('शेड्यूल', 'Schedule', 'Schedule')}
-                    </button>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    {remedies.length === 0 ? (
-                      <div className="py-6 text-center text-xs text-muted border border-dashed border-border-subtle rounded-xl">
-                        {l('आज के लिए कोई नुस्खा दर्ज नहीं है।', 'No remedies scheduled.', 'Koi nuskha scheduled nahi.')}
-                      </div>
-                    ) : (
-                      remedies.slice(0, 3).map((r) => (
-                        <div
-                          key={r.id}
-                          onClick={() => handleToggleRemedy(r.id)}
-                          className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all min-h-[44px] ${
-                            r.completed
-                              ? 'bg-forest-subtle/50 border-forest/20 text-muted line-through'
-                              : 'bg-surface-secondary border-border-subtle text-primary'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className={`w-5 h-5 rounded-md flex items-center justify-center text-white text-xs ${r.completed ? 'bg-forest' : 'border border-border-strong bg-surface'}`}>
-                              {r.completed && '✓'}
-                            </div>
-                            <span className="truncate font-medium">{r.name}</span>
-                          </div>
-                          <span className="text-xs text-muted shrink-0">{r.timing}</span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </Card>
-
-                {/* Hill Health Advisory */}
-                <Card className="p-5 border border-border-subtle shadow-card space-y-2">
-                  <div className="flex items-center gap-2 text-gold-warm font-semibold text-xs">
-                    <Wind className="w-4 h-4" />
-                    <span>{l('पहाड़ी स्वास्थ्य सलाह', 'Hill Region Advisory', 'Pahari swasthya salah')}</span>
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">
-                    {advisory || l('चमोली व गोपेश्वर क्षेत्र में सुबह गुनगुना पानी और अदरक-तुलसी काढ़ा लें। ठंड में सीने व सिर को ढककर रखें।', 'In high altitudes, keep warm and hydrated. Take warm herbal decoctions for throat and chest warmth.', 'Chamoli kshetra mein garam paani aur kadha lein.')}
-                  </p>
-                </Card>
-
+                  );
+                })}
               </div>
-            </div>
 
+              <DisclaimerBanner variant="info">
+                {l('अधिक विवरण (रक्त समूह, एलर्जी) के लिए प्रोफ़ाइल पेज देखें।', 'Edit allergies, blood group & ABHA ID in your Profile.')}
+              </DisclaimerBanner>
+            </div>
           </div>
         )}
 
-        {/* ── TAB 2: REMEDIES SCHEDULE (दवा व काढ़ा) ──────────────── */}
+        {/* ── TAB CONTENT: DAILY REMEDIES CHECKLIST ── */}
         {activeTab === 'remedies' && (
-          <Card className="p-6 sm:p-8 border border-border-subtle shadow-card space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-subtle pb-4">
+          <div className="clean-card p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 bg-forest-subtle text-forest text-xs font-bold px-3 py-1 rounded-full mb-1 border border-forest/20">
-                  <Leaf className="w-3.5 h-3.5" /> {l('आयुष दिनचर्या ट्रैकर', 'AYUSH Routine Tracker', 'AYUSH Routine Tracker')}
-                </div>
-                <h2 className="font-serif font-bold text-xl sm:text-2xl text-primary flex items-center gap-2">
-                  <span>{l('दवा व काढ़ा समय सारणी', 'Remedy & Care Routine', 'Dawa va kadha routine')}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleAudioGuide(l('यह आपकी दैनिक घरेलू औषधि और दवाइयों की समय सारणी है।', 'This is your daily home remedy and medicine schedule.', 'Yeh aapka daily schedule hai.'), true)}
-                    className="p-1 text-forest min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
-                    title={l('ऑडियो सुनें', 'Listen to Audio', 'Audio sunein')}
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
+                <h2 className="font-serif font-bold text-lg text-primary">
+                  {l('दैनिक आयुष देखभाल व खुराक सूची', 'Daily Home Care & Remedy Tracker')}
                 </h2>
-                <p className="text-xs sm:text-sm text-muted">
-                  {l('सुबह, दोपहर और रात के समय घरेलू नुस्खे व दवाइयां समय पर लें', 'Take your prescribed remedies and medicines on time', 'Gharelu nuskhe aur dawa samay par lein')}
-                </p>
-              </div>
-
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setShowAddRemedy(!showAddRemedy)}
-                className="self-start sm:self-center"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{l('नया नुस्खा जोड़ें', 'Add Remedy', 'Nuskha jodein')}</span>
-              </Button>
-            </div>
-
-            {/* Add Remedy Drawer */}
-            {showAddRemedy && (
-              <form onSubmit={handleAddRemedy} className="p-5 bg-surface-secondary rounded-2xl border border-border-subtle space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-bold text-primary mb-1.5 block">{l('औषधि का नाम *', 'Remedy / Medicine Name *', 'Dawa ka naam *')}</label>
-                    <input
-                      type="text"
-                      value={newRemedyName}
-                      onChange={(e) => setNewRemedyName(e.target.value)}
-                      placeholder={l('जैसे: तुलसी अदरक काढ़ा या गिलोय', 'e.g. Tulsi Ginger Kadha or Giloy', 'Jaise Tulsi Kadha')}
-                      className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-2.5 text-sm min-h-[48px]"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-primary mb-1.5 block">{l('लेने का समय *', 'Timing *', 'Samay *')}</label>
-                    <select
-                      value={newRemedyTiming}
-                      onChange={(e) => setNewRemedyTiming(e.target.value)}
-                      className="w-full bg-surface border border-border-subtle rounded-xl px-4 py-2.5 text-sm min-h-[48px]"
-                    >
-                      <option value="Subah (Morning)">{l('सुबह (Morning)', 'Morning')}</option>
-                      <option value="Dophar (Afternoon)">{l('दोपहर (Afternoon)', 'Afternoon')}</option>
-                      <option value="Raat (Night)">{l('रात (Night)', 'Night')}</option>
-                      <option value="As Needed">{l('जरूरत पड़ने पर (As Needed)', 'As Needed')}</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 pt-1">
-                  <Button type="submit" variant="primary" size="sm">
-                    {l('शेड्यूल में जोड़ें', 'Add to Schedule', 'Schedule mein jodein')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowAddRemedy(false)}
-                  >
-                    {l('रद्द करें', 'Cancel', 'Cancel')}
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {/* Remedies Checklist */}
-            <div className="space-y-3">
-              {remedies.length === 0 ? (
-                <div className="py-12 px-4 text-center flex flex-col items-center justify-center bg-surface-secondary rounded-2xl border border-dashed border-border-subtle">
-                  <div className="w-12 h-12 rounded-xl bg-surface border border-border-subtle text-forest flex items-center justify-center mb-3">
-                    <Leaf className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-serif font-bold text-base text-primary mb-1">
-                    {l('कोई सक्रिय शेड्यूल नहीं है', 'No Active Remedy Schedule', 'Koi active schedule nahi')}
-                  </h4>
-                  <p className="text-xs text-muted max-w-sm mb-4 leading-relaxed">
-                    {l('स्वास्थ्य दिनचर्या के लिए नया नुस्खा जोड़ें या परीक्षण हेतु नमूना लोड करें।', 'Add a new remedy for your daily health routine or load sample schedule.', 'Naya nuskha jodein ya sample schedule load karein.')}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => setShowAddRemedy(true)}
-                    >
-                      <Plus className="w-3.5 h-3.5" /> {l('नुस्खा जोड़ें', 'Add Remedy', 'Nuskha jodein')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleLoadSampleRemedies}
-                    >
-                      {l('नमूना शेड्यूल लोड करें', 'Load Sample Schedule', 'Sample load karein')}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                remedies.map((remedy) => (
-                  <div
-                    key={remedy.id}
-                    onClick={() => handleToggleRemedy(remedy.id)}
-                    className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 min-h-[52px] ${
-                      remedy.completed
-                        ? 'bg-forest-subtle/50 border-forest/20'
-                        : 'bg-surface border-border-subtle hover:border-border-strong'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-                        remedy.completed ? 'bg-forest text-white' : 'border border-border-strong bg-surface-secondary'
-                      }`}>
-                        {remedy.completed && <CheckCircle2 className="w-4 h-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <p className={`text-sm font-semibold truncate ${remedy.completed ? 'line-through text-muted' : 'text-primary'}`}>
-                          {remedy.name}
-                        </p>
-                        <p className="text-xs text-muted mt-0.5">{remedy.timing} • {remedy.note}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePlayRemedyReminder(remedy);
-                        }}
-                        className="p-2 rounded-lg text-forest hover:bg-surface-secondary transition-all min-h-[44px] min-w-[44px] flex items-center justify-center"
-                        title={l('रिमाइंडर सुनें', 'Play Voice Reminder', 'Voice reminder sunein')}
-                      >
-                        <Bell className="w-4 h-4" />
-                      </button>
-                      <span className={`text-xs font-bold px-3 py-1 rounded-md ${
-                        remedy.completed ? 'bg-forest text-white' : 'bg-surface-secondary text-muted border border-border-subtle'
-                      }`}>
-                        {remedy.completed ? l('पूर्ण ✓', 'Completed ✓', 'Poora ✓') : l('शेष', 'Pending', 'Shesh')}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
-        )}
-
-        {/* ── TAB 3: CONSULTATION HISTORY (पर्चा इतिहास) ───────────── */}
-        {activeTab === 'history' && (
-          <Card className="p-6 sm:p-8 border border-border-subtle shadow-card space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border-subtle pb-4">
-              <div>
-                <div className="inline-flex items-center gap-1.5 bg-forest-subtle text-forest text-xs font-bold px-3 py-1 rounded-full mb-1 border border-forest/20">
-                  <FileText className="w-3.5 h-3.5" /> {l('पर्चा व रिपोर्ट', 'Consultation Records', 'Parcha & Report')}
-                </div>
-                <h2 className="font-serif font-bold text-xl sm:text-2xl text-primary flex items-center gap-2">
-                  <span>{l('परामर्श इतिहास', 'Consultation History', 'Paramarsh Itihas')}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleAudioGuide(l('आपकी पिछली डॉक्टर बातचीत और पर्चे यहां दर्ज हैं। आप पर्चा डाउनलोड भी कर सकते हैं।', 'All past consultations and prescriptions are stored here.', 'Aapki purani baat-cheet yahan darj hai.'), true)}
-                    className="p-1 text-forest min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
-                    title={l('ऑडियो सुनें', 'Listen to Audio', 'Audio sunein')}
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                </h2>
-                <p className="text-xs sm:text-sm text-muted">
-                  {l('डॉ. संजीवनी एआई द्वारा जारी पर्चा, ट्राइएज स्थिति एवं विवरण', 'Prescriptions and triage records from Dr. Sanjeevani AI', 'Dr. Sanjeevani dwara parcha va vivaran')}
+                <p className="text-xs text-secondary">
+                  {l('अपने काढ़े, भाप और घरेलू उपचार का समय चिह्नित करें', 'Track prescribed herbal drinks, steam therapy, and daily doses')}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={refreshConsultations}
-                  disabled={isRefreshing}
-                  title={l('ताज़ा करें', 'Refresh', 'Taaza karein')}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-forest' : ''}`} />
-                  <span>{isRefreshing ? l('ताज़ा हो रहा है...', 'Refreshing...', 'Refreshing...') : l('ताज़ा करें', 'Refresh', 'Refresh')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowHistoryDrawer(true)}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{l('त्वरित सूची', 'Quick Drawer', 'Quick list')}</span>
-                </Button>
-                {consultations.length > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleClearAllConsultations}
-                    className="text-emergency border-emergency/30 hover:bg-emergency/10"
-                    title={l('इतिहास साफ करें', 'Clear History', 'Itihas saaf karein')}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{l('इतिहास साफ करें', 'Clear History', 'Saaf karein')}</span>
+                {remedies.length === 0 && (
+                  <Button variant="secondary" size="sm" onClick={handleLoadSampleRemedies}>
+                    {l('नमूना सूची लोड करें', 'Load Sample Routine')}
                   </Button>
                 )}
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => window.location.href = '/mitra/chat'}
-                >
-                  <span>{l('नया परामर्श', 'New Consultation', 'Naya paramarsh')}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                <Button variant="primary" size="sm" leftIcon={Plus} onClick={() => setShowAddRemedy((p) => !p)}>
+                  {l('नया जोड़ें', 'Add Item')}
                 </Button>
               </div>
             </div>
 
-            <div className="space-y-4">
-              {loadingConsultations ? (
-                <SkeletonLoader variant="card" count={3} />
-              ) : consultations.length === 0 ? (
-                <div className="py-12 px-6 text-center flex flex-col items-center justify-center bg-surface-secondary rounded-2xl border border-dashed border-border-subtle">
-                  <div className="w-12 h-12 rounded-xl bg-surface border border-border-subtle text-forest flex items-center justify-center mb-3">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                  <h4 className="font-serif font-bold text-base text-primary mb-1">
-                    {l('कोई पुराना पर्चा नहीं मिला', 'No Consultation History', 'Koi purana parcha nahi mila')}
-                  </h4>
-                  <p className="text-xs text-muted max-w-sm mb-4 leading-relaxed">
-                    {l('एआई डॉक्टर से अपने लक्षणों पर सलाह लें, या इंटरफेस देखने के लिए नमूना परामर्श लोड करें।', 'Consult the AI doctor about your symptoms or load sample records.', 'AI doctor se salaah lein ya sample load karein.')}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => window.location.href = '/mitra/chat'}
-                    >
-                      <span>{l('नया परामर्श शुरू करें', 'Start Consultation', 'Consult shuru karein')}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleLoadSampleConsultations}
-                    >
-                      {l('नमूना परामर्श लोड करें', 'Load Sample Records', 'Sample load karein')}
-                    </Button>
-                  </div>
+            {showAddRemedy && (
+              <form onSubmit={handleAddRemedy} className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div>
+                  <label className="text-xs font-bold text-primary block mb-1">{l('नुस्खे / दवाई का नाम', 'Remedy / Medicine Name')}</label>
+                  <input
+                    type="text"
+                    value={newRemedyName}
+                    onChange={(e) => setNewRemedyName(e.target.value)}
+                    placeholder={l('उदा. गिलोय काढ़ा', 'e.g. Giloy Kadha')}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-border-strong bg-surface text-sm"
+                  />
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {consultations.map((item, idx) => {
-                    const isDownloadingThis = downloadingId === item.conversationId;
+                <div>
+                  <label className="text-xs font-bold text-primary block mb-1">{l('समय', 'Time of Day')}</label>
+                  <select
+                    value={newRemedyTiming}
+                    onChange={(e) => setNewRemedyTiming(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-border-strong bg-surface text-sm"
+                  >
+                    <option value="Subah (Morning)">{l('सुबह (Morning)', 'Morning')}</option>
+                    <option value="Dophar (Afternoon)">{l('दोपहर (Afternoon)', 'Afternoon')}</option>
+                    <option value="Raat (Night)">{l('रात (Night)', 'Night')}</option>
+                  </select>
+                </div>
+                <Button type="submit" variant="primary" className="w-full">
+                  {l('सूची में जोड़ें', 'Save to Schedule')}
+                </Button>
+              </form>
+            )}
 
-                    return (
-                      <div
-                        key={item.conversationId || idx}
-                        className="p-4 sm:p-5 rounded-2xl bg-surface-secondary border border-border-subtle hover:border-border-strong transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-                      >
-                        <div className="space-y-2 flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <TierBadge tier={item.tier || 'green'} size="sm" />
-                            {String(item.conversationId).startsWith('demo-') && (
-                              <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-surface border border-border-subtle text-muted">
-                                {l('नमूना डेटा', 'Sample', 'Sample')}
-                              </span>
-                            )}
-                            <span className="text-xs text-muted">
-                              {item.updatedAt ? formatDate(item.updatedAt, lang) : l('हाल ही में', 'Recent', 'Recent')}
-                            </span>
-                          </div>
-
-                          <h4 className="font-serif font-bold text-base text-primary leading-snug">
-                            {item.summary || l('डॉ. संजीवनी स्वास्थ्य परामर्श', 'Dr. Sanjeevani Health Consultation', 'Dr. Sanjeevani Health Consultation')}
-                          </h4>
-
-                          <p className="text-xs text-muted font-mono">
-                            ID: {String(item.conversationId).slice(0, 18)}
-                          </p>
-                        </div>
-
-                        {/* Action Toolbar */}
-                        <div className="flex flex-wrap items-center gap-2 sm:self-center shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border-subtle">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => handleDownloadParcha(item, e)}
-                            disabled={isDownloadingThis}
-                            title={l('पर्चा डाउनलोड करें', 'Download PDF', 'PDF download')}
-                          >
-                            {isDownloadingThis ? (
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin text-forest" />
-                            ) : (
-                              <FileDown className="w-3.5 h-3.5 text-emergency" />
-                            )}
-                            <span>{l('पर्चा (PDF)', 'PDF', 'PDF')}</span>
-                          </Button>
-
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => handleShareParcha(item, e)}
-                            title={l('शेयर करें', 'Share', 'Share')}
-                          >
-                            <Share2 className="w-3.5 h-3.5 text-forest" />
-                          </Button>
-
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              e.preventDefault();
-                              setSelectedReferral(item);
-                            }}
-                            className="text-gold-warm"
-                            title={l('क्यूआर पास', 'QR Pass', 'QR Pass')}
-                          >
-                            <QrCode className="w-3.5 h-3.5" />
-                            <span>{l('क्यूआर', 'QR', 'QR')}</span>
-                          </Button>
-
-                          <Link
-                            to={`/mitra/chat?conv=${encodeURIComponent(item.conversationId)}`}
-                            onClick={() => setStoredConversationId(item.conversationId)}
-                            className="btn-primary text-xs py-2 px-3 rounded-lg"
-                          >
-                            <span>{l('खोलें', 'Open', 'Kholein')}</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </Link>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => handleDeleteConsultation(item.conversationId, e)}
-                            className="text-emergency hover:bg-emergency/10"
-                            title={l('हटाएं', 'Delete', 'Hatayein')}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
+            {remedies.length === 0 ? (
+              <EmptyState
+                icon={Pill}
+                title={l('कोई दैनिक उपचार सूची नहीं है', 'No Remedies Scheduled Yet')}
+                description={l(
+                  'परामर्श में सुझाए गए नुस्खे यहाँ जोड़ें या नीचे बटन से मानक मौसमी देखभाल सूची शुरू करें।',
+                  'Add your own remedies or load a seasonal respiratory home-care starter list.'
+                )}
+                actionLabel={l('नमूना देखभाल सूची जोड़ें', 'Add Starter Remedies')}
+                onAction={handleLoadSampleRemedies}
+              />
+            ) : (
+              <div className="space-y-3">
+                {remedies.map((rem) => (
+                  <div
+                    key={rem.id}
+                    className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-colors ${
+                      rem.completed
+                        ? 'bg-tier-green-bg/60 border-tier-green-border'
+                        : 'bg-surface-secondary/50 border-border-subtle'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className={`text-sm font-bold ${rem.completed ? 'line-through text-muted' : 'text-primary'}`}>
+                          {rem.name}
+                        </p>
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-secondary">
+                          {rem.timing}
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </Card>
+                      {rem.note && <p className="text-xs text-secondary mt-1">{rem.note}</p>}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleRemedy(rem.id)}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold min-h-[42px] shrink-0 cursor-pointer transition-colors ${
+                        rem.completed
+                          ? 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
+                          : 'btn-primary'
+                      }`}
+                    >
+                      {rem.completed ? l('पूर्ण ✓', 'Done ✓') : l('पूर्ण करें', 'Mark Done')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
-        {/* ── TAB 4: NEARBY FACILITIES & JAN AUSHADHI ─────────────── */}
+        {/* ── TAB CONTENT: FACILITIES & JAN AUSHADHI ── */}
         {activeTab === 'facilities' && (
           <div className="space-y-6">
-            <NearbyFacilityFinder onClose={() => setActiveTab('hub')} />
+            <NearbyFacilityFinder onClose={() => setActiveTab('overview')} />
             <JanAushadhiCard />
           </div>
         )}
 
-        {/* ── TAB 5: MOUNTAIN FIRST AID ───────────────────────────── */}
+        {/* ── TAB CONTENT: MOUNTAIN FIRST-AID ── */}
         {activeTab === 'firstaid' && (
-          <Card className="p-6 sm:p-8 border border-border-subtle shadow-card space-y-5">
-            <div className="border-b border-border-subtle pb-4">
-              <div className="inline-flex items-center gap-1.5 bg-forest-subtle text-forest text-xs font-bold px-3 py-1 rounded-full mb-1 border border-forest/20">
-                <ShieldCheck className="w-3.5 h-3.5" /> {l('जीवन रक्षक नियम', 'Life-Saving Guidelines', 'Life-Saving Guidelines')}
-              </div>
-              <h2 className="font-serif font-bold text-xl sm:text-2xl text-primary flex items-center gap-2">
-                <span>{l('पहाड़ी प्राथमिक उपचार', 'Mountain Emergency First-Aid', 'Pahari First-Aid')}</span>
-                <button
-                  type="button"
-                  onClick={() => handleAudioGuide(l('पहाड़ में आपात स्थिति होने पर इन प्राथमिक उपचार नियमों को सुनें और अपनाएं।', 'Listen to and follow these emergency first-aid guidelines.', 'First aid niyam sunein.'), true)}
-                  className="p-1 text-forest min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
-                  title={l('ऑडियो सुनें', 'Listen to Audio', 'Audio sunein')}
-                >
-                  <Volume2 className="w-4 h-4" />
-                </button>
+          <div className="clean-card p-5 sm:p-6 space-y-4">
+            <div className="border-b border-border-subtle pb-3">
+              <h2 className="font-serif font-bold text-lg text-primary">
+                {l('पहाड़ी आपातकालीन प्राथमिक चिकित्सा मार्गदर्शिका', 'Mountain Emergency First-Aid Guides')}
               </h2>
-              <p className="text-xs sm:text-sm text-muted">
-                {l('अस्पताल पहुंचने तक जरूरी प्राथमिक सहायता', 'Critical first-aid support until medical help arrives', 'Zaroori prathmik sahayata')}
+              <p className="text-xs text-secondary">
+                {l('अस्पताल पहुंचने तक आवश्यक सुरक्षा कदम', 'Critical stabilization steps until clinical help arrives')}
               </p>
             </div>
 
@@ -1382,32 +800,29 @@ export default function PatientDashboard() {
               {firstAidGuides.map((guide, idx) => {
                 const isOpen = openFirstAidIndex === idx;
                 return (
-                  <div
-                    key={idx}
-                    className="border border-border-subtle rounded-2xl overflow-hidden bg-surface"
-                  >
+                  <div key={guide.title} className="rounded-2xl border border-border-subtle overflow-hidden bg-surface">
                     <button
                       type="button"
                       onClick={() => setOpenFirstAidIndex(isOpen ? null : idx)}
-                      className="w-full text-left p-4 flex items-center justify-between gap-3 bg-surface-secondary text-xs sm:text-sm font-bold text-primary cursor-pointer hover:bg-forest-subtle/50 min-h-[48px]"
                       aria-expanded={isOpen}
+                      className="w-full text-left p-4 flex items-center justify-between gap-3 bg-surface-secondary/70 hover:bg-surface-secondary text-sm font-bold text-primary cursor-pointer min-h-[50px]"
                     >
                       <span className="flex items-center gap-2.5">
-                        <Bandage className="w-4 h-4 text-forest shrink-0" />
+                        <Bandage className="w-4 h-4 text-forest dark:text-sage shrink-0" />
                         <span>{guide.title}</span>
                       </span>
-                      {isOpen ? <ChevronUp className="w-4 h-4 text-forest" /> : <ChevronDown className="w-4 h-4 text-muted" />}
+                      {isOpen ? <ChevronUp className="w-4 h-4 text-forest dark:text-sage" /> : <ChevronDown className="w-4 h-4 text-muted" />}
                     </button>
                     {isOpen && (
-                      <div className="p-4 bg-surface text-xs sm:text-sm text-muted leading-relaxed border-t border-border-subtle space-y-3">
+                      <div className="p-4 space-y-3 border-t border-border-subtle text-sm text-secondary leading-relaxed">
                         <p>{guide.content}</p>
                         <Button
-                          variant="outline"
+                          variant="secondary"
                           size="sm"
-                          onClick={() => handleAudioGuide(guide.audio || guide.content, true)}
+                          leftIcon={isReadingFirstAid ? VolumeX : Volume2}
+                          onClick={() => handleAudioGuide(guide.content, !isReadingFirstAid)}
                         >
-                          <Volume2 className="w-3.5 h-3.5 text-forest" />
-                          <span>{l('नियम सुनें (ऑडियो)', 'Listen to Guide (Audio)', 'Guide sunein')}</span>
+                          {isReadingFirstAid ? l('आवाज़ रोकें', 'Stop Audio') : l('नियम सुनें (ऑडियो)', 'Listen Aloud')}
                         </Button>
                       </div>
                     )}
@@ -1415,14 +830,12 @@ export default function PatientDashboard() {
                 );
               })}
             </div>
-          </Card>
+          </div>
         )}
-
-      </div>
+      </motion.div>
 
       <SessionHistoryDrawer open={showHistoryDrawer} onClose={() => setShowHistoryDrawer(false)} />
 
-      {/* Referral QR Modal */}
       {selectedReferral && (
         <ReferralQRModal
           isOpen={!!selectedReferral}
@@ -1432,7 +845,6 @@ export default function PatientDashboard() {
         />
       )}
 
-      {/* Confirmation Dialog */}
       <Dialog
         open={deleteModalConfig.isOpen}
         onOpenChange={(isOpen) => setDeleteModalConfig((prev) => ({ ...prev, isOpen }))}
@@ -1444,18 +856,18 @@ export default function PatientDashboard() {
           </DialogHeader>
           <DialogFooter className="flex-row gap-2 pt-2">
             <Button
-              variant="outline"
+              variant="secondary"
               onClick={() => setDeleteModalConfig((prev) => ({ ...prev, isOpen: false }))}
               className="flex-1"
             >
-              {l('रद्द करें', 'Cancel', 'Cancel')}
+              {l('रद्द करें', 'Cancel')}
             </Button>
             <Button
               variant="emergency"
               onClick={handleConfirmDeleteConsultation}
               className="flex-1"
             >
-              {l('हटाएं', 'Delete', 'Hatayein')}
+              {l('हटाएं', 'Delete')}
             </Button>
           </DialogFooter>
         </DialogContent>

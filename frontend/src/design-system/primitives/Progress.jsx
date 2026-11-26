@@ -6,6 +6,7 @@ export function Progress({
   max = 100,
   className,
   color = 'forest', // 'forest', 'emergency', 'warning', 'gold'
+  'aria-label': ariaLabel = 'Progress indicator',
   ...props
 }) {
   const percent = Math.min(100, Math.max(0, Math.round((value / max) * 100)));
@@ -20,6 +21,7 @@ export function Progress({
   return (
     <div
       role="progressbar"
+      aria-label={ariaLabel}
       aria-valuenow={value}
       aria-valuemin={0}
       aria-valuemax={max}

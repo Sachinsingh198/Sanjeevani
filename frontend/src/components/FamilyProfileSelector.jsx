@@ -106,8 +106,8 @@ export default function FamilyProfileSelector({ onProfileChange }) {
         </div>
       </div>
 
-      {/* Quick horizontal pill row */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+      {/* Responsive pill row */}
+      <div className="flex flex-wrap items-center gap-2 py-0.5">
         {members.map((m) => {
           const isSelected = m.id === activeMember?.id;
           return (
@@ -115,14 +115,14 @@ export default function FamilyProfileSelector({ onProfileChange }) {
               key={m.id}
               type="button"
               onClick={() => handleSelect(m)}
-              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer min-h-[38px] ${
+              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer min-h-[40px] ${
                 isSelected
                   ? 'bg-forest text-white border-forest shadow-xs'
                   : 'bg-surface text-primary border-border-subtle hover:border-forest/40'
               }`}
             >
               <span>{m.avatar || m.icon || '👤'}</span>
-              <span className="truncate max-w-[120px]">{m.name}</span>
+              <span className="truncate max-w-[140px]">{m.name}</span>
               {m.age ? (
                 <span className="text-xs opacity-80">
                   ({toEnglishDigits(m.age)}y)
@@ -139,7 +139,7 @@ export default function FamilyProfileSelector({ onProfileChange }) {
             setShowAddForm(true);
             setDrawerOpen(true);
           }}
-          className="shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border border-dashed border-forest/40 text-forest hover:bg-forest-subtle transition-all cursor-pointer min-h-[38px]"
+          className="shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border border-dashed border-forest/40 dark:border-sage/45 text-forest dark:text-sage hover:bg-forest-subtle transition-all cursor-pointer min-h-[40px]"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{l('नया जोड़ें', 'Add New', 'Naya jodein')}</span>

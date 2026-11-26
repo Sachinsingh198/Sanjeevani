@@ -19,6 +19,13 @@ import { useLanguage } from '../context/LanguageContext';
 import MountainRidge from '../components/MountainRidge';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '../design-system/primitives/Dialog';
 import toast from 'react-hot-toast';
 
 // ── PRANAYAMA PRESETS ────────────────────────────────────────────────────────
@@ -386,7 +393,7 @@ const WELLNESS_PILLARS = [
     icon: Wind,
     badge: 'सर्वाधिक प्रिय',
     badgeEn: 'Most Loved',
-    badgeColor: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30',
+    badgeColor: 'bg-info-bg text-info-text border-info-border',
     description: '5 प्रामाणिक हिमालयी श्वास विधियां: अनुलोम-विलोम, 4-7-8 सुखद निद्रा, भ्रामरी और समवृत्ति प्राणायाम।',
     descriptionEn: '5 authentic Himalayan breathing techniques: Anulom-Vilom, 4-7-8 Deep Sleep, Bhramari, and Box Breathing with audio cues.',
     actionText: 'श्वास अभ्यास करें',
@@ -405,7 +412,7 @@ const WELLNESS_PILLARS = [
     icon: Compass,
     badge: 'आत्म-ज्ञान',
     badgeEn: 'Self-Discovery',
-    badgeColor: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30',
+    badgeColor: 'bg-tier-green-bg text-tier-green-text border-tier-green-border',
     description: '4 सरल जीवनशैली प्रश्नों से अपनी वात, पित्त और कफ प्रकृति पहचानें और अनुकूल आहार जानें।',
     descriptionEn: 'Discover your unique body constitution (Vata, Pitta, Kapha) through 4 intuitive lifestyle questions with tailored Himalayan dietary advice.',
     actionText: 'दोष परीक्षण करें',
@@ -424,7 +431,7 @@ const WELLNESS_PILLARS = [
     icon: Heart,
     badge: 'त्वरित राहत',
     badgeEn: 'Instant Relief',
-    badgeColor: 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30',
+    badgeColor: 'bg-tier-red-bg text-tier-red-text border-tier-red-border',
     description: 'सिरदर्द, थकान व जोड़ों के दर्द को दूर करने वाले 5 मुख्य पर्वतीय एक्यूप्रेशर मर्म बिंदु।',
     descriptionEn: '5 vital high-altitude acupressure points (Adhipati crown, Kshipra hand web, Hridaya heart center, Janu knee) with hold timers.',
     actionText: 'मर्म बिंदु देखें',
@@ -443,7 +450,7 @@ const WELLNESS_PILLARS = [
     icon: Coffee,
     badge: 'पहाड़ी नुस्खे',
     badgeEn: 'Mountain Teas',
-    badgeColor: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
+    badgeColor: 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border',
     description: 'तिम्मूर चाय, बुरांश अमृत रस, तुलसी-अदरक काढ़ा और जटामांसी निद्रा पेय की पारंपरिक विधियां।',
     descriptionEn: 'Timur pepper tea, Buransh heart nectar, Tulsi-Ginger mountain kadha and traditional recipes for altitude vitality.',
     actionText: 'हर्बल चाय बनाएं',
@@ -462,7 +469,7 @@ const WELLNESS_PILLARS = [
     icon: Bell,
     badge: '136.1Hz Om / 528Hz',
     badgeEn: '136.1Hz Om / 528Hz',
-    badgeColor: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30',
+    badgeColor: 'bg-forest-subtle text-forest dark:text-sage border-border-subtle',
     description: 'तिब्बती गायन पात्र, पहाड़ी मंदिर घंटियां, सोल्फेजियो 528Hz और अलकनंदा की शांत ध्वनियां।',
     descriptionEn: 'Tibetan singing bowls, mountain temple bronze bells, Solfeggio 528Hz tone, and pure Alaknanda river stream acoustic noise.',
     actionText: 'ध्वनि ध्यान सुनें',
@@ -481,7 +488,7 @@ const WELLNESS_PILLARS = [
     icon: Trophy,
     badge: 'कैमरा एआई',
     badgeEn: 'Camera AI',
-    badgeColor: 'bg-gold-warm/20 text-gold-warm border-gold-warm/40',
+    badgeColor: 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border',
     description: 'ताड़ासन, भद्रासन, वृक्षासन और वीरभद्रासन के लिए रीयल-टाइम कैमरा मुद्रा सुधार और ऑडियो निर्देश।',
     descriptionEn: 'Real-time on-device MediaPipe pose tracking for Tadasana, Bhadrasana, Vrikshasana & Virabhadrasana with auditory cues.',
     actionText: 'योगाभ्यास करें',
@@ -500,7 +507,7 @@ const WELLNESS_PILLARS = [
     icon: Sparkles,
     badge: 'सम्पूर्ण यात्रा',
     badgeEn: 'Full Routine',
-    badgeColor: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/30',
+    badgeColor: 'bg-info-bg text-info-text border-info-border',
     description: 'प्रातः ऊर्जा, जोड़ों का सुख और संध्या निद्रा के लिए प्राणायाम, आसन, चाय और नाद की मिली-जुली यात्रा।',
     descriptionEn: 'Holistic step-by-step journeys: Morning Vitality, Mountain Joint Relief, and Evening Nidra combining breathing, movement, tea, and soundscapes.',
     actionText: 'दैनिक यात्रा चुनें',
@@ -1052,9 +1059,9 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
     }
   };
 
-  // Automatically shut down webcam and pose loop when leaving the yoga flow tab or unmounting
+  // Automatically shut down webcam and pose loop when leaving the yoga AI tab or unmounting
   useEffect(() => {
-    if (activeTab !== 'flow' && isCameraActive) {
+    if (activeTab !== 'yoga' && isCameraActive) {
       stopCamera();
     }
     return () => {
@@ -1203,24 +1210,24 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             Persistent Soundtrack Bar, and the 7 Practice Cards
         ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'hub' && (
-          <div className="space-y-5 animate-fadeIn">
+          <div className="space-y-6 animate-fadeIn">
             {/* Top Hero Banner & Interactive Hydration Bar */}
-            <div className="bg-white/95 dark:bg-card backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-sage/20 dark:border-gray-800 shadow-xs space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="clean-card p-5 sm:p-7 space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                  <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                     <BackButton fallback="/mitra" />
-                    <span className="text-xs sm:text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-sage/15 text-sage dark:text-booti-glow">
+                    <span className="text-xs font-bold uppercase tracking-wider px-3 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
                       {l('संजीवनी आरोग्यशाला', 'Sanjeevani Wellness Studio')}
                     </span>
-                    <span className="text-xs text-gray-500 flex items-center gap-1 font-medium">
-                      <Mountain className="w-3 h-3 text-gold-warm" /> {l('चमोली हिमालयी साधना', 'Chamoli Hill Sanctuary')}
+                    <span className="text-xs text-muted flex items-center gap-1 font-medium">
+                      <Mountain className="w-3.5 h-3.5 text-forest dark:text-sage" /> {l('चमोली हिमालयी साधना', 'Chamoli Hill Sanctuary')}
                     </span>
                   </div>
-                  <h1 className="text-xl sm:text-2xl font-serif font-bold text-primary">
+                  <h1 className="text-2xl sm:text-3xl font-serif font-bold text-primary tracking-tight">
                     {l('आरोग्यशाला', 'Interactive Wellness Sanctuary')}
                   </h1>
-                  <p className="text-xs sm:text-sm text-muted dark:text-muted mt-0.5">
+                  <p className="text-xs sm:text-sm text-secondary mt-1 leading-relaxed">
                     {l('वैदिक श्वास चक्र, त्रिदोष परीक्षण, मर्म चिकित्सा एवं हिमालयी जड़ी-बूटी ज्ञान।', 'Sacred Breathing Mandala, Tri-Dosha Scanner, Marma Acupressure & Alpine Tea Herbalist.')}
                   </p>
                 </div>
@@ -1305,7 +1312,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   <span className="text-xs font-bold text-primary">
                     {l('दैनिक जल साधना:', 'Daily Mountain Hydration:')}
                   </span>
-                  <span className="text-xs font-semibold text-gray-500">
+                  <span className="text-xs font-semibold text-muted">
                     {wellnessStats.waterGlassesToday}/8 {l('गिलास', 'Glasses')} ({wellnessStats.waterGlassesToday * 250}ml)
                   </span>
                 </div>
@@ -1321,8 +1328,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                         title={`Glass ${idx + 1}`}
                         className={`w-7 h-8 sm:w-8 sm:h-9 rounded-lg border flex flex-col items-center justify-center transition-all cursor-pointer ${
                           filled
-                            ? 'bg-sky-500 text-white border-sky-600 shadow-xs scale-105'
-                            : 'bg-mist dark:bg-card border-gray-300 dark:border-gray-700 text-gray-400 hover:border-sky-400'
+                            ? 'bg-[#0369A1] text-white border-[#075985] shadow-xs scale-105'
+                            : 'bg-surface-secondary border-border-strong text-secondary hover:border-info'
                         }`}
                       >
                         <Droplet className={`w-3.5 h-3.5 ${filled ? 'fill-current' : ''}`} />
@@ -1336,7 +1343,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                       saveStats({ ...wellnessStats, waterGlassesToday: 0 });
                       toast(l('जल गणना रीसेट की गई', 'Hydration reset for new day'), { icon: '💧' });
                     }}
-                    className="text-xs text-gray-400 hover:text-gray-600 px-1 py-1 rounded-md cursor-pointer"
+                    className="text-xs text-muted hover:text-primary px-1 py-1 rounded-md cursor-pointer"
+                    aria-label={l('जल ट्रैकर रीसेट करें', 'Reset water log')}
                     title={l('जल ट्रैकर रीसेट करें', 'Reset water log')}
                   >
                     <RotateCcw className="w-3 h-3" />
@@ -1349,49 +1357,49 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             <PageVoiceGuide pageKey="wellness" />
 
             {/* ── Screen 6 Concept: Breathe. Balance. Be Well. Hero Card ── */}
-            <div className="clean-card overflow-hidden border border-border-subtle shadow-card">
-              <div className="relative h-48 sm:h-56 w-full bg-gradient-to-r from-emerald-950 via-teal-900 to-[#164E41] flex flex-col justify-end p-5 sm:p-6 text-white overflow-hidden">
+            <div className="clean-card overflow-hidden">
+              <div className="relative h-48 sm:h-56 w-full bg-gradient-to-br from-[#081D18] via-[#123B32] to-[#1C5A49] flex flex-col justify-end p-5 sm:p-7 text-white overflow-hidden">
                 <div className="absolute inset-0 opacity-20 pointer-events-none">
-                  <MountainRidge tone="pine" className="w-full h-full object-cover" />
+                  <MountainRidge tone="stone" className="w-full h-full object-cover" />
                 </div>
-                <div className="relative z-10 space-y-1.5">
-                  <span className="text-xs sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/20 text-white backdrop-blur-xs w-fit">
+                <div className="relative z-10 space-y-2">
+                  <span className="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/15 text-[#A7E8C7] border border-white/20 w-fit">
                     {l('दैनिक कल्याण साधना', 'Daily Wellness Sanctuary')}
                   </span>
                   <h2 className="font-serif text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
                     {l('श्वास। संतुलन। आरोग्य।', 'Breathe. Balance. Be Well.')}
                   </h2>
-                  <p className="text-xs sm:text-sm text-white/90 max-w-lg leading-relaxed">
+                  <p className="text-xs sm:text-sm text-white/90 max-w-lg leading-relaxed font-medium">
                     {l('शरीर और मन के संतुलन के लिए समर्पित योग, वैदिक प्राणायाम और ध्यान साधना।', 'Focused mindfulness, Vedic pranayama breathwork, and AI-guided yoga.')}
                   </p>
                 </div>
               </div>
 
               {/* 3 Core Pillar Switcher Pills (Yoga, Pranayama, Meditation) */}
-              <div className="p-3 sm:p-4 bg-surface flex items-center justify-center gap-2 border-t border-border-subtle flex-wrap">
+              <div className="p-4 sm:p-5 bg-surface flex items-center justify-center gap-3 border-t border-border-subtle flex-wrap">
                 <button
                   type="button"
                   onClick={() => handleNavigateToPillar('yoga')}
-                  className="px-5 py-2.5 rounded-full bg-sage text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-xs cursor-pointer hover:bg-sage/90 active:scale-95 transition-all"
+                  className="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
                 >
                   <Trophy className="w-4 h-4" />
-                  <span>{l('योग (Yoga)', 'Yoga')}</span>
+                  <span>{l('योग (Yoga AI)', 'Yoga AI')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleNavigateToPillar('pranayama')}
-                  className="px-5 py-2.5 rounded-full bg-surface-secondary hover:bg-surface border border-border-subtle text-primary text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
+                  className="btn-secondary px-5 py-2.5 rounded-xl bg-sage-wash text-forest dark:text-sage border-forest/20 text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
                 >
-                  <Wind className="w-4 h-4 text-sage" />
+                  <Wind className="w-4 h-4" />
                   <span>{l('प्राणायाम (Pranayama)', 'Pranayama')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleNavigateToPillar('sound')}
-                  className="px-5 py-2.5 rounded-full bg-surface-secondary hover:bg-surface border border-border-subtle text-primary text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
+                  className="btn-secondary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
                 >
-                  <Music className="w-4 h-4 text-gold-warm" />
-                  <span>{l('ध्यान (Meditation)', 'Meditation')}</span>
+                  <Music className="w-4 h-4 text-info" />
+                  <span>{l('ध्यान (Soundscape)', 'Meditation Soundscape')}</span>
                 </button>
               </div>
             </div>
@@ -1401,21 +1409,21 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <button
                 type="button"
                 onClick={() => handleNavigateToPillar('yoga')}
-                className="clean-card-interactive p-4 flex items-center justify-between text-left border border-border-subtle group cursor-pointer"
+                className="clean-card-interactive p-4 flex items-center justify-between text-left group cursor-pointer"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-sage" />
+                    <span className="w-2 h-2 rounded-full bg-forest dark:bg-sage" />
                     <span className="text-xs font-bold uppercase text-muted">12 min • All Levels</span>
                   </div>
-                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-sage transition-colors">
+                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-forest dark:group-hover:text-sage transition-colors">
                     {l('सरल योगाभ्यास (Beginner Flow)', 'Beginner Yoga Flow')}
                   </h4>
                   <p className="text-xs text-muted">
                     {l('ताड़ासन व भद्रासन कोमल खिंचाव', 'Gentle stretches for a healthy you.')}
                   </p>
                 </div>
-                <div className="w-9 h-9 rounded-full bg-sage-light text-sage flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <div className="w-9 h-9 rounded-full bg-sage-wash text-forest dark:text-sage flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Play className="w-4 h-4 fill-current ml-0.5" />
                 </div>
               </button>
@@ -1423,21 +1431,21 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <button
                 type="button"
                 onClick={() => handleNavigateToPillar('pranayama')}
-                className="clean-card-interactive p-4 flex items-center justify-between text-left border border-border-subtle group cursor-pointer"
+                className="clean-card-interactive p-4 flex items-center justify-between text-left group cursor-pointer"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-gold-warm" />
+                    <span className="w-2 h-2 rounded-full bg-terracotta" />
                     <span className="text-xs font-bold uppercase text-muted">5 min • Sacred Breath</span>
                   </div>
-                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-gold-warm transition-colors">
+                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-terracotta transition-colors">
                     {l('अनुलोम-विलोम प्राणायाम', 'Nadi Shodhana Pranayama')}
                   </h4>
                   <p className="text-xs text-muted">
                     {l('नाड़ी शुद्धि व मानसिक संतुलन', 'Balances nervous system hemispheres.')}
                   </p>
                 </div>
-                <div className="w-9 h-9 rounded-full bg-amber-100 text-gold-warm flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <div className="w-9 h-9 rounded-full bg-tier-yellow-bg text-tier-yellow-text flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Play className="w-4 h-4 fill-current ml-0.5" />
                 </div>
               </button>
@@ -1445,21 +1453,21 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <button
                 type="button"
                 onClick={() => handleNavigateToPillar('sound')}
-                className="clean-card-interactive p-4 flex items-center justify-between text-left border border-border-subtle group cursor-pointer"
+                className="clean-card-interactive p-4 flex items-center justify-between text-left group cursor-pointer"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-sky-500" />
+                    <span className="w-2 h-2 rounded-full bg-info" />
                     <span className="text-xs font-bold uppercase text-muted">10 min • Deep Calm</span>
                   </div>
-                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-sky-600 transition-colors">
+                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-info transition-colors">
                     {l('कांस्य पात्र नाद ध्यान', 'Tibetan Bowl Soundscape')}
                   </h4>
                   <p className="text-xs text-muted">
                     {l('ध्वनि तरंगों से तनाव मुक्ति', 'Harmonic acoustic wave relaxation.')}
                   </p>
                 </div>
-                <div className="w-9 h-9 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <div className="w-9 h-9 rounded-full bg-info-bg text-info-text flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <Play className="w-4 h-4 fill-current ml-0.5" />
                 </div>
               </button>
@@ -1484,26 +1492,27 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   onClick={() => toggleAmbientSound('river')}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'river' ? 'bg-sage text-white shadow-xs' : 'bg-white dark:bg-warm-indigo text-gray-700 dark:text-gray-300 hover:bg-sage/10'}`}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'river' ? 'bg-forest text-white shadow-xs' : 'bg-surface text-secondary border border-border-subtle hover:bg-forest-subtle'}`}
                 >
                   🌊 {l('अलकनंदा', 'Stream')}
                 </button>
                 <button
                   onClick={() => toggleAmbientSound('om')}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'om' ? 'bg-gold-warm text-primary shadow-xs' : 'bg-white dark:bg-warm-indigo text-gray-700 dark:text-gray-300 hover:bg-gold-warm/10'}`}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'om' ? 'bg-[#9A3F1A] text-white shadow-xs' : 'bg-surface text-secondary border border-border-subtle hover:bg-tier-yellow-bg'}`}
                 >
                   🕉️ 136Hz ॐ
                 </button>
                 <button
                   onClick={() => toggleAmbientSound('bowls')}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'bowls' ? 'bg-sage text-white shadow-xs' : 'bg-white dark:bg-warm-indigo text-gray-700 dark:text-gray-300 hover:bg-sage/10'}`}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'bowls' ? 'bg-forest text-white shadow-xs' : 'bg-surface text-secondary border border-border-subtle hover:bg-forest-subtle'}`}
                 >
                   🥣 {l('कांस्य पात्र', 'Bowls')}
                 </button>
                 {ambientTrack !== 'off' && (
                   <button
                     onClick={() => toggleAmbientSound(ambientTrack)}
-                    className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl cursor-pointer"
+                    className="p-1.5 text-tier-red-text hover:bg-tier-red-bg rounded-xl cursor-pointer"
+                    aria-label={l('ध्वनि बंद करें', 'Mute Soundscape')}
                     title={l('ध्वनि बंद करें', 'Mute Soundscape')}
                   >
                     <VolumeX className="w-4 h-4" />
@@ -1517,7 +1526,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-xs sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sage text-white">
+                    <span className="text-xs sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-forest text-white">
                       {l('🌿 7 दिव्य स्तंभ', '🌿 7 Wellness Pillars')}
                     </span>
                     <span className="text-xs text-muted font-medium">{l('समर्पित कक्ष', 'Dedicated Spaces')}</span>
@@ -1534,7 +1543,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   <span className="text-xs text-muted font-bold">{l('त्वरित यात्रा:', 'Quick Journey:')}</span>
                   <button
                     onClick={() => handleTabChange('flow')}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold-warm text-primary font-bold text-xs shadow-xs hover:bg-gold-warm/90 transition-all cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#9A3F1A] text-white font-bold text-xs shadow-xs hover:bg-[#823415] transition-all cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>{l('दैनिक यात्रा', 'Daily Flow')}</span>
@@ -1907,7 +1916,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   onClick={() => toggleAmbientSound('om')}
                   className={`px-2 py-0.5 rounded-lg text-xs sm:text-xs font-bold transition-all cursor-pointer ${
                     ambientTrack === 'om'
-                      ? 'bg-gold-warm text-primary'
+                      ? 'bg-[#9A3F1A] text-white'
                       : 'bg-[#182332] text-gray-300 hover:bg-[#223247] border border-[#26374a]'
                   }`}
                 >
@@ -2242,8 +2251,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                         onClick={() => setSelectedTea(recipe)}
                         className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer min-h-[44px] ${
                           selectedTea.id === recipe.id
-                            ? 'bg-gold-warm text-primary shadow-xs ring-2 ring-gold-warm/40 font-extrabold'
-                            : 'bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-gold-warm/50'
+                            ? 'bg-[#9A3F1A] text-white shadow-xs ring-2 ring-terracotta/40 font-extrabold'
+                            : 'bg-surface border border-border-subtle text-secondary hover:border-terracotta/50'
                         }`}
                       >
                         {isHindi ? recipe.hindiTitle : recipe.title}
@@ -2416,7 +2425,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   </div>
                   <button
                     onClick={() => toggleAmbientSound('om')}
-                    className={`w-full py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${ambientTrack === 'om' ? 'bg-red-500 text-white' : 'bg-gold-warm text-primary hover:bg-gold-warm/90'}`}
+                    className={`w-full py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${ambientTrack === 'om' ? 'bg-[#B42824] text-white' : 'bg-[#9A3F1A] text-white hover:bg-[#823415]'}`}
                   >
                     {ambientTrack === 'om' ? l('ध्वनि बंद करें', 'Stop Drone') : l('निरंतर ॐ', 'Continuous Om')}
                   </button>
@@ -2432,13 +2441,13 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   <div className="flex gap-2">
                     <button
                       onClick={() => playSingingBowl(216, 5.0)}
-                      className="flex-1 bg-sage text-white py-2 rounded-xl text-xs font-bold hover:bg-sage/90 cursor-pointer"
+                      className="flex-1 bg-forest text-white py-2 rounded-xl text-xs font-bold hover:bg-forest-hover cursor-pointer"
                     >
                       {l('एक बार बजाएं', 'Strike Once')}
                     </button>
                     <button
                       onClick={() => toggleAmbientSound('bowls')}
-                      className={`flex-1 py-2 rounded-xl text-xs font-bold cursor-pointer ${ambientTrack === 'bowls' ? 'bg-red-500 text-white' : 'bg-sage/20 text-sage'}`}
+                      className={`flex-1 py-2 rounded-xl text-xs font-bold cursor-pointer ${ambientTrack === 'bowls' ? 'bg-[#B42824] text-white' : 'bg-forest-subtle text-forest dark:text-sage'}`}
                     >
                       {ambientTrack === 'bowls' ? l('रोकें', 'Stop') : l('लूप पर चलाएं', 'Loop')}
                     </button>
@@ -2454,7 +2463,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   </div>
                   <button
                     onClick={() => playTempleBell(852, 4.0)}
-                    className="w-full bg-gold-warm text-primary py-2 rounded-xl text-xs font-bold hover:bg-gold-warm/90 cursor-pointer"
+                    className="w-full bg-[#9A3F1A] text-white py-2 rounded-xl text-xs font-bold hover:bg-[#823415] cursor-pointer"
                   >
                     {l('घंटी बजाएं', 'Ring Bell')}
                   </button>
@@ -2767,30 +2776,30 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
 
       </div>
 
-      {/* Completion Modal */}
-      {showCompletionModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-warm-indigo border border-sage/30 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center space-y-4 shadow-xl">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center">
-              <Trophy className="w-8 h-8" />
-            </div>
-            <div>
-              <h3 className="font-serif font-bold text-xl text-primary">
-                {l('अभ्यास पूर्ण हुआ!', 'Session Complete!')}
-              </h3>
-              <p className="text-xs text-gray-500 mt-1">
-                {l(`आपने सफलतापूर्वक ${isHindi ? (selectedAsana.hindiName ? selectedAsana.hindiName.replace(/\s*\(.*?\)/, '') : selectedAsana.name) : selectedAsana.name.replace(/\s*\(.*?\)/, '')} का ${selectedAsana.targetHoldsSec} सेकंड तक अभ्यास किया।`, `You successfully held ${selectedAsana.name.replace(/\s*\(.*?\)/, '')} for ${selectedAsana.targetHoldsSec} seconds.`)}
-              </p>
-            </div>
-            <button
-              onClick={() => setShowCompletionModal(false)}
-              className="w-full bg-sage text-white py-2.5 rounded-xl font-bold text-xs cursor-pointer shadow-md"
-            >
-              {l('जारी रखें', 'Continue')}
-            </button>
+      {/* Accessible Yoga Completion Dialog */}
+      <Dialog open={showCompletionModal} onOpenChange={setShowCompletionModal}>
+        <DialogContent className="max-w-sm text-center p-6 sm:p-8 space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-tier-green-bg text-tier-green-text border border-tier-green-border mx-auto flex items-center justify-center">
+            <Trophy className="w-8 h-8" />
           </div>
-        </div>
-      )}
+          <DialogHeader className="text-center sm:text-center">
+            <DialogTitle>{l('अभ्यास पूर्ण हुआ!', 'Session Complete!')}</DialogTitle>
+            <DialogDescription>
+              {l(
+                `आपने सफलतापूर्वक ${isHindi ? (selectedAsana.hindiName ? selectedAsana.hindiName.replace(/\s*\(.*?\)/, '') : selectedAsana.name) : selectedAsana.name.replace(/\s*\(.*?\)/, '')} का ${selectedAsana.targetHoldsSec} सेकंड तक अभ्यास किया।`,
+                `You successfully held ${selectedAsana.name.replace(/\s*\(.*?\)/, '')} for ${selectedAsana.targetHoldsSec} seconds.`
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <button
+            type="button"
+            onClick={() => setShowCompletionModal(false)}
+            className="btn-primary w-full py-3 rounded-xl font-bold text-sm cursor-pointer min-h-[48px]"
+          >
+            {l('जारी रखें', 'Continue')}
+          </button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

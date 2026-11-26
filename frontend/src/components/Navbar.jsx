@@ -1,23 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import AccessibilityBar from './AccessibilityBar';
+import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
   MessageSquare, Eye, Users, Info, PhoneCall,
   LogOut, LogIn, Shield, Menu, X, User, Sun, Moon,
-  ChevronDown, Sparkles, Stethoscope, Home, Activity, Settings
+  ChevronDown, Sparkles, Stethoscope, Home, Activity, Settings, Heart, Layers, SlidersHorizontal
 } from 'lucide-react';
-import SanjeevaniOrb from './SanjeevaniOrb';
 
+/**
+ * Navbar — Unified Himalayan Clinical Sanctuary Navigation.
+ * Adapts cleanly across Public, Citizen/Mitra, ASHA Worker, and District Admin roles.
+ * Avoids header crowding by grouping Theme / Sunlight / Font-Size inside a Display Menu
+ * while keeping primary clinical destinations, Language, and 108 SOS immediately reachable.
+ */
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, isAuthenticated, isAdmin, isAsha, isPatient, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
-  const { t, l } = useLanguage();
+  const { user, isAuthenticated, isAdmin, isAsha, logout } = useAuth();
+  const { theme, toggleTheme, highContrast, toggleHighContrast } = useTheme();
+  const { lang, setLang, l, textScale, setTextScale, toEnglishDigits } = useLanguage();
 
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -26,407 +33,456 @@ export default function Navbar() {
     navigate('/', { replace: true });
   };
 
-  // Close mobile drawer on route change
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname]);
 
-  const morePatientLinks = [
-    {
-      name: l('प्रोफाइल व सेटिंग्स', 'Profile & Settings', 'Profile aur Settings'),
-      path: '/profile',
-      icon: User,
-      desc: l('व्यक्तिगत विवरण, आभा आईडी व स्वास्थ्य सेटिंग्स', 'Personal details, ABHA ID & app settings', 'Personal details, ABHA ID aur app settings')
-    },
-    {
-      name: l('नेत्र व त्वचा जांच', 'Eye Screening', 'Aankh Jaanch'),
-      path: '/mitra/screen',
-      icon: Eye,
-      desc: l('गैर-आक्रामक एनीमिया व पीलिया प्राथमिक जांच', 'Non-invasive anemia & jaundice screening', 'Non-invasive anemia aur peeliya screening')
-    },
-    {
-      name: l('संजीवनी के बारे में', 'About Sanjeevani', 'Sanjeevani ke baare mein'),
-      path: '/about',
-      icon: Info,
-      desc: l('परियोजना मिशन, टीम व सुरक्षित स्वास्थ्य एआई', 'Project mission, team & ethical health AI', 'Mission, team aur surakshit swasthya AI')
-    },
-  ];
+  const homeRoute = isAdmin ? '/admin' : isAsha ? '/asha' : isAuthenticated ? '/mitra' : '/';
 
-  const brandHomePath = !isAuthenticated
-    ? '/'
-    : isAdmin
-      ? '/admin'
-      : isAsha
-        ? '/asha'
-        : '/mitra';
+  const navLinks = isAdmin
+    ? [
+        { to: '/admin', label: l('कमांड सेंटर', 'Command Center'), icon: Shield },
+        { to: '/asha', label: l('आशा फील्ड', 'ASHA Field'), icon: Activity },
+        { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Quick Consult'), icon: Stethoscope },
+        { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
+      ]
+    : isAsha
+    ? [
+        { to: '/asha', label: l('फील्ड पोर्टल', 'Field Registry'), icon: Activity },
+        { to: '/mitra/chat', label: l('परामर्श', 'Consult AI'), icon: Stethoscope },
+        { to: '/mitra/screen', label: l('स्क्रीनिंग', 'Screening'), icon: Eye },
+        { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
+      ]
+    : isAuthenticated
+    ? [
+        { to: '/mitra', label: l('मेरा स्वास्थ्य', 'My Health'), icon: Home },
+        { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Consult'), icon: MessageSquare },
+        { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
+        { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
+        { to: '/mitra/saathi', label: l('साथी', 'Saathi'), icon: Heart },
+      ]
+    : [
+        { to: '/', label: l('मुख्य पृष्ठ', 'Home'), icon: Home },
+        { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Consult AI'), icon: MessageSquare },
+        { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
+        { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
+        { to: '/about', label: l('परिचय व सुरक्षा', 'About & Safety'), icon: Info },
+      ];
+
+  const isRouteActive = (to) => {
+    if (to === '/' || to === '/mitra' || to === '/asha' || to === '/admin') {
+      return location.pathname === to;
+    }
+    return location.pathname.startsWith(to);
+  };
+
+  const roleBadgeLabel = isAdmin
+    ? 'CMO Admin'
+    : isAsha
+    ? 'ASHA Didi'
+    : isAuthenticated
+    ? l('नागरिक', 'Mitra')
+    : '';
+
+  const normalizedLang = lang === 'hing' ? 'hinglish' : lang;
 
   return (
-    <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-border-subtle px-4 sm:px-6 lg:px-8 py-2.5 transition-all select-none shadow-xs">
-      <div className="max-w-7xl mx-auto flex items-center justify-between">
-
-        {/* Brand */}
+    <header className="sticky top-0 z-40 glass-header transition-colors duration-200">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-3">
+        {/* ── Brand Wordmark ── */}
         <Link
-          to={brandHomePath}
-          className="flex items-center gap-2.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage rounded-2xl p-1 transition-transform active:scale-98"
+          to={homeRoute}
+          className="flex items-center gap-2 sm:gap-2.5 group shrink-0 rounded-xl py-1 pr-1 sm:pr-2"
         >
-          <div className="flex items-center justify-center shrink-0" aria-hidden="true">
-            <SanjeevaniOrb state="idle" size={34} />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-forest text-white flex items-center justify-center shadow-xs group-hover:scale-[1.03] transition-transform shrink-0">
+            <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5" fill="none" aria-hidden="true">
+              <path
+                d="M12 21C12 21 5 16.2 5 9.8C5 6.2 8 3.5 12 6C16 3.5 19 6.2 19 9.8C19 16.2 12 21 12 21Z"
+                fill="currentColor"
+                fillOpacity="0.22"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              />
+              <path d="M12 8.5V16M9.5 12.2H14.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-serif text-lg sm:text-xl font-bold tracking-tight text-primary">
-                Sanjeevani AI
-              </span>
-              <span aria-hidden="true" className="text-xs bg-sage-light text-sage dark:text-booti-glow px-2 py-0.5 rounded-full font-sans font-bold tracking-wider uppercase border border-sage/20">
-                AI Care
-              </span>
-            </div>
-            <p aria-hidden="true" className="text-xs text-muted font-sans font-medium">Healthcare that listens</p>
+          <div className="flex flex-col leading-none">
+            <span className="font-serif font-bold text-sm sm:text-lg text-primary tracking-tight">
+              संजीवनी <span className="text-terracotta font-sans text-xs font-extrabold align-top">2.0</span>
+            </span>
+            <span className="text-xs text-muted hidden sm:block font-medium">
+              {l('हिमालयी स्वास्थ्य साथी', 'Himalayan Care Sanctuary')}
+            </span>
           </div>
         </Link>
 
-        {/* Desktop Navigation (Apple Pill Nav) */}
-        <nav
-          aria-label="Desktop Primary Navigation"
-          className="hidden md:flex items-center gap-1 bg-black/[0.04] dark:bg-white/[0.06] backdrop-blur-xl p-1 rounded-full border border-black/[0.04] dark:border-white/[0.08] shadow-xs"
-        >
-          {!isAuthenticated ? (
-            /* PUBLIC NAVBAR */
-            <>
+        {/* ── Desktop Primary Links ── */}
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 bg-surface-secondary/75 p-1 rounded-2xl border border-border-subtle">
+          {navLinks.map((item) => {
+            const Icon = item.icon;
+            const active = isRouteActive(item.to);
+            return (
               <Link
-                to="/"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname === '/'
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
+                key={item.to}
+                to={item.to}
+                className={`relative px-3.5 py-2 rounded-xl text-xs xl:text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  active
+                    ? 'text-white bg-forest shadow-xs'
+                    : 'text-secondary hover:text-primary hover:bg-surface'
                 }`}
+                aria-current={active ? 'page' : undefined}
               >
-                {t('nav_home')}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
               </Link>
-              <Link
-                to="/about"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname === '/about'
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                {t('nav_about')}
-              </Link>
-              <Link
-                to="/login"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname === '/login'
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                {t('login')}
-              </Link>
-              <Link
-                to="/register"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-gold-warm ${
-                  location.pathname === '/register'
-                    ? 'bg-gold-warm text-white shadow-xs'
-                    : 'text-gold-warm hover:bg-gold-warm/10'
-                }`}
-              >
-                {t('register')}
-              </Link>
-            </>
-          ) : isAdmin ? (
-            /* ADMIN NAVBAR */
-            <>
-              <Link
-                to="/admin"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-warm-indigo ${
-                  location.pathname === '/admin'
-                    ? 'bg-warm-indigo text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                Control Center
-              </Link>
-              <Link
-                to="/about"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname === '/about'
-                    ? 'bg-warm-indigo text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                About
-              </Link>
-            </>
-          ) : isAsha ? (
-            /* ASHA NAVBAR */
-            <>
-              <Link
-                to="/asha"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-gold-warm ${
-                  location.pathname === '/asha'
-                    ? 'bg-gold-warm text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                Field Portal
-              </Link>
-              <Link
-                to="/mitra/screen"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname.includes('/screen')
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                Screenings
-              </Link>
-              <Link
-                to="/about"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname === '/about'
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                About
-              </Link>
-            </>
-          ) : (
-            /* MITRA / CITIZEN NAVBAR */
-            <>
-              <Link
-                to="/mitra"
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname === '/mitra'
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                {t('nav_home')}
-              </Link>
-
-              <Link
-                to="/mitra/chat"
-                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname.includes('/chat')
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                <Stethoscope className="w-3.5 h-3.5 text-gold-warm" />
-                <span>{l('स्वास्थ्य सलाह', 'Consultation', 'Doctor Salah')}</span>
-              </Link>
-
-              <Link
-                to="/mitra/wellness"
-                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname.includes('/wellness')
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
-                <span>{l('आरोग्य स्टूडियो', 'Wellness Studio', 'Arogya Studio')}</span>
-              </Link>
-
-              <Link
-                to="/mitra/saathi"
-                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-sage ${
-                  location.pathname.includes('/saathi')
-                    ? 'bg-sage text-white shadow-xs'
-                    : 'text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-              >
-                <Activity className="w-3.5 h-3.5 text-gold-warm" />
-                <span>{l('संजीवनी साथी', 'Companion', 'Sanjeevani Saathi')}</span>
-              </Link>
-
-              {/* Accessible Radix DropdownMenu for "More" */}
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    type="button"
-                    className="flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer text-primary hover:text-sage hover:bg-black/5 dark:hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-sage"
-                  >
-                    <span>{l('अधिक', 'More', 'Aur')}</span>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    align="end"
-                    sideOffset={8}
-                    className="w-72 rounded-2xl bg-surface/95 dark:bg-[#1a2430]/95 backdrop-blur-2xl border border-border-subtle p-2 z-50 shadow-card animate-fadeIn space-y-1 focus:outline-none"
-                  >
-                    {morePatientLinks.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = location.pathname === item.path;
-                      return (
-                        <DropdownMenu.Item key={item.path} asChild>
-                          <Link
-                            to={item.path}
-                            className={`flex items-start gap-3 p-2.5 rounded-xl transition-all cursor-pointer focus:outline-none focus:bg-surface-secondary ${
-                              isActive ? 'bg-sage-light text-sage dark:text-booti-glow font-bold' : 'hover:bg-surface-secondary text-primary'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4 mt-0.5 text-sage shrink-0" />
-                            <div>
-                              <p className="text-xs font-semibold leading-tight">{item.name}</p>
-                              <p className="text-xs text-muted leading-tight mt-1">{item.desc}</p>
-                            </div>
-                          </Link>
-                        </DropdownMenu.Item>
-                      );
-                    })}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </>
-          )}
+            );
+          })}
         </nav>
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-2">
-          {/* Accessibility scaling & language */}
-          <div className="hidden sm:block">
-            <AccessibilityBar />
-          </div>
-
-          {/* Emergency 108 SOS Pill */}
-          <a
-            href="tel:108"
-            aria-label={l('108 SOS आपातकालीन एम्बुलेंस को कॉल करें', '108 SOS - Call Emergency Ambulance', '108 SOS Ambulance Call')}
-            className="flex items-center gap-1.5 btn-emergency text-xs font-bold px-3.5 py-2 !rounded-full shadow-xs transition-all active:scale-95 min-h-[44px] focus-visible:ring-2 focus-visible:ring-emergency"
-            title={l('108 आपातकालीन एम्बुलेंस', 'Call 108 Emergency Ambulance', '108 Ambulance')}
-          >
-            <PhoneCall className="w-3.5 h-3.5 animate-pulse" />
-            <span className="font-sans">108 SOS</span>
-          </a>
-
-          {/* Theme Switcher */}
+        {/* ── Right Action Cluster ── */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Compact Language Cycle Pill on narrow < sm mobile (prevents 360px overflow) */}
           <button
             type="button"
-            onClick={toggleTheme}
-            className="bg-surface border border-border-subtle text-muted hover:text-primary rounded-full transition-all cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-surface-secondary shadow-2xs focus-visible:ring-2 focus-visible:ring-sage"
-            aria-label={theme === 'dark' ? l('लाइट मोड सक्षम करें', 'Switch to light mode', 'Light mode lagayein') : l('डार्क मोड सक्षम करें', 'Switch to dark mode', 'Dark mode lagayein')}
+            onClick={() => setLang(normalizedLang === 'hi' ? 'en' : normalizedLang === 'en' ? 'hinglish' : 'hi')}
+            className="sm:hidden h-9 px-2.5 rounded-xl bg-forest text-white text-xs font-bold cursor-pointer shrink-0"
+            title={l('भाषा बदलें', 'Switch language')}
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-gold-warm" /> : <Moon className="w-4 h-4 text-primary" />}
+            {normalizedLang === 'en' ? 'EN' : normalizedLang === 'hinglish' ? 'Hing' : 'हिं'}
           </button>
 
-          {/* User Profile & Logout (Desktop) */}
-          {isAuthenticated ? (
-            <div className="hidden md:flex items-center gap-2">
-              <Link
-                to="/profile"
-                className="flex items-center gap-2 bg-surface border border-border-subtle hover:border-border-strong px-3 py-1.5 rounded-full text-xs font-semibold text-primary transition-all shadow-2xs group min-h-[44px] focus-visible:ring-2 focus-visible:ring-sage"
-                title={l('प्रोफाइल व सेटिंग्स', 'Profile & Settings', 'Profile aur Settings')}
-              >
-                <User className="w-4 h-4 text-sage group-hover:scale-110 transition-transform" />
-                <span className="max-w-[110px] truncate">{user.name}</span>
-                <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
-                  isAdmin ? 'bg-warm-indigo text-white' :
-                  isAsha ? 'bg-gold-warm text-white' :
-                  'bg-sage text-white'
-                }`}>
-                  {isAdmin ? 'Admin' : isAsha ? 'ASHA' : 'Mitra'}
-                </span>
-              </Link>
+          {/* Quick Language Segmented Pill (>= sm) */}
+          <div
+            className="hidden sm:flex items-center bg-surface border border-border-subtle rounded-xl p-0.5 h-10"
+            role="group"
+            aria-label={l('भाषा चुनें', 'Language switcher')}
+          >
+            {[
+              { id: 'hi', label: 'हिं' },
+              { id: 'en', label: 'EN' },
+              { id: 'hinglish', label: 'Hing' },
+            ].map((item) => {
+              const active = normalizedLang === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setLang(item.id)}
+                  className={`px-2.5 h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    active ? 'bg-forest text-white shadow-2xs' : 'text-secondary hover:text-primary'
+                  }`}
+                  aria-pressed={active}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
+          {/* Display & Accessibility Popover (Desktop) */}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
               <button
                 type="button"
-                onClick={handleLogout}
-                className="bg-surface border border-border-subtle text-muted hover:text-rose-soft rounded-full transition-all cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center hover:bg-surface-secondary shadow-2xs focus-visible:ring-2 focus-visible:ring-rose-soft"
-                title={l('लॉग आउट', 'Sign Out', 'Sign Out')}
-                aria-label={l('लॉग आउट', 'Sign Out', 'Sign Out')}
+                className="hidden sm:inline-flex items-center gap-1.5 h-10 px-2.5 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary text-xs font-semibold cursor-pointer"
+                aria-label={l('दिखावट व सुगमता सेटिंग्स', 'Display & accessibility controls')}
               >
-                <LogOut className="w-4 h-4" />
+                <SlidersHorizontal className="w-4 h-4" />
+                <span className="hidden xl:inline">{l('सुगमता', 'Display')}</span>
               </button>
-            </div>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={8}
+                className="z-[70] w-72 rounded-2xl bg-surface border border-border-subtle shadow-elevated p-4 space-y-3 animate-fadeIn text-primary"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                    {l('सुगमता एवं थीम', 'Display & Accessibility')}
+                  </span>
+                </div>
+
+                {/* Theme Toggle */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-secondary">
+                  <span className="text-xs font-semibold flex items-center gap-2">
+                    {theme === 'dark' ? <Moon className="w-4 h-4 text-sage" /> : <Sun className="w-4 h-4 text-terracotta" />}
+                    {theme === 'dark' ? l('रात्रि मोड (Dark)', 'Night Mode') : l('प्रातः मोड (Light)', 'Daylight Mode')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="px-3 py-1.5 rounded-lg bg-forest text-white text-xs font-bold cursor-pointer"
+                  >
+                    {l('बदलें', 'Switch')}
+                  </button>
+                </div>
+
+                {/* High Contrast Sunlight Toggle */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-secondary">
+                  <span className="text-xs font-semibold flex items-center gap-2">
+                    <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    {l('धूप मोड (High Contrast)', 'Sunlight Contrast')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleHighContrast}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border ${
+                      highContrast
+                        ? 'bg-black text-white border-black'
+                        : 'bg-surface text-primary border-border-strong'
+                    }`}
+                  >
+                    {highContrast ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                {/* Font Size */}
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-secondary">
+                  <span className="text-xs font-semibold">{l('अक्षर आकार', 'Text Scale')}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTextScale(Math.max(0.9, +(textScale - 0.1).toFixed(1)))}
+                      className="w-8 h-8 rounded-lg bg-surface border border-border-subtle font-bold text-sm cursor-pointer"
+                      aria-label="Decrease text size"
+                    >
+                      A-
+                    </button>
+                    <span className="text-xs font-mono font-bold w-10 text-center">
+                      {toEnglishDigits(textScale.toFixed(1))}x
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTextScale(Math.min(1.4, +(textScale + 0.1).toFixed(1)))}
+                      className="w-8 h-8 rounded-lg bg-surface border border-border-subtle font-bold text-sm cursor-pointer"
+                      aria-label="Increase text size"
+                    >
+                      A+
+                    </button>
+                  </div>
+                </div>
+
+                {/* Audio Engine & Model Quick Switcher */}
+                <div className="pt-2 border-t border-border-subtle space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-secondary">{l('वाणी इंजन (Sarvam / Bhashini)', 'Voice Engine')}</span>
+                    <Link
+                      to="/profile"
+                      className="text-xs font-bold text-forest dark:text-sage hover:underline"
+                    >
+                      {l('सभी मॉडल', 'All Models →')}
+                    </Link>
+                  </div>
+                  <VoiceProviderSwitcher mode="compact" className="w-full" />
+                </div>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+
+          {/* 108 Emergency SOS Quick Pill */}
+          <a
+            href="tel:108"
+            className="inline-flex items-center gap-1 h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-tier-red-bg text-tier-red-text border border-tier-red-border hover:brightness-95 transition-all text-xs font-bold shrink-0"
+            title={l('आपातकालीन 108 एम्बुलेंस कॉल करें', 'Dial 108 Emergency Ambulance')}
+          >
+            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+            <span>{toEnglishDigits('108')}</span>
+          </a>
+
+          {/* Authenticated User Dropdown OR Sign In CTA */}
+          {isAuthenticated ? (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className="hidden sm:inline-flex items-center gap-2 h-10 pl-2 pr-3 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-xs font-semibold text-primary cursor-pointer"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-sage-wash text-forest dark:text-sage flex items-center justify-center font-bold">
+                    {(user?.name || 'S')[0].toUpperCase()}
+                  </span>
+                  <span className="hidden md:inline max-w-[100px] truncate">{user?.name || roleBadgeLabel}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-muted" />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={8}
+                  className="z-[70] w-56 rounded-2xl bg-surface border border-border-subtle shadow-elevated p-1.5 animate-fadeIn text-primary"
+                >
+                  <div className="px-3 py-2 border-b border-border-subtle mb-1">
+                    <p className="text-xs font-bold text-primary truncate">{user?.name || 'Sanjeevani User'}</p>
+                    <p className="text-xs text-muted">{roleBadgeLabel} • {user?.village || 'Uttarakhand'}</p>
+                  </div>
+
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      to="/profile"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-surface-secondary outline-none cursor-pointer"
+                    >
+                      <User className="w-4 h-4 text-forest dark:text-sage" />
+                      <span>{l('मेरी प्रोफ़ाइल व सुरक्षा', 'Profile & Settings')}</span>
+                    </Link>
+                  </DropdownMenu.Item>
+
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      to="/about"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-surface-secondary outline-none cursor-pointer"
+                    >
+                      <Info className="w-4 h-4 text-forest dark:text-sage" />
+                      <span>{l('संजीवनी जानकारी', 'About & Safety')}</span>
+                    </Link>
+                  </DropdownMenu.Item>
+
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      to="/design-system"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-surface-secondary outline-none cursor-pointer"
+                    >
+                      <Layers className="w-4 h-4 text-forest dark:text-sage" />
+                      <span>{l('डिज़ाइन सिस्टम', 'Design System')}</span>
+                    </Link>
+                  </DropdownMenu.Item>
+
+                  <DropdownMenu.Separator className="my-1 h-px bg-border-subtle" />
+
+                  <DropdownMenu.Item
+                    onSelect={handleLogout}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-tier-red-text hover:bg-tier-red-bg outline-none cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>{l('लॉग आउट', 'Sign Out')}</span>
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
           ) : (
-            <Link
-              to="/login"
-              className="hidden md:flex items-center gap-1.5 btn-primary text-xs py-2 px-4.5 min-h-[44px] focus-visible:ring-2 focus-visible:ring-sage"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>{l('लॉग इन', 'Sign In', 'Log In')}</span>
-            </Link>
+            <div className="hidden sm:flex items-center gap-2">
+              <Link
+                to="/login"
+                className="btn-secondary h-10 px-3.5 rounded-xl text-xs inline-flex items-center gap-1.5"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{l('लॉगिन', 'Sign In')}</span>
+              </Link>
+              <Link
+                to="/mitra/chat"
+                className="btn-primary h-10 px-4 rounded-xl text-xs inline-flex items-center gap-1.5"
+              >
+                <Stethoscope className="w-3.5 h-3.5" />
+                <span>{l('परामर्श शुरू करें', 'Start Care')}</span>
+              </Link>
+            </div>
           )}
 
-          {/* Mobile Quick Settings & Menu Toggle */}
+          {/* Mobile Drawer Trigger */}
           <button
             type="button"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden text-primary bg-surface border border-border-subtle p-2 rounded-full min-h-[48px] min-w-[48px] flex items-center justify-center hover:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-sage"
-            aria-label={mobileOpen ? l('मेनू बंद करें', 'Close menu', 'Menu band karein') : l('क्विक सेटिंग्स मेनू खोलें', 'Open quick settings menu', 'Menu kholein')}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl bg-surface border border-border-subtle flex items-center justify-center text-primary cursor-pointer"
+            aria-label={mobileOpen ? l('मेनू बंद करें', 'Close menu') : l('मेनू खोलें', 'Open navigation menu')}
             aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Settings className="w-5 h-5 text-muted" />}
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Streamlined Mobile Settings Drawer */}
-      {mobileOpen && (
-        <div className="md:hidden mt-3 p-4 rounded-3xl bg-surface/95 backdrop-blur-2xl border border-border-subtle space-y-3 animate-fadeIn shadow-card">
-          {/* Mobile Accessibility & Language Bar */}
-          <div className="bg-surface-secondary p-3 rounded-2xl flex flex-col gap-2 border border-border-subtle">
-            <span className="text-xs font-semibold text-primary">{l('भाषा व फॉन्ट सेटिंग्स:', 'Language & Font Display:', 'Bhasha aur Font:')}</span>
-            <AccessibilityBar />
-          </div>
-
-          {!isAuthenticated ? (
-            <div className="space-y-2 pt-1">
-              <Link to="/about" className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-primary hover:bg-surface-secondary">
-                <Info className="w-4 h-4 text-sage" />
-                <span>{l('संजीवनी परिचय व मिशन', 'About Sanjeevani Mission', 'Sanjeevani Parichay')}</span>
-              </Link>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <Link to="/login" className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold btn-primary min-h-[48px]">
-                  <LogIn className="w-4 h-4" /> <span>{t('login')}</span>
-                </Link>
-                <Link to="/register" className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold btn-secondary min-h-[48px]">
-                  <Sparkles className="w-4 h-4 text-gold-warm" /> <span>{t('register')}</span>
-                </Link>
+      {/* ── Mobile Slide-Down Drawer ── */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="lg:hidden border-t border-border-subtle bg-surface overflow-hidden"
+          >
+            <div className="px-4 py-4 space-y-4 max-h-[82vh] overflow-y-auto">
+              {/* Mobile Nav List */}
+              <div className="grid grid-cols-1 gap-1.5">
+                {navLinks.map((item) => {
+                  const Icon = item.icon;
+                  const active = isRouteActive(item.to);
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className={`flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold min-h-[48px] transition-colors ${
+                        active ? 'bg-forest text-white' : 'bg-surface-secondary/70 text-primary hover:bg-surface-secondary'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-surface-secondary border border-border-subtle">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-sage-light text-sage flex items-center justify-center font-bold text-xs shrink-0">
-                    {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs font-bold text-primary block truncate">{user?.name || 'User'}</span>
-                    <span className="text-xs text-muted block truncate">{user?.village || user?.email || ''}</span>
-                  </div>
+
+              {/* Mobile Accessibility Bar */}
+              <div className="p-3 rounded-2xl bg-surface-secondary/60 border border-border-subtle space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                    {l('सुगमता और रंग थीम', 'Accessibility & Theme')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-border-subtle text-xs font-bold text-primary cursor-pointer"
+                  >
+                    {theme === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+                    <span>{theme === 'dark' ? l('रात्रि', 'Dark') : l('दिन', 'Light')}</span>
+                  </button>
                 </div>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage text-white uppercase tracking-wider shrink-0">
-                  {user?.role === 'admin' ? 'Admin' : user?.role === 'asha' ? 'ASHA' : 'Mitra'}
-                </span>
+                <AccessibilityBar />
+                <div className="pt-2 border-t border-border-subtle flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-secondary">{l('वॉइस मॉडल', 'Voice Model')}</span>
+                  <VoiceProviderSwitcher mode="compact" />
+                </div>
               </div>
 
-              <Link
-                to="/profile"
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-primary hover:bg-surface-secondary min-h-[48px]"
-              >
-                <User className="w-4 h-4 text-sage" />
-                <span>{l('प्रोफाइल व सेटिंग्स देखें', 'View Profile & Settings', 'Profile aur Settings')}</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-soft hover:bg-rose-soft/10 cursor-pointer min-h-[48px]"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>{l('लॉग आउट', 'Sign Out', 'Sign Out')} ({user?.name || ''})</span>
-              </button>
+              {/* Auth Actions */}
+              {isAuthenticated ? (
+                <div className="flex items-center gap-2 pt-2 border-t border-border-subtle">
+                  <Link
+                    to="/profile"
+                    className="btn-secondary flex-1 py-3 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 min-h-[48px]"
+                  >
+                    <User className="w-4 h-4" />
+                    <span>{l('प्रोफ़ाइल', 'Profile')}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="btn-emergency flex-1 py-3 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 min-h-[48px] cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>{l('लॉग आउट', 'Sign Out')}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 pt-2 border-t border-border-subtle">
+                  <Link
+                    to="/login"
+                    className="btn-secondary flex-1 py-3 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 min-h-[48px]"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>{l('लॉगिन', 'Sign In')}</span>
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="btn-primary flex-1 py-3 rounded-xl text-xs inline-flex items-center justify-center gap-1.5 min-h-[48px]"
+                  >
+                    <span>{l('पंजीकरण', 'Register')}</span>
+                  </Link>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

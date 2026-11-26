@@ -61,7 +61,7 @@ import {
 } from './index';
 
 export default function DesignSystemShowcase() {
-  const { theme, toggleTheme, isHighContrast, toggleHighContrast } = useTheme();
+  const { theme, toggleTheme, highContrast: isHighContrast, toggleHighContrast } = useTheme();
   const { lang, setLang, l } = useLanguage();
 
   const [otpValue, setOtpValue] = useState('1234');
@@ -267,7 +267,7 @@ export default function DesignSystemShowcase() {
               {l('पसंदीदा भाषा चुनें', 'Select Consultation Language')}
             </label>
             <Select defaultValue="hi">
-              <SelectTrigger>
+              <SelectTrigger aria-label="Choose consultation language">
                 <SelectValue placeholder="Choose language" />
               </SelectTrigger>
               <SelectContent>
@@ -430,7 +430,12 @@ export default function DesignSystemShowcase() {
               <span>दैनिक प्राणायाम प्रगति (Daily Breathwork)</span>
               <span>{progressVal}%</span>
             </div>
-            <Progress value={progressVal} max={100} color="forest" />
+            <Progress
+              value={progressVal}
+              max={100}
+              color="forest"
+              aria-label="Daily Breathwork Progress"
+            />
           </div>
         </div>
       </section>

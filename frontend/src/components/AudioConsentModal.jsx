@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Mic, Lock, CheckCircle2 } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/Dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../design-system/primitives/Dialog';
 
 /**
  * AudioConsentModal — Clinical voice processing and patient privacy consent dialog.

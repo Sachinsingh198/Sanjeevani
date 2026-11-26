@@ -58,14 +58,16 @@ export const ThemeProvider = ({ children }) => {
       if (highContrast) {
         metaThemeColor.setAttribute('content', '#FFFFFF');
       } else if (theme === 'dark') {
-        metaThemeColor.setAttribute('content', '#0E161D');
+        metaThemeColor.setAttribute('content', '#0B1412');
       } else {
-        metaThemeColor.setAttribute('content', '#F8F7F2');
+        metaThemeColor.setAttribute('content', '#F7F4EC');
       }
     }
   }, [theme, highContrast]);
 
   useEffect(() => {
+    const root = window.document.documentElement;
+    root.classList.toggle('reduce-motion', Boolean(reducedMotion));
     localStorage.setItem('sanjeevani_reduced_motion', String(reducedMotion));
   }, [reducedMotion]);
 

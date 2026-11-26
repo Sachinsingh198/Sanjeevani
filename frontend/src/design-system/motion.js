@@ -1,177 +1,102 @@
 /**
- * Sanjeevani 2.0 — Motion Design System
- * Single source of truth for all Framer Motion & CSS animations.
- * Calibrated for butter-smooth 60fps on mid-range Android (transform & opacity only).
- * Guaranteed prefers-reduced-motion fallback (instant/opacity fades only).
+ * Sanjeevani 2.0 — Himalayan Motion System (Framer Motion v13+)
+ * Grounded, natural, zero-jank animations strictly using GPU-composited
+ * transform and opacity properties. Automatically yields to prefers-reduced-motion.
  */
 
-export const durations = {
-  instant: 0.09, // 90ms: tooltips, micro-taps, toggles
-  fast: 0.18,    // 180ms: button presses, badge reveals
-  base: 0.26,    // 260ms: modal opens, tab changes, route transitions
-  slow: 0.42,    // 420ms: drawer slides, notification toasts
-  hero: 0.70,    // 700ms: emotional hero reveals, orb phase morphing
+export const EASE_SANCTUARY = [0.22, 1, 0.36, 1];
+export const EASE_OUT_EXPO = [0.16, 1, 0.3, 1];
+export const EASE_BREATH = [0.45, 0.05, 0.55, 0.95];
+
+export const SPRING_DEFAULT = {
+  type: 'spring',
+  stiffness: 340,
+  damping: 30,
+  mass: 0.9,
 };
 
+export const SPRING_GENTLE = {
+  type: 'spring',
+  stiffness: 220,
+  damping: 28,
+  mass: 1,
+};
+
+export const SPRING_SNAPPY = {
+  type: 'spring',
+  stiffness: 460,
+  damping: 32,
+  mass: 0.8,
+};
+
+export const MOTION_DURATION = {
+  instant: 0.12,
+  fast: 0.2,
+  normal: 0.32,
+  slow: 0.5,
+  breath: 4.0,
+};
+
+export const durations = MOTION_DURATION;
 export const easings = {
-  standard: [0.2, 0, 0, 1],
-  emphasized: [0.16, 1, 0.3, 1],
-  decelerate: [0, 0, 0.2, 1],
-  accelerate: [0.4, 0, 1, 1],
+  sanctuary: EASE_SANCTUARY,
+  outExpo: EASE_OUT_EXPO,
+  breath: EASE_BREATH,
 };
 
-export const springs = {
-  gentle: {
-    type: 'spring',
-    stiffness: 260,
-    damping: 24,
-  },
-  snappy: {
-    type: 'spring',
-    stiffness: 400,
-    damping: 30,
-  },
-  bouncySoft: {
-    type: 'spring',
-    stiffness: 300,
-    damping: 18,
-  },
-  quickTap: {
-    type: 'spring',
-    stiffness: 500,
-    damping: 35,
-  },
+export const VIEWPORT_ONCE = {
+  once: true,
+  amount: 0.15,
 };
 
-/**
- * Micro-interaction gestures for interactive elements
- */
-export const gestures = {
-  tap: {
-    scale: 0.97,
-    transition: { duration: 0.1, ease: 'easeOut' },
-  },
-  cardHover: {
-    y: -2,
-    transition: { duration: 0.2, ease: easings.emphasized },
-  },
-  pillPress: {
-    scale: 0.96,
-    transition: { duration: 0.12 },
-  },
-};
-
-/**
- * Layout & Route transitions
- */
-export const routeVariants = {
-  initial: {
-    opacity: 0,
-    y: 6,
-  },
+export const pageTransition = {
+  initial: { opacity: 0, y: 10 },
   animate: {
     opacity: 1,
     y: 0,
-    transition: {
-      duration: durations.base,
-      ease: easings.emphasized,
-    },
+    transition: { duration: MOTION_DURATION.normal, ease: EASE_OUT_EXPO },
   },
   exit: {
     opacity: 0,
     y: -6,
-    transition: {
-      duration: durations.fast,
-      ease: 'easeIn',
-    },
+    transition: { duration: MOTION_DURATION.fast, ease: 'easeIn' },
   },
 };
 
-/**
- * Dialog & Modal animation variants
- */
-export const modalVariants = {
-  hidden: {
-    opacity: 0,
-    scale: 0.96,
-    y: 8,
-  },
+export const pageTransitionReduced = {
+  initial: { opacity: 1 },
+  animate: { opacity: 1, transition: { duration: 0.05 } },
+  exit: { opacity: 1, transition: { duration: 0.05 } },
+};
+
+export const fadeIn = {
+  hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    scale: 1,
-    y: 0,
-    transition: {
-      duration: durations.base,
-      ease: easings.emphasized,
-    },
-  },
-  exit: {
-    opacity: 0,
-    scale: 0.96,
-    y: 8,
-    transition: {
-      duration: durations.fast,
-      ease: 'easeIn',
-    },
+    transition: { duration: MOTION_DURATION.normal, ease: EASE_SANCTUARY },
   },
 };
 
-/**
- * Drawer / Sheet variants (slides from bottom on mobile, right on desktop)
- */
-export const drawerVariants = {
-  bottomHidden: {
-    y: '100%',
-    opacity: 0.5,
-  },
-  bottomVisible: {
+export const slideUp = {
+  hidden: { opacity: 0, y: 16 },
+  visible: (delay = 0) => ({
+    opacity: 1,
     y: 0,
-    opacity: 1,
     transition: {
-      duration: durations.slow,
-      ease: easings.emphasized,
+      duration: MOTION_DURATION.normal,
+      delay,
+      ease: EASE_OUT_EXPO,
     },
-  },
-  bottomExit: {
-    y: '100%',
-    opacity: 0,
-    transition: {
-      duration: durations.base,
-      ease: 'easeIn',
-    },
-  },
-  rightHidden: {
-    x: '100%',
-    opacity: 0.5,
-  },
-  rightVisible: {
-    x: 0,
-    opacity: 1,
-    transition: {
-      duration: durations.slow,
-      ease: easings.emphasized,
-    },
-  },
-  rightExit: {
-    x: '100%',
-    opacity: 0,
-    transition: {
-      duration: durations.base,
-      ease: 'easeIn',
-    },
-  },
+  }),
 };
 
-/**
- * Staggered list container & items
- */
 export const staggerContainer = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.04, // 40ms step
-      delayChildren: 0.02,
+      staggerChildren: 0.055,
+      delayChildren: 0.04,
     },
   },
 };
@@ -182,30 +107,100 @@ export const staggerItem = {
     opacity: 1,
     y: 0,
     transition: {
-      duration: durations.base,
-      ease: easings.emphasized,
+      duration: 0.34,
+      ease: EASE_OUT_EXPO,
     },
   },
 };
 
-/**
- * Fallback opacity-only variants for users with prefers-reduced-motion
- */
-export const reducedMotionVariants = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.15 } },
-  exit: { opacity: 0, transition: { duration: 0.1 } },
+export const cardHover = {
+  rest: { y: 0 },
+  hover: { y: -3, transition: SPRING_GENTLE },
+  tap: { scale: 0.985, transition: SPRING_SNAPPY },
 };
 
+export const hoverLift = {
+  y: -2,
+  transition: SPRING_GENTLE,
+};
+
+export const tapScale = {
+  scale: 0.975,
+  transition: { duration: 0.1 },
+};
+
+export const modalVariants = {
+  hidden: { opacity: 0, scale: 0.96, y: 8 },
+  visible: {
+    opacity: 1,
+    scale: 1,
+    y: 0,
+    transition: { duration: 0.24, ease: EASE_OUT_EXPO },
+  },
+  exit: {
+    opacity: 0,
+    scale: 0.97,
+    y: 4,
+    transition: { duration: 0.16, ease: 'easeIn' },
+  },
+};
+
+export const drawerRight = {
+  hidden: { x: '100%' },
+  visible: {
+    x: 0,
+    transition: { duration: 0.3, ease: EASE_OUT_EXPO },
+  },
+  exit: {
+    x: '100%',
+    transition: { duration: 0.22, ease: 'easeIn' },
+  },
+};
+
+export const drawerBottom = {
+  hidden: { y: '100%' },
+  visible: {
+    y: 0,
+    transition: { duration: 0.3, ease: EASE_OUT_EXPO },
+  },
+  exit: {
+    y: '100%',
+    transition: { duration: 0.22, ease: 'easeIn' },
+  },
+};
+
+export function useSafeMotionProps(reducedMotion, fullProps) {
+  if (reducedMotion) {
+    return {
+      initial: false,
+      animate: fullProps?.animate ?? undefined,
+      exit: undefined,
+      transition: { duration: 0.01 },
+    };
+  }
+  return fullProps;
+}
+
 export default {
-  durations,
-  easings,
-  springs,
-  gestures,
-  routeVariants,
-  modalVariants,
-  drawerVariants,
+  EASE_SANCTUARY,
+  EASE_OUT_EXPO,
+  EASE_BREATH,
+  SPRING_DEFAULT,
+  SPRING_GENTLE,
+  SPRING_SNAPPY,
+  MOTION_DURATION,
+  VIEWPORT_ONCE,
+  pageTransition,
+  pageTransitionReduced,
+  fadeIn,
+  slideUp,
   staggerContainer,
   staggerItem,
-  reducedMotionVariants,
+  cardHover,
+  hoverLift,
+  tapScale,
+  modalVariants,
+  drawerRight,
+  drawerBottom,
+  useSafeMotionProps,
 };

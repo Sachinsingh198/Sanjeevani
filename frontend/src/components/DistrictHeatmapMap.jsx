@@ -128,8 +128,8 @@ export default function DistrictHeatmapMap({
             onClick={() => setViewMode('heat')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               viewMode === 'heat'
-                ? 'bg-rose-500 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-[#B42824] text-white shadow-xs'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
             <Flame className="w-3.5 h-3.5 text-orange-300" />
@@ -139,8 +139,8 @@ export default function DistrictHeatmapMap({
             onClick={() => setViewMode('pins')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               viewMode === 'pins'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-[#166534] text-white shadow-xs'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
             <MapPin className="w-3.5 h-3.5" />
@@ -150,8 +150,8 @@ export default function DistrictHeatmapMap({
             onClick={() => setViewMode('topo')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               viewMode === 'topo'
-                ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                ? 'bg-[#0369A1] text-white shadow-xs'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -612,7 +612,7 @@ export default function DistrictHeatmapMap({
       {/* ── Interactive Map Legend ─────────────────────────────────────── */}
       <div className="p-3.5 bg-slate-950/80 border-t border-slate-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-3">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-bold text-xs uppercase text-slate-500 tracking-wider">Outbreak Risk Scale:</span>
+          <span className="font-bold text-xs uppercase text-slate-300 tracking-wider">Outbreak Risk Scale:</span>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
             <span className="text-xs text-slate-300">Critical (&gt;50% surge / clusters)</span>
@@ -631,7 +631,7 @@ export default function DistrictHeatmapMap({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-500">
+        <div className="flex items-center gap-2 text-xs text-slate-300">
           <Navigation className="w-3 h-3 text-sky-400" />
           <span>Alaknanda & Pindar Basins • IT Gopeshwar GIS Grid</span>
         </div>
