@@ -1,0 +1,104 @@
+[
+  {
+    "id": "kb_sleep_hygiene_who_nhs",
+    "title": "Healthy Sleep Hygiene & Rest Routine",
+    "category": "sleep",
+    "source_organization": "NHS & WHO Sleep Guidance",
+    "reference_url": "https://www.nhs.uk/every-mind-matters/mental-health-issues/sleep/",
+    "topics": ["sleep", "insomnia", "rest", "bedtime", "fatigue", "tired", "neend", "sleep routine"],
+    "summary": "Evidence-informed daily habits that help regulate the body's circadian rhythm and wind down calmly before rest.",
+    "practical_points": [
+      "Keep a consistent wake-up and bedtime schedule within a 30-minute window every day.",
+      "Dim bright screens and overhead lights 45–60 minutes before bed; favor quiet reading or gentle breathing.",
+      "Avoid caffeine, heavy spicy meals, and vigorous exertion within 3–4 hours of sleep.",
+      "Keep the sleeping space cool, quiet, dark, and reserved primarily for rest."
+    ],
+    "when_to_seek_care": "Speak with a clinician if disrupted sleep persists beyond 3–4 weeks or causes daytime breathlessness, loud gasping, or severe exhaustion.",
+    "educational_disclaimer": "General public-health education only; does not diagnose sleep disorders."
+  },
+  {
+    "id": "kb_doctor_appt_prep_medline_nhs",
+    "title": "Preparing Effectively for a Doctor or PHC Visit",
+    "category": "appointment_prep",
+    "source_organization": "MedlinePlus & NHS Appointment Preparation",
+    "reference_url": "https://medlineplus.gov/talkingwithyourdoctor.html",
+    "topics": ["doctor", "appointment", "visit", "clinic", "hospital", "phc", "checkup", "questions", "prepare"],
+    "summary": "Structured appointment checklists improve communication, medication safety, and follow-through with primary-care clinicians.",
+    "practical_points": [
+      "Write down your top 2–3 concerns first, noting when each started and what improves or worsens it.",
+      "Bring an accurate list (or clear container photos) of current medicines, herbal supplements, and allergies.",
+      "Record any recent home vitals you have measured (temperature, blood pressure, fasting sugar) along with dates.",
+      "Prepare 3 priority questions in advance and confirm follow-up warning signs before leaving the clinic."
+    ],
+    "when_to_seek_care": "Do not wait for a scheduled routine appointment if chest pain, difficulty breathing, sudden confusion, or high persistent fever occurs—seek urgent medical care.",
+    "educational_disclaimer": "Visit preparation tool only; clinical decisions belong strictly to your doctor."
+  },
+  {
+    "id": "kb_unwell_monitoring_who_mohfw",
+    "title": "Safe Monitoring When Feeling Unwell",
+    "category": "symptom_steps",
+    "source_organization": "WHO Primary Care & MoHFW India Self-Care",
+    "reference_url": "https://www.who.int/health-topics/primary-health-care",
+    "topics": ["unwell", "sick", "fever", "cough", "cold", "weakness", "headache", "recovery", "monitor", "hydrated"],
+    "summary": "Organized symptom tracking, hydration, and knowing clear clinic-visit triggers help patients respond calmly and safely.",
+    "practical_points": [
+      "Note symptom onset date, temperature readings (morning & evening), fluid intake, and energy level.",
+      "Maintain steady oral hydration with safe clean water, warm soups, or standard ORS if experiencing fluid loss.",
+      "Prioritize physical rest and avoid self-medicating with unprescribed antibiotics or leftover prescription drugs.",
+      "Check in with an ASHA worker or Primary Health Centre if symptoms fail to improve after 48–72 hours."
+    ],
+    "when_to_seek_care": "Seek immediate care (108 ambulance / nearest emergency) for chest pain, trouble breathing, persistent high fever, severe drowsiness, or inability to keep fluids down.",
+    "educational_disclaimer": "Informational guidance only; not a medical evaluation or diagnosis."
+  },
+  {
+    "id": "kb_medication_checklist_who",
+    "title": "Organizing Health Tasks & Medication Safety Lists",
+    "category": "task_organization",
+    "source_organization": "WHO Medication Without Harm (5 Moments)",
+    "reference_url": "https://www.who.int/initiatives/medication-without-harm",
+    "topics": ["organize", "tasks", "health plan", "medication", "routine", "track", "checklist", "habits", "schedule"],
+    "summary": "Maintaining a clean daily health checklist and verified medication list helps prevent missed steps and accidental interactions.",
+    "practical_points": [
+      "Group health tasks by time anchor (morning routine, midday check, evening wind-down) rather than vague intentions.",
+      "Keep one written medication list showing exact drug name, prescriber purpose, timing, and known allergies.",
+      "Pair recurring habits (hydration, gentle movement, breathing exercises) with existing daily cues such as meals.",
+      "Review active tasks weekly and ask your clinician before adding, pausing, or changing any medicine."
+    ],
+    "when_to_seek_care": "Contact your doctor or pharmacist promptly if you notice unexpected side effects or confusion about a prescription schedule.",
+    "educational_disclaimer": "Organizational support only; never alter prescribed medication doses independently."
+  },
+  {
+    "id": "kb_stress_bp_calm_who_nhs",
+    "title": "Daily Calm, Gentle Movement & Blood Pressure Support",
+    "category": "wellness_routine",
+    "source_organization": "WHO & NHS Healthy Living Guidance",
+    "reference_url": "https://www.nhs.uk/live-well/exercise/",
+    "topics": ["stress", "anxiety", "calm", "breathing", "blood pressure", "bp", "wellness", "yoga", "relax", "walk"],
+    "summary": "Consistent low-impact movement, paced breathing, and balanced nutrition support everyday cardiovascular and mental resilience.",
+    "practical_points": [
+      "Practice 5–10 minutes of slow paced breathing (such as Box Breathing or Bhramari) to settle daily stress response.",
+      "Aim for comfortable, regular movement such as morning walking or gentle beginner yoga stretches.",
+      "Prefer fresh whole foods, moderate salt intake, and adequate potassium-rich fruits/vegetables unless medically restricted.",
+      "Check blood pressure while seated quietly for 5 minutes with arm supported at heart level."
+    ],
+    "when_to_seek_care": "Seek prompt medical care for severe headache with vision changes, chest pressure, dizziness, or very high blood pressure readings.",
+    "educational_disclaimer": "Educational lifestyle support only; continue prescribed treatments as advised by your doctor."
+  },
+  {
+    "id": "kb_hydration_digestive_care_mohfw",
+    "title": "Hydration & Gentle Digestive Care Basics",
+    "category": "hydration_digestive",
+    "source_organization": "WHO / MoHFW Oral Rehydration Guidance",
+    "reference_url": "https://www.who.int/news-room/fact-sheets/detail/diarrhoeal-disease",
+    "topics": ["hydration", "water", "ors", "digestion", "stomach", "acidity", "dehydration", "thirst"],
+    "summary": "Steady fluid replacement and simple, freshly cooked meals help prevent dehydration during mild stomach upset or warm weather.",
+    "practical_points": [
+      "Sip clean water, safe ORS solution, or clear rice/moong broth in small frequent amounts.",
+      "Eat light, non-greasy, freshly prepared meals and avoid very spicy, fried, or stale foods.",
+      "Monitor urine color and energy as simple everyday hydration indicators.",
+      "Store ORS prepared in clean water covered and discard unused solution after 24 hours."
+    ],
+    "when_to_seek_care": "Seek urgent medical evaluation for blood in stool/vomit, sunken eyes, extreme lethargy, or inability to hold fluids.",
+    "educational_disclaimer": "Educational reference only; seek medical evaluation for persistent gastrointestinal symptoms."
+  }
+]

@@ -456,6 +456,30 @@ export default function PatientDashboard() {
               </div>
             </a>
           </div>
+
+          {/* Dedicated Entry for Independent Sanjeevani AI Care Agent */}
+          <Link
+            to="/care-agent"
+            className="p-4 rounded-2xl bg-forest-subtle border border-forest/20 hover:border-forest/45 transition-all flex items-center justify-between gap-4"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-forest text-white flex items-center justify-center shrink-0">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-primary truncate">
+                  {l('संजीवनी AI केयर एजेंट — स्वास्थ्य कार्य व अपॉइंटमेंट योजनाकार', 'Sanjeevani AI Care Agent — Goal & Task Planner')}
+                </p>
+                <p className="text-xs text-secondary truncate">
+                  {l(
+                    'डॉक्टर अपॉइंटमेंट तैयारी, नींद सुधार, स्वास्थ्य चेकलिस्ट व रिमाइंडर चरणबद्ध ढंग से बनाएं',
+                    'Organize doctor visit prep, sleep routines, checklists, and approved reminders step by step'
+                  )}
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-5 h-5 text-forest dark:text-sage shrink-0" />
+          </Link>
         </section>
 
         {/* ── REAL ACTIVITY SNAPSHOT (Honest Tracked Data Only) ── */}

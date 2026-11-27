@@ -10,7 +10,7 @@ import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
   MessageSquare, Eye, Users, Info, PhoneCall,
   LogOut, LogIn, Shield, Menu, X, User, Sun, Moon,
-  ChevronDown, Sparkles, Stethoscope, Home, Activity, Settings, Heart, Layers, SlidersHorizontal
+  ChevronDown, Sparkles, Stethoscope, Home, Activity, Settings, Heart, Layers, SlidersHorizontal, ClipboardCheck
 } from 'lucide-react';
 
 /**
@@ -57,6 +57,7 @@ export default function Navbar() {
     ? [
         { to: '/mitra', label: l('मेरा स्वास्थ्य', 'My Health'), icon: Home },
         { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Consult'), icon: MessageSquare },
+        { to: '/care-agent', label: l('केयर एजेंट', 'Care Agent'), icon: ClipboardCheck },
         { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
         { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
         { to: '/mitra/saathi', label: l('साथी', 'Saathi'), icon: Heart },
@@ -64,6 +65,7 @@ export default function Navbar() {
     : [
         { to: '/', label: l('मुख्य पृष्ठ', 'Home'), icon: Home },
         { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Consult AI'), icon: MessageSquare },
+        { to: '/care-agent', label: l('केयर एजेंट', 'Care Agent'), icon: ClipboardCheck },
         { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
         { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
         { to: '/about', label: l('परिचय व सुरक्षा', 'About & Safety'), icon: Info },
@@ -88,7 +90,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 glass-header transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-3">
+      <div className="max-w-[1380px] mx-auto px-2.5 sm:px-5 lg:px-6 h-16 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* ── Brand Wordmark ── */}
         <Link
           to={homeRoute}
@@ -117,7 +119,7 @@ export default function Navbar() {
         </Link>
 
         {/* ── Desktop Primary Links ── */}
-        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 bg-surface-secondary/75 p-1 rounded-2xl border border-border-subtle">
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-surface-secondary/75 p-1 rounded-2xl border border-border-subtle">
           {navLinks.map((item) => {
             const Icon = item.icon;
             const active = isRouteActive(item.to);
@@ -125,7 +127,7 @@ export default function Navbar() {
               <Link
                 key={item.to}
                 to={item.to}
-                className={`relative px-3.5 py-2 rounded-xl text-xs xl:text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`relative px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   active
                     ? 'text-white bg-forest shadow-xs'
                     : 'text-secondary hover:text-primary hover:bg-surface'
@@ -188,7 +190,7 @@ export default function Navbar() {
                 aria-label={l('दिखावट व सुगमता सेटिंग्स', 'Display & accessibility controls')}
               >
                 <SlidersHorizontal className="w-4 h-4" />
-                <span className="hidden xl:inline">{l('सुगमता', 'Display')}</span>
+                <span className="hidden 2xl:inline">{l('सुगमता', 'Display')}</span>
               </button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>

@@ -31,6 +31,7 @@ const Companion = React.lazy(() => import('./pages/Companion'));
 const AshaDashboard = React.lazy(() => import('./pages/AshaDashboard'));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const Profile = React.lazy(() => import('./pages/Profile'));
+const AICareAgent = React.lazy(() => import('./pages/AICareAgent'));
 
 function RouteLoadingFallback() {
   return (
@@ -178,6 +179,10 @@ function AppContent() {
                   <Profile />
                 </ProtectedRoute>
               } />
+
+              {/* ── Sanjeevani AI Care Agent (Isolated Agentic Module) ── */}
+              <Route path="/care-agent" element={<AICareAgent />} />
+              <Route path="/mitra/care-agent" element={<AICareAgent />} />
 
               {/* ── Catch-all redirect ─────────────────────────────── */}
               <Route path="*" element={<Navigate to="/" replace />} />

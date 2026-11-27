@@ -12,6 +12,7 @@ from app.api import voice
 from app.api import reports
 from app.api import companion
 from app.core.logger import logger
+from app.care_agent import routes as care_agent_routes
 
 
 @asynccontextmanager
@@ -146,6 +147,7 @@ app.include_router(reports.router)
 app.include_router(companion.router)
 app.include_router(asha.router)
 app.include_router(activity_api.router)
+app.include_router(care_agent_routes.router)
 
 
 @app.get("/")
