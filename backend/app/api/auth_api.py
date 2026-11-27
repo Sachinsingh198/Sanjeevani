@@ -27,6 +27,7 @@ from app.schemas.auth_schemas import (
     VerifyOtpRequest,
     LoginWithOtpRequest,
     ResetPasswordWithOtpRequest,
+    GoogleAuthRequest,
     OtpResponse,
     RefreshTokenRequest,
     TokenRefreshResponse,
@@ -900,5 +901,134 @@ async def reset_password_with_otp(request: Request, req: ResetPasswordWithOtpReq
             "success": True,
             "message": f"{user_row.name} ke liye password safaltapoorvak badal diya gaya hai. Ab aap naye password se login kar sakte hain."
         }
+
+
+@router.get("/google/config")
+async def get_google_oauth_config():
+    """Returns whether Continue with Google is configured cleanly for Web Identity Services."""
+    client_id = (getattr(settings, "GOOGLE_CLIENT_ID", None) or "").strip()
+    is_placeholder = any(m in client_id.lower() for m in ("your_", "changeme", "xxxx"))
+    active_id = "" if (not client_id or is_placeholder) else client_id
+    return {
+        "enabled": bool(active_id),
+        "client_id": active_id,
+    }
+
+
+@router.post("/google", response_model=LoginResponse)
+@limiter.limit("10/minute")
+async def continue_with_google(request: Request, req: GoogleAuthRequest):
+    """
+    Verifies a Google Identity Services ID token JWT and either signs into an existing
+    matching email account or creates a new Citizen (Mitra) account seamlessly.
+    """
+    client_id = (getattr(settings, "GOOGLE_CLIENT_ID", None) or "").strip()
+    if not client_id or any(m in client_id.lower() for m in ("your_", "changeme", "xxxx")):
+        raise HTTPException(
+            status_code=503,
+            detail="Google Sign-In ke liye backend .env mein GOOGLE_CLIENT_ID configure karna aavashyak hai."
+        )
+
+    try:
+        from google.oauth2 import id_token as google_id_token
+        from google.auth.transport import requests as google_requests
+        idinfo = google_id_token.verify_oauth2_token(
+            req.credential.strip(),
+            google_requests.Request(),
+            client_id,
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Google credential amanya ya samapt ho gaya hai. Kripya dubara Continue with Google try karein."
+        )
+
+    google_email = (idinfo.get("email") or "").strip().lower()
+    if not google_email or not idinfo.get("email_verified"):
+        raise HTTPException(status_code=400, detail="Google account email verified hona aavashyak hai.")
+
+    google_name = (idinfo.get("name") or google_email.split("@")[0]).strip()[:120]
+    google_avatar = (idinfo.get("picture") or "").strip()[:480] or None
+    google_sub = re.sub(r"[^a-zA-Z0-9_-]", "", str(idinfo.get("sub") or secrets.token_hex(8)))
+
+    client_ip = request.client.host if (request and request.client) else None
+    ua = request.headers.get("user-agent", "Unknown") if request else "Unknown"
+
+    with get_db_connection() as conn:
+        existing_row = conn.execute(
+            select(users_table).where(func.lower(users_table.c.email) == google_email)
+        ).fetchone()
+
+        if existing_row:
+            user_dict = row_to_dict(existing_row)
+            if google_avatar and not user_dict.get("avatar_url"):
+                conn.execute(
+                    update(users_table)
+                    .where(users_table.c.id == user_dict["id"])
+                    .values(avatar_url=google_avatar)
+                )
+                user_dict["avatar_url"] = google_avatar
+
+            token_ver = user_dict.get("token_version", 0) or 0
+            access_token = create_access_token({"user_id": user_dict["id"], "role": user_dict["role"], "token_version": token_ver})
+            refresh_token = create_refresh_token({"user_id": user_dict["id"], "token_version": token_ver})
+
+            log_activity(
+                action="LOGIN",
+                user_id=user_dict["id"],
+                user_name=user_dict["name"],
+                user_role=user_dict["role"],
+                description=f"User signed in via Google ({google_email})",
+                village=user_dict.get("village", ""),
+                ip_address=client_ip,
+                metadata={"user_agent": ua[:120], "auth_method": "google"},
+                conn=conn,
+            )
+            return LoginResponse(
+                access_token=access_token,
+                refresh_token=refresh_token,
+                user=UserProfile(**user_dict),
+            )
+
+        # Create a brand-new Citizen account automatically
+        suggestions = generate_username_suggestions(google_name, google_name, conn)
+        chosen_username = suggestions[0] if suggestions else f"mitra_{secrets.token_hex(3)}"
+        synthetic_phone = f"g_{google_sub[:22]}"
+        random_hashed = hash_password(secrets.token_urlsafe(24))
+
+        ins = insert(users_table).values(
+            name=google_name,
+            phone=synthetic_phone,
+            hashed_password=random_hashed,
+            role="patient",
+            village=(req.village or "").strip(),
+            username=chosen_username,
+            email=google_email,
+            avatar_url=google_avatar,
+        )
+        res = conn.execute(ins)
+        new_id = res.inserted_primary_key[0] if res.inserted_primary_key else None
+        new_row = conn.execute(select(users_table).where(users_table.c.id == new_id)).fetchone()
+        new_user = row_to_dict(new_row)
+
+        log_activity(
+            action="REGISTER",
+            user_id=new_id,
+            user_name=google_name,
+            user_role="patient",
+            description=f"New account created via Continue with Google ({google_email})",
+            village=(req.village or "").strip(),
+            ip_address=client_ip,
+            metadata={"auth_method": "google", "email": google_email},
+            conn=conn,
+        )
+
+        access_token = create_access_token({"user_id": new_id, "role": "patient", "token_version": 0})
+        refresh_token = create_refresh_token({"user_id": new_id, "token_version": 0})
+        return LoginResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            user=UserProfile(**new_user),
+        )
 
 

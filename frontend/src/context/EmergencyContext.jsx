@@ -332,38 +332,61 @@ export function EmergencyProvider({ children }) {
             )}
           </div>
 
-          {/* Free Server Dispatch Status Footer */}
-          <div className="p-3 rounded-xl bg-surface-secondary/75 border border-border-subtle text-xs flex items-center justify-between gap-2">
-            <span className="flex items-center gap-2 text-secondary">
-              {dispatching ? (
-                <>
-                  <Send className="w-3.5 h-3.5 animate-pulse text-forest" />
-                  <span>{l('फ्री SOS अलर्ट भेजा जा रहा है...', 'Logging SOS alert & sending free notifications...')}</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-forest" />
-                  <span>
-                    {dispatchResult?.free_notification_channels?.length
-                      ? l(
-                          `निःशुल्क अलर्ट भेजा गया (${dispatchResult.free_notification_channels.join(', ')})`,
-                          `Alert logged & dispatched via: ${dispatchResult.free_notification_channels.join(', ')}`
-                        )
-                      : l(
-                          'ASHA / एडमिन डैशबोर्ड पर SOS अलर्ट दर्ज',
-                          'SOS event logged for ASHA / Admin coordination'
-                        )}
-                  </span>
-                </>
-              )}
-            </span>
+          {/* Automated Server Call & Dispatch Status Banner */}
+          <div className="p-3.5 rounded-xl bg-surface-secondary/75 border border-border-subtle text-xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 font-semibold text-primary">
+                {dispatching ? (
+                  <>
+                    <Send className="w-3.5 h-3.5 animate-pulse text-forest" />
+                    <span>{l('सर्वर से स्वचालित कॉल व अलर्ट भेजा जा रहा है...', 'Server auto-dispatching emergency calls & alerts...')}</span>
+                  </>
+                ) : dispatchResult?.automated_call?.automated_call_placed ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-forest shrink-0" />
+                    <span>
+                      {l(
+                        `सर्वर से स्वचालित कॉल सक्रिय (${(dispatchResult.automated_call.providers_used || []).join(', ')})`,
+                        `Automated server call triggered via ${(dispatchResult.automated_call.providers_used || []).join(', ')}`
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-forest shrink-0" />
+                    <span>
+                      {l(
+                        'आपातकालीन अलर्ट सर्वर DB व निःशुल्क चैनलों पर स्वतः दर्ज',
+                        'Emergency alert logged to server DB & free notification channels'
+                      )}
+                    </span>
+                  </>
+                )}
+              </span>
 
-            <a
-              href="tel:104"
-              className="text-xs font-bold text-forest dark:text-sage inline-flex items-center gap-1 shrink-0 hover:underline"
-            >
-              <HeartHandshake className="w-3.5 h-3.5" /> 104 Advice
-            </a>
+              <a
+                href="tel:104"
+                className="text-xs font-bold text-forest dark:text-sage inline-flex items-center gap-1 shrink-0 hover:underline"
+              >
+                <HeartHandshake className="w-3.5 h-3.5" /> 104 Advice
+              </a>
+            </div>
+
+            {!dispatching && dispatchResult?.automated_call?.requires_bridge_config && (
+              <p className="text-[11px] text-secondary leading-relaxed">
+                {l(
+                  'सर्वर से बिना फ़ोन उठाए स्वचालित कॉल करने हेतु backend/.env में EMERGENCY_CALL_WEBHOOK_URL (निःशुल्क Android MacroDroid/Tasker), CALLMEBOT_TELEGRAM_USER या PLIVO_AUTH_ID जोड़ें। अभी आप ऊपर से निःशुल्क कॉल कर सकते हैं।',
+                  'For unattended server-side phone calling (without your phone), add EMERGENCY_CALL_WEBHOOK_URL (free MacroDroid/n8n bridge), CALLMEBOT_TELEGRAM_USER, or Plivo Voice API in backend/.env. Free 1-tap calls remain ready above.'
+                )}
+              </p>
+            )}
+
+            {dispatchResult?.free_notification_channels?.length > 0 && (
+              <p className="text-[11px] font-semibold text-forest dark:text-sage">
+                {l('भेजे गए निःशुल्क अलर्ट:', 'Free alerts sent via:')}{' '}
+                {dispatchResult.free_notification_channels.join(', ')}
+              </p>
+            )}
           </div>
         </DialogContent>
       </Dialog>

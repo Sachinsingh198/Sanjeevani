@@ -331,6 +331,12 @@ export default function LiveVoiceRoom({ onClose }) {
       tierRef.current = resTier;
       if (resTier === 'Red') {
         setIsRedAlert(true);
+        openEmergencyModal({
+          source: 'live_voice_red_auto',
+          reason: cleanText || 'Red-tier emergency detected during voice consultation',
+          flags: Array.isArray(res.flags) ? res.flags : ['Voice emergency escalation'],
+          autoTriggered: true,
+        });
       }
       setTranscript(prev => [...prev, { role: 'ai', text: res.reply_text }]);
 

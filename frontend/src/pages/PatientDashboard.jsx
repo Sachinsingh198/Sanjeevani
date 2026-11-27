@@ -15,7 +15,7 @@ import { useEmergency } from '../context/EmergencyContext';
 import { listSessions, deleteSession, clearSessionHistory, fetchServerSessions } from '../lib/sessionStore';
 import { setStoredConversationId } from '../api/client';
 import { downloadConsultationReport } from '../api/reportsClient';
-import { fetchCurrentBroadcast } from '../api/authClient';
+import { fetchCurrentBroadcast, updateUserProfile } from '../api/authClient';
 import { getActiveFamilyMember } from '../lib/familyStore';
 import { speakCue, stopCue } from '../lib/audioSynthesizer';
 
@@ -64,7 +64,7 @@ const COMORBIDITY_OPTIONS = [
 
 export default function PatientDashboard() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { lang, l, toEnglishDigits } = useLanguage();
   const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
@@ -164,6 +164,44 @@ export default function PatientDashboard() {
     return () => stopCue();
   }, [loadConsultations]);
 
+  // Hydrate knownConditions & daily_remedies from backend DB profile (user.comorbidities / settings_json)
+  useEffect(() => {
+    if (!user?.id) return;
+    if (typeof user.comorbidities === 'string' && user.comorbidities.trim()) {
+      const serverConds = user.comorbidities.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (serverConds.length > 0) {
+        setKnownConditions((prev) => Array.from(new Set([...prev, ...serverConds])));
+      }
+    }
+    if (user.settings_json) {
+      try {
+        const parsed = JSON.parse(user.settings_json);
+        if (Array.isArray(parsed?.daily_remedies) && parsed.daily_remedies.length > 0) {
+          setRemedies(parsed.daily_remedies);
+          localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(parsed.daily_remedies));
+        }
+      } catch {}
+    }
+  }, [user?.id, user?.comorbidities, user?.settings_json]);
+
+  const syncDashboardDataToServer = useCallback((nextConditions = null, nextRemedies = null) => {
+    if (!user?.id || !localStorage.getItem('sanjeevani_token')) return;
+    const payload = {};
+    if (nextConditions !== null) {
+      payload.comorbidities = nextConditions.join(', ');
+    }
+    if (nextRemedies !== null) {
+      let baseSettings = {};
+      try {
+        baseSettings = user.settings_json ? JSON.parse(user.settings_json) : {};
+      } catch {}
+      payload.settings_json = JSON.stringify({ ...baseSettings, daily_remedies: nextRemedies });
+    }
+    if (Object.keys(payload).length > 0) {
+      updateUserProfile(payload).then((updated) => updated && updateUser(updated)).catch(() => {});
+    }
+  }, [user, updateUser]);
+
   const toggleCondition = (condId) => {
     setKnownConditions((prev) => {
       const next = prev.includes(condId) ? prev.filter((c) => c !== condId) : [...prev, condId];
@@ -171,6 +209,7 @@ export default function PatientDashboard() {
         localStorage.setItem('sanjeevani_conditions', JSON.stringify(next));
         localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(next));
       } catch {}
+      syncDashboardDataToServer(next, null);
       return next;
     });
   };
@@ -180,6 +219,7 @@ export default function PatientDashboard() {
     try {
       localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(DEFAULT_REMEDIES));
     } catch {}
+    syncDashboardDataToServer(null, DEFAULT_REMEDIES);
     toast.success(l('उदाहरण आयुष दिनचर्या जोड़ी गई!', 'Sample remedy schedule added!'));
   };
 
@@ -189,6 +229,7 @@ export default function PatientDashboard() {
       try {
         localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
       } catch {}
+      syncDashboardDataToServer(null, updated);
       return updated;
     });
     toast.success(l('खुराक स्थिति अपडेट हुई!', 'Remedy check-in updated!'));
@@ -209,6 +250,7 @@ export default function PatientDashboard() {
     try {
       localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
     } catch {}
+    syncDashboardDataToServer(null, updated);
     setNewRemedyName('');
     setShowAddRemedy(false);
     toast.success(l('नया नुस्खा दिनचर्या में जुड़ गया!', 'Added to your daily care list!'));

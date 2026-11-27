@@ -900,6 +900,11 @@ export default function Chat() {
             localStorage.setItem('sanjeevani_conditions', JSON.stringify(updated));
             localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(updated));
           } catch { }
+          if (user?.id && localStorage.getItem('sanjeevani_token')) {
+            import('../api/authClient').then(({ updateUserProfile }) => {
+              updateUserProfile({ comorbidities: updated.join(', ') }).catch(() => {});
+            }).catch(() => {});
+          }
           return updated;
         });
       }
@@ -963,6 +968,15 @@ export default function Chat() {
         }
       }
 
+      if (phase === 'EMERGENCY' || res.escalation_triggered || res.tier === 'Red') {
+        openEmergencyModal({
+          source: 'chat_red_triage_auto',
+          reason: trimmed,
+          flags: Array.isArray(res.flags) ? res.flags : ['Red-tier emergency detected in consultation'],
+          autoTriggered: true,
+        });
+      }
+
       if (phase === 'CONCLUDED' && res.remedies?.length > 0) {
         scheduleFollowUp({
           conversationId: conversationIdRef.current,
@@ -977,6 +991,12 @@ export default function Chat() {
       const fallbackCheck = evaluateLocalRedFlags(trimmed);
       if (fallbackCheck.isRed) {
         setCurrentPhase('EMERGENCY');
+        openEmergencyModal({
+          source: 'chat_offline_red_auto',
+          reason: trimmed,
+          flags: [fallbackCheck.flag || 'Emergency symptom keyword detected'],
+          autoTriggered: true,
+        });
         setMessages(p => {
           const filtered = p.filter(m => !m.isLiveStreaming);
           const nextEmergencyMsgs = [...filtered, {

@@ -31,6 +31,7 @@ export function isJwtExpiredOrMalformed(jwtToken, skewMs = 5000) {
 authApi.interceptors.request.use((config) => {
   const isPublicAuth = config.url?.includes('/auth/login') ||
                        config.url?.includes('/auth/register') ||
+                       config.url?.includes('/auth/google') ||
                        config.url?.includes('/auth/check-username') ||
                        config.url?.includes('/auth/otp') ||
                        config.url?.includes('/auth/captcha') ||
@@ -154,6 +155,19 @@ export const verifyOtp = async (target, otp, purpose = 'register') => {
 
 export const fetchCaptcha = async () => {
   const res = await authApi.get('/auth/captcha');
+  return res.data;
+};
+
+export const fetchGoogleAuthConfig = async () => {
+  const res = await authApi.get('/auth/google/config');
+  return res.data;
+};
+
+export const loginWithGoogle = async (credential, village = '') => {
+  const res = await authApi.post('/auth/google', { credential, village });
+  if (res.data.refresh_token) {
+    localStorage.setItem('sanjeevani_refresh_token', res.data.refresh_token);
+  }
   return res.data;
 };
 

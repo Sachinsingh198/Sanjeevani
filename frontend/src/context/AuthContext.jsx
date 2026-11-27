@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import {
   loginUser,
   loginWithOtp as loginWithOtpApi,
+  loginWithGoogle as loginWithGoogleApi,
   registerUser,
   fetchCurrentUser,
   logoutUser,
@@ -102,6 +103,11 @@ export function AuthProvider({ children }) {
     return applyAuthenticatedSession(data, false);
   }, [applyAuthenticatedSession]);
 
+  const loginWithGoogle = useCallback(async (credential, village = '') => {
+    const data = await loginWithGoogleApi(credential, village);
+    return applyAuthenticatedSession(data, false);
+  }, [applyAuthenticatedSession]);
+
   const register = useCallback(async (registrationData, maybePhone, maybePassword, maybeVillage) => {
     // Support either single object { name, phone, password, username, email, village } or legacy args
     let payload = registrationData;
@@ -158,6 +164,7 @@ export function AuthProvider({ children }) {
     loading,
     login,
     loginWithOtp,
+    loginWithGoogle,
     register,
     updateUser,
     logout,

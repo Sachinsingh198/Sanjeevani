@@ -123,6 +123,11 @@ class LoginWithOtpRequest(BaseModel):
     captcha_answer: Optional[str] = None
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., min_length=10, description="Google Identity Services ID token JWT")
+    village: Optional[str] = ""
+
+
 class ResetPasswordWithOtpRequest(BaseModel):
     target: str = Field(..., description="Email address or 10-digit mobile number")
     otp: str = Field(..., min_length=6, max_length=6, description="6-digit OTP received")

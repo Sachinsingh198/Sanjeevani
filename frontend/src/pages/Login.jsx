@@ -16,6 +16,7 @@ import Button from '../design-system/primitives/Button';
 import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
 import CaptchaWidget from '../components/CaptchaWidget';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import {
   Dialog,
   DialogContent,
@@ -671,6 +672,18 @@ export default function Login() {
               )}
             </div>
           )}
+
+          <div className="space-y-4">
+            <div className="relative flex items-center justify-center">
+              <div className="border-t border-border-subtle w-full" />
+              <span className="bg-surface px-3 text-[11px] font-bold uppercase tracking-wider text-muted whitespace-nowrap">
+                {l('अथवा तुरंत प्रवेश करें', 'OR CONTINUE WITH')}
+              </span>
+              <div className="border-t border-border-subtle w-full" />
+            </div>
+
+            <GoogleSignInButton mode="login" />
+          </div>
 
           <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
             <span className="text-secondary">

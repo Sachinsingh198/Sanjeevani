@@ -119,6 +119,16 @@ class Settings(BaseSettings):
     EMERGENCY_BLOCK_REAL_108: bool = True
     EMERGENCY_DEMO_PHONE: str = "8191980879"
 
+    # Continue with Google (OAuth 2.0 Web Client ID from Google Cloud Console)
+    GOOGLE_CLIENT_ID: Optional[str] = None
+
+    # Optional Automated Server-Side Voice Call Bridges (Zero Twilio)
+    EMERGENCY_CALL_WEBHOOK_URL: Optional[str] = None  # Free Android MacroDroid / Tasker / n8n HTTP trigger
+    CALLMEBOT_TELEGRAM_USER: Optional[str] = None     # Free automated Telegram voice call handle (@username)
+    PLIVO_AUTH_ID: Optional[str] = None               # Optional Plivo Voice API (non-Twilio PSTN voice)
+    PLIVO_AUTH_TOKEN: Optional[str] = None
+    PLIVO_FROM_NUMBER: Optional[str] = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

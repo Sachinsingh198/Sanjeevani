@@ -15,6 +15,7 @@ import Button from '../design-system/primitives/Button';
 import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
 import CaptchaWidget from '../components/CaptchaWidget';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import { pageTransition } from '../design-system/motion';
 
 export default function Register() {
@@ -338,6 +339,15 @@ export default function Register() {
         {/* ── STEP 1: ROLE & NAME ── */}
         {currentStep === 1 && (
           <form onSubmit={handleNextStep} className="space-y-5">
+            <GoogleSignInButton mode="signup" />
+
+            <div className="relative flex items-center justify-center">
+              <div className="border-t border-border-subtle w-full" />
+              <span className="bg-surface px-3 text-[11px] font-bold uppercase tracking-wider text-muted whitespace-nowrap">
+                {l('अथवा विवरण भरें', 'OR SIGN UP MANUALLY')}
+              </span>
+              <div className="border-t border-border-subtle w-full" />
+            </div>
             <div className="space-y-2">
               <label className="text-xs sm:text-sm font-semibold text-primary block">
                 {l('खाता प्रकार (Account Type)', 'Account Portal Type')}

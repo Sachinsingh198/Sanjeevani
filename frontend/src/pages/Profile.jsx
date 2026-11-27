@@ -376,7 +376,10 @@ export default function Profile() {
                 </span>
               </div>
               <p className="text-xs text-secondary mt-0.5">
-                {profileForm.village || 'Chamoli'}, {profileForm.district || 'Chamoli'} • {profileForm.phone}
+                {profileForm.village || 'Chamoli'}, {profileForm.district || 'Chamoli'} •{' '}
+                {String(profileForm.phone || '').startsWith('g_')
+                  ? l('Google से जुड़ा खाता', 'Linked via Google')
+                  : profileForm.phone}
               </p>
             </div>
           </div>
@@ -437,7 +440,11 @@ export default function Profile() {
               />
               <Input
                 label={l('मोबाइल नंबर', 'Phone Number')}
-                value={profileForm.phone}
+                value={
+                  String(profileForm.phone || '').startsWith('g_')
+                    ? l('Google से लिंक (फ़ोन नहीं)', 'Linked via Google')
+                    : profileForm.phone
+                }
                 disabled
                 leftIcon={Phone}
               />

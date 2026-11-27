@@ -17,6 +17,7 @@ from app.schemas.auth_schemas import ActivityLogResponse, ClientActivityRequest
 from app.core.auth import get_current_user, get_optional_current_user, require_role
 from app.core.alerts_service import record_emergency_alert
 from app.core.notification_service import send_emergency_dispatch_alerts
+from app.core.emergency_call_service import has_automated_call_provider, trigger_automated_emergency_calls
 from app.db import get_db_connection, activity_logs_table, rows_to_dicts
 from app.core.activity_logger import log_activity
 
@@ -263,7 +264,8 @@ async def get_emergency_call_config():
         "emergency_number": active_phone,
         "formatted_number": f"+91 {demo_digits}" if block_108 else "108",
         "tel_uri": tel_uri,
-        "free_call_note": "Uses device tel:/WhatsApp dialer + free alert notifications (zero paid gateway).",
+        "has_automated_caller": has_automated_call_provider(),
+        "free_call_note": "Supports automated Webhook/CallMeBot/Plivo voice bridge + free alerts & device dialer.",
     }
 
 
@@ -352,6 +354,14 @@ async def dispatch_free_emergency_sos(
         recipient_email=(user.get("email") if user else "") or "",
     )
 
+    automation_res = trigger_automated_emergency_calls(
+        patient_name=patient_label,
+        primary_phone=primary_digits,
+        family_contacts=resolved_family,
+        reason=req.reason or "Emergency SOS triggered",
+        location_text=loc_text,
+    )
+
     return {
         "success": True,
         "alert_id": alert_id,
@@ -363,4 +373,5 @@ async def dispatch_free_emergency_sos(
         },
         "family_contacts": resolved_family,
         "free_notification_channels": notif_res.get("channels", []),
+        "automated_call": automation_res,
     }
