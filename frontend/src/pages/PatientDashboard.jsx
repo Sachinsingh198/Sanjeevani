@@ -506,7 +506,7 @@ export default function PatientDashboard() {
 
           {/* Dedicated Entry for Independent Sanjeevani AI Care Agent */}
           <Link
-            to="/care-agent"
+            to="/ai-care"
             className="p-4 rounded-2xl bg-forest-subtle border border-forest/20 hover:border-forest/45 transition-all flex items-center justify-between gap-4"
           >
             <div className="flex items-center gap-3.5 min-w-0">

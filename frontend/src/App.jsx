@@ -184,6 +184,7 @@ function AppContent() {
               } />
 
               {/* ── Sanjeevani AI Care Agent (Isolated Agentic Module) ── */}
+              <Route path="/ai-care" element={<AICareAgent />} />
               <Route path="/care-agent" element={<AICareAgent />} />
               <Route path="/mitra/care-agent" element={<AICareAgent />} />
 

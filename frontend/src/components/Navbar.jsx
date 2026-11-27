@@ -59,7 +59,7 @@ export default function Navbar() {
     ? [
         { to: '/mitra', label: l('मेरा स्वास्थ्य', 'My Health'), icon: Home },
         { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Consult'), icon: MessageSquare },
-        { to: '/care-agent', label: l('केयर एजेंट', 'Care Agent'), icon: ClipboardCheck },
+        { to: '/ai-care', label: l('AI केयर', 'AI Care'), icon: ClipboardCheck },
         { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
         { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
         { to: '/mitra/saathi', label: l('साथी', 'Saathi'), icon: Heart },
@@ -67,7 +67,7 @@ export default function Navbar() {
     : [
         { to: '/', label: l('मुख्य पृष्ठ', 'Home'), icon: Home },
         { to: '/mitra/chat', label: l('डॉ. संजीवनी', 'Consult AI'), icon: MessageSquare },
-        { to: '/care-agent', label: l('केयर एजेंट', 'Care Agent'), icon: ClipboardCheck },
+        { to: '/ai-care', label: l('AI केयर', 'AI Care'), icon: ClipboardCheck },
         { to: '/mitra/screen', label: l('जांच', 'Screening'), icon: Eye },
         { to: '/mitra/wellness', label: l('वेलनेस', 'Wellness'), icon: Sparkles },
         { to: '/about', label: l('परिचय व सुरक्षा', 'About & Safety'), icon: Info },

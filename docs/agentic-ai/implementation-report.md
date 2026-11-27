@@ -1,100 +1,83 @@
-# Sanjeevani AI Care Agent — Implementation & Validation Report
+# Sanjeevani AI Care — Implementation & Validation Report
 
-**Date:** 2026-11-26  
-**Scope:** Independent Agentic AI Module (**Sanjeevani AI Care Agent**) added alongside the existing Sanjeevani 2.0 application.
-
----
-
-## 1. Files Created
-
-### Backend (`d:\Sanjeevani\backend\app\care_agent\`)
-| File | Purpose |
-|---|---|
-| `backend/app/care_agent/__init__.py` | Isolated module namespace marker |
-| `backend/app/care_agent/schemas.py` | Pydantic models for goal requests, plan stages, task statuses (`pending`, `approved`, `in_progress`, `completed`, `failed`, `cancelled`), action confirmation, and reminders |
-| `backend/app/care_agent/knowledge_corpus.json` | Curated public-health educational entries citing WHO, NHS, MedlinePlus, and MoHFW India resources |
-| `backend/app/care_agent/safety.py` | Deterministic red-flag emergency override (`108` / `112` / `104` / `14416`), non-diagnostic/non-prescribing checks, and tool call safety validation |
-| `backend/app/care_agent/llm.py` | Read-only adapter reading `app.config.settings` for optional goal classification with deterministic offline fallback |
-| `backend/app/care_agent/storage.py` | Isolated SQLite WAL-mode persistence (`backend/care_agent.db`) storing plans, tasks, reminders, and activity audit logs |
-| `backend/app/care_agent/tools.py` | 5 bounded verified tools (`health_knowledge_retrieval`, `care_task_planner`, `task_management`, `reminder_preparation`, `wellness_recommendation`) |
-| `backend/app/care_agent/workflow.py` | Independent LangGraph `StateGraph` (`understand_goal` -> `safety_check` -> `emergency_halt` \| `gather_context` -> `generate_plan`) |
-| `backend/app/care_agent/service.py` | Lifecycle service orchestrating plan generation, explicit human approval, sequential tool execution, failure handling, and audit logging |
-| `backend/app/care_agent/routes.py` | FastAPI endpoints mounted at `/care-agent/*` (`health`, `demo-scenarios`, `plan`, `plans/{id}/execute`, `tasks/{id}/action`, `tasks/{id}`, `reminders`, `state`) |
-| `backend/tests/test_care_agent.py` | 8 automated pytest unit and API integration tests for Care Agent |
-
-### Frontend (`d:\Sanjeevani\frontend\src\`)
-| File | Purpose |
-|---|---|
-| `frontend/src/api/careAgentClient.js` | Isolated HTTP client (`/care-agent/*`), session helper, `.ics` calendar export, and clearly labeled local Demo Simulation fallback |
-| `frontend/src/components/agent/AgentStatus.jsx` | 6-stage agent workflow stepper + live status & Demo Mode / LangGraph badge |
-| `frontend/src/components/agent/AgentPlan.jsx` | Structured plan panel displaying goal category, context privacy scope, safety notices, matched tools, and step overview |
-| `frontend/src/components/agent/AgentApprovalPanel.jsx` | Human-in-the-loop review & confirmation panel (select/skip tasks, edit reminder date/time, optional failure-demo checkbox) |
-| `frontend/src/components/agent/AgentTaskList.jsx` | Task progress bar, live status pills, retry/cancel/complete controls, expandable tool outputs (articles, checklists, Wellness links, `.ics` download) |
-| `frontend/src/components/agent/AgentActivityLog.jsx` | Transparent chronological audit log (concise stage decisions & tool results; zero raw chain-of-thought) |
-| `frontend/src/pages/AICareAgent.jsx` | Dedicated Sanjeevani AI Care Agent workspace with optional browser speech dictation, 5 presentation scenarios, and urgent 108 alert banner |
-
-### Documentation (`d:\Sanjeevani\docs\agentic-ai\`)
-- `docs/agentic-ai/implementation-plan.md`
-- `docs/agentic-ai/architecture.md`
-- `docs/agentic-ai/demo-guide.md`
-- `docs/agentic-ai/implementation-report.md`
+**Date:** 2026-11-27  
+**Module:** **Sanjeevani AI Care** — Multimodal Agentic AI Command Center (`/ai-care`, aliases `/care-agent`, `/mitra/care-agent`)  
+**LLM Isolation Architecture:** Exclusively powered by **OpenRouter** (`https://openrouter.ai/api/v1`) with Fernet server-side API key encryption and zero fallback or coupling to existing clinical chatbot LLM keys (`GROQ_API_KEY`, `GEMINI_API_KEY`, `SARVAM_API_KEY`).
 
 ---
 
-## 2. Existing Files Modified (Strictly Minimal & Additive)
+## 1. Complete Inventory of Created & Modified Files
 
-| Existing File | Modification Made | Reason for Modification |
+### New Files Created
+| File | Role |
+|---|---|
+| `backend/app/care_agent/openrouter_service.py` | Isolated OpenRouter configuration manager, Fernet API key encryption/masking, connection test (`/auth/key` + `/models`), model capability registry (`vision`, `tools`, `structured_output`, `audio`), and capability-aware completion calls with HTTP 401/403/429 error handling. |
+| `backend/app/care_agent/document_intelligence.py` | Real Medical Document Intelligence pipeline: PDF/JPG/JPEG/PNG validation (extension, magic bytes, 10 MB limit), `pypdf` native text extraction, `pypdfium2` page rendering & thumbnails, `rapidocr_onnxruntime` local OCR with low-confidence line flagging, OpenRouter structured extraction + source provenance verification, uncertainty detection, and Demo A generator. |
+| `backend/tests/test_ai_care_openrouter.py` | Automated suite verifying OpenRouter AST/token isolation, encrypted key lifecycle & 200/401/403/429 handling, capability fallbacks, PDF/PNG OCR extraction & provenance flagging, Voice-to-Action gating, Care Coordinator deterministic evaluation, and core `/health` integrity. |
+| `frontend/src/api/aiCareClient.js` | Isolated `/ai-care/*` HTTP client with Bearer JWT attachment, OpenRouter config APIs, Document upload/review/task-creation APIs, Voice audio/planning APIs, Care Coordinator APIs, and `.md` summary / `.ics` calendar export utilities. |
+| `frontend/src/components/ai_care/OpenRouterConfigPanel.jsx` | Interactive OpenRouter key setup, masked key update/removal, connection tester, curated + custom model selector, live capability badges (`Vision`, `Tools`, `Structured JSON`, `Audio`), and encryption disclosure. |
+| `frontend/src/components/ai_care/DocumentIntelligenceWorkspace.jsx` | Dual-panel Document Intelligence workspace: Left page viewer/thumbnails/prev-next/zoom/raw OCR inspector; Right animated pipeline trace, document category, editable fields, provenance page links, uncertainty confirmations, Facts vs. Simple Explanation split, checklist & `.md` export, and Demo A controls. |
+| `frontend/src/components/ai_care/VoiceToActionWorkspace.jsx` | Multimodal Voice-to-Action workspace: Web Audio `<canvas>` frequency visualizer, browser SpeechRecognition (`hi-IN`/`en-IN`), audio file upload with model audio capability checks, editable Hindi/English/Hinglish transcript, multi-goal decomposition cards, clarifications, human approval gate, and Demo B scenarios. |
+| `frontend/src/components/ai_care/CareCoordinatorWorkspace.jsx` | Persistent Care Coordinator board: deterministic evaluation metrics (`0 LLM calls`), overdue badges, dependency lock checks, next-action recommendation card, task controls (approve/execute/retry/complete/cancel), validated in-app pending reminders + `.ics` export, feedback-based adaptation, and Demo C loader. |
+| `docs/agentic-ai/safety-design.md` | Clinical non-diagnostic/non-prescribing safety specification, red-flag emergency override rules, approval gates, and OpenRouter key security controls. |
+
+### Upgraded AI Care Module & Documentation Files
+- `backend/app/care_agent/llm.py` — Removed all imports of `app.config.settings` / Groq / Gemini / Sarvam; rewired exclusively to `OpenRouterService`.
+- `backend/app/care_agent/storage.py` — Extended isolated `care_agent.db` with `ai_care_openrouter_config` and `ai_care_documents` tables plus additive columns on `agent_tasks` (`source`, `priority`, `due_at`, `dependencies_json`, `approval_status`, `tool_execution_status`, `completed_at`).
+- `backend/app/care_agent/schemas.py` — Added OpenRouter, Document Intelligence, Voice-to-Action, and Care Coordinator Pydantic contracts while keeping legacy schemas compatible.
+- `backend/app/care_agent/safety.py` — Expanded `ALLOWED_CARE_TOOLS` validation and medical safety boundary rules across document/voice/coordinator tools.
+- `backend/app/care_agent/tools.py` — Added `document_retrieval`, `document_summarization`, `checklist_generation`, `task_creation`, `task_update`, `wellness_activity_lookup`, and `summary_generation` with unique `step_key` / `depends_on_keys` resolution.
+- `backend/app/care_agent/workflow.py` — Upgraded isolated LangGraph `StateGraph` with multi-goal decomposition, document-context checks, clarification questions, and OpenRouter-only goal assistance.
+- `backend/app/care_agent/service.py` — Added OpenRouter config/test orchestration, Document Intelligence pipeline, Voice-to-Action audio/planning gating, deterministic Care Coordinator evaluation, Demo A/B/C scenarios, and unified Command Center overview snapshot.
+- `backend/app/care_agent/routes.py` — Mounted `/ai-care/*` Command Center FastAPI router alongside backward-compatible `/care-agent/*` router.
+- `frontend/src/pages/AICareAgent.jsx` — Transformed into the 4-tab **Sanjeevani AI Care Command Center** (`AI Care Home`, `Document Intelligence`, `Voice-to-Action`, `Care Coordinator`).
+- `docs/agentic-ai/implementation-plan.md`, `architecture.md`, `demo-guide.md`, `implementation-report.md` — Updated for the full multimodal architecture and OpenRouter separation.
+
+### Existing Application Files Modified (Minimal Additive Changes Only)
+| Existing File | Additive Modification | Reason |
 |---|---|---|
-| `backend/app/main.py` | Added import `from app.care_agent import routes as care_agent_routes` and `app.include_router(care_agent_routes.router)` | Expose `/care-agent/*` API endpoints without altering existing routers, lifespan, rate limiter, or DB startup |
-| `frontend/src/App.jsx` | Added `React.lazy(() => import('./pages/AICareAgent'))` and `<Route path="/care-agent" ...>` + `<Route path="/mitra/care-agent" ...>` | Register the dedicated AI Care Agent UI routes while leaving every existing route untouched |
-| `frontend/src/components/Navbar.jsx` | Added 1 link (`Care Agent` -> `/care-agent`) in citizen/guest links and adjusted desktop nav padding (`px-2.5`) / `2xl:inline` Display label | Provide a clear entry point to the new feature without redesigning navigation or clipping `1280px` desktop header width |
-| `frontend/src/pages/PatientDashboard.jsx` | Added 1 launch card linking to `/care-agent` inside the Citizen Health Workspace launchpad | Make Care Agent easily discoverable from the patient portal alongside existing care cards |
+| `backend/app/main.py` | Added 1 line: `app.include_router(care_agent_routes.ai_care_router)` | Expose `/ai-care/*` Command Center API endpoints without altering any existing router or lifespan logic. |
+| `backend/.gitignore` | Added `care_agent.db*` and `.ai_care_secret.key` | Ensure isolated SQLite database and Fernet key file can never be accidentally committed to Git. |
+| `frontend/src/App.jsx` | Added 1 route `<Route path="/ai-care" element={<AICareAgent />} />` while retaining `/care-agent` & `/mitra/care-agent` | Serve Command Center on canonical `/ai-care` URL cleanly. |
+| `frontend/src/components/Navbar.jsx` | Updated citizen/guest Care link path to `/ai-care` (`AI Care`) | Link directly to the new AI Care Command Center without redesigning navbar layout. |
+| `frontend/src/pages/PatientDashboard.jsx` | Updated Care Agent card link `to="/ai-care"` | Point dashboard entry to `/ai-care`. |
 
-**Existing Chatbot & Clinical Core Status:**  
-`Chat.jsx`, `api/client.js`, `LiveVoiceRoom.jsx`, `VoiceProviderSwitcher.jsx`, `Screening.jsx`, `WellnessStudio.jsx`, `backend/app/api/chat.py`, `backend/app/agents/graph.py`, `backend/app/agents/nodes/*`, `backend/app/core/triage_engine.py`, `backend/app/db/schema.py`, and `backend/app/core/auth.py` were **not modified**.
+**Protected Existing Chatbot & Core Clinical Files (Untouched):**
+`frontend/src/pages/Chat.jsx`, `frontend/src/api/client.js`, `frontend/src/components/LiveVoiceRoom.jsx`, `frontend/src/pages/Screening.jsx`, `frontend/src/pages/WellnessStudio.jsx`, `backend/app/api/chat.py`, `backend/app/api/voice.py`, `backend/app/agents/*`, `backend/app/core/triage_engine.py`, `backend/app/config.py`, `backend/app/db/schema.py`.
+
+---
+
+## 2. Dependencies Added
+- Installed `pypdf==7.2.0` and `pypdfium2==5.15.2` inside `backend/.venv` (with zero conflict against `numpy==2.5.3` or existing packages) to support PDF text extraction, per-page raster thumbnails, and OCR fallback on scanned PDFs via already-installed `rapidocr_onnxruntime==1.4.4`.
 
 ---
 
 ## 3. Build, Lint & Automated Verification Results
 
-### Frontend Build & Lint (Post Final Edit)
-- **`npm run build` (`vite build`)**: **Passed (`exit 0`)** — `2861 modules transformed`, generated `dist/assets/AICareAgent-CeFJLCYy.js` (`75.70 kB`, gzip `21.48 kB`).
-- **`npm run lint` (`eslint .`)**: **Passed (`exit 0`, `0 errors`)** — `6` pre-existing warnings (`react-refresh/only-export-components` in `components/ui/*` and `WellnessStudio.jsx:1070`).
-
-### Backend Tests (`pytest` via `backend\.venv\Scripts\python.exe`)
-- **`tests/test_care_agent.py`**: **8 passed / 8 total**
-  - Goal planning pauses at `waiting_for_approval` with zero premature tool calls.
-  - Explicit approval executes all 5 steps and creates validated `in_app_pending_reminder`.
-  - Tool failure simulation sets `failed` + `requires_attention`, followed by clean recovery via `retry`.
-  - Task cancellation & manual completion update plan completion cleanly.
-  - Emergency safety gate halts routine planning (`emergency_alert`) and surfaces `108` helplines.
-  - Invalid calendar reminder dates (`2026-02-30`) fail validation honestly; unsafe medication-dose reminder titles are blocked by safety validator.
-  - Unindexed knowledge queries refuse to fabricate sources; Wellness recommendations exclude condition conflicts (`severe asthma`, `ear infection`).
-  - FastAPI `/care-agent/*` endpoints and existing `/health` return `200 OK` (`400` on invalid reminder date).
-- **Existing Triage & Safety Suites Run:**
-  - `tests/test_clinical_triage.py`: **11 passed / 11 total**.
-  - `tests/test_safety_graph.py`: **10 passed / 10 total**.
-  - `tests/test_agent_workflow.py`: **3 passed, 1 failed (`test_workflow_green_tier_routine`)**. Verification showed `test_workflow_green_tier_routine` invokes live Groq (`Active LLM: groq`) for the untouched existing chatbot and asserts ASCII substrings (`["tulsi", "vasa", ...]`) against live model response formatting (unrelated to Care Agent, left untouched per strict chatbot preservation policy).
-
-### Browser E2E, Accessibility (`@axe-core/playwright`) & Regression Suites
-1. **Care Agent + Chatbot Isolation Script (`verify-care-agent.mjs`)** — **Passed (`exit 0`)**:
-   - Verified `/mitra` -> Navbar link -> `/care-agent` workflow: Goal input -> `Plan Health Goal` -> Approval Panel -> Tool Failure Test (`Requires attention`) -> `Retry Task` -> `Workflow completed`.
-   - Verified Safety Guardrail Test (`chest pain`) triggers `108` urgent guidance alert (`hasEmergency108: true`).
-   - Verified existing chatbot (`/mitra/chat`) sends messages cleanly (`chatIntact: true`, mocked `/chat/message/stream`).
-   - Verified responsive mobile `360x740` (`mobOverflow: false`, `pageErrors: []`).
-   - `@axe-core/playwright`: `0` critical/serious violations across Plan/Approval (`planAxeCount: 0`), Completed (`completedAxeCount: 0`), Emergency Gate (`emergencyAxeCount: 0`), and `360x740` Mobile (`mobAxeCount: 0`).
-2. **Full Platform Regression (`verify-redesign.mjs`, post final edit)** — **Passed (`exit 0`)**:
-   - `SUMMARY: {"totalChecks":104,"pageErrors":0,"overflowIssues":0,"brokenImages":0,"criticalAxe":0,"seriousAxe":0}`
-   - `INTERACTIVE: {"hinglishValueStored":"hinglish","englishValueStored":"en","loginQuickFillValue":"patient"}`
-3. **Phase 5 Clinical & Performance Audit (`run-phase5-verification.mjs`, post final edit)** — **Passed (`exit 0`)**:
-   - Login attributes & Axe (`0` critical/serious across light/dark/high-contrast), Clinical Chat `aria-live="polite"`, Eye Biomarker Screening reticle, SOS `108` link, Offline/Online events, `hi`/`en`/`hinglish` rendering, `61 fps` measured under simulated 4x CPU slowdown + Slow 3G (`Initial DOM load: 15525ms`).
+- **Frontend ESLint (`npm run lint`)**: **Passed (`exit 0`)** — `0` errors (`7` pre-existing warnings in `LiveVoiceRoom.jsx:364`, `components/ui/*`, `WellnessStudio.jsx:1070`; zero warnings in any AI Care file).
+- **Frontend Production Build (`vite build`)**: **Passed (`exit 0`)** — `2871 modules transformed`, built in `5.99s` (`AICareAgent-BotZXazo.js` generated cleanly alongside existing chunks).
+- **Backend Automated Pytest (`43 passed, 4 warnings in 65.93s`)** across:
+  - `tests/test_ai_care_openrouter.py` (AST/token isolation proof, Fernet encryption/masking, 200/401/403/429 connection tests, model capability fallbacks & audio capability checks, PDF & PNG validation/OCR/provenance/tasks, Voice-to-Action OpenRouter gating, Care Coordinator deterministic evaluation & Demo A/C)
+  - `tests/test_care_agent.py` (8 existing Care Agent compatibility tests)
+  - `tests/test_clinical_triage.py` (11 tests)
+  - `tests/test_safety_graph.py` (11 tests)
+  - `tests/test_captcha_and_emergency.py` (3 tests)
+  - `tests/test_google_auth_and_auto_emergency.py` (5 tests)
+  *(Note: External OpenRouter HTTP API calls were mocked via `unittest.mock.patch` inside `test_ai_care_openrouter.py` for offline deterministic verification.)*
+- **Live Chrome Playwright E2E Verification (`6/6 checks passed`, `exit 0`)** against `http://localhost:5173` and `http://127.0.0.1:8000`:
+  1. `/ai-care` Command Center Home & Independent OpenRouter panel rendered cleanly.
+  2. Document Intelligence Demo A dual-panel preview, uncertainty flags, confirmation & task creation worked end-to-end.
+  3. Care Coordinator Demo C backlog, `OVERDUE` & `Blocked by dependency` detection, and deterministic `Evaluate Task States` (`0 LLM calls`) verified.
+  4. Voice-to-Action Demo B multi-goal decomposition, approval panel & verified workflow completion passed.
+  5. Responsive mobile layout (`375x812`) rendered with zero horizontal overflow (`scrollWidth <= clientWidth + 4`).
+  6. Existing clinical chatbot route (`/mitra/chat`) remained fully operational with zero uncaught page errors.
 
 ---
 
-## 4. Known Limitations & Honest Disclosure of Simulated Capabilities
+## 4. Real vs. Simulated Capabilities & Honest Limitations
 
-1. **Reminders Delivery Scope:** The current Sanjeevani platform has no outbound patient SMS/push scheduler service. Therefore, `reminder_preparation` validates date/time strictly (`YYYY-MM-DD HH:MM`), stores records in SQLite (`care_agent.db`), labels every reminder as **`in_app_pending_reminder`**, clearly states no SMS/WhatsApp/push notification was sent, and offers real client-side `.ics` calendar file download.
-2. **Health Knowledge Corpus Scope:** Tool 1 (`health_knowledge_retrieval`) queries a curated local `knowledge_corpus.json` (WHO, NHS, MedlinePlus, MoHFW entries) rather than performing live web scraping; unindexed queries report honestly that no verified local source matched.
-3. **Offline / Presentation Demo Mode:** When FastAPI (`/care-agent/health`) is unreachable (or toggled on explicitly via **Preview Offline Demo Mode**), `careAgentClient.js` executes deterministic local simulation in browser storage (`sanjeevani_care_agent_v1_*`), displaying a prominent `DEMO MODE • Deterministic Simulation` banner and `Simulated Demo` badges so simulated runs are clearly distinguished from live backend execution.
-4. **Test Environment Note:** Playwright E2E tests (`verify-care-agent.mjs`, `verify-redesign.mjs`, `run-phase5-verification.mjs`) ran against the Vite production bundle (`dist/`) with mocked `/auth/me`, `/chat/message/stream`, and offline-simulated Care Agent state, while backend unit + FastAPI HTTP integration tests (`test_care_agent.py`) exercised the real Python LangGraph graph, SQLite store, and FastAPI endpoints directly.
-5. **Pre-existing Test Note:** `tests/test_agent_workflow.py::test_workflow_green_tier_routine` fails intermittently depending on live Groq formatting vs its hardcoded ASCII term list in the untouched clinical chatbot test suite and was left untouched so no existing chatbot behavior or test assertions were modified.
+- **Real Implemented Functionality**: PDF/JPG/JPEG/PNG validation, local offline OCR (`RapidOCR`), native PDF text & page image rasterization (`pypdf` + `pypdfium2`), Fernet-encrypted OpenRouter API key storage, OpenRouter model selection & capability degradation, deterministic healthcare red-flag interruption, persistent LangGraph planning + task dependency/overdue state evaluator in WAL SQLite (`care_agent.db`), `.md` document summary export, `.ics` calendar download, and live Web Audio waveform capture + browser SpeechRecognition.
+- **Honestly Scoped / Simulated Parts**:
+  - **OpenRouter Network Dependency**: Live AI classification, structured extraction, voice audio file transcription (on audio-capable models like `google/gemini-2.0-flash-001`), and Voice-to-Action / Feedback adaptation require the user's own valid OpenRouter key. When absent, non-demo AI actions pause cleanly with configuration prompts rather than silently using Groq/Gemini/Sarvam.
+  - **Reminders**: Stored strictly as **`in_app_pending_reminder`** with downloadable `.ics` calendar events; zero outbound SMS, WhatsApp, email, or OS notifications are fabricated.
+  - **Demo A / B / C Scenarios**: Explicitly badged `DEMO MODE` / `Synthetic Sample` synthetic workflows for reliable live presentations.

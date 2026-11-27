@@ -1,65 +1,69 @@
-# Sanjeevani AI Care Agent — Architecture Specification
+# Sanjeevani AI Care — Multimodal Command Center Architecture
 
-## 1. Design Philosophy & Module Isolation
-**Sanjeevani AI Care Agent** is an independent, bounded, goal-oriented health-organization workflow engine added alongside the existing Dr. Sanjeevani clinical triage chatbot.
-
-- **Zero Chatbot Interference:** All agent logic lives in dedicated backend (`backend/app/care_agent/`) and frontend (`frontend/src/pages/AICareAgent.jsx`, `frontend/src/components/agent/`, `frontend/src/api/careAgentClient.js`) packages. None of `app/agents/graph.py`, `app/api/chat.py`, `frontend/src/pages/Chat.jsx`, or `frontend/src/api/client.js` are imported or altered.
-- **Dedicated Persistent Store:** Persists workflows, task statuses, in-app pending reminders, and audit logs in isolated WAL-mode SQLite (`backend/care_agent.db`) rather than modifying `app/db/schema.py` or `sessions.db`.
-- **Non-Diagnostic Scope:** Strictly focused on visit preparation, sleep hygiene planning, wellness activity matching, general public-health knowledge retrieval, and approved in-app task/reminder tracking.
+**Route:** `/ai-care` (backward-compatible aliases `/care-agent`, `/mitra/care-agent`)  
+**API Prefix:** `/ai-care/*` (legacy `/care-agent/*` preserved cleanly)  
+**Dedicated LLM Provider:** OpenRouter (`https://openrouter.ai/api/v1`) — strictly independent from clinical chatbot APIs  
+**Isolated Persistence:** `backend/care_agent.db` (WAL-mode SQLite, override via `CARE_AGENT_DB_PATH`)
 
 ---
 
-## 2. Backend Workflow (`LangGraph StateGraph` + Controlled Execution)
+## 1. End-to-End Orchestration Workflow
 
 ```
-POST /care-agent/plan
+USER INPUT (Document PDF/Image | Voice Mic/Audio/Text | Coordinator Feedback)
    │
    ▼
-[understand_goal_node] ──► Classifies domain (appointment_prep, sleep, symptom_steps,
-   │                       wellness_routine, task_organization) + optional LLM assist
-   ▼
-[safety_check_node] ─────► Deterministic red-flag & medical-boundary check
-   │
-   ├── emergency_halt=True ──► [emergency_halt_node] ──► Immediate 108 / 112 / 104 / 14416 alert
-   │
-   └── emergency_halt=False ─► [gather_context_node] ──► [generate_plan_node]
-                                                                 │
-                                                                 ▼
-                                                  Persists plan in `waiting_for_approval`
-
-POST /care-agent/plans/{plan_id}/execute  (Requires explicit user confirmation)
+[1. File / Audio / Input Handler & Local Pre-Processing]
+   ├── Document: Magic-byte & 10MB validation -> pypdf text / pypdfium2 raster -> RapidOCR local lines
+   ├── Voice: Web Speech API + Web Audio canvas + Audio file check -> Editable multilingual transcript
+   └── Care Plan: Multi-goal request & session document context check
    │
    ▼
-Iterates approved tasks sequentially:
-   pending/approved ──► in_progress ──► execute_care_tool() ──► result integrity check
-                                                                      │
-                                                   ┌──────────────────┴──────────────────┐
-                                                   ▼                                     ▼
-                                              completed                               failed
-                                      (all done -> completed)               (plan -> requires_attention)
+[2. Deterministic Clinical Safety Gate (safety.py)] ── Red-flag symptoms? ──YES──► HALT PLANNING + 108 Urgent Care
+   │
+  SAFE
+   ▼
+[3. OpenRouter Exclusive Reasoning Layer (openrouter_service.py)]
+   ├── Checks encrypted API key & active model capabilities (vision, tools, structured_output, audio)
+   ├── If missing key (non-demo): pauses honestly with openrouter_config_required (NEVER uses Groq/Gemini/Sarvam)
+   └── Runs document extraction or multi-goal decomposition cleanly -> Source provenance cross-check
+   │
+   ▼
+[4. Explicit User Review & Approval Gate (`waiting_for_approval`)]
+   │  User verifies uncertainties, edits extracted fields/reminder times, approves selected steps
+   ▼
+[5. Controlled Tool Executor & Validator (tools.py)]
+   ├── document_retrieval / document_summarization
+   ├── checklist_generation / task_management / task_creation / task_update
+   ├── health_knowledge_retrieval (curated WHO / NHS / MedlinePlus / MoHFW local JSON)
+   ├── wellness_recommendation / wellness_activity_lookup (/mitra/wellness catalog)
+   ├── reminder_preparation (strict YYYY-MM-DD HH:MM -> in_app_pending_reminder + .ics)
+   └── summary_generation (.md export / structured brief)
+   │
+   ▼
+[6. Autonomous Care Coordinator & Transparent Activity Log]
+   Deterministic state evaluator (0 LLM calls) tracks pending/blocked/overdue tasks & next actions.
 ```
 
 ---
 
-## 3. Bounded Tool Catalog (`backend/app/care_agent/tools.py`)
+## 2. Isolated Storage Schema (`backend/care_agent.db`)
 
-| Tool | Purpose | Backing Source | Constraints & Validation |
-|---|---|---|---|
-| `health_knowledge_retrieval` | Retrieves educational public-health articles | Local `knowledge_corpus.json` (WHO, NHS, MedlinePlus, MoHFW) | Never fabricates URLs or diagnoses; returns explicit `ok: false` if unindexed. |
-| `care_task_planner` | Breaks goal into ordered non-diagnostic tasks | `care_task_planner` generator | Produces structured JSON steps marked `requires_approval: true`. |
-| `task_management` | Generates structured preparation checklists & tracks state | SQLite `care_agent.db` | Supports `pending`, `approved`, `in_progress`, `completed`, `failed`, `cancelled`. |
-| `reminder_preparation` | Validates & creates pending schedule items | SQLite `agent_reminders` + browser `.ics` | Strict `YYYY-MM-DD HH:MM` validation; honestly states `in_app_pending_reminder` (no fake SMS/push). |
-| `wellness_recommendation` | Surfaces curated Wellness Studio activities | Mirrors `WellnessStudio.jsx` & `poseDetection.js` | Excludes contraindicated exercises (e.g., severe asthma, dizziness, ear infection). |
-
----
-
-## 4. Safety & Privacy Controls (`backend/app/care_agent/safety.py`)
-1. **Urgent Triage Override:** Chest pain, severe shortness of breath, neurological deficits, heavy bleeding, and self-harm cues immediately bypass multi-step planning and display click-to-dial emergency helplines (`108`, `112`, `104`, `14416`).
-2. **Medical Practice Boundaries:** Explicitly rejects autonomous disease diagnosis, prescription generation, dosage changes, or advising patients to ignore doctors.
-3. **Human-in-the-Loop Gate:** No tool runs during planning. Users review steps, adjust dates/times, skip steps, or cancel tasks before clicking **Approve & Execute**.
-4. **Transparent Audit Trail:** `agent_activity_logs` records concise explanations of stage transitions, selected tools, outcomes, and errors without exposing private chain-of-thought.
+| Table | Purpose |
+|---|---|
+| `ai_care_openrouter_config` | Stores Fernet-encrypted OpenRouter API key, masked preview, selected model slug, model capability flags, and last connection test telemetry. |
+| `ai_care_documents` | Stores validated document metadata, per-page rendered preview URLs & raw OCR/PDF extracts, real processing stage timestamps, classification, editable extracted fields, provenance verification, uncertainties, and summaries. |
+| `agent_plans` | Multi-goal or document-derived workflow plans with safety metadata and stage progression. |
+| `agent_tasks` | Persistent task records (`task_id`, `source`, `priority`, `due_at`, `dependencies_json`, `approval_status`, `tool_execution_status`, `status`, `result_json`, `error`, `completed_at`). |
+| `agent_reminders` | Validated `in_app_pending_reminder` schedule rows (`remind_at_iso`, `delivery_mode`, `notes`). |
+| `agent_activity_logs` | Observable chronological trace of agent decisions, tool executions, and errors (zero chain-of-thought). |
 
 ---
 
-## 5. Offline & Presentation Demo Fallback
-When the FastAPI `/care-agent/health` probe is unreachable (or when **Preview Offline Demo Mode** is toggled), `careAgentClient.js` activates a deterministic client-side simulation stored under `localStorage` keys prefixed `sanjeevani_care_agent_v1_*`. The UI visibly renders a `DEMO MODE • Deterministic Simulation` banner and badges simulated outputs so simulated behavior is never mistaken for backend execution.
+## 3. Isolated API Endpoints (`/ai-care/*`)
+
+- **Overview & State:** `GET /ai-care/health`, `GET /ai-care/overview`, `DELETE /ai-care/state`
+- **OpenRouter Config:** `GET /ai-care/openrouter/config`, `PUT /ai-care/openrouter/config`, `DELETE /ai-care/openrouter/config`, `POST /ai-care/openrouter/test`, `GET /ai-care/openrouter/models`
+- **Medical Document Intelligence:** `POST /ai-care/documents/upload`, `POST /ai-care/documents/demo`, `GET /ai-care/documents`, `GET /ai-care/documents/{doc_id}`, `PATCH /ai-care/documents/{doc_id}`, `POST /ai-care/documents/{doc_id}/create-tasks`
+- **Voice-to-Action:** `GET /ai-care/voice/demo`, `POST /ai-care/voice/transcribe`, `POST /ai-care/voice/plan`
+- **Care Coordinator & Actions:** `POST /ai-care/plan`, `POST /ai-care/plans/{plan_id}/execute`, `POST /ai-care/tasks/{task_id}/action`, `PATCH /ai-care/tasks/{task_id}`, `POST /ai-care/reminders`, `GET /ai-care/coordinator/evaluate`, `POST /ai-care/coordinator/adapt`, `POST /ai-care/coordinator/demo`

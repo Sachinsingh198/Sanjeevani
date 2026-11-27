@@ -11,6 +11,10 @@ sessions.db
 sanjeevani.db
 sessions.db-shm
 sessions.db-wal
+care_agent.db
+care_agent.db-shm
+care_agent.db-wal
+.ai_care_secret.key
 
 # Virtual environments
 .venv

@@ -148,6 +148,7 @@ app.include_router(companion.router)
 app.include_router(asha.router)
 app.include_router(activity_api.router)
 app.include_router(care_agent_routes.router)
+app.include_router(care_agent_routes.ai_care_router)
 
 
 @app.get("/")

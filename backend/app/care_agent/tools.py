@@ -1,17 +1,20 @@
 """
-Bounded, Verified Tools for Sanjeevani AI Care Agent.
+Bounded, Verified Tools for Sanjeevani AI Care.
 
-Tools:
-1. health_knowledge_retrieval — Curated public health knowledge retrieval (WHO, NHS, MedlinePlus, MoHFW).
-2. care_task_planner — Structured non-diagnostic care preparation task generator.
-3. task_management — Structured deliverable organizer & persistent task updater.
-4. reminder_preparation — Strictly validated in-app pending reminder scheduler.
-5. wellness_recommendation — Read-only adapter surfacing existing Sanjeevani Wellness Studio practices.
+Strictly scoped, validated, observable, and permission-controlled tools:
+- health_knowledge_retrieval — Curated public-health knowledge retrieval (WHO, NHS, MedlinePlus, MoHFW)
+- care_task_planner — Multi-goal task & dependency decomposition
+- task_management / task_creation / checklist_generation — Structured deliverable organizer & persistent tasks
+- task_update — Validated task status/priority updates
+- reminder_preparation — Strictly validated in-app pending reminder scheduler (+ .ics export)
+- wellness_recommendation / wellness_activity_lookup — Read-only adapter to Wellness Studio practices
+- document_retrieval / document_summarization — Scoped lookup over user's session documents in care_agent.db
+- summary_generation — Grounded preparation brief generator (zero fabricated clinical claims)
 """
 import json
 import os
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.care_agent.safety import validate_tool_call_safety
@@ -19,8 +22,6 @@ from app.care_agent.storage import CareAgentStorage
 
 _CURATED_KB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "knowledge_corpus.json")
 
-# Accurate static mirror of practices already present in frontend/src/pages/WellnessStudio.jsx
-# and frontend/src/lib/poseDetection.js (read-only reference without touching WellnessStudio).
 EXISTING_WELLNESS_CATALOG: List[Dict[str, Any]] = [
     {
         "id": "relax-478",
@@ -118,10 +119,6 @@ def _load_knowledge_corpus() -> List[Dict[str, Any]]:
 
 
 def tool_health_knowledge_retrieval(query: str, category: Optional[str] = None) -> Dict[str, Any]:
-    """
-    Tool 1: Retrieves grounded educational articles strictly from curated local public-health KB.
-    Honestly reports if KB file is missing or no match passes relevance threshold.
-    """
     corpus = _load_knowledge_corpus()
     if not corpus:
         return {
@@ -175,25 +172,147 @@ def tool_health_knowledge_retrieval(query: str, category: Optional[str] = None) 
     }
 
 
+def tool_document_retrieval(storage: CareAgentStorage, session_id: str, doc_id: Optional[str] = None) -> Dict[str, Any]:
+    """Retrieves verified uploaded/analyzed documents strictly scoped to the user's current session."""
+    docs = storage.list_documents_for_session(session_id)
+    if doc_id:
+        docs = [d for d in docs if d["doc_id"] == doc_id]
+    if not docs:
+        return {
+            "ok": False,
+            "tool": "document_retrieval",
+            "documents": [],
+            "error": "No uploaded or analyzed medical document was found in this AI Care session. Upload a document in Document Intelligence first (or load Demo A).",
+        }
+    summaries = []
+    for d in docs[:3]:
+        summaries.append({
+            "doc_id": d["doc_id"],
+            "filename": d["filename"],
+            "document_type": d["document_type"],
+            "page_count": d["page_count"],
+            "extracted_fields_count": len(d.get("extracted_fields") or []),
+            "extracted_fields": (d.get("extracted_fields") or [])[:12],
+            "uncertainties": d.get("uncertainties") or [],
+            "summary": d.get("summary") or {},
+            "is_demo": d.get("is_demo", False),
+        })
+    return {
+        "ok": True,
+        "tool": "document_retrieval",
+        "document_count": len(summaries),
+        "documents": summaries,
+        "latest_document": summaries[0],
+        "simulated": bool(summaries[0].get("is_demo", False)),
+    }
+
+
+def tool_document_summarization(storage: CareAgentStorage, session_id: str, doc_id: Optional[str] = None) -> Dict[str, Any]:
+    ret = tool_document_retrieval(storage, session_id, doc_id=doc_id)
+    if not ret.get("ok"):
+        return {**ret, "tool": "document_summarization"}
+    doc = ret["latest_document"]
+    summary = doc.get("summary") or {}
+    return {
+        "ok": True,
+        "tool": "document_summarization",
+        "doc_id": doc["doc_id"],
+        "filename": doc["filename"],
+        "document_type": doc["document_type"],
+        "facts_verified": summary.get("facts_verified") or [],
+        "simple_explanation": summary.get("simple_explanation") or "Document processed; inspect extracted fields for verified values.",
+        "questions_for_doctor": summary.get("questions_for_doctor") or [],
+        "uncertainties": doc.get("uncertainties") or [],
+        "safety_notice": summary.get("safety_notice") or "Informational summary only; not a clinical diagnosis.",
+        "simulated": bool(doc.get("is_demo", False)),
+    }
+
+
 def tool_care_task_planner(
     goal: str,
     category: str,
     context: Optional[Dict[str, Any]] = None,
     preferred_reminder_date: Optional[str] = None,
     preferred_reminder_time: Optional[str] = None,
+    detected_goals: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """
-    Tool 2: Converts a user goal into a bounded, structured preparation/care plan.
-    Never creates autonomous medical diagnoses or prescriptions.
-    """
     ctx = context or {}
     clean_goal = (goal or "").strip()
     now_dt = datetime.now()
     default_date = preferred_reminder_date or (now_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+    has_doc = bool(ctx.get("has_uploaded_document"))
+    source = ctx.get("source") or "care_coordinator"
+
+    text_l = clean_goal.lower()
+    mentions_report = any(k in text_l for k in ("report", "document", "prescription", "lab", "pdf", "रिपोर्ट", "पर्चा"))
+    mentions_questions = any(k in text_l for k in ("question", "checklist", "prepare", "appointment", "doctor", "सवाल", "डॉक्टर"))
+    mentions_remind = any(k in text_l for k in ("remind", "evening", "morning", "tomorrow", "schedule", "याद", "रिमाइंडर"))
+
+    # Multi-goal orchestration when user combines goals (e.g., review report + prepare questions + remind tomorrow)
+    if (detected_goals and len(detected_goals) >= 2) or (mentions_report and (mentions_questions or mentions_remind)):
+        tasks = [
+            {
+                "step_key": "step_doc_review",
+                "title": "Retrieve & review verified document summary" if has_doc else "Check session for uploaded medical document",
+                "description": "Retrieve extracted facts, page references, and flagged uncertainties from your uploaded document.",
+                "tool_name": "document_retrieval",
+                "tool_args": {"doc_id": ctx.get("latest_doc_id")},
+                "requires_approval": True,
+                "source": source,
+                "priority": "high",
+                "depends_on_keys": [],
+            },
+            {
+                "step_key": "step_checklist",
+                "title": "Generate personalized doctor-visit question checklist",
+                "description": "Prepare plain-language clinician questions grounded in your verified document & symptom goals.",
+                "tool_name": "checklist_generation",
+                "tool_args": {
+                    "template": "document_appointment_questions" if has_doc else "symptom_summary",
+                    "goal": clean_goal,
+                    "doc_id": ctx.get("latest_doc_id"),
+                    "existing_conditions": ctx.get("conditions", []),
+                },
+                "requires_approval": True,
+                "source": source,
+                "priority": "high",
+                "depends_on_keys": ["step_doc_review"],
+            },
+            {
+                "step_key": "step_knowledge",
+                "title": "Retrieve WHO / MedlinePlus doctor visit preparation guide",
+                "description": "Fetch verified non-diagnostic clinic preparation & medication safety steps.",
+                "tool_name": "health_knowledge_retrieval",
+                "tool_args": {"query": f"doctor appointment prepare {clean_goal}", "category": "appointment_prep"},
+                "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
+            },
+            {
+                "step_key": "step_reminder",
+                "title": "Prepare evening follow-up & appointment review reminder",
+                "description": "Validate date/time and save an in-app pending reminder (+ downloadable calendar .ics).",
+                "tool_name": "reminder_preparation",
+                "tool_args": {
+                    "title": "Review Doctor Questions & Uploaded Report",
+                    "remind_date": default_date,
+                    "remind_time": preferred_reminder_time or "18:30",
+                    "notes": "Bring checklist questions, uploaded reports, and current medicine list.",
+                },
+                "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "due_at": f"{default_date}T{preferred_reminder_time or '18:30'}:00",
+                "depends_on_keys": ["step_checklist"],
+            },
+        ]
+        return {"ok": True, "tool": "care_task_planner", "category": category, "tasks": tasks, "simulated": False}
 
     if category == "appointment_prep":
         tasks = [
             {
+                "step_key": "step_appt_summary",
                 "title": "Summarize top symptoms & concerns for your clinician",
                 "description": "Record primary concerns cleanly without self-diagnosing so your doctor can prioritize them immediately.",
                 "tool_name": "task_management",
@@ -203,8 +322,12 @@ def tool_care_task_planner(
                     "sections": ["Main concern(s)", "Start date & pattern", "What makes it better or worse", "Questions for doctor"],
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "high",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_med_checklist",
                 "title": "Organize duration timeline & current medication checklist",
                 "description": "Build a structured list for current medicines, supplements, allergies, and home readings to take along.",
                 "tool_name": "task_management",
@@ -214,22 +337,34 @@ def tool_care_task_planner(
                     "sections": ["Current medicines & timings", "Allergies / herbals", "Recent BP / temperature / sugar notes"],
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": ["step_appt_summary"],
             },
             {
+                "step_key": "step_kb",
                 "title": "Retrieve verified doctor visit preparation guide (MedlinePlus & NHS)",
                 "description": "Fetch non-diagnostic public-health visit preparation questions and checklist guidance.",
                 "tool_name": "health_knowledge_retrieval",
                 "tool_args": {"query": f"doctor appointment prepare questions {clean_goal}", "category": "appointment_prep"},
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_wellness",
                 "title": "Set pre-visit calming breathing exercise from Wellness Studio",
                 "description": "Recommend a gentle 5-minute breathing exercise (Box Breathing / Bhramari) to ease clinic anxiety.",
                 "tool_name": "wellness_recommendation",
                 "tool_args": {"goal": clean_goal, "category": "appointment_prep", "conditions": ctx.get("conditions", [])},
                 "requires_approval": True,
+                "source": source,
+                "priority": "low",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_rem",
                 "title": "Prepare pre-appointment review reminder",
                 "description": "Validate and save an in-app pending reminder to review your papers and medicine bag before leaving.",
                 "tool_name": "reminder_preparation",
@@ -240,25 +375,38 @@ def tool_care_task_planner(
                     "notes": "Bring symptom timeline, written questions, current medicines, and ID.",
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "due_at": f"{default_date}T{preferred_reminder_time or '08:30'}:00",
+                "depends_on_keys": ["step_med_checklist"],
             },
         ]
     elif category == "sleep":
         tasks = [
             {
+                "step_key": "step_sleep_kb",
                 "title": "Retrieve evidence-informed sleep hygiene guide (NHS & WHO)",
                 "description": "Pull practical evening wind-down, light-dimming, and wake-schedule education.",
                 "tool_name": "health_knowledge_retrieval",
                 "tool_args": {"query": f"sleep hygiene bedtime routine {clean_goal}", "category": "sleep"},
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_sleep_well",
                 "title": "Suggest gentle sleep wellness practices from Wellness Studio",
                 "description": "Match safe Pranayama (4-7-8 / Bhramari) or Sahaj Dhyan relaxation activities to your evening goal.",
                 "tool_name": "wellness_recommendation",
                 "tool_args": {"goal": clean_goal, "category": "sleep", "conditions": ctx.get("conditions", [])},
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_sleep_list",
                 "title": "Create a 3-anchor evening wind-down checklist",
                 "description": "Organize caffeine cutoff, screen-off cue, and consistent lights-out check-in.",
                 "tool_name": "task_management",
@@ -268,8 +416,12 @@ def tool_care_task_planner(
                     "sections": ["Afternoon caffeine cutoff", "60-min dim lights & calm breath", "7-day wake time log"],
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": ["step_sleep_kb"],
             },
             {
+                "step_key": "step_sleep_rem",
                 "title": "Prepare nightly wind-down in-app reminder",
                 "description": "Validate time and create an in-app pending evening reminder (plus downloadable calendar .ics).",
                 "tool_name": "reminder_preparation",
@@ -280,18 +432,27 @@ def tool_care_task_planner(
                     "notes": "Dim bright screens, sip warm water if helpful, try 5 mins of 4-7-8 or Sahaj breathing.",
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "due_at": f"{default_date}T{preferred_reminder_time or '21:30'}:00",
+                "depends_on_keys": ["step_sleep_list"],
             },
         ]
     elif category == "symptom_steps":
         tasks = [
             {
+                "step_key": "step_sym_kb",
                 "title": "Retrieve safe symptom monitoring & hydration guidance (WHO & MoHFW)",
                 "description": "Fetch verified general self-monitoring, rest, hydration, and PHC clinic-visit triggers.",
                 "tool_name": "health_knowledge_retrieval",
                 "tool_args": {"query": f"unwell monitor fever hydration {clean_goal}", "category": "symptom_steps"},
                 "requires_approval": True,
+                "source": source,
+                "priority": "high",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_sym_log",
                 "title": "Build structured symptom & hydration log for clinician review",
                 "description": "Create an organized tracker covering onset, temperature/readings, fluids, and warning signs.",
                 "tool_name": "task_management",
@@ -301,15 +462,23 @@ def tool_care_task_planner(
                     "sections": ["Symptom timeline & temperature check", "Fluids / ORS log", "48-hour PHC escalation threshold"],
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "high",
+                "depends_on_keys": ["step_sym_kb"],
             },
             {
+                "step_key": "step_sym_well",
                 "title": "Suggest low-exertion gentle recovery rest practice",
                 "description": "Select zero-strain resting awareness practices compatible with recovery.",
                 "tool_name": "wellness_recommendation",
                 "tool_args": {"goal": clean_goal, "category": "symptom_steps", "conditions": ctx.get("conditions", [])},
                 "requires_approval": True,
+                "source": source,
+                "priority": "low",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_sym_rem",
                 "title": "Schedule symptom check-in reminder (PHC decision checkpoint)",
                 "description": "Prepare a validated in-app pending reminder to reassess recovery and contact PHC/ASHA if unimproved.",
                 "tool_name": "reminder_preparation",
@@ -320,25 +489,38 @@ def tool_care_task_planner(
                     "notes": "Review temperature, hydration, and reach out to ASHA or PHC if symptoms worsen or persist >48h.",
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "high",
+                "due_at": f"{default_date}T{preferred_reminder_time or '10:00'}:00",
+                "depends_on_keys": ["step_sym_log"],
             },
         ]
     elif category == "wellness_routine":
         tasks = [
             {
+                "step_key": "step_well_kb",
                 "title": "Retrieve calm lifestyle & cardiovascular self-care guidance (WHO / NHS)",
                 "description": "Gather public-health educational guidance on gentle activity, breathing, and balanced nutrition.",
                 "tool_name": "health_knowledge_retrieval",
                 "tool_args": {"query": f"wellness stress breathing lifestyle {clean_goal}", "category": "wellness_routine"},
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_well_rec",
                 "title": "Match breathing & posture practices from Wellness Studio",
                 "description": "Suggest curated Pranayama, Dhyan, or beginner Yoga activities aligned with your goal.",
                 "tool_name": "wellness_recommendation",
                 "tool_args": {"goal": clean_goal, "category": "wellness_routine", "conditions": ctx.get("conditions", [])},
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_well_list",
                 "title": "Create morning & afternoon daily wellness structure",
                 "description": "Turn goals into manageable short daily anchors.",
                 "tool_name": "task_management",
@@ -348,8 +530,12 @@ def tool_care_task_planner(
                     "sections": ["Morning hydration & 5-min stretch", "Midday posture/breath pause", "Evening device wind-down"],
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": ["step_well_rec"],
             },
             {
+                "step_key": "step_well_rem",
                 "title": "Prepare daily practice in-app reminder",
                 "description": "Save a validated morning wellness prompt with calendar export.",
                 "tool_name": "reminder_preparation",
@@ -360,18 +546,27 @@ def tool_care_task_planner(
                     "notes": "Start with 5 mins of Anulom Vilom or Tadasana inside Wellness Studio.",
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "low",
+                "due_at": f"{default_date}T{preferred_reminder_time or '07:00'}:00",
+                "depends_on_keys": ["step_well_list"],
             },
         ]
-    else:  # task_organization (default)
+    else:
         tasks = [
             {
+                "step_key": "step_org_kb",
                 "title": "Retrieve health organization & medication-list checklist guide (WHO)",
                 "description": "Pull WHO Medication Without Harm list-building recommendations and daily routine structure.",
                 "tool_name": "health_knowledge_retrieval",
                 "tool_args": {"query": f"organize health tasks medication checklist {clean_goal}", "category": "task_organization"},
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_org_list",
                 "title": "Structure morning, midday & clinic-prep checklist",
                 "description": "Organize scattered health reminders, hydration, and appointment items into clear slots.",
                 "tool_name": "task_management",
@@ -381,15 +576,23 @@ def tool_care_task_planner(
                     "sections": ["Morning care check", "Prescribed medicine list check", "Upcoming follow-ups & documents"],
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "depends_on_keys": ["step_org_kb"],
             },
             {
+                "step_key": "step_org_well",
                 "title": "Add balanced stress-relief break from Wellness Studio",
                 "description": "Include one gentle breathing reset so daily routines remain calming rather than overwhelming.",
                 "tool_name": "wellness_recommendation",
                 "tool_args": {"goal": clean_goal, "category": "task_organization", "conditions": ctx.get("conditions", [])},
                 "requires_approval": True,
+                "source": source,
+                "priority": "low",
+                "depends_on_keys": [],
             },
             {
+                "step_key": "step_org_rem",
                 "title": "Prepare daily routine check-in reminder",
                 "description": "Validate date/time and create a pending in-app review reminder.",
                 "tool_name": "reminder_preparation",
@@ -400,6 +603,10 @@ def tool_care_task_planner(
                     "notes": "Review today's care items, hydration, and upcoming clinic dates.",
                 },
                 "requires_approval": True,
+                "source": source,
+                "priority": "medium",
+                "due_at": f"{default_date}T{preferred_reminder_time or '09:00'}:00",
+                "depends_on_keys": ["step_org_list"],
             },
         ]
 
@@ -412,16 +619,37 @@ def tool_care_task_planner(
     }
 
 
-def tool_task_management(tool_args: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Tool 3: Generates structured, actionable checklist deliverables for a care organization step.
-    """
+def tool_task_management(tool_args: Dict[str, Any], storage: Optional[CareAgentStorage] = None, session_id: Optional[str] = None) -> Dict[str, Any]:
     template = tool_args.get("template", "daily_care_organizer")
     sections = tool_args.get("sections") or ["Primary goal step", "Tracking cue", "Clinician review question"]
     goal = tool_args.get("goal", "")
     existing_conditions = tool_args.get("existing_conditions") or []
 
-    checklist_items = []
+    if template == "document_appointment_questions" and storage and session_id:
+        doc_ret = tool_document_retrieval(storage, session_id, doc_id=tool_args.get("doc_id"))
+        doc = doc_ret.get("latest_document") if doc_ret.get("ok") else None
+        qs = (doc.get("summary") or {}).get("questions_for_doctor") if doc else []
+        uncert = doc.get("uncertainties") if doc else []
+        checklist_items = [
+            {"label": q, "prompt": f"Grounded in uploaded document: {doc['filename']}" if doc else "Verify with doctor.", "done": False}
+            for q in (qs or ["Review test values or prescription timings directly with clinician.", "Ask which warning signs need earlier return."])
+        ]
+        if uncert:
+            checklist_items.append({
+                "label": f"Verify unclear fields on printed sheet ({len(uncert)} flagged)",
+                "prompt": str(uncert[0])[:180],
+                "done": False,
+            })
+        return {
+            "ok": True,
+            "tool": tool_args.get("_tool_alias", "checklist_generation"),
+            "template": template,
+            "structured_checklist": checklist_items,
+            "item_count": len(checklist_items),
+            "note": f"Doctor-visit question checklist generated{' from ' + doc['filename'] if doc else ''}.",
+            "simulated": bool(doc.get("is_demo", False)) if doc else False,
+        }
+
     if template == "symptom_summary":
         checklist_items = [
             {"label": "Primary symptom / reason for visit", "prompt": "Write 1–2 plain sentences describing what bothers you most.", "done": False},
@@ -458,7 +686,7 @@ def tool_task_management(tool_args: Dict[str, Any]) -> Dict[str, Any]:
 
     return {
         "ok": True,
-        "tool": "task_management",
+        "tool": tool_args.get("_tool_alias", "task_management"),
         "template": template,
         "structured_checklist": checklist_items,
         "item_count": len(checklist_items),
@@ -478,17 +706,9 @@ def tool_reminder_preparation(
     plan_id: Optional[str] = None,
     task_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """
-    Tool 4: Strictly validates date/time inputs and saves an explicit IN-APP PENDING REMINDER.
-    Never claims external SMS, WhatsApp, or OS push notification was sent.
-    """
     clean_title = (title or "").strip()
     if len(clean_title) < 2:
-        return {
-            "ok": False,
-            "tool": "reminder_preparation",
-            "error": "Reminder title is required (at least 2 characters).",
-        }
+        return {"ok": False, "tool": "reminder_preparation", "error": "Reminder title is required (at least 2 characters)."}
 
     raw_dt_str = f"{(remind_date or '').strip()} {(remind_time or '').strip()}"
     try:
@@ -508,10 +728,7 @@ def tool_reminder_preparation(
         return {
             "ok": False,
             "tool": "reminder_preparation",
-            "error": (
-                f"Reminder date/time ({raw_dt_str}) is in the past. "
-                "Please choose today or an upcoming date/time."
-            ),
+            "error": f"Reminder date/time ({raw_dt_str}) is in the past. Please choose today or an upcoming date/time.",
         }
 
     remind_at_iso = parsed_dt.strftime("%Y-%m-%dT%H:%M:00")
@@ -531,9 +748,9 @@ def tool_reminder_preparation(
         "reminder": record,
         "delivery_mode": "in_app_pending_reminder",
         "disclosure": (
-            "Saved as an in-app pending reminder in Sanjeevani AI Care Agent. "
+            "Saved as an in-app pending reminder in Sanjeevani AI Care. "
             "No external SMS, WhatsApp, email, or OS push notification was sent; "
-            "you can also download an .ics calendar file from this task."
+            "download the .ics calendar file from this task if you want device alerts."
         ),
         "simulated": False,
     }
@@ -544,10 +761,6 @@ def tool_wellness_recommendation(
     category: str,
     conditions: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
-    """
-    Tool 5: Suggests real activities already present in Sanjeevani Wellness Studio,
-    applying safety filtering based on user-supplied conditions.
-    """
     conds_lower = {str(c).strip().lower() for c in (conditions or []) if c}
     matched = []
     skipped_for_safety = []
@@ -584,6 +797,25 @@ def tool_wellness_recommendation(
     }
 
 
+def tool_summary_generation(storage: CareAgentStorage, session_id: str, title: str = "Care Coordination Summary") -> Dict[str, Any]:
+    plan = storage.get_latest_plan_for_session(session_id)
+    docs = storage.list_documents_for_session(session_id)
+    reminders = storage.list_reminders(session_id)
+    completed = [t["title"] for t in (plan.get("tasks") if plan else []) if t["status"] == "completed"]
+    pending = [t["title"] for t in (plan.get("tasks") if plan else []) if t["status"] in ("pending", "approved")]
+    return {
+        "ok": True,
+        "tool": "summary_generation",
+        "title": title,
+        "goal": plan.get("goal") if plan else "Active session summary",
+        "documents_reviewed": [d["filename"] for d in docs[:5]],
+        "completed_steps": completed,
+        "remaining_steps": pending,
+        "pending_reminders_count": len(reminders),
+        "simulated": False,
+    }
+
+
 def execute_care_tool(
     tool_name: str,
     tool_args: Dict[str, Any],
@@ -594,12 +826,6 @@ def execute_care_tool(
     task_id: Optional[str] = None,
     simulate_failure: bool = False,
 ) -> Dict[str, Any]:
-    """
-    Central validated tool dispatcher.
-    1. Checks tool safety gate first.
-    2. Handles explicit simulated failure cleanly (for failure-handling demos/tests).
-    3. Executes real local tool and validates result structure.
-    """
     safety_gate = validate_tool_call_safety(tool_name, tool_args or {})
     if not safety_gate["allowed"]:
         return {"ok": False, "tool": tool_name, "error": safety_gate["reason"], "safety_blocked": True}
@@ -624,8 +850,21 @@ def execute_care_tool(
                 category=str(tool_args.get("category", "task_organization")),
                 context=tool_args.get("context"),
             )
-        elif tool_name == "task_management":
-            res = tool_task_management(tool_args or {})
+        elif tool_name in ("task_management", "checklist_generation", "task_creation"):
+            args = dict(tool_args or {})
+            args["_tool_alias"] = tool_name
+            res = tool_task_management(args, storage=storage, session_id=session_id)
+        elif tool_name == "task_update":
+            target_id = str(tool_args.get("task_id") or "")
+            if not target_id:
+                res = {"ok": False, "tool": "task_update", "error": "Target task_id missing for task_update tool."}
+            else:
+                updated = storage.update_task(target_id, status=tool_args.get("status"), title=tool_args.get("title"))
+                res = (
+                    {"ok": True, "tool": "task_update", "updated_task": updated}
+                    if updated
+                    else {"ok": False, "tool": "task_update", "error": f"Task '{target_id}' not found."}
+                )
         elif tool_name == "reminder_preparation":
             res = tool_reminder_preparation(
                 storage=storage,
@@ -638,16 +877,22 @@ def execute_care_tool(
                 plan_id=plan_id,
                 task_id=task_id,
             )
-        elif tool_name == "wellness_recommendation":
+        elif tool_name in ("wellness_recommendation", "wellness_activity_lookup"):
             res = tool_wellness_recommendation(
                 goal=str(tool_args.get("goal", "")),
                 category=str(tool_args.get("category", "wellness_routine")),
                 conditions=tool_args.get("conditions"),
             )
+            res["tool"] = tool_name
+        elif tool_name == "document_retrieval":
+            res = tool_document_retrieval(storage=storage, session_id=session_id, doc_id=tool_args.get("doc_id"))
+        elif tool_name == "document_summarization":
+            res = tool_document_summarization(storage=storage, session_id=session_id, doc_id=tool_args.get("doc_id"))
+        elif tool_name == "summary_generation":
+            res = tool_summary_generation(storage=storage, session_id=session_id, title=str(tool_args.get("title") or "Care Coordination Summary"))
         else:
             return {"ok": False, "tool": tool_name, "error": f"Unknown tool: {tool_name}"}
 
-        # Result Integrity Check: every tool must return explicit boolean `ok`
         if not isinstance(res, dict) or "ok" not in res:
             return {"ok": False, "tool": tool_name, "error": "Tool validation failed: malformed tool response."}
         return res

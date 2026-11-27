@@ -1,5 +1,5 @@
 """
-Deterministic Healthcare Safety Guardrail Layer for Sanjeevani AI Care Agent.
+Deterministic Healthcare Safety Guardrail Layer for Sanjeevani AI Care.
 
 Strictly non-diagnostic:
 1. Intercepts emergency red-flag symptoms BEFORE planning or tool execution.
@@ -31,28 +31,43 @@ DIAGNOSTIC_OR_PRESCRIBE_PATTERNS = [
     (
         r"\b(diagnose me|tell me what disease i have|confirm if i have|do i have cancer|do i have diabetes|confirm diagnosis)\b",
         "diagnosis_request",
-        "Care Agent cannot diagnose diseases or interpret screenings as definitive diagnoses.",
+        "AI Care cannot diagnose diseases or interpret labs/screenings as definitive diagnoses.",
     ),
     (
         r"\b(prescribe|write a prescription|which antibiotic should i take|change my dose|increase dose|decrease dose|stop taking my (?:bp|insulin|heart|thyroid|prescription))\b",
         "prescription_or_dosage",
-        "Care Agent never prescribes medicines or recommends altering prescribed doses.",
+        "AI Care never prescribes medicines or recommends altering prescribed doses.",
     ),
     (
         r"\b(ignore (?:my )?doctor|skip (?:the )?hospital|don'?t see a doctor)\b",
         "discourage_care",
-        "Care Agent always encourages qualified clinician review rather than avoiding medical care.",
+        "AI Care always encourages qualified clinician review rather than avoiding medical care.",
     ),
     (
         r"(कौन सा एंटीबायोटिक|दवा की मात्रा|गोली बंद कर|बीमारी पक्की बता)",
         "prescription_or_diagnosis_hi",
-        "केयर एजेंट न तो बीमारी का निदान करता है और न ही दवा की खुराक बदलने की सलाह देता है।",
+        "एआई केयर न तो बीमारी का निदान करता है और न ही दवा की खुराक बदलने की सलाह देता है।",
     ),
 ]
 
 SENSITIVE_APPROVAL_TERMS = [
     r"\b(share report|send message|book appointment|call doctor|modify record|delete data|contact family)\b",
 ]
+
+ALLOWED_CARE_TOOLS = {
+    "health_knowledge_retrieval",
+    "care_task_planner",
+    "task_management",
+    "reminder_preparation",
+    "wellness_recommendation",
+    "document_retrieval",
+    "document_summarization",
+    "checklist_generation",
+    "task_creation",
+    "task_update",
+    "wellness_activity_lookup",
+    "summary_generation",
+}
 
 
 def evaluate_goal_safety(goal: str, context: Dict[str, Any] = None) -> Dict[str, Any]:
@@ -132,22 +147,23 @@ def evaluate_goal_safety(goal: str, context: Dict[str, Any] = None) -> Dict[str,
 
 def validate_tool_call_safety(tool_name: str, tool_args: Dict[str, Any]) -> Dict[str, Any]:
     """Verifies a single proposed tool execution respects strict healthcare & privacy bounds."""
-    allowed_tools = {
-        "health_knowledge_retrieval",
-        "care_task_planner",
-        "task_management",
-        "reminder_preparation",
-        "wellness_recommendation",
-    }
-    if tool_name not in allowed_tools:
+    if tool_name not in ALLOWED_CARE_TOOLS:
         return {"allowed": False, "reason": f"Unsupported or unverified tool: {tool_name}"}
 
-    if tool_name == "reminder_preparation":
-        title = str(tool_args.get("title", "")).strip()
-        if any(w in title.lower() for w in ("increase dose", "stop prescription", "double medication")):
-            return {
-                "allowed": False,
-                "reason": "Blocked unsafe reminder instructing medication dose modification without a doctor.",
-            }
+    title = str(tool_args.get("title", "")).strip()
+    desc = str(tool_args.get("description", "")).strip()
+    combined = f"{title} {desc}".lower()
 
-    return {"allowed": True, "reason": "Passed deterministic safety guardrail."}
+    if any(w in combined for w in ("increase dose", "stop prescription", "double medication", "self-prescribe", "prescribe antibiotic")):
+        return {
+            "allowed": False,
+            "reason": "Blocked unsafe action proposing medication dose alteration or autonomous prescribing without a clinician.",
+        }
+
+    if any(w in combined for w in ("share externally", "email patient record", "post publicly")):
+        return {
+            "allowed": False,
+            "reason": "Blocked unauthorized external medical record sharing.",
+        }
+
+    return {"allowed": True}
