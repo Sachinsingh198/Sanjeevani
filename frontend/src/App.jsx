@@ -2,7 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import { PhoneCall } from 'lucide-react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -52,8 +52,10 @@ function RouteLoadingFallback() {
 
 function AppContent() {
   const location = useLocation();
+  const { isAuthenticated } = useAuth();
   const { reducedMotion } = useTheme();
   const isChatPage = location.pathname.includes('/chat');
+  const isMitraHome = location.pathname === '/mitra' || location.pathname === '/mitra/';
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
@@ -195,8 +197,10 @@ function AppContent() {
       <MobileBottomNav />
       <PwaInstallPrompt />
 
-      {!isChatPage && !location.pathname.startsWith('/admin') && (
-        <NamasteFooter />
+      {isAuthenticated ? (
+        isMitraHome && <NamasteFooter compact />
+      ) : (
+        !isChatPage && !location.pathname.startsWith('/admin') && <NamasteFooter />
       )}
     </div>
   </MotionConfig>

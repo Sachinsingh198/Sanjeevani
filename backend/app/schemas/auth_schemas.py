@@ -112,6 +112,11 @@ class VerifyOtpRequest(BaseModel):
     purpose: str = Field("register", description="Purpose: register, login, or reset_password")
 
 
+class LoginWithOtpRequest(BaseModel):
+    identifier: str = Field(..., description="Email, 10-digit mobile number, or username")
+    otp: str = Field(..., min_length=6, max_length=6, description="6-digit login OTP")
+
+
 class ResetPasswordWithOtpRequest(BaseModel):
     target: str = Field(..., description="Email address or 10-digit mobile number")
     otp: str = Field(..., min_length=6, max_length=6, description="6-digit OTP received")
@@ -122,6 +127,8 @@ class OtpResponse(BaseModel):
     success: bool
     message: str
     target_type: Optional[str] = None
+    delivery_channel: Optional[str] = None
+    masked_target: Optional[str] = None
     dev_otp: Optional[str] = None
 
 

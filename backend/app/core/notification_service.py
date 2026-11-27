@@ -1,13 +1,76 @@
 """
-Notification service for delivering OTPs via Gmail SMTP and SMS gateways.
-Features real Gmail dispatch with STARTTLS and graceful development simulation.
+Free multi-channel notification service for delivering Sanjeevani OTPs without Twilio.
+Supports:
+  1. Free Gmail SMTP (STARTTLS port 587)
+  2. Free Resend / Brevo Email HTTP APIs (no SMTP port needed)
+  3. Free ntfy.sh Mobile & Desktop Push Notifications (zero signup)
+  4. Free Telegram Bot API Push Notifications
+  5. Optional Fast2SMS fallback (if configured)
+  6. Graceful development simulation log when no live transport applies
 """
+import json
 import smtplib
-from email.mime.text import MIMEText
+import urllib.request
 from email.mime.multipart import MIMEMultipart
-from typing import Dict, Any
+from email.mime.text import MIMEText
+from typing import Any, Dict
+
 from app.config import settings
 from app.core.logger import logger
+from app.core.resilience import retry_sync
+
+_PLACEHOLDER_MARKERS = ("your_", "example.com", "changeme", "app_password", "xxxx")
+
+
+def _clean_secret(value: Any) -> str:
+    """Returns trimmed string or empty string if unset or an obvious template placeholder."""
+    text = (str(value) if value is not None else "").strip()
+    if not text:
+        return ""
+    lowered = text.lower()
+    if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
+        return ""
+    return text
+
+
+def _purpose_labels(purpose: str) -> str:
+    """Maps OTP purpose to user-friendly Hindi/English context text."""
+    return {
+        "register": "Khata Panjikaran (Account Signup)",
+        "login": "Surakshit OTP Login (Sign In)",
+        "reset_password": "Password Reset",
+    }.get((purpose or "").strip().lower(), "Verification")
+
+
+def get_free_otp_capabilities() -> Dict[str, Any]:
+    """Reports active free OTP delivery transports without leaking credentials."""
+    email_smtp = bool(_clean_secret(settings.SMTP_USER) and _clean_secret(settings.SMTP_PASSWORD))
+    resend_http = bool(_clean_secret(getattr(settings, "RESEND_API_KEY", None)))
+    brevo_http = bool(_clean_secret(getattr(settings, "BREVO_API_KEY", None)))
+    ntfy_push = bool(_clean_secret(getattr(settings, "NTFY_TOPIC", None)))
+    telegram_bot = bool(
+        _clean_secret(getattr(settings, "TELEGRAM_BOT_TOKEN", None))
+        and _clean_secret(getattr(settings, "TELEGRAM_CHAT_ID", None))
+    )
+    fast2sms = bool(_clean_secret(getattr(settings, "FAST2SMS_API_KEY", None)))
+    is_prod = (settings.APP_ENV or "development").lower() == "production"
+    dev_sandbox = bool(settings.ENABLE_DEV_OTP_HINT and not is_prod)
+
+    return {
+        "email_ready": email_smtp or resend_http or brevo_http,
+        "free_mobile_push_ready": ntfy_push or telegram_bot,
+        "mobile_push_ready": ntfy_push or telegram_bot or fast2sms,
+        "channels": {
+            "email_smtp": email_smtp,
+            "resend_http": resend_http,
+            "brevo_http": brevo_http,
+            "ntfy_push": ntfy_push,
+            "telegram": telegram_bot,
+            "fast2sms": fast2sms,
+            "dev_sandbox": dev_sandbox,
+        },
+        "twilio_enabled": False,
+    }
 
 
 def build_otp_html(otp: str, purpose_text: str) -> str:
@@ -50,25 +113,111 @@ def build_otp_html(otp: str, purpose_text: str) -> str:
       </p>
     </div>
     <div class="footer">
-      Sanjeevani Health Informatics • Ministry of AYUSH & Rural Telemedicine Initiative
+      Sanjeevani Health Informatics • Himalayan Community Health & Triage Initiative
     </div>
   </div>
 </body>
 </html>"""
 
 
+def _post_json(url: str, payload: Dict[str, Any], headers: Dict[str, str], caller: str) -> bool:
+    """Posts JSON payload using stdlib urllib with retries."""
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("Content-Type", "application/json")
+    for k, v in headers.items():
+        req.add_header(k, v)
+
+    def _do_post():
+        with urllib.request.urlopen(req, timeout=10.0) as resp:
+            return 200 <= resp.status < 300
+
+    return bool(retry_sync(_do_post, max_retries=2, base_delay=0.4, max_delay=2.0, caller_name=caller))
+
+
+def _send_via_resend(to_email: str, subject: str, plain_text: str, html_content: str) -> bool:
+    api_key = _clean_secret(getattr(settings, "RESEND_API_KEY", None))
+    if not api_key:
+        return False
+    sender = settings.EMAIL_FROM or "Sanjeevani Health <onboarding@resend.dev>"
+    return _post_json(
+        "https://api.resend.com/emails",
+        {"from": sender, "to": [to_email], "subject": subject, "text": plain_text, "html": html_content},
+        {"Authorization": f"Bearer {api_key}"},
+        "Resend_Email",
+    )
+
+
+def _send_via_brevo(to_email: str, subject: str, plain_text: str, html_content: str) -> bool:
+    api_key = _clean_secret(getattr(settings, "BREVO_API_KEY", None))
+    if not api_key:
+        return False
+    smtp_user = _clean_secret(settings.SMTP_USER) or "noreply@sanjeevani.gov.in"
+    return _post_json(
+        "https://api.brevo.com/v3/smtp/email",
+        {
+            "sender": {"name": "Sanjeevani Health", "email": smtp_user},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": plain_text,
+            "htmlContent": html_content,
+        },
+        {"api-key": api_key, "Accept": "application/json"},
+        "Brevo_Email",
+    )
+
+
+def _send_via_ntfy(target_label: str, otp: str, purpose_label: str) -> bool:
+    topic = _clean_secret(getattr(settings, "NTFY_TOPIC", None))
+    if not topic:
+        return False
+    server = (_clean_secret(getattr(settings, "NTFY_SERVER", None)) or "https://ntfy.sh").rstrip("/")
+    url = f"{server}/{topic.lstrip('/')}"
+    body = f"Target: {target_label}\nPurpose: {purpose_label}\nOTP Code: {otp} (Valid 10 mins)".encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST")
+    req.add_header("Title", f"Sanjeevani OTP: {otp}")
+    req.add_header("Priority", "high")
+    req.add_header("Tags", "key,shield")
+
+    def _do_ntfy():
+        with urllib.request.urlopen(req, timeout=8.0) as resp:
+            return 200 <= resp.status < 300
+
+    return bool(retry_sync(_do_ntfy, max_retries=2, base_delay=0.4, max_delay=2.0, caller_name="ntfy_push"))
+
+
+def _send_via_telegram(target_label: str, otp: str, purpose_label: str) -> bool:
+    bot_token = _clean_secret(getattr(settings, "TELEGRAM_BOT_TOKEN", None))
+    chat_id = _clean_secret(getattr(settings, "TELEGRAM_CHAT_ID", None))
+    if not (bot_token and chat_id):
+        return False
+    msg = (
+        f"🔐 Sanjeevani OTP Verification\n"
+        f"• Purpose: {purpose_label}\n"
+        f"• Account: {target_label}\n"
+        f"• OTP Code: {otp}\n"
+        f"⏱ Valid for 10 minutes."
+    )
+    return _post_json(
+        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+        {"chat_id": chat_id, "text": msg},
+        {},
+        "Telegram_OTP",
+    )
+
+
 def send_email_otp(to_email: str, otp: str, purpose: str = "register") -> Dict[str, Any]:
     """
-    Sends an OTP verification email to the user's Gmail address.
-    Connects to Gmail SMTP via TLS when credentials are provided in .env.
-    Falls back to development simulation when credentials are not configured.
+    Sends an OTP verification email using free Gmail SMTP, with optional free Resend/Brevo fallback.
+    Falls back gracefully to development simulation logs if unconfigured.
     """
-    purpose_label = "Khata Panjikaran (Registration)" if purpose == "register" else "Password Reset"
+    purpose_label = _purpose_labels(purpose)
     subject = f"[{otp}] Sanjeevani {purpose_label} Verification Code"
+    plain_text = f"Sanjeevani Verification Code: {otp}\nValid for 10 minutes for {purpose_label}. Do not share this OTP."
+    html_content = build_otp_html(otp, purpose_label)
 
-    # Check if SMTP credentials are configured in .env
-    smtp_user = (settings.SMTP_USER or "").strip()
-    smtp_pass = (settings.SMTP_PASSWORD or "").strip()
+    smtp_user = _clean_secret(settings.SMTP_USER)
+    smtp_pass = _clean_secret(settings.SMTP_PASSWORD)
 
     if smtp_user and smtp_pass:
         try:
@@ -76,14 +225,8 @@ def send_email_otp(to_email: str, otp: str, purpose: str = "register") -> Dict[s
             msg["Subject"] = subject
             msg["From"] = settings.EMAIL_FROM or f"Sanjeevani Health <{smtp_user}>"
             msg["To"] = to_email
-
-            plain_text = f"Sanjeevani Verification Code: {otp}\nValid for 10 minutes for {purpose_label}. Do not share this OTP."
-            html_content = build_otp_html(otp, purpose_label)
-
             msg.attach(MIMEText(plain_text, "plain", "utf-8"))
             msg.attach(MIMEText(html_content, "html", "utf-8"))
-
-            from app.core.resilience import retry_sync
 
             def _send_smtp():
                 with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=12.0) as server:
@@ -94,92 +237,110 @@ def send_email_otp(to_email: str, otp: str, purpose: str = "register") -> Dict[s
                     server.send_message(msg)
 
             retry_sync(_send_smtp, max_retries=2, base_delay=0.5, max_delay=3.0, caller_name="SMTP_Send")
-
             logger.info(f"[NotificationService] Successfully delivered OTP email to {to_email} via Gmail SMTP.")
-            return {"success": True, "message": f"OTP email successfully sent to {to_email}.", "status": "sent"}
+            return {
+                "success": True,
+                "message": f"6-digit OTP email {to_email} par bhej diya gaya hai (Gmail SMTP).",
+                "status": "sent",
+                "channel": "email_smtp",
+            }
         except Exception as e:
-            err_msg = f"Failed to send email via SMTP ({e})."
-            logger.error(f"[NotificationService Error] {err_msg}")
-            # Fallback to simulation report
-            return {"success": True, "message": f"Simulated OTP sent (SMTP error: {e}).", "status": "simulated"}
-    else:
-        # Development simulation mode
-        logger.info(f"[NotificationService] [DEV SIMULATION] Sent OTP [{otp}] to email: {to_email} (Purpose: {purpose})")
-        return {"success": True, "message": f"Simulated OTP {otp} dispatched to {to_email}.", "status": "simulated"}
+            logger.error(f"[NotificationService Error] Failed to send email via SMTP ({e}).")
+
+    # Optional free HTTPS email APIs (useful if outbound SMTP port 587 is blocked)
+    for channel_name, sender_fn in (("resend_http", _send_via_resend), ("brevo_http", _send_via_brevo)):
+        try:
+            if sender_fn(to_email, subject, plain_text, html_content):
+                logger.info(f"[NotificationService] OTP email delivered to {to_email} via {channel_name}.")
+                return {
+                    "success": True,
+                    "message": f"6-digit OTP email {to_email} par bhej diya gaya hai ({channel_name}).",
+                    "status": "sent",
+                    "channel": channel_name,
+                }
+        except Exception as e:
+            logger.error(f"[NotificationService Error] {channel_name} failed: {e}")
+
+    logger.info(f"[NotificationService] [DEV SIMULATION] Sent OTP [{otp}] to email: {to_email} (Purpose: {purpose})")
+    return {
+        "success": True,
+        "message": f"Dev simulation OTP {to_email} ke liye tayyar hai (Gmail SMTP configure na hone par dev preview use karein).",
+        "status": "simulated",
+        "channel": "dev_sandbox",
+    }
 
 
 def send_sms_otp(to_phone: str, otp: str, purpose: str = "register") -> Dict[str, Any]:
     """
-    Sends an OTP verification SMS to the user's 10-digit mobile number.
-    Uses Twilio / Fast2SMS if credentials are configured; otherwise performs simulated dispatch.
+    Delivers a mobile verification OTP using 100% free push channels (ntfy.sh / Telegram Bot)
+    or optional Fast2SMS — without any Twilio dependency.
     """
-    purpose_label = "Account Registration" if purpose == "register" else "Password Reset"
-    sms_text = f"Sanjeevani OTP: Your verification code for {purpose_label} is {otp}. Valid for 10 minutes. Do not share this with anyone."
+    purpose_label = _purpose_labels(purpose)
+    clean_phone = to_phone.replace("+91", "").strip()
+    masked_phone = f"+91 ******{clean_phone[-4:]}" if len(clean_phone) >= 4 else to_phone
 
-    # Twilio integration if configured
-    if settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and settings.TWILIO_FROM_NUMBER:
+    # 1. Free ntfy.sh mobile/browser push notification (zero signup, zero Twilio)
+    try:
+        if _send_via_ntfy(masked_phone, otp, purpose_label):
+            logger.info(f"[NotificationService] OTP push delivered for +91{clean_phone} via free ntfy.sh.")
+            return {
+                "success": True,
+                "message": f"OTP notification {masked_phone} ke liye free ntfy.sh channel par bhej diya gaya hai.",
+                "status": "sent",
+                "channel": "ntfy_push",
+            }
+    except Exception as e:
+        logger.error(f"[NotificationService Error] ntfy push failed: {e}")
+
+    # 2. Free Telegram Bot instant alert
+    try:
+        if _send_via_telegram(masked_phone, otp, purpose_label):
+            logger.info(f"[NotificationService] OTP alert delivered for +91{clean_phone} via free Telegram Bot.")
+            return {
+                "success": True,
+                "message": f"OTP message {masked_phone} ke liye Telegram par bhej diya gaya hai.",
+                "status": "sent",
+                "channel": "telegram",
+            }
+    except Exception as e:
+        logger.error(f"[NotificationService Error] Telegram alert failed: {e}")
+
+    # 3. Optional Fast2SMS Indian domestic SMS fallback (never Twilio)
+    fast2sms_key = _clean_secret(getattr(settings, "FAST2SMS_API_KEY", None))
+    if fast2sms_key:
         try:
-            import urllib.request
-            import urllib.parse
-            import base64
-            from app.core.resilience import retry_sync
-
-            auth_str = f"{settings.TWILIO_ACCOUNT_SID}:{settings.TWILIO_AUTH_TOKEN}"
-            b64_auth = base64.b64encode(auth_str.encode()).decode()
-
-            url = f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_ACCOUNT_SID}/Messages.json"
-            data = urllib.parse.urlencode({
-                "From": settings.TWILIO_FROM_NUMBER,
-                "To": f"+91{to_phone}" if not to_phone.startswith("+") else to_phone,
-                "Body": sms_text,
-            }).encode()
-
-            req = urllib.request.Request(url, data=data, method="POST")
-            req.add_header("Authorization", f"Basic {b64_auth}")
-
-            def _dispatch_twilio():
-                with urllib.request.urlopen(req, timeout=10.0) as resp:
-                    return resp.status in (200, 201)
-
-            delivered = retry_sync(_dispatch_twilio, max_retries=2, base_delay=0.5, caller_name="Twilio_SMS")
-            if delivered:
-                logger.info(f"[NotificationService] SMS delivered to +91{to_phone} via Twilio.")
-                return {"success": True, "message": f"OTP SMS sent to +91{to_phone}.", "status": "sent"}
-        except Exception as e:
-            logger.error(f"[NotificationService Error] Twilio SMS failed: {e}")
-
-    # Fast2SMS integration if configured (Direct Indian SMS Gateway)
-    if settings.FAST2SMS_API_KEY:
-        try:
-            import urllib.request
-            import json
-            from app.core.resilience import retry_sync
-
-            clean_phone = to_phone.replace("+91", "").strip()
             url = "https://www.fast2sms.com/dev/bulkV2"
-            payload = json.dumps({
-                "variables_values": otp,
-                "route": "otp",
-                "numbers": clean_phone
-            }).encode("utf-8")
-
+            payload = json.dumps({"variables_values": otp, "route": "otp", "numbers": clean_phone}).encode("utf-8")
             req = urllib.request.Request(url, data=payload, method="POST")
-            req.add_header("authorization", settings.FAST2SMS_API_KEY.strip())
+            req.add_header("authorization", fast2sms_key)
             req.add_header("Content-Type", "application/json")
 
             def _dispatch_fast2sms():
                 with urllib.request.urlopen(req, timeout=10.0) as resp:
-                    return resp.status in (200, 201)
+                    if resp.status not in (200, 201):
+                        return False
+                    body = json.loads(resp.read().decode("utf-8", errors="ignore") or "{}")
+                    return bool(body.get("return", True))
 
-            delivered = retry_sync(_dispatch_fast2sms, max_retries=2, base_delay=0.5, caller_name="Fast2SMS")
-            if delivered:
+            if retry_sync(_dispatch_fast2sms, max_retries=2, base_delay=0.5, caller_name="Fast2SMS"):
                 logger.info(f"[NotificationService] SMS delivered to +91{clean_phone} via Fast2SMS.")
-                return {"success": True, "message": f"OTP SMS sent to +91{clean_phone}.", "status": "sent"}
+                return {
+                    "success": True,
+                    "message": f"OTP SMS +91{clean_phone} par bhej diya gaya hai.",
+                    "status": "sent",
+                    "channel": "fast2sms",
+                }
         except Exception as e:
             logger.error(f"[NotificationService Error] Fast2SMS failed: {e}")
 
-    # Fallback to simulation log
-    logger.info(f"[NotificationService] [DEV SIMULATION] Sent SMS OTP [{otp}] to mobile: +91 {to_phone} (Purpose: {purpose})")
-    return {"success": True, "message": f"Simulated OTP {otp} sent to mobile +91{to_phone}.", "status": "simulated"}
-
-
+    # 4. Graceful dev simulation log (note: Gmail Email OTP is recommended free channel when offline)
+    logger.info(f"[NotificationService] [DEV SIMULATION] Sent mobile OTP [{otp}] for +91 {clean_phone} (Purpose: {purpose})")
+    return {
+        "success": True,
+        "message": (
+            f"Mobile +91{clean_phone} ke liye OTP tayyar hai. Free live SMS-free delivery ke liye Email OTP, "
+            "ntfy.sh, ya Telegram channel use karein."
+        ),
+        "status": "simulated",
+        "channel": "dev_sandbox",
+    }

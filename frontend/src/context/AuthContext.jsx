@@ -1,74 +1,77 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { loginUser, registerUser, fetchCurrentUser, logoutUser } from '../api/authClient';
+import {
+  loginUser,
+  loginWithOtp as loginWithOtpApi,
+  registerUser,
+  fetchCurrentUser,
+  logoutUser,
+  clearStoredAuthSession,
+  isJwtExpiredOrMalformed,
+} from '../api/authClient';
 
 const AuthContext = createContext(null);
 
-const isTokenExpired = (jwtToken) => {
-  if (!jwtToken || typeof jwtToken !== 'string') return true;
-  try {
-    const parts = jwtToken.split('.');
-    if (parts.length < 2) return false;
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return payload.exp ? (Date.now() >= payload.exp * 1000) : false;
-  } catch {
-    return false;
-  }
-};
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('sanjeevani_token'));
-  const [loading, setLoading] = useState(true);
+  const [token, setToken] = useState(() => {
+    const stored = localStorage.getItem('sanjeevani_token');
+    if (!stored) return null;
+    const hasRefresh = Boolean(localStorage.getItem('sanjeevani_refresh_token'));
+    if (isJwtExpiredOrMalformed(stored) && !hasRefresh) {
+      clearStoredAuthSession();
+      return null;
+    }
+    return stored;
+  });
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('sanjeevani_token')));
 
-  // On mount: if token exists, fetch user profile
+  // On mount: if token exists, fetch user profile (refreshing expired access tokens before calling /auth/me)
   useEffect(() => {
-    // If we already have the user object in memory (e.g. freshly set by login/register),
-    // skip redundant revalidation to prevent race conditions during heavy backend load
+    let cancelled = false;
     if (user) {
       setLoading(false);
       return;
     }
 
     if (token) {
-      const hasRefreshToken = Boolean(localStorage.getItem('sanjeevani_refresh_token'));
-      if (isTokenExpired(token) && !hasRefreshToken) {
-        localStorage.removeItem('sanjeevani_token');
-        localStorage.removeItem('sanjeevani_refresh_token');
-        localStorage.removeItem('sanjeevani_user_role');
-        setToken(null);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
       fetchCurrentUser()
         .then((profile) => {
+          if (cancelled) return;
           if (profile) {
             setUser(profile);
+            setToken(localStorage.getItem('sanjeevani_token'));
             if (profile?.role) {
               localStorage.setItem('sanjeevani_user_role', profile.role);
             }
-          }
-        })
-        .catch((err) => {
-          // Only clear the session on an actual 401 (truly invalid/expired token),
-          // never on temporary network drops or backend 5xx/timeout errors
-          if (err?.response?.status === 401) {
-            localStorage.removeItem('sanjeevani_token');
-            localStorage.removeItem('sanjeevani_refresh_token');
-            localStorage.removeItem('sanjeevani_user_role');
+            localStorage.setItem('sanjeevani_user_profile', JSON.stringify(profile));
+          } else {
+            clearStoredAuthSession();
             setToken(null);
             setUser(null);
           }
         })
-        .finally(() => setLoading(false));
+        .catch((err) => {
+          if (cancelled) return;
+          // Clear session on 401/403 (revoked, expired refresh, rotated secret)
+          if (err?.response?.status === 401 || err?.response?.status === 403) {
+            clearStoredAuthSession();
+            setToken(null);
+            setUser(null);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
     } else {
       setLoading(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [token, user]);
 
-  const login = useCallback(async (identifier, password) => {
-    const data = await loginUser(identifier, password);
+  const applyAuthenticatedSession = useCallback((data, clearGuestHistory = false) => {
     localStorage.setItem('sanjeevani_token', data.access_token);
     if (data.refresh_token) {
       localStorage.setItem('sanjeevani_refresh_token', data.refresh_token);
@@ -80,10 +83,24 @@ export function AuthProvider({ children }) {
       localStorage.setItem('sanjeevani_user_profile', JSON.stringify(data.user));
     }
     sessionStorage.removeItem('sanjeevani_conv_id');
+    if (clearGuestHistory) {
+      localStorage.removeItem('sanjeevani_session_history_guest');
+      localStorage.removeItem('sanjeevani_session_history_v1');
+    }
     setUser(data.user);
     setToken(data.access_token);
     return data.user;
   }, []);
+
+  const login = useCallback(async (identifier, password) => {
+    const data = await loginUser(identifier, password);
+    return applyAuthenticatedSession(data, false);
+  }, [applyAuthenticatedSession]);
+
+  const loginWithOtp = useCallback(async (identifier, otp) => {
+    const data = await loginWithOtpApi(identifier, otp);
+    return applyAuthenticatedSession(data, false);
+  }, [applyAuthenticatedSession]);
 
   const register = useCallback(async (registrationData, maybePhone, maybePassword, maybeVillage) => {
     // Support either single object { name, phone, password, username, email, village } or legacy args
@@ -129,10 +146,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     // Send audit log to backend asynchronously
     logoutUser().catch(() => {});
-    localStorage.removeItem('sanjeevani_token');
-    localStorage.removeItem('sanjeevani_refresh_token');
-    localStorage.removeItem('sanjeevani_user_role');
-    localStorage.removeItem('sanjeevani_user_profile');
+    clearStoredAuthSession();
     sessionStorage.removeItem('sanjeevani_conv_id');
     setToken(null);
     setUser(null);
@@ -143,6 +157,7 @@ export function AuthProvider({ children }) {
     token,
     loading,
     login,
+    loginWithOtp,
     register,
     updateUser,
     logout,

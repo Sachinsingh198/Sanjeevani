@@ -7,6 +7,26 @@ const authApi = axios.create({
   timeout: 15000,
 });
 
+export function clearStoredAuthSession() {
+  localStorage.removeItem('sanjeevani_token');
+  localStorage.removeItem('sanjeevani_refresh_token');
+  localStorage.removeItem('sanjeevani_user_role');
+  localStorage.removeItem('sanjeevani_user_profile');
+}
+
+export function isJwtExpiredOrMalformed(jwtToken, skewMs = 5000) {
+  if (!jwtToken || typeof jwtToken !== 'string') return true;
+  try {
+    const parts = jwtToken.split('.');
+    if (parts.length !== 3) return true;
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (!payload || !payload.sub) return true;
+    return payload.exp ? (Date.now() + skewMs >= payload.exp * 1000) : false;
+  } catch {
+    return true;
+  }
+}
+
 // Attach token to every request if available, but skip public auth endpoints
 authApi.interceptors.request.use((config) => {
   const isPublicAuth = config.url?.includes('/auth/login') ||
@@ -26,6 +46,7 @@ authApi.interceptors.request.use((config) => {
 
 // ── Transparent Token Refresh on 401 ────────────────────────────────────
 let _isRefreshing = false;
+let _refreshPromise = null;
 let _failedQueue = [];
 
 function _processQueue(error, token = null) {
@@ -34,6 +55,32 @@ function _processQueue(error, token = null) {
     else resolve(token);
   });
   _failedQueue = [];
+}
+
+export async function refreshAccessToken() {
+  const refreshToken = localStorage.getItem('sanjeevani_refresh_token');
+  if (!refreshToken) return null;
+  if (_refreshPromise) return _refreshPromise;
+
+  _refreshPromise = axios
+    .post(`${API_BASE}/auth/refresh`, { refresh_token: refreshToken })
+    .then((res) => {
+      const { access_token, refresh_token: newRefresh } = res.data;
+      localStorage.setItem('sanjeevani_token', access_token);
+      if (newRefresh) {
+        localStorage.setItem('sanjeevani_refresh_token', newRefresh);
+      }
+      return access_token;
+    })
+    .catch((err) => {
+      clearStoredAuthSession();
+      throw err;
+    })
+    .finally(() => {
+      _refreshPromise = null;
+    });
+
+  return _refreshPromise;
 }
 
 authApi.interceptors.response.use(
@@ -65,23 +112,12 @@ authApi.interceptors.response.use(
       _isRefreshing = true;
 
       try {
-        const res = await axios.post(`${API_BASE}/auth/refresh`, {
-          refresh_token: refreshToken,
-        });
-        const { access_token, refresh_token: newRefresh } = res.data;
-        localStorage.setItem('sanjeevani_token', access_token);
-        if (newRefresh) {
-          localStorage.setItem('sanjeevani_refresh_token', newRefresh);
-        }
+        const access_token = await refreshAccessToken();
         _processQueue(null, access_token);
         originalRequest.headers.Authorization = `Bearer ${access_token}`;
         return authApi(originalRequest);
       } catch (refreshErr) {
         _processQueue(refreshErr, null);
-        // Refresh failed — clear session, user must re-login
-        localStorage.removeItem('sanjeevani_token');
-        localStorage.removeItem('sanjeevani_refresh_token');
-        localStorage.removeItem('sanjeevani_user_role');
         return Promise.reject(refreshErr);
       } finally {
         _isRefreshing = false;
@@ -100,6 +136,11 @@ export const checkUsernameAvailability = async (username, name = '') => {
   return res.data;
 };
 
+export const fetchOtpCapabilities = async () => {
+  const res = await authApi.get('/auth/otp/capabilities');
+  return res.data;
+};
+
 export const sendOtp = async (target, purpose = 'register') => {
   const res = await authApi.post('/auth/otp/send', { target, purpose });
   return res.data;
@@ -107,6 +148,17 @@ export const sendOtp = async (target, purpose = 'register') => {
 
 export const verifyOtp = async (target, otp, purpose = 'register') => {
   const res = await authApi.post('/auth/otp/verify', { target, otp, purpose });
+  return res.data;
+};
+
+export const loginWithOtp = async (identifier, otp) => {
+  const res = await authApi.post('/auth/login-with-otp', {
+    identifier,
+    otp,
+  });
+  if (res.data.refresh_token) {
+    localStorage.setItem('sanjeevani_refresh_token', res.data.refresh_token);
+  }
   return res.data;
 };
 
@@ -170,11 +222,37 @@ export const registerUser = async (registrationData, ...legacyArgs) => {
   return res.data;
 };
 
+let _inFlightMePromise = null;
+
 export const fetchCurrentUser = async () => {
-  const token = localStorage.getItem('sanjeevani_token');
-  if (!token) return null;
-  const res = await authApi.get('/auth/me');
-  return res.data;
+  if (_inFlightMePromise) return _inFlightMePromise;
+
+  _inFlightMePromise = (async () => {
+    let token = localStorage.getItem('sanjeevani_token');
+    if (!token) return null;
+
+    if (isJwtExpiredOrMalformed(token)) {
+      const hasRefresh = Boolean(localStorage.getItem('sanjeevani_refresh_token'));
+      if (!hasRefresh) {
+        clearStoredAuthSession();
+        return null;
+      }
+      try {
+        token = await refreshAccessToken();
+      } catch {
+        clearStoredAuthSession();
+        return null;
+      }
+    }
+
+    if (!token) return null;
+    const res = await authApi.get('/auth/me');
+    return res.data;
+  })().finally(() => {
+    _inFlightMePromise = null;
+  });
+
+  return _inFlightMePromise;
 };
 
 export const updateUserProfile = async (profileData) => {

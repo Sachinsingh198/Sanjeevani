@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { t as translate, LANGS, localText, toEnglishDigits, formatDate } from '../lib/i18n';
+import { updateUserProfile } from '../api/authClient';
 
 const LanguageContext = createContext();
 
@@ -23,6 +24,8 @@ export const LanguageProvider = ({ children }) => {
     }
   });
 
+  const isInitialMountRef = useRef(true);
+
   useEffect(() => {
     const normalized = lang === 'hing' ? LANGS.HINGLISH : lang;
     try {
@@ -40,19 +43,17 @@ export const LanguageProvider = ({ children }) => {
       console.warn('Failed saving lang to localStorage', e);
     }
 
-    // Sync to profile in background if user is authenticated
+    // Only sync preference to backend when user actively switches language while signed in
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      return;
+    }
+
     try {
-      const token = localStorage.getItem('sanjeevani_token') || localStorage.getItem('sanjeevani_access_token');
-      if (token) {
-        const apiBase = import.meta.env.VITE_API_BASE_URL || '';
-        fetch(`${apiBase}/auth/profile`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ language_preference: normalized })
-        }).catch(() => {});
+      const token = localStorage.getItem('sanjeevani_token');
+      const hasProfile = Boolean(localStorage.getItem('sanjeevani_user_profile'));
+      if (token && hasProfile) {
+        updateUserProfile({ language_preference: normalized }).catch(() => {});
       }
     } catch {}
   }, [lang]);

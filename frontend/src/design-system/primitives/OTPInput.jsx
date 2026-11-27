@@ -27,9 +27,18 @@ export function OTPInput({
   const handleChange = (index, e) => {
     const val = e.target.value.replace(/\D/g, '');
     if (!val) {
-      // Clear current digit
-      const nextVal = value.substring(0, index) + '' + value.substring(index + 1);
+      const newChars = [...digits];
+      newChars[index] = '';
+      onChange?.(newChars.join('').trimEnd());
+      return;
+    }
+
+    // Handle full OTP autofill / pasted string arriving in onChange
+    if (val.length > 1) {
+      const nextVal = val.slice(0, length);
       onChange?.(nextVal);
+      const focusIdx = Math.min(nextVal.length, length - 1);
+      inputsRef.current[focusIdx]?.focus();
       return;
     }
 
@@ -80,7 +89,7 @@ export function OTPInput({
           type="tel"
           inputMode="numeric"
           pattern="[0-9]*"
-          maxLength={1}
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
           value={digits[i]}
           disabled={disabled}
           onChange={(e) => handleChange(i, e)}

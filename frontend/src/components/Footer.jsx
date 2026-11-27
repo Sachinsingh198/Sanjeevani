@@ -8,8 +8,26 @@ import { useLanguage } from '../context/LanguageContext';
  * Replaces the previous purple/lime Namaste template footer with an editorial
  * pine-and-ivory footer prioritizing emergency helplines, clinical clarity, and safe navigation.
  */
-export default function Footer() {
+export default function Footer({ compact = false }) {
   const { l, toEnglishDigits } = useLanguage();
+
+  if (compact) {
+    return (
+      <footer
+        aria-label="Site footer"
+        className="bg-forest-deep text-[#EEF3F0] border-t border-white/10 mt-auto pb-20 md:pb-0"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#9AB0A7]">
+          <p className="text-center sm:text-left">
+            © {toEnglishDigits('2026')} Sanjeevani 2.0 • {l('चमोली व उत्तराखंड समुदाय स्वास्थ्य पहल', 'Chamoli & Uttarakhand Digital Health Initiative', 'Uttarakhand Digital Health')}
+          </p>
+          <p className="text-center sm:text-right">
+            {l('हिमालयी प्राथमिक देखभाल एवं सामुदायिक कल्याण हेतु निर्मित', 'Crafted for accessible rural clinical triage & community wellness', 'Accessible rural care & wellness')}
+          </p>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer

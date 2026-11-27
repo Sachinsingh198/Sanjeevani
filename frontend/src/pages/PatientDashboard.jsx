@@ -76,6 +76,8 @@ export default function PatientDashboard() {
   // Real local/server consultation history
   const [consultations, setConsultations] = useState([]);
   const [loadingConsults, setLoadingConsults] = useState(true);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState(false);
 
   // Active Conditions
   const [knownConditions, setKnownConditions] = useState(() => {
@@ -560,10 +562,15 @@ export default function PatientDashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Past Consultations List (7 cols) */}
             <div className="lg:col-span-7 clean-card p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
                 <div>
-                  <h2 className="font-serif font-bold text-lg text-primary">
-                    {l('पिछले डॉक्टर परामर्श', 'Recent Health Consultations')}
+                  <h2 className="font-serif font-bold text-lg text-primary flex items-center gap-2">
+                    <span>{l('पिछले डॉक्टर परामर्श', 'Recent Health Consultations')}</span>
+                    {consultations.length > 0 && (
+                      <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-muted">
+                        {toEnglishDigits(consultations.length)}
+                      </span>
+                    )}
                   </h2>
                   <p className="text-xs text-muted">
                     {l('पर्चा PDF डाउनलोड करें, PHC QR दिखाएं या बातचीत जारी रखें', 'Resume consultation, view PHC Referral QR, or download PDF')}
@@ -571,28 +578,64 @@ export default function PatientDashboard() {
                 </div>
 
                 {consultations.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setDeleteModalConfig({
-                        isOpen: true,
-                        type: 'all',
-                        targetId: null,
-                        title: l('सभी परामर्श हटाएं?', 'Clear all history?'),
-                        message: l('यह आपके डिवाइस से सहेजे गए सभी परामर्श हटा देगा।', 'This removes all saved consultation summaries from history.'),
-                      })
-                    }
-                    className="text-tier-red-text"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>{l('सब साफ करें', 'Clear')}</span>
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setHistoryCollapsed((p) => !p)}
+                      aria-expanded={!historyCollapsed}
+                    >
+                      {historyCollapsed ? (
+                        <>
+                          <ChevronDown className="w-4 h-4" />
+                          <span>{l('खोलें', 'Show')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronUp className="w-4 h-4" />
+                          <span>{l('समेटें', 'Collapse')}</span>
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        setDeleteModalConfig({
+                          isOpen: true,
+                          type: 'all',
+                          targetId: null,
+                          title: l('सभी परामर्श हटाएं?', 'Clear all history?'),
+                          message: l('यह आपके डिवाइस से सहेजे गए सभी परामर्श हटा देगा।', 'This removes all saved consultation summaries from history.'),
+                        })
+                      }
+                      className="text-tier-red-text"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>{l('सब साफ करें', 'Clear')}</span>
+                    </Button>
+                  </div>
                 )}
               </div>
 
               {loadingConsults ? (
-                <SkeletonLoader variant="list-item" count={3} />
+                <SkeletonLoader variant="list-item" count={2} />
+              ) : historyCollapsed ? (
+                <div className="p-3.5 rounded-2xl bg-surface-secondary/55 border border-border-subtle flex items-center justify-between gap-3 text-xs text-secondary">
+                  <span>
+                    {l(
+                      `${toEnglishDigits(consultations.length)} पिछले परामर्श संक्षिप्त किए गए हैं।`,
+                      `${toEnglishDigits(consultations.length)} past consultation(s) collapsed for compact view.`
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryCollapsed(false)}
+                    className="font-bold text-forest dark:text-sage hover:underline cursor-pointer shrink-0"
+                  >
+                    {l('सूची देखें', 'Expand List')}
+                  </button>
+                </div>
               ) : consultations.length === 0 ? (
                 <EmptyState
                   icon={MessageSquare}
@@ -606,7 +649,7 @@ export default function PatientDashboard() {
                 />
               ) : (
                 <div className="space-y-3">
-                  {consultations.map((c) => (
+                  {(showAllHistory ? consultations : consultations.slice(0, 2)).map((c) => (
                     <div key={c.conversationId} className="p-4 rounded-2xl bg-surface-secondary/60 border border-border-subtle space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <TierBadge tier={c.tier || 'Green'} size="sm" />
@@ -647,6 +690,31 @@ export default function PatientDashboard() {
                       </div>
                     </div>
                   ))}
+
+                  {consultations.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHistory((prev) => !prev)}
+                      className="btn-secondary w-full min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {showAllHistory ? (
+                        <>
+                          <ChevronUp className="w-4 h-4" />
+                          <span>{l('कम दिखाएं (Show Less)', 'Show Less')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-4 h-4" />
+                          <span>
+                            {l(
+                              `और दिखाएं (+${toEnglishDigits(consultations.length - 2)} पुराने परामर्श)`,
+                              `Show More (${toEnglishDigits(consultations.length - 2)} more)`
+                            )}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

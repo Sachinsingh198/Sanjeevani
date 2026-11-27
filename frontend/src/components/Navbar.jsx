@@ -86,7 +86,7 @@ export default function Navbar() {
     ? l('नागरिक', 'Mitra')
     : '';
 
-  const normalizedLang = lang === 'hing' ? 'hinglish' : lang;
+  const navLang = lang === 'en' ? 'en' : 'hi';
 
   return (
     <header className="sticky top-0 z-40 glass-header transition-colors duration-200">
@@ -146,11 +146,11 @@ export default function Navbar() {
           {/* Compact Language Cycle Pill on narrow < sm mobile (prevents 360px overflow) */}
           <button
             type="button"
-            onClick={() => setLang(normalizedLang === 'hi' ? 'en' : normalizedLang === 'en' ? 'hinglish' : 'hi')}
+            onClick={() => setLang(navLang === 'hi' ? 'en' : 'hi')}
             className="sm:hidden h-9 px-2.5 rounded-xl bg-forest text-white text-xs font-bold cursor-pointer shrink-0"
             title={l('भाषा बदलें', 'Switch language')}
           >
-            {normalizedLang === 'en' ? 'EN' : normalizedLang === 'hinglish' ? 'Hing' : 'हिं'}
+            {navLang === 'en' ? 'EN' : 'हिं'}
           </button>
 
           {/* Quick Language Segmented Pill (>= sm) */}
@@ -162,9 +162,8 @@ export default function Navbar() {
             {[
               { id: 'hi', label: 'हिं' },
               { id: 'en', label: 'EN' },
-              { id: 'hinglish', label: 'Hing' },
             ].map((item) => {
-              const active = normalizedLang === item.id;
+              const active = navLang === item.id;
               return (
                 <button
                   key={item.id}

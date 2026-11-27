@@ -2,8 +2,10 @@
 Authentication API routes: registration, login, current-user fetch, and username availability.
 Migrated to SQLAlchemy Core abstraction layer.
 """
+import hmac
 import re
 import random
+import secrets
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
@@ -23,6 +25,7 @@ from app.schemas.auth_schemas import (
     CheckUsernameResponse,
     SendOtpRequest,
     VerifyOtpRequest,
+    LoginWithOtpRequest,
     ResetPasswordWithOtpRequest,
     OtpResponse,
     RefreshTokenRequest,
@@ -34,7 +37,7 @@ from app.core.auth import (
     decode_refresh_token, bump_token_version,
     get_current_user, require_role,
 )
-from app.core.notification_service import send_email_otp, send_sms_otp
+from app.core.notification_service import send_email_otp, send_sms_otp, get_free_otp_capabilities
 from app.models import normalize_phone
 from app.db import get_db_connection, users_table, otps_table, row_to_dict
 from app.core.activity_logger import log_activity
@@ -577,50 +580,160 @@ async def change_password(
     return {"success": True, "message": "Password safaltapoorvak badal diya gaya hai."}
 
 
+def _find_user_by_identifier(conn, raw_identifier: str):
+    """Finds a user by phone, normalized 10-digit phone, email, or username."""
+    ident = (raw_identifier or "").strip()
+    if not ident:
+        return None
+    norm_phone = normalize_phone(ident)
+    ident_lower = ident.lower()
+    stmt = select(users_table).where(
+        or_(
+            users_table.c.phone == ident,
+            users_table.c.phone == norm_phone,
+            func.lower(users_table.c.email) == ident_lower,
+            func.lower(users_table.c.username) == ident_lower,
+        )
+    )
+    return conn.execute(stmt).fetchone()
+
+
+def _mask_otp_target(target: str, target_type: str) -> str:
+    """Masks an email or mobile number before showing it in public responses."""
+    if target_type == "email" and "@" in target:
+        local, domain = target.split("@", 1)
+        head = local[:2] if len(local) >= 2 else local[:1]
+        return f"{head}***@{domain}"
+    digits = re.sub(r"[^\d]", "", target or "")[-10:]
+    if len(digits) == 10:
+        return f"+91 ******{digits[-4:]}"
+    return target
+
+
+def _resolve_existing_user_otp_target(raw_target: str, user_row, prefer_free_email: bool = True):
+    """
+    Determines the best delivery target/channel for login or password reset OTPs.
+    If the user entered a mobile number without a live SMS/push transport and has a
+    registered email address, routes to free email OTP automatically.
+    """
+    if "@" in raw_target:
+        return raw_target.lower(), "email"
+    caps = get_free_otp_capabilities()
+    norm_phone = normalize_phone(raw_target)
+    if re.match(r"^[6-9]\d{9}$", norm_phone):
+        has_free_push = bool(caps.get("free_mobile_push_ready"))
+        if prefer_free_email and caps.get("email_ready") and not has_free_push and getattr(user_row, "email", None):
+            return user_row.email.lower(), "email"
+        return norm_phone, "sms"
+    if getattr(user_row, "email", None):
+        return user_row.email.lower(), "email"
+    return user_row.phone, "sms"
+
+
+def _verify_and_mark_otp(conn, raw_target: str, submitted_otp: str, purpose: str, mark_value: int = 1):
+    """Validates latest active OTP for any target alias and updates verification/consumed status."""
+    cleaned_target = (raw_target or "").strip()
+    norm_digits = re.sub(r"[^\d]", "", cleaned_target)[-10:]
+    target_candidates = [cleaned_target.lower()]
+    if norm_digits:
+        target_candidates.append(norm_digits.lower())
+
+    stmt = (
+        select(otps_table)
+        .where(
+            and_(
+                otps_table.c.target.in_(list(dict.fromkeys(target_candidates))),
+                otps_table.c.purpose == purpose,
+            )
+        )
+        .order_by(otps_table.c.id.desc())
+        .limit(1)
+    )
+    row = conn.execute(stmt).fetchone()
+    if not row:
+        raise HTTPException(
+            status_code=400,
+            detail="Koi sakriya OTP anurodh nahi mila. Kripya naya OTP mangwayein."
+        )
+
+    if getattr(row, "verified", 0) >= 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Yeh OTP pehle hi upyog ho chuka hai. Suraksha ke liye naya OTP mangwayein."
+        )
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if str(row.expires_at) < now_iso:
+        raise HTTPException(
+            status_code=400,
+            detail="Yeh OTP samapta (expired) ho chuka hai. Kripya naya OTP mangwayein."
+        )
+
+    clean_otp = (submitted_otp or "").strip()
+    if not hmac.compare_digest(str(row.otp_code), clean_otp):
+        raise HTTPException(
+            status_code=400,
+            detail="Galat OTP code. Kripya 6-digit code dobara janch kar darz karein."
+        )
+
+    # Mark matching active alias rows with the new status so they cannot be replayed across identifiers
+    conn.execute(
+        update(otps_table)
+        .where(
+            and_(
+                otps_table.c.otp_code == str(row.otp_code),
+                otps_table.c.purpose == purpose,
+                otps_table.c.verified < 2,
+            )
+        )
+        .values(verified=mark_value)
+    )
+    return row
+
+
+@router.get("/otp/capabilities")
+async def otp_capabilities():
+    """Returns which free OTP delivery methods are currently active (no secrets exposed)."""
+    return get_free_otp_capabilities()
+
+
 @router.post("/otp/send", response_model=OtpResponse)
-@limiter.limit("5/minute", key_func=get_otp_key)
+@limiter.limit("3/minute", key_func=get_otp_key)
 async def send_otp(request: Request, req: SendOtpRequest):
     """
-    Generates and sends a 6-digit OTP via Email/Gmail or SMS using SQLAlchemy Core storage.
+    Sends a 6-digit OTP to a user's Email (via free Gmail SMTP / Resend / Brevo) or Mobile
+    (via free ntfy.sh / Telegram / Fast2SMS — zero Twilio).
+    Supports 'register', 'login', and 'reset_password' purposes.
     """
     raw_target = req.target.strip()
     if not raw_target:
         raise HTTPException(status_code=400, detail="Mobile number ya Email darz karein.")
 
+    purpose = (req.purpose or "register").strip().lower()
+    if purpose not in ("register", "login", "reset_password"):
+        raise HTTPException(status_code=400, detail="Invalid OTP purpose. Use register, login, or reset_password.")
+
     actual_target = raw_target
     target_type = "email" if "@" in raw_target else "sms"
+    aliases_to_store: List[str] = []
 
     with get_db_connection() as conn:
-        if req.purpose == "reset_password":
-            stmt = select(users_table).where(
-                or_(
-                    users_table.c.phone == raw_target,
-                    users_table.c.phone == normalize_phone(raw_target),
-                    func.lower(users_table.c.email) == raw_target.lower(),
-                    func.lower(users_table.c.username) == raw_target.lower()
-                )
-            )
-            user_row = conn.execute(stmt).fetchone()
-
+        if purpose in ("reset_password", "login"):
+            user_row = _find_user_by_identifier(conn, raw_target)
             if not user_row:
                 raise HTTPException(
                     status_code=404,
                     detail="Is Email, Mobile number ya Username se juda koi khata nahi mila."
                 )
 
-            if "@" in raw_target:
-                actual_target = raw_target.lower()
-                target_type = "email"
-            elif re.match(r"^[6-9]\d{9}$", normalize_phone(raw_target)):
-                actual_target = normalize_phone(raw_target)
-                target_type = "sms"
-            else:
-                if user_row.email:
-                    actual_target = user_row.email
-                    target_type = "email"
-                else:
-                    actual_target = user_row.phone
-                    target_type = "sms"
+            actual_target, target_type = _resolve_existing_user_otp_target(raw_target, user_row)
+            aliases_to_store = [actual_target.lower(), raw_target.lower()]
+            if getattr(user_row, "phone", None):
+                aliases_to_store.append(user_row.phone.lower())
+            if getattr(user_row, "email", None):
+                aliases_to_store.append(user_row.email.lower())
+            if getattr(user_row, "username", None):
+                aliases_to_store.append(user_row.username.lower())
         else:
             if target_type == "email":
                 actual_target = raw_target.lower()
@@ -628,97 +741,105 @@ async def send_otp(request: Request, req: SendOtpRequest):
                     raise HTTPException(status_code=400, detail="Kripya ek maanya Email/Gmail address darz karein.")
             else:
                 actual_target = validate_mobile_number(raw_target)
+            aliases_to_store = [actual_target.lower(), raw_target.lower()]
 
-        otp_code = f"{random.randint(100000, 999999)}"
+        otp_code = f"{secrets.randbelow(900000) + 100000}"
         expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
 
-        conn.execute(
-            insert(otps_table).values(
-                target=actual_target.lower(),
-                target_type=target_type,
-                otp_code=otp_code,
-                purpose=req.purpose,
-                expires_at=expires_at,
-                verified=0
-            )
-        )
-        if raw_target.lower() != actual_target.lower():
+        for alias in dict.fromkeys(a for a in aliases_to_store if a):
             conn.execute(
                 insert(otps_table).values(
-                    target=raw_target.lower(),
+                    target=alias,
                     target_type=target_type,
                     otp_code=otp_code,
-                    purpose=req.purpose,
+                    purpose=purpose,
                     expires_at=expires_at,
-                    verified=0
+                    verified=0,
                 )
             )
 
     if target_type == "email":
-        notif_res = send_email_otp(to_email=actual_target, otp=otp_code, purpose=req.purpose)
+        notif_res = send_email_otp(to_email=actual_target, otp=otp_code, purpose=purpose)
     else:
-        notif_res = send_sms_otp(to_phone=actual_target, otp=otp_code, purpose=req.purpose)
+        notif_res = send_sms_otp(to_phone=actual_target, otp=otp_code, purpose=purpose)
 
     # Hard-block dev_otp in production regardless of ENABLE_DEV_OTP_HINT
     is_production = settings.APP_ENV.lower() == "production"
     dev_otp = otp_code if (settings.ENABLE_DEV_OTP_HINT and not is_production) else None
 
+    masked = _mask_otp_target(actual_target, target_type)
     return OtpResponse(
         success=True,
-        message=notif_res.get("message", f"OTP {actual_target} par bhej diya gaya hai."),
+        message=notif_res.get("message", f"OTP {masked} par bhej diya gaya hai."),
         target_type=target_type,
-        dev_otp=dev_otp
+        delivery_channel=notif_res.get("channel"),
+        masked_target=masked,
+        dev_otp=dev_otp,
     )
 
 
 @router.post("/otp/verify", response_model=OtpResponse)
 @limiter.limit("10/minute")
 async def verify_otp(request: Request, req: VerifyOtpRequest):
-    """
-    Validates a submitted 6-digit OTP code against the database.
-    """
-    raw_target = req.target.strip()
-    norm_target = raw_target.lower() if "@" in raw_target else re.sub(r"[^\d]", "", raw_target)[-10:]
-    submitted_otp = req.otp.strip()
-
+    """Validates a submitted 6-digit OTP code against the database."""
     with get_db_connection() as conn:
-        stmt = (
-            select(otps_table)
-            .where(
-                and_(
-                    or_(otps_table.c.target == raw_target.lower(), otps_table.c.target == norm_target.lower()),
-                    otps_table.c.purpose == req.purpose
-                )
-            )
-            .order_by(otps_table.c.id.desc())
-            .limit(1)
-        )
-        row = conn.execute(stmt).fetchone()
-
-        if not row:
-            raise HTTPException(
-                status_code=400,
-                detail="Koi sakriya OTP anurodh nahi mila. Kripya naya OTP mangwayein."
-            )
-
-        now_iso = datetime.now(timezone.utc).isoformat()
-        if str(row.expires_at) < now_iso:
-            raise HTTPException(
-                status_code=400,
-                detail="Yeh OTP samapta (expired) ho chuka hai. Kripya naya OTP mangwayein."
-            )
-
-        if str(row.otp_code) != submitted_otp:
-            raise HTTPException(
-                status_code=400,
-                detail="Galat OTP code. Kripya 6-digit code dobara janch kar darz karein."
-            )
-
-        conn.execute(update(otps_table).where(otps_table.c.id == row.id).values(verified=1))
-
+        _verify_and_mark_otp(conn, req.target, req.otp, (req.purpose or "register").strip().lower(), mark_value=1)
         return OtpResponse(
             success=True,
             message="OTP safaltapoorvak verify ho gaya hai."
+        )
+
+
+@router.post("/login-with-otp", response_model=LoginResponse)
+@limiter.limit("10/minute")
+async def login_with_otp(request: Request, req: LoginWithOtpRequest):
+    """
+    Passwordless OTP login via Username, Email/Gmail, or 10-digit Mobile Number.
+    Consumes the verified OTP (one-time use) and returns JWT access + refresh tokens.
+    """
+    identifier = (req.identifier or "").strip()
+    if not identifier:
+        raise HTTPException(status_code=400, detail="Username, Email/Gmail ya Mobile Number darz karein.")
+
+    with get_db_connection() as conn:
+        _verify_and_mark_otp(conn, identifier, req.otp, "login", mark_value=2)
+        user_row = _find_user_by_identifier(conn, identifier)
+        if not user_row:
+            raise HTTPException(
+                status_code=404,
+                detail="Is Email, Mobile number ya Username se juda koi khata nahi mila."
+            )
+
+        user_dict = row_to_dict(user_row)
+        token_ver = user_dict.get("token_version", 0) or 0
+        access_token = create_access_token({
+            "user_id": user_dict["id"],
+            "role": user_dict["role"],
+            "token_version": token_ver,
+        })
+        refresh_token = create_refresh_token({
+            "user_id": user_dict["id"],
+            "token_version": token_ver,
+        })
+
+        client_ip = request.client.host if (request and request.client) else None
+        ua = request.headers.get("user-agent", "Unknown") if request else "Unknown"
+        log_activity(
+            action="LOGIN",
+            user_id=user_dict["id"],
+            user_name=user_dict["name"],
+            user_role=user_dict["role"],
+            description=f"User signed in via OTP ({identifier})",
+            village=user_dict.get("village", ""),
+            ip_address=client_ip,
+            metadata={"user_agent": ua[:120], "identifier": identifier, "auth_method": "otp"},
+            conn=conn,
+        )
+
+        return LoginResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            user=UserProfile(**user_dict),
         )
 
 
@@ -726,58 +847,16 @@ async def verify_otp(request: Request, req: VerifyOtpRequest):
 @limiter.limit("5/minute")
 async def reset_password_with_otp(request: Request, req: ResetPasswordWithOtpRequest):
     """
-    Resets the user's password using a verified OTP.
+    Resets the user's password using a valid OTP, consumes the OTP (single-use),
+    and bumps token_version to revoke all prior tokens.
     """
     if not req.new_password or len(req.new_password.strip()) < 6:
         raise HTTPException(status_code=400, detail="Naya password kam se kam 6 aksharon ka hona chahiye.")
 
     raw_target = req.target.strip()
-    norm_target = raw_target.lower() if "@" in raw_target else re.sub(r"[^\d]", "", raw_target)[-10:]
-    submitted_otp = req.otp.strip()
-
     with get_db_connection() as conn:
-        stmt = (
-            select(otps_table)
-            .where(
-                and_(
-                    or_(otps_table.c.target == raw_target.lower(), otps_table.c.target == norm_target.lower()),
-                    otps_table.c.purpose == "reset_password"
-                )
-            )
-            .order_by(otps_table.c.id.desc())
-            .limit(1)
-        )
-        row = conn.execute(stmt).fetchone()
-
-        if not row:
-            raise HTTPException(
-                status_code=400,
-                detail="Koi sakriya OTP request nahi mili. Kripya naya OTP mangwayein."
-            )
-
-        now_iso = datetime.now(timezone.utc).isoformat()
-        if str(row.expires_at) < now_iso:
-            raise HTTPException(
-                status_code=400,
-                detail="OTP expire ho chuka hai. Kripya naya OTP mangwayein."
-            )
-
-        if str(row.otp_code) != submitted_otp:
-            raise HTTPException(
-                status_code=400,
-                detail="Galat OTP code darz kiya gaya hai."
-            )
-
-        stmt_user = select(users_table).where(
-            or_(
-                users_table.c.phone == raw_target,
-                users_table.c.phone == norm_target,
-                func.lower(users_table.c.email) == raw_target.lower(),
-                func.lower(users_table.c.username) == raw_target.lower()
-            )
-        )
-        user_row = conn.execute(stmt_user).fetchone()
-
+        _verify_and_mark_otp(conn, raw_target, req.otp, "reset_password", mark_value=2)
+        user_row = _find_user_by_identifier(conn, raw_target)
         if not user_row:
             raise HTTPException(
                 status_code=404,
@@ -785,7 +864,6 @@ async def reset_password_with_otp(request: Request, req: ResetPasswordWithOtpReq
             )
 
         hashed = hash_password(req.new_password.strip())
-        # Bump token_version to revoke all existing tokens after password reset
         new_tv = (user_row.token_version if hasattr(user_row, 'token_version') and user_row.token_version else 0) + 1
         conn.execute(
             update(users_table).where(users_table.c.id == user_row.id).values(
@@ -793,63 +871,10 @@ async def reset_password_with_otp(request: Request, req: ResetPasswordWithOtpReq
                 token_version=new_tv,
             )
         )
-        conn.execute(
-            update(otps_table).where(otps_table.c.id == row.id).values(verified=1)
-        )
 
         return {
             "success": True,
             "message": f"{user_row.name} ke liye password safaltapoorvak badal diya gaya hai. Ab aap naye password se login kar sakte hain."
         }
-
-
-class RefreshTokenRequest(BaseModel):
-    refresh_token: str
-
-
-@router.post("/refresh")
-@limiter.limit("10/minute")
-async def refresh_access_token(request: Request, req: RefreshTokenRequest):
-    """
-    Issues a new short-lived access token using a valid refresh token.
-    Validates token_version to ensure the refresh token hasn't been revoked.
-    """
-    payload = decode_refresh_token(req.refresh_token)
-    user_id = payload.get("user_id")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid refresh token payload")
-
-    with get_db_connection() as conn:
-        row = conn.execute(
-            select(users_table).where(users_table.c.id == user_id)
-        ).fetchone()
-
-    if not row:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    user_dict = row_to_dict(row)
-
-    # Validate token_version: reject refresh tokens issued before a password change or logout
-    token_ver = payload.get("token_version", 0)
-    db_ver = user_dict.get("token_version", 0) or 0
-    if token_ver < db_ver:
-        raise HTTPException(status_code=401, detail="Refresh token has been revoked. Please log in again.")
-
-    # Issue new access + refresh tokens
-    new_access = create_access_token({
-        "user_id": user_dict["id"],
-        "role": user_dict["role"],
-        "token_version": db_ver,
-    })
-    new_refresh = create_refresh_token({
-        "user_id": user_dict["id"],
-        "token_version": db_ver,
-    })
-
-    return {
-        "access_token": new_access,
-        "refresh_token": new_refresh,
-        "token_type": "bearer",
-    }
 
 

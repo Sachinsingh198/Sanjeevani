@@ -95,18 +95,21 @@ class Settings(BaseSettings):
     AI4BHARAT_HINDI_FEMALE_SPEAKER: str = "Divya"
     AI4BHARAT_HINDI_MALE_SPEAKER: str = "Rohit"
 
-    # SMTP / Gmail Notification Service (for OTP verification and password reset)
+    # SMTP / Gmail Notification Service (Free OTP email delivery via Gmail App Password)
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None  # e.g., yourname@gmail.com
     SMTP_PASSWORD: Optional[str] = None  # 16-character Google App Password
     EMAIL_FROM: Optional[str] = "Sanjeevani Health <noreply@sanjeevani.gov.in>"
 
-    # SMS Gateway Configuration
-    TWILIO_ACCOUNT_SID: Optional[str] = None
-    TWILIO_AUTH_TOKEN: Optional[str] = None
-    TWILIO_FROM_NUMBER: Optional[str] = None
-    FAST2SMS_API_KEY: Optional[str] = None
+    # Optional Free Email HTTP & Push OTP Alternatives (Zero Twilio / Paid SMS Needed)
+    RESEND_API_KEY: Optional[str] = None  # Free tier (resend.com): 3,000 emails/month
+    BREVO_API_KEY: Optional[str] = None   # Free tier (brevo.com): 300 emails/day
+    NTFY_SERVER: str = "https://ntfy.sh"  # 100% free open-source mobile/web push notifications
+    NTFY_TOPIC: Optional[str] = None      # e.g., sanjeevani-otp-your-secret-topic
+    TELEGRAM_BOT_TOKEN: Optional[str] = None  # Free Telegram BotFather token
+    TELEGRAM_CHAT_ID: Optional[str] = None    # Target Telegram chat ID for OTP alerts
+    FAST2SMS_API_KEY: Optional[str] = None    # Optional Indian SMS gateway (no Twilio)
 
     # Error Tracking (Sentry)
     SENTRY_DSN: Optional[str] = None
