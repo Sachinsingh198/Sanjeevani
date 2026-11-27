@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { PhoneCall, ShieldCheck, HeartPulse, ArrowUpRight, Stethoscope } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useEmergency } from '../context/EmergencyContext';
 
 /**
  * Footer — Grounded Himalayan Healthcare Sanctuary Footer.
@@ -10,6 +11,7 @@ import { useLanguage } from '../context/LanguageContext';
  */
 export default function Footer({ compact = false }) {
   const { l, toEnglishDigits } = useLanguage();
+  const { openEmergencyModal } = useEmergency();
 
   if (compact) {
     return (
@@ -76,19 +78,20 @@ export default function Footer({ compact = false }) {
               {l('24x7 आपातकालीन व स्वास्थ्य हेल्पलाइन', '24x7 Emergency & Health Helplines', 'Emergency Helplines')}
             </h2>
             <div className="space-y-2.5">
-              <a
-                href="tel:108"
-                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#B42824]/25 border border-[#F2B8B5]/35 hover:bg-[#B42824]/40 transition-colors"
+              <button
+                type="button"
+                onClick={() => openEmergencyModal({ source: 'footer_sos', reason: 'Emergency Helpline Call' })}
+                className="w-full text-left flex items-center justify-between gap-3 p-3 rounded-xl bg-[#B42824]/25 border border-[#F2B8B5]/35 hover:bg-[#B42824]/40 transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5">
                   <PhoneCall className="w-4 h-4 text-[#FCA5A5] shrink-0" />
                   <div>
                     <p className="text-sm font-bold text-white">{toEnglishDigits('108')} — {l('आपातकालीन एम्बुलेंस', 'Free Ambulance', 'Emergency Ambulance')}</p>
-                    <p className="text-xs text-[#FCD5D3]">{l('गंभीर लक्षणों या दुर्घटना में तुरंत कॉल करें', '24x7 Uttarakhand Emergency Response', 'Emergency madad')}</p>
+                    <p className="text-xs text-[#FCD5D3]">{l('सुरक्षित डेमो कॉल + परिवार संपर्क', 'Safe Demo Routing + Family Contacts', 'Emergency madad')}</p>
                   </div>
                 </div>
                 <ArrowUpRight className="w-4 h-4 text-[#FCA5A5] shrink-0" />
-              </a>
+              </button>
 
               <a
                 href="tel:104"

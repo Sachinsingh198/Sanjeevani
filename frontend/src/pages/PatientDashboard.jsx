@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import { useEmergency } from '../context/EmergencyContext';
 import { listSessions, deleteSession, clearSessionHistory, fetchServerSessions } from '../lib/sessionStore';
 import { setStoredConversationId } from '../api/client';
 import { downloadConsultationReport } from '../api/reportsClient';
@@ -66,6 +67,7 @@ export default function PatientDashboard() {
   const { user } = useAuth();
   const { lang, l, toEnglishDigits } = useLanguage();
   const { reducedMotion } = useTheme();
+  const { openEmergencyModal } = useEmergency();
 
   const [activeTab, setActiveTab] = useState('overview'); // overview | remedies | facilities | firstaid
   const [showLiveRoom, setShowLiveRoom] = useState(false);
@@ -297,7 +299,7 @@ export default function PatientDashboard() {
       ? l('नमस्कार', 'Good afternoon')
       : l('शुभ संध्या', 'Good evening');
 
-  const displayName = activeFamilyMember?.name && activeFamilyMember.id !== 'self'
+  const displayName = activeFamilyMember?.name && activeFamilyMember.name !== 'Self'
     ? activeFamilyMember.name
     : user?.name || l('मित्र', 'Friend');
 
@@ -445,18 +447,19 @@ export default function PatientDashboard() {
               </div>
             </Link>
 
-            <a
-              href="tel:108"
-              className="p-4 rounded-2xl bg-tier-red-bg border border-tier-red-border hover:brightness-95 transition-all flex items-center gap-3 min-h-[68px]"
+            <button
+              type="button"
+              onClick={() => openEmergencyModal({ source: 'mitra_dashboard', reason: 'Dashboard Emergency SOS' })}
+              className="p-4 rounded-2xl bg-tier-red-bg border border-tier-red-border hover:brightness-95 transition-all flex items-center gap-3 min-h-[68px] text-left cursor-pointer"
             >
               <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center shrink-0">
                 <PhoneCall className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-bold text-tier-red-text truncate">{toEnglishDigits('108')} {l('आपातकाल', 'Emergency')}</p>
-                <p className="text-xs text-tier-red-text/80 truncate">{l('त्वरित एम्बुलेंस', '24x7 Ambulance')}</p>
+                <p className="text-xs text-tier-red-text/80 truncate">{l('डेमो कॉल व परिवार अलर्ट', 'Safe SOS & Family Call')}</p>
               </div>
-            </a>
+            </button>
           </div>
 
           {/* Dedicated Entry for Independent Sanjeevani AI Care Agent */}

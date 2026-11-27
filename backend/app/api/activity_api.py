@@ -5,17 +5,48 @@ Provides role-tiered activity access:
 - ASHA Worker: Field operations, village encounters, offline syncs, and emergency SOS alerts.
 - Admin: Full-fidelity system-wide audit trail with multi-filter query capabilities.
 """
+import re
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, and_, desc
 
+from app.config import settings
 from app.schemas.auth_schemas import ActivityLogResponse, ClientActivityRequest
-from app.core.auth import get_current_user, require_role
+from app.core.auth import get_current_user, get_optional_current_user, require_role
+from app.core.alerts_service import record_emergency_alert
+from app.core.notification_service import send_emergency_dispatch_alerts
 from app.db import get_db_connection, activity_logs_table, rows_to_dicts
 from app.core.activity_logger import log_activity
 
 router = APIRouter(prefix="/activity", tags=["Activity Audit Trail"])
+
+
+class EmergencyFamilyContactInput(BaseModel):
+    name: str = Field(..., max_length=100)
+    phone: str = Field(..., max_length=30)
+    relationship: Optional[str] = "family"
+
+
+class EmergencyDispatchRequest(BaseModel):
+    patient_name: Optional[str] = None
+    reason: Optional[str] = "Emergency SOS triggered"
+    source: Optional[str] = "app_sos"
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    family_contacts: List[EmergencyFamilyContactInput] = []
+
+
+def _clean_indian_mobile(raw_phone: Optional[str]) -> str:
+    digits = re.sub(r"[^\d]", "", str(raw_phone or ""))
+    if digits.startswith("91") and len(digits) == 12:
+        digits = digits[2:]
+    elif digits.startswith("0") and len(digits) == 11:
+        digits = digits[1:]
+    if re.match(r"^[6-9]\d{9}$", digits):
+        return digits
+    return ""
 
 
 @router.get("/my")
@@ -214,3 +245,122 @@ async def record_client_activity(
         metadata=req.metadata,
     )
     return {"success": success, "action": req.action}
+
+
+@router.get("/emergency-config")
+async def get_emergency_call_config():
+    """
+    Returns active emergency call routing settings.
+    In safe demo mode (EMERGENCY_BLOCK_REAL_108=True), routes emergency helpline calls
+    to EMERGENCY_DEMO_PHONE (8191980879) instead of live 108.
+    """
+    demo_digits = _clean_indian_mobile(settings.EMERGENCY_DEMO_PHONE) or "8191980879"
+    block_108 = bool(settings.EMERGENCY_BLOCK_REAL_108)
+    active_phone = demo_digits if block_108 else "108"
+    tel_uri = f"tel:+91{demo_digits}" if block_108 else "tel:108"
+    return {
+        "block_real_108": block_108,
+        "emergency_number": active_phone,
+        "formatted_number": f"+91 {demo_digits}" if block_108 else "108",
+        "tel_uri": tel_uri,
+        "free_call_note": "Uses device tel:/WhatsApp dialer + free alert notifications (zero paid gateway).",
+    }
+
+
+@router.post("/emergency-dispatch")
+async def dispatch_free_emergency_sos(
+    request: Request,
+    req: EmergencyDispatchRequest,
+    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """
+    Logs an emergency SOS alert and builds free call/alert targets:
+    - Safe demo helpline (+918191980879 when EMERGENCY_BLOCK_REAL_108 is True; never dials live 108)
+    - User's saved emergency contact phone (if set)
+    - Any family member contact numbers provided
+    Also dispatches free email/ntfy/Telegram alerts if configured.
+    """
+    demo_digits = _clean_indian_mobile(settings.EMERGENCY_DEMO_PHONE) or "8191980879"
+    primary_digits = demo_digits if settings.EMERGENCY_BLOCK_REAL_108 else "108"
+    primary_tel = f"tel:+91{demo_digits}" if settings.EMERGENCY_BLOCK_REAL_108 else "tel:108"
+
+    patient_label = (req.patient_name or (user.get("name") if user else None) or "Guest Citizen").strip()
+    village = (user.get("village") if user else None) or "Chamoli"
+
+    # Merge user's saved profile emergency contact + family contacts cleanly without duplicates
+    seen_phones = set()
+    resolved_family = []
+
+    if user and user.get("emergency_contact_phone"):
+        ec_digits = _clean_indian_mobile(user.get("emergency_contact_phone"))
+        if ec_digits and ec_digits != demo_digits and ec_digits not in seen_phones:
+            seen_phones.add(ec_digits)
+            resolved_family.append({
+                "name": user.get("emergency_contact_name") or "Primary Emergency Contact",
+                "relationship": "emergency_contact",
+                "phone": ec_digits,
+                "tel_uri": f"tel:+91{ec_digits}",
+                "whatsapp_url": f"https://wa.me/91{ec_digits}",
+            })
+
+    for fc in req.family_contacts or []:
+        fc_digits = _clean_indian_mobile(fc.phone)
+        if fc_digits and fc_digits != demo_digits and fc_digits not in seen_phones:
+            seen_phones.add(fc_digits)
+            resolved_family.append({
+                "name": fc.name.strip() or "Family Member",
+                "relationship": fc.relationship or "family",
+                "phone": fc_digits,
+                "tel_uri": f"tel:+91{fc_digits}",
+                "whatsapp_url": f"https://wa.me/91{fc_digits}",
+            })
+
+    loc_text = ""
+    if req.latitude is not None and req.longitude is not None:
+        loc_text = f"{req.latitude:.4f}, {req.longitude:.4f} (https://maps.google.com/?q={req.latitude:.4f},{req.longitude:.4f})"
+
+    alert_id = record_emergency_alert(
+        conversation_id=f"sos-{int(datetime.now(timezone.utc).timestamp())}",
+        user_id=user.get("id") if user else None,
+        patient_name=patient_label,
+        village=village,
+        phone=user.get("phone") if user else primary_digits,
+        symptoms=req.reason or "Manual Emergency SOS Dispatch",
+        clinical_flags=[req.source or "sos_button", f"demo_target:+91{primary_digits}"],
+        tier="Red",
+    )
+
+    if user:
+        client_ip = request.client.host if request.client else None
+        log_activity(
+            action="EMERGENCY_SOS",
+            user_id=user["id"],
+            user_name=user["name"],
+            user_role=user["role"],
+            description=f"Safe SOS triggered -> +91{primary_digits} (+ {len(resolved_family)} family contacts)",
+            village=village,
+            ip_address=client_ip,
+            metadata={"source": req.source, "family_contacts_count": len(resolved_family), "alert_id": alert_id},
+        )
+
+    notif_res = send_emergency_dispatch_alerts(
+        patient_name=patient_label,
+        primary_call_phone=primary_digits,
+        family_contacts=resolved_family,
+        reason=req.reason or "Emergency SOS triggered",
+        location_text=loc_text,
+        recipient_email=(user.get("email") if user else "") or "",
+    )
+
+    return {
+        "success": True,
+        "alert_id": alert_id,
+        "block_real_108": bool(settings.EMERGENCY_BLOCK_REAL_108),
+        "primary_call": {
+            "label": "Sanjeevani Demo Emergency Helpline (Safe Mode)" if settings.EMERGENCY_BLOCK_REAL_108 else "108 Emergency",
+            "phone": primary_digits,
+            "tel_uri": primary_tel,
+        },
+        "family_contacts": resolved_family,
+        "free_notification_channels": notif_res.get("channels", []),
+    }

@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import { useEmergency } from '../context/EmergencyContext';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import { HimalayanHeroIllustration } from '../components/visuals/HimalayanVisuals';
 import { slideUp, staggerContainer, staggerItem, VIEWPORT_ONCE } from '../design-system/motion';
@@ -22,6 +23,7 @@ export default function Home() {
   const { isAuthenticated, isAdmin, isAsha } = useAuth();
   const { l, toEnglishDigits } = useLanguage();
   const { reducedMotion } = useTheme();
+  const { openEmergencyModal } = useEmergency();
   const [activeTriageTier, setActiveTriageTier] = useState('green');
 
   const portalRoute = isAdmin ? '/admin' : isAsha ? '/asha' : '/mitra';
@@ -199,13 +201,14 @@ export default function Home() {
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href="tel:108"
-                  className="btn-emergency px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 min-h-[44px]"
+                <button
+                  type="button"
+                  onClick={() => openEmergencyModal({ source: 'home_banner', reason: 'Emergency Helpline Call' })}
+                  className="btn-emergency px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 min-h-[44px] cursor-pointer"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
                   <span>{toEnglishDigits('108')}</span>
-                </a>
+                </button>
                 <a
                   href="tel:104"
                   className="btn-secondary px-3 py-2.5 rounded-xl text-xs font-bold min-h-[44px] inline-flex items-center"

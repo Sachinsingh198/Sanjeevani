@@ -30,6 +30,7 @@ import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
 import { BotanicalSprigAccent } from '../components/visuals/HimalayanVisuals';
 import { getActiveFamilyMember } from '../lib/familyStore';
 import { scheduleFollowUp } from '../lib/followUpStore';
+import { useEmergency } from '../context/EmergencyContext';
 import {
   sendChatMessage, streamChatMessage, getOrCreateConversationId, resetConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
 } from '../api/client';
@@ -139,6 +140,7 @@ const getInitialBotMessage = (lang) => {
    ══════════════════════════════════════════════════════════════════ */
 export default function Chat() {
   const { lang, setLang, l, t, isHindi, isEnglish, isHinglish, toEnglishDigits, formatDate, textScale, setTextScale } = useLanguage();
+  const { openEmergencyModal } = useEmergency();
   const [searchParams] = useSearchParams();
   const convQueryParam = searchParams.get('conv');
   const conversationIdRef = useRef(getOrCreateConversationId());
@@ -1249,14 +1251,15 @@ export default function Chat() {
         )}
 
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <a
-            href="tel:108"
-            className="btn-emergency min-h-[44px] text-xs py-2 px-3 rounded-xl"
-            title="108 Emergency Ambulance"
+          <button
+            type="button"
+            onClick={() => openEmergencyModal({ source: 'chat_rail_sos', reason: `Consultation (${currentPhase}) Emergency SOS` })}
+            className="btn-emergency min-h-[44px] text-xs py-2 px-3 rounded-xl cursor-pointer"
+            title="Open Safe Emergency & Family Call Layer"
           >
             <PhoneCall className="w-3.5 h-3.5 shrink-0" />
             <span>108 SOS</span>
-          </a>
+          </button>
           <a
             href="tel:104"
             className="btn-secondary min-h-[44px] text-xs py-2 px-3 rounded-xl"

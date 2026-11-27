@@ -33,6 +33,7 @@ authApi.interceptors.request.use((config) => {
                        config.url?.includes('/auth/register') ||
                        config.url?.includes('/auth/check-username') ||
                        config.url?.includes('/auth/otp') ||
+                       config.url?.includes('/auth/captcha') ||
                        config.url?.includes('/auth/reset-password-with-otp') ||
                        config.url?.includes('/auth/refresh');
   if (!isPublicAuth) {
@@ -151,11 +152,30 @@ export const verifyOtp = async (target, otp, purpose = 'register') => {
   return res.data;
 };
 
-export const loginWithOtp = async (identifier, otp) => {
-  const res = await authApi.post('/auth/login-with-otp', {
-    identifier,
-    otp,
-  });
+export const fetchCaptcha = async () => {
+  const res = await authApi.get('/auth/captcha');
+  return res.data;
+};
+
+export const fetchEmergencyConfig = async () => {
+  const res = await authApi.get('/activity/emergency-config');
+  return res.data;
+};
+
+export const dispatchEmergencySos = async (payload) => {
+  const res = await authApi.post('/activity/emergency-dispatch', payload);
+  return res.data;
+};
+
+export const loginWithOtp = async (identifier, otp, captcha = null) => {
+  const body = { identifier, otp };
+  const headers = {};
+  if (captcha) {
+    body.captcha_id = captcha.captchaId || '';
+    body.captcha_answer = captcha.captchaAnswer || '';
+    headers['X-Require-Captcha'] = '1';
+  }
+  const res = await authApi.post('/auth/login-with-otp', body, { headers });
   if (res.data.refresh_token) {
     localStorage.setItem('sanjeevani_refresh_token', res.data.refresh_token);
   }
@@ -171,12 +191,19 @@ export const resetPasswordWithOtp = async (target, otp, newPassword) => {
   return res.data;
 };
 
-export const loginUser = async (identifier, password) => {
-  const res = await authApi.post('/auth/login', {
+export const loginUser = async (identifier, password, captcha = null) => {
+  const body = {
     identifier,
     phone: identifier,
     password,
-  });
+  };
+  const headers = {};
+  if (captcha) {
+    body.captcha_id = captcha.captchaId || '';
+    body.captcha_answer = captcha.captchaAnswer || '';
+    headers['X-Require-Captcha'] = '1';
+  }
+  const res = await authApi.post('/auth/login', body, { headers });
   // Store refresh token if returned
   if (res.data.refresh_token) {
     localStorage.setItem('sanjeevani_refresh_token', res.data.refresh_token);
@@ -205,6 +232,8 @@ export const registerUser = async (registrationData, ...legacyArgs) => {
         email: registrationData.email || '',
         role: 'patient',
         village: registrationData.village || '',
+        captcha_id: registrationData.captcha_id,
+        captcha_answer: registrationData.captcha_answer,
       }
     : {
         name: registrationData,
@@ -214,7 +243,10 @@ export const registerUser = async (registrationData, ...legacyArgs) => {
         village: legacyArgs[2] || '',
       };
 
-  const res = await authApi.post('/auth/register', payload);
+  const headers = (payload.captcha_id !== undefined || payload.captcha_answer !== undefined)
+    ? { 'X-Require-Captcha': '1' }
+    : {};
+  const res = await authApi.post('/auth/register', payload, { headers });
   // Store refresh token if returned
   if (res.data.refresh_token) {
     localStorage.setItem('sanjeevani_refresh_token', res.data.refresh_token);

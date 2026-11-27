@@ -5,6 +5,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useEmergency } from '../context/EmergencyContext';
 import AccessibilityBar from './AccessibilityBar';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
@@ -25,6 +26,7 @@ export default function Navbar() {
   const { user, isAuthenticated, isAdmin, isAsha, logout } = useAuth();
   const { theme, toggleTheme, highContrast, toggleHighContrast } = useTheme();
   const { lang, setLang, l, textScale, setTextScale, toEnglishDigits } = useLanguage();
+  const { openEmergencyModal } = useEmergency();
 
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -281,15 +283,16 @@ export default function Navbar() {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
 
-          {/* 108 Emergency SOS Quick Pill */}
-          <a
-            href="tel:108"
-            className="inline-flex items-center gap-1 h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-tier-red-bg text-tier-red-text border border-tier-red-border hover:brightness-95 transition-all text-xs font-bold shrink-0"
-            title={l('आपातकालीन 108 एम्बुलेंस कॉल करें', 'Dial 108 Emergency Ambulance')}
+          {/* 108 Emergency SOS Quick Pill (routed safely via Emergency Call Layer) */}
+          <button
+            type="button"
+            onClick={() => openEmergencyModal({ source: 'navbar_sos', reason: 'Emergency SOS Quick Dial' })}
+            className="inline-flex items-center gap-1 h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-tier-red-bg text-tier-red-text border border-tier-red-border hover:brightness-95 transition-all text-xs font-bold shrink-0 cursor-pointer"
+            title={l('आपातकालीन सहायता व परिवार कॉल खोलें', 'Open Emergency & Family Call Layer')}
           >
             <PhoneCall className="w-3.5 h-3.5 shrink-0" />
             <span>{toEnglishDigits('108')}</span>
-          </a>
+          </button>
 
           {/* Authenticated User Dropdown OR Sign In CTA */}
           {isAuthenticated ? (

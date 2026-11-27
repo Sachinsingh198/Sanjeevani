@@ -11,12 +11,16 @@ class RegisterRequest(BaseModel):
     email: Optional[str] = None
     role: str = "patient"
     village: str = ""
+    captcha_id: Optional[str] = None
+    captcha_answer: Optional[str] = None
 
 
 class LoginRequest(BaseModel):
     phone: Optional[str] = None
     identifier: Optional[str] = None
     password: str
+    captcha_id: Optional[str] = None
+    captcha_answer: Optional[str] = None
 
 
 class UserProfile(BaseModel):
@@ -115,6 +119,8 @@ class VerifyOtpRequest(BaseModel):
 class LoginWithOtpRequest(BaseModel):
     identifier: str = Field(..., description="Email, 10-digit mobile number, or username")
     otp: str = Field(..., min_length=6, max_length=6, description="6-digit login OTP")
+    captcha_id: Optional[str] = None
+    captcha_answer: Optional[str] = None
 
 
 class ResetPasswordWithOtpRequest(BaseModel):

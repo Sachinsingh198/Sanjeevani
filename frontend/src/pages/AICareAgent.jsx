@@ -9,6 +9,8 @@ import toast from 'react-hot-toast';
 
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import { useEmergency } from '../context/EmergencyContext';
+import { getEmergencyTelUri } from '../lib/emergencyConfig';
 import { pageTransition } from '../design-system/motion';
 import BackButton from '../components/BackButton';
 
@@ -40,6 +42,7 @@ const CONTEXT_CONDITIONS = [
 export default function AICareAgent() {
   const { lang, l } = useLanguage();
   const { reducedMotion } = useTheme();
+  const { openEmergencyModal } = useEmergency();
 
   const [sessionId] = useState(getOrCreateCareSessionId);
   const [backendStatus, setBackendStatus] = useState({
@@ -366,20 +369,38 @@ export default function AICareAgent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {(emergencyGuidance.helplines || []).map((hl) => (
-                <a
-                  key={hl.number}
-                  href={`tel:${hl.number}`}
-                  className="min-h-[52px] p-3 rounded-2xl bg-[#B42824] text-white font-bold flex items-center justify-between gap-2 shadow-sm hover:brightness-95"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <PhoneCall className="w-4 h-4 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-mono">{hl.number}</p>
-                      <p className="text-xs text-white/90 truncate">{l(hl.label_hi || hl.label, hl.label)}</p>
+                hl.number === '108' ? (
+                  <button
+                    key={hl.number}
+                    type="button"
+                    onClick={() => openEmergencyModal({ source: 'care_agent_emergency', reason: emergencyGuidance.title })}
+                    className="min-h-[52px] p-3 rounded-2xl bg-[#B42824] text-white font-bold flex items-center justify-between gap-2 shadow-sm hover:brightness-95 cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <PhoneCall className="w-4 h-4 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-mono">{hl.number}</p>
+                        <p className="text-xs text-white/90 truncate">{l(hl.label_hi || hl.label, hl.label)}</p>
+                      </div>
                     </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </a>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+                ) : (
+                  <a
+                    key={hl.number}
+                    href={getEmergencyTelUri(hl.number)}
+                    className="min-h-[52px] p-3 rounded-2xl bg-[#B42824] text-white font-bold flex items-center justify-between gap-2 shadow-sm hover:brightness-95"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <PhoneCall className="w-4 h-4 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-mono">{hl.number}</p>
+                        <p className="text-xs text-white/90 truncate">{l(hl.label_hi || hl.label, hl.label)}</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </a>
+                )
               ))}
             </div>
 

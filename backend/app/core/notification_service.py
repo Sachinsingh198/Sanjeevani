@@ -344,3 +344,119 @@ def send_sms_otp(to_phone: str, otp: str, purpose: str = "register") -> Dict[str
         "status": "simulated",
         "channel": "dev_sandbox",
     }
+
+
+def _deliver_free_email(to_email: str, subject: str, plain_text: str, html_content: str) -> str:
+    """Delivers an email via Gmail SMTP with Resend/Brevo fallbacks. Returns channel name or empty string."""
+    smtp_user = _clean_secret(settings.SMTP_USER)
+    smtp_pass = _clean_secret(settings.SMTP_PASSWORD)
+    if smtp_user and smtp_pass:
+        try:
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = subject
+            msg["From"] = settings.EMAIL_FROM or f"Sanjeevani Health <{smtp_user}>"
+            msg["To"] = to_email
+            msg.attach(MIMEText(plain_text, "plain", "utf-8"))
+            msg.attach(MIMEText(html_content, "html", "utf-8"))
+
+            def _send_smtp():
+                with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=12.0) as server:
+                    server.ehlo()
+                    server.starttls()
+                    server.ehlo()
+                    server.login(smtp_user, smtp_pass)
+                    server.send_message(msg)
+
+            retry_sync(_send_smtp, max_retries=2, base_delay=0.5, max_delay=3.0, caller_name="SMTP_SOS_Send")
+            return "email_smtp"
+        except Exception as e:
+            logger.error(f"[NotificationService Error] Emergency email SMTP failed: {e}")
+
+    for channel_name, sender_fn in (("resend_http", _send_via_resend), ("brevo_http", _send_via_brevo)):
+        try:
+            if sender_fn(to_email, subject, plain_text, html_content):
+                return channel_name
+        except Exception as e:
+            logger.error(f"[NotificationService Error] Emergency {channel_name} failed: {e}")
+    return ""
+
+
+def send_emergency_dispatch_alerts(
+    patient_name: str,
+    primary_call_phone: str,
+    family_contacts: list,
+    reason: str,
+    location_text: str = "",
+    recipient_email: str = "",
+) -> Dict[str, Any]:
+    """
+    Sends free real-time emergency SOS alerts via ntfy.sh / Telegram / free Email
+    with clickable tel: details for the configured helpline and mentioned family contacts.
+    Never uses paid SMS gateways or Twilio, and routes safely without dialing live 108 in demo mode.
+    """
+    delivered_channels = []
+    family_summary = ", ".join(
+        f"{c.get('name', 'Family')} (+91{c.get('phone')})" for c in (family_contacts or []) if c.get("phone")
+    ) or "None provided"
+
+    alert_lines = [
+        f"🚨 Sanjeevani Emergency SOS Alert",
+        f"Patient: {patient_name}",
+        f"Priority Call Number: +91{primary_call_phone} (Demo SOS Line)",
+        f"Family Contacts to Call: {family_summary}",
+        f"Reason / Symptoms: {reason}",
+    ]
+    if location_text:
+        alert_lines.append(f"Location / GPS: {location_text}")
+    plain_text = "\n".join(alert_lines)
+
+    topic = _clean_secret(getattr(settings, "NTFY_TOPIC", None))
+    if topic:
+        try:
+            server = (_clean_secret(getattr(settings, "NTFY_SERVER", None)) or "https://ntfy.sh").rstrip("/")
+            req = urllib.request.Request(f"{server}/{topic.lstrip('/')}", data=plain_text.encode("utf-8"), method="POST")
+            req.add_header("Title", f"SOS Alert: {patient_name}")
+            req.add_header("Priority", "urgent")
+            req.add_header("Tags", "rotating_light,ambulance")
+
+            def _do_sos_ntfy():
+                with urllib.request.urlopen(req, timeout=8.0) as resp:
+                    return 200 <= resp.status < 300
+
+            if retry_sync(_do_sos_ntfy, max_retries=1, base_delay=0.3, max_delay=1.5, caller_name="ntfy_sos"):
+                delivered_channels.append("ntfy_push")
+        except Exception as e:
+            logger.error(f"[NotificationService Error] Emergency ntfy push failed: {e}")
+
+    bot_token = _clean_secret(getattr(settings, "TELEGRAM_BOT_TOKEN", None))
+    chat_id = _clean_secret(getattr(settings, "TELEGRAM_CHAT_ID", None))
+    if bot_token and chat_id:
+        try:
+            if _post_json(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                {"chat_id": chat_id, "text": plain_text},
+                {},
+                "Telegram_SOS",
+            ):
+                delivered_channels.append("telegram")
+        except Exception as e:
+            logger.error(f"[NotificationService Error] Emergency Telegram alert failed: {e}")
+
+    target_email = (recipient_email or "").strip() or _clean_secret(settings.SMTP_USER)
+    if target_email and "@" in target_email:
+        html_body = (
+            f"<h2>🚨 Sanjeevani Emergency SOS Alert</h2>"
+            f"<p><strong>Patient:</strong> {patient_name}</p>"
+            f"<p><strong>Emergency Call Target:</strong> <a href='tel:+91{primary_call_phone}'>+91 {primary_call_phone}</a></p>"
+            f"<p><strong>Family Contacts:</strong> {family_summary}</p>"
+            f"<p><strong>Reason:</strong> {reason}</p>"
+            + (f"<p><strong>Location:</strong> {location_text}</p>" if location_text else "")
+        )
+        ch = _deliver_free_email(target_email, f"🚨 Sanjeevani SOS: {patient_name}", plain_text, html_body)
+        if ch:
+            delivered_channels.append(ch)
+
+    return {
+        "channels": delivered_channels,
+        "summary_text": plain_text,
+    }

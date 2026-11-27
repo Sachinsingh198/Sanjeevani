@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useEmergency } from '../context/EmergencyContext';
 import FollowUpPanel from '../components/FollowUpPanel';
 import SkeletonLoader from '../components/SkeletonLoader';
 import CountUp from '../components/CountUp';
@@ -30,6 +31,7 @@ const DEFAULT_PATIENTS = [
 export default function AshaDashboard() {
   const { user } = useAuth();
   const { l, isHindi, toEnglishDigits } = useLanguage();
+  const { openEmergencyModal } = useEmergency();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSection = searchParams.get('tab') || 'overview';
   const setActiveSection = (tab) => {
@@ -500,13 +502,14 @@ export default function AshaDashboard() {
               {l('लाल श्रेणी के गंभीर मरीजों को तुरंत 108 एम्बुलेंस से भेजने के लिए हेल्पलाइन या डिस्पैच नोट्स का उपयोग करें।', 'Use hotline or dispatch notes to immediately dispatch 108 ambulance for red-tier critical patients.')}
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <a
-                href="tel:108"
-                className="btn-emergency min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs"
+              <button
+                type="button"
+                onClick={() => openEmergencyModal({ source: 'asha_dispatcher', reason: 'ASHA Urgent Patient SOS Dispatch' })}
+                className="btn-emergency min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
               >
                 <PhoneCall className="w-4 h-4" />
-                <span>{l('108 एम्बुलेंस कॉल करें', 'Call 108 Ambulance')}</span>
-              </a>
+                <span>{l('108 / डेमो आपातकाल कॉल करें', 'Call SOS & Contacts')}</span>
+              </button>
               <a
                 href="tel:104"
                 className="btn-secondary min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs"
@@ -952,14 +955,15 @@ export default function AshaDashboard() {
                         </button>
 
                         {/* Action 2: 108 Hotline Call */}
-                        <a
-                          href="tel:108"
-                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-tier-red-bg hover:opacity-90 text-tier-red-text text-xs font-bold border border-tier-red-border transition-all flex items-center gap-1.5"
-                          title={l('108 कॉल करें', 'Call 108 Emergency')}
+                        <button
+                          type="button"
+                          onClick={() => openEmergencyModal({ source: 'asha_patient_row', reason: `${patient.name}: ${patient.symptom}` })}
+                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-tier-red-bg hover:opacity-90 text-tier-red-text text-xs font-bold border border-tier-red-border transition-all flex items-center gap-1.5 cursor-pointer"
+                          title={l('आपातकाल व परिवार कॉल खोलें', 'Open Safe SOS Call')}
                         >
                           <PhoneCall className="w-3.5 h-3.5" />
                           <span>108</span>
-                        </a>
+                        </button>
 
                         {/* Action 3: Triage in Chat */}
                         <Link

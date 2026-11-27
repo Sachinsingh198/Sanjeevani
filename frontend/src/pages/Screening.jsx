@@ -19,6 +19,7 @@ import { ScreeningGuideSVG } from '../components/visuals/HimalayanVisuals';
 import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useEmergency } from '../context/EmergencyContext';
 import { Button } from '../design-system/primitives/Button';
 import { Badge } from '../design-system/primitives/Badge';
 import { Card } from '../design-system/primitives/Card';
@@ -35,6 +36,7 @@ const formatDate = (date) =>
 export default function Screening() {
   const { user } = useAuth();
   const { l, isHindi, isEnglish, toEnglishDigits } = useLanguage();
+  const { openEmergencyModal } = useEmergency();
   const [screeningType, setScreeningType] = useState('ANEMIA');
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -1340,12 +1342,13 @@ export default function Screening() {
             {l('यह सुविधा केवल प्रारंभिक कंप्यूटर-विज़न सिमुलेशन हेतु है और अंतिम नैदानिक निर्णय नहीं है। किसी भी आपात स्थिति में तुरंत 108 या निकटतम पीएचसी से संपर्क करें।', 'This screening is an experimental computer-vision tool for rural triaging and not a definitive hospital diagnosis. In an emergency, call 108 immediately.')}
           </span>
         </div>
-        <a
-          href="tel:108"
-          className="shrink-0 inline-flex items-center gap-1 font-bold text-emergency hover:underline min-h-[48px] px-2"
+        <button
+          type="button"
+          onClick={() => openEmergencyModal({ source: 'screening_footer', reason: 'Screening Emergency SOS' })}
+          className="shrink-0 inline-flex items-center gap-1 font-bold text-emergency hover:underline min-h-[48px] px-2 cursor-pointer"
         >
           <PhoneCall className="w-4 h-4" /> 108 SOS
-        </a>
+        </button>
       </div>
 
     </div>

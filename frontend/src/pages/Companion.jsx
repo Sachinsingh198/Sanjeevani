@@ -13,6 +13,7 @@ import StructuredBotMessage from '../components/StructuredBotMessage';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import { getStories, getDailyThought, sendCompanionMessage } from '../api/companionClient';
+import { getEmergencyTelUri, DEMO_EMERGENCY_PHONE } from '../lib/emergencyConfig';
 
 /* ── Mood options (6 Concept Collages: Happy, Calm, Anxious, Sad, Stressed, Lonely) ── */
 const MOOD_OPTIONS = [
@@ -1118,11 +1119,11 @@ export default function Companion() {
                 { icon: '🧠', number: '14416', name: 'Tele-MANAS', sub: 'मानसिक स्वास्थ्य परामर्श • Toll-Free • 24/7', speak: 'Tele MANAS helpline. Mann ki takleef ke liye call karein.' },
                 { icon: '🌸', number: '1800-599-0019', name: 'Vandrevala Helpline', sub: 'संकट में भावनात्मक संबल', speak: 'Vandrevala Foundation. Aatmhatya rokne ke liye call karein.' },
                 { icon: '👵', number: '14567', name: 'Elderline Helpline', sub: 'वरिष्ठ नागरिकों हेतु विशेष सहारा', speak: 'Buzurgon ke liye helpline. Akelepe ya mansik pareshani mein madad milegi.' },
-                { icon: '🚑', number: '108', name: '108 Emergency Ambulance', sub: 'तत्काल चिकित्सा व एम्बुलेंस सहायता', speak: 'Emergency Ambulance. Tatkal madad ke liye call karein.' },
+                { icon: '🚑', number: DEMO_EMERGENCY_PHONE, name: '108 Emergency (Demo Line)', sub: 'सुरक्षित डेमो कॉल रूट (वास्तविक 108 नहीं)', speak: 'Demo Emergency Helpline par call kiya ja raha hai.' },
               ].map((h) => (
                 <a
                   key={h.number}
-                  href={`tel:${h.number}`}
+                  href={getEmergencyTelUri(h.number)}
                   className="clean-card p-4 sm:p-5 flex items-center gap-4 hover:border-emergency/40 transition-all cursor-pointer group"
                   onClick={() => speakCue(h.speak, 'hi-IN')}
                 >

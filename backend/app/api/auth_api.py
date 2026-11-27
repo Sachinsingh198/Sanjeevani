@@ -38,6 +38,7 @@ from app.core.auth import (
     get_current_user, require_role,
 )
 from app.core.notification_service import send_email_otp, send_sms_otp, get_free_otp_capabilities
+from app.core.captcha_service import generate_captcha_challenge, verify_captcha_challenge
 from app.models import normalize_phone
 from app.db import get_db_connection, users_table, otps_table, row_to_dict
 from app.core.activity_logger import log_activity
@@ -162,6 +163,26 @@ async def check_username(
         )
 
 
+def _enforce_captcha_if_present_or_required(request: Request, captcha_id: Optional[str], captcha_answer: Optional[str]) -> None:
+    """Validates CAPTCHA when provided, requested by client header, or globally enforced."""
+    header_required = bool(request and request.headers.get("x-require-captcha") == "1")
+    must_verify = bool(
+        settings.REQUIRE_AUTH_CAPTCHA
+        or header_required
+        or captcha_id is not None
+        or captcha_answer is not None
+    )
+    if must_verify:
+        verify_captcha_challenge(captcha_id, captcha_answer)
+
+
+@router.get("/captcha")
+@limiter.limit("30/minute")
+async def get_captcha(request: Request):
+    """Generates a free cryptographic SVG math challenge for login & signup forms."""
+    return generate_captcha_challenge()
+
+
 @router.post("/register", response_model=LoginResponse)
 @limiter.limit("5/minute")
 async def register_user(request: Request, req: RegisterRequest):
@@ -171,6 +192,7 @@ async def register_user(request: Request, req: RegisterRequest):
     - Validates custom unique username (or auto-generates if omitted).
     - Validates optional Gmail / Email address.
     """
+    _enforce_captcha_if_present_or_required(request, req.captcha_id, req.captcha_answer)
     if req.role not in ("patient", "asha", "admin"):
         raise HTTPException(status_code=400, detail="Invalid role. Must be: patient, asha, or admin")
 
@@ -269,6 +291,7 @@ async def login_user(request: Request, req: LoginRequest):
     """
     Authenticate a user via Username, Gmail/Email, OR Mobile Number and return a JWT access token.
     """
+    _enforce_captcha_if_present_or_required(request, req.captcha_id, req.captcha_answer)
     identifier = (req.identifier or req.phone or "").strip()
     if not identifier:
         raise HTTPException(status_code=400, detail="Username, Email/Gmail ya Mobile Number darz karein.")
@@ -797,6 +820,7 @@ async def login_with_otp(request: Request, req: LoginWithOtpRequest):
     Passwordless OTP login via Username, Email/Gmail, or 10-digit Mobile Number.
     Consumes the verified OTP (one-time use) and returns JWT access + refresh tokens.
     """
+    _enforce_captcha_if_present_or_required(request, req.captcha_id, req.captcha_answer)
     identifier = (req.identifier or "").strip()
     if not identifier:
         raise HTTPException(status_code=400, detail="Username, Email/Gmail ya Mobile Number darz karein.")

@@ -12,6 +12,7 @@ import {
   DialogDescription,
 } from '../design-system/primitives/Dialog';
 import { useLanguage } from '../context/LanguageContext';
+import { useEmergency } from '../context/EmergencyContext';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -26,6 +27,7 @@ const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aap kaisa mehsoos kar r
 
 export default function LiveVoiceRoom({ onClose }) {
   const { l } = useLanguage();
+  const { openEmergencyModal } = useEmergency();
   const [convState, setConvState] = useState('idle'); // idle | listening | thinking | speaking
   const [latestUserText, setLatestUserText] = useState('');
   const [interimUserText, setInterimUserText] = useState('');
@@ -938,13 +940,14 @@ export default function LiveVoiceRoom({ onClose }) {
               </p>
             </div>
           </div>
-          <a
-            href="tel:108"
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#B42824] font-bold text-sm flex items-center gap-2 shrink-0"
+          <button
+            type="button"
+            onClick={() => openEmergencyModal({ source: 'live_voice_room', reason: 'Critical Emergency Alert during Voice Consult' })}
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white text-[#B42824] font-bold text-sm flex items-center gap-2 shrink-0 cursor-pointer"
           >
             <PhoneCall className="w-4 h-4 fill-current" />
-            <span>Call 108</span>
-          </a>
+            <span>{l('कॉल 108 / परिवार', 'Call SOS & Family')}</span>
+          </button>
         </div>
       )}
       {/* Audio Model & Voice Studio Dialog */}

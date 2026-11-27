@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { sendChatFeedback } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
+import { getEmergencyTelUri } from '../lib/emergencyConfig';
 
 /**
  * Parses inline formatting like **bold** and *italic* and highlights phone numbers (104, 108)
@@ -52,9 +53,9 @@ function renderInlineText(text) {
       parts.push(
         <a
           key={`tel-${match.index}`}
-          href={`tel:${num}`}
+          href={getEmergencyTelUri(num)}
           className="inline-flex items-center gap-1 font-bold text-sage dark:text-booti-glow hover:underline underline-offset-2 px-1 py-0.5 rounded bg-sage/10 dark:bg-sage/20 text-xs sm:text-xs"
-          title={`Call ${num}`}
+          title={`Call ${num === '108' ? 'Demo SOS (+91 8191980879)' : num}`}
         >
           <PhoneCall className="w-2.5 h-2.5 inline" />
           {num}
@@ -834,7 +835,7 @@ export default function StructuredBotMessage({
                       104 (Health)
                     </a>
                     <a
-                      href="tel:108"
+                      href={getEmergencyTelUri('108')}
                       className="btn-emergency flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold"
                     >
                       <PhoneCall className="w-3 h-3" />
@@ -942,7 +943,7 @@ export default function StructuredBotMessage({
                   104 (Health)
                 </a>
                 <a
-                  href="tel:108"
+                  href={getEmergencyTelUri('108')}
                   className="btn-emergency flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold min-h-[36px]"
                 >
                   <PhoneCall className="w-3.5 h-3.5" />

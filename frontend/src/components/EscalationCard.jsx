@@ -4,9 +4,15 @@ import { PhoneCall, Navigation, AlertOctagon, HeartHandshake, X, MapPin, Message
 import toast from 'react-hot-toast';
 import NearbyFacilityFinder from './NearbyFacilityFinder';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import { useEmergency } from '../context/EmergencyContext';
+import { getEmergencySmsRecipients } from '../lib/emergencyConfig';
+import { getFamilyMembers } from '../lib/familyStore';
 
 export default function EscalationCard({ tier, flags = [] }) {
   const { l, toEnglishDigits } = useLanguage();
+  const { user } = useAuth();
+  const { openEmergencyModal, emergencyConfig } = useEmergency();
   const isRed = tier === 'Red';
   const [showMapModal, setShowMapModal] = useState(false);
   const [showFinderModal, setShowFinderModal] = useState(false);
@@ -25,12 +31,20 @@ export default function EscalationCard({ tier, flags = [] }) {
     setIsLocating(true);
     const dispatchPayload = (lat, lon) => {
       const mapsLink = `https://maps.google.com/?q=${lat},${lon}`;
-      const text = `EMERGENCY SOS - Sanjeevani Triage (${tier}). Need urgent 108 medical dispatch. GPS Location: ${lat}, ${lon} (${mapsLink}). Flags: ${flags.join(', ') || 'Critical symptoms'}.`;
+      const emergencyLabel = emergencyConfig?.block_real_108
+        ? `+91${emergencyConfig.emergency_number}`
+        : '108';
+      const recipients = getEmergencySmsRecipients(
+        user,
+        getFamilyMembers(user),
+        emergencyConfig?.block_real_108 ?? true
+      );
+      const text = `EMERGENCY SOS - Sanjeevani Triage (${tier}). Helpline: ${emergencyLabel}. GPS Location: ${lat}, ${lon} (${mapsLink}). Flags: ${flags.join(', ') || 'Critical symptoms'}.`;
       try {
         navigator.clipboard?.writeText(text);
-        toast.success(l('108 आपातकालीन लोकेशन SMS तैयार है (क्लिपबोर्ड पर कॉपी हो गया)', 'Emergency 108 GPS payload copied & SMS ready!'));
+        toast.success(l('आपातकालीन लोकेशन SMS तैयार है (कॉपी हो गया)', 'Emergency GPS payload copied & SMS ready!'));
       } catch {}
-      window.location.href = `sms:108?body=${encodeURIComponent(text)}`;
+      window.location.href = `sms:${recipients}?body=${encodeURIComponent(text)}`;
       setIsLocating(false);
     };
 
@@ -92,15 +106,16 @@ export default function EscalationCard({ tier, flags = [] }) {
             )}
 
             <div className="flex flex-wrap gap-2.5 mt-4 items-center">
-              <a
-                href="tel:108"
-                className={`btn-emergency min-h-[48px] text-sm font-bold py-2.5 px-5 rounded-xl inline-flex items-center gap-2 ${
+              <button
+                type="button"
+                onClick={() => openEmergencyModal({ source: 'triage_escalation', reason: `Triage ${tier} Alert`, flags })}
+                className={`btn-emergency min-h-[48px] text-sm font-bold py-2.5 px-5 rounded-xl inline-flex items-center gap-2 cursor-pointer ${
                   isRed ? 'ring-2 ring-[#B42824]/30 animate-pulse-gentle' : ''
                 }`}
               >
                 <PhoneCall className="w-4 h-4" />
-                <span>{toEnglishDigits('108')} {l('एम्बुलेंस कॉल करें', 'Call 108 Ambulance')}</span>
-              </a>
+                <span>{toEnglishDigits('108')} {l('आपातकालीन / परिवार कॉल', 'Call SOS & Family')}</span>
+              </button>
 
               <button
                 type="button"

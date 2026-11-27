@@ -114,6 +114,11 @@ class Settings(BaseSettings):
     # Error Tracking (Sentry)
     SENTRY_DSN: Optional[str] = None
 
+    # Security CAPTCHA & Safe Emergency Demo Call Layer (Zero Paid Gateways)
+    REQUIRE_AUTH_CAPTCHA: bool = False
+    EMERGENCY_BLOCK_REAL_108: bool = True
+    EMERGENCY_DEMO_PHONE: str = "8191980879"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

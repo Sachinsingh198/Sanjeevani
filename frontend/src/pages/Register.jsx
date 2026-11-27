@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import Button from '../design-system/primitives/Button';
 import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
+import CaptchaWidget from '../components/CaptchaWidget';
 import { pageTransition } from '../design-system/motion';
 
 export default function Register() {
@@ -51,6 +52,9 @@ export default function Register() {
   const [devOtpHint, setDevOtpHint] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [otpCaps, setOtpCaps] = useState(null);
+  const [captchaState, setCaptchaState] = useState({ captchaId: '', captchaAnswer: '' });
+  const [captchaError, setCaptchaError] = useState('');
+  const [captchaRefresh, setCaptchaRefresh] = useState(0);
 
   const isPhoneValid = /^[6-9]\d{9}$/.test(phone.trim());
   const isEmailPresent = Boolean(email.trim());
@@ -251,6 +255,12 @@ export default function Register() {
       toast.error(l('दोनों पासवर्ड मेल नहीं खा रहे हैं।', 'Passwords do not match.'));
       return;
     }
+    if (!captchaState.captchaAnswer?.trim()) {
+      const msg = l('कृपया CAPTCHA गणित प्रश्न का उत्तर दर्ज करें।', 'Please solve the CAPTCHA security check.');
+      setCaptchaError(msg);
+      toast.error(msg);
+      return;
+    }
 
     setLoading(true);
     try {
@@ -262,10 +272,13 @@ export default function Register() {
         username: username.trim() || undefined,
         email: email.trim().toLowerCase() || undefined,
         village: village.trim(),
+        captcha_id: captchaState.captchaId,
+        captcha_answer: captchaState.captchaAnswer,
       });
       toast.success(l(`स्वागत है, ${user.name}! आपका संजीवनी खाता तैयार है।`, `Welcome, ${user.name}! Your account is ready.`));
       navigate(user.role === 'asha' ? '/asha' : '/mitra', { replace: true });
     } catch (err) {
+      setCaptchaRefresh((n) => n + 1);
       const msg = err?.response?.data?.detail || l('पंजीकरण विफल रहा। कृपया पुनः प्रयास करें।', 'Registration failed. Please try again.');
       toast.error(typeof msg === 'string' ? msg : l('पंजीकरण में त्रुटि हुई।', 'Error during registration'));
     } finally {
@@ -627,6 +640,17 @@ export default function Register() {
               leftIcon={Lock}
               error={confirmPassword && password !== confirmPassword ? l('पासवर्ड मेल नहीं खा रहे', 'Passwords do not match') : ''}
               required
+            />
+
+            <CaptchaWidget
+              inputId="register-captcha-input"
+              value={captchaState}
+              onChange={(val) => {
+                setCaptchaState(val);
+                setCaptchaError('');
+              }}
+              refreshTrigger={captchaRefresh}
+              error={captchaError}
             />
 
             <div className="flex items-center gap-3 pt-2">

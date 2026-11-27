@@ -92,13 +92,13 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const login = useCallback(async (identifier, password) => {
-    const data = await loginUser(identifier, password);
+  const login = useCallback(async (identifier, password, captcha = null) => {
+    const data = await loginUser(identifier, password, captcha);
     return applyAuthenticatedSession(data, false);
   }, [applyAuthenticatedSession]);
 
-  const loginWithOtp = useCallback(async (identifier, otp) => {
-    const data = await loginWithOtpApi(identifier, otp);
+  const loginWithOtp = useCallback(async (identifier, otp, captcha = null) => {
+    const data = await loginWithOtpApi(identifier, otp, captcha);
     return applyAuthenticatedSession(data, false);
   }, [applyAuthenticatedSession]);
 

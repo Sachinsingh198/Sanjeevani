@@ -15,6 +15,7 @@ import { speakCue } from '../lib/audioSynthesizer';
 import Button from '../design-system/primitives/Button';
 import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
+import CaptchaWidget from '../components/CaptchaWidget';
 import {
   Dialog,
   DialogContent,
@@ -55,6 +56,11 @@ export default function Login() {
 
   // Active free OTP capabilities
   const [otpCaps, setOtpCaps] = useState(null);
+
+  // CAPTCHA state (required on Password Login and OTP Login)
+  const [captchaState, setCaptchaState] = useState({ captchaId: '', captchaAnswer: '' });
+  const [captchaError, setCaptchaError] = useState('');
+  const [captchaRefresh, setCaptchaRefresh] = useState(0);
 
   // Forgot Password OTP Modal
   const [showResetModal, setShowResetModal] = useState(false);
@@ -108,6 +114,10 @@ export default function Login() {
       setPasswordError(l('कृपया अपना पासवर्ड दर्ज करें।', 'Please enter your password.'));
       hasErr = true;
     }
+    if (!captchaState.captchaAnswer?.trim()) {
+      setCaptchaError(l('कृपया CAPTCHA गणित प्रश्न का उत्तर दर्ज करें।', 'Please solve the CAPTCHA security check.'));
+      hasErr = true;
+    }
 
     if (hasErr) {
       toast.error(l('कृपया सभी आवश्यक जानकारी भरें।', 'Please complete all required fields.'));
@@ -116,10 +126,11 @@ export default function Login() {
 
     setLoading(true);
     try {
-      const user = await login(phone.trim(), password);
+      const user = await login(phone.trim(), password, captchaState);
       toast.success(l(`नमस्ते, ${user.name}!`, `Welcome back, ${user.name}!`));
       navigateByRole(user);
     } catch (err) {
+      setCaptchaRefresh((n) => n + 1);
       const msg = !err?.response
         ? l(
             'सर्वर से संपर्क नहीं हो सका। कृपया जांचें कि बैकएंड सक्रिय है।',
@@ -176,12 +187,19 @@ export default function Login() {
       toast.error(l('कृपया 6-अंकीय OTP कोड दर्ज करें।', 'Please enter the 6-digit OTP code.'));
       return;
     }
+    if (!captchaState.captchaAnswer?.trim()) {
+      const msg = l('कृपया CAPTCHA गणित प्रश्न का उत्तर दर्ज करें।', 'Please solve the CAPTCHA security check.');
+      setCaptchaError(msg);
+      toast.error(msg);
+      return;
+    }
     setVerifyingLoginOtp(true);
     try {
-      const user = await loginWithOtp(otpIdentifier.trim(), loginOtpCode.trim());
+      const user = await loginWithOtp(otpIdentifier.trim(), loginOtpCode.trim(), captchaState);
       toast.success(l(`नमस्ते, ${user.name}! OTP से सुरक्षित लॉगिन सफल।`, `Welcome, ${user.name}! Signed in securely with OTP.`));
       navigateByRole(user);
     } catch (err) {
+      setCaptchaRefresh((n) => n + 1);
       toast.error(err?.response?.data?.detail || l('गलत या समाप्त OTP। कृपया पुनः प्रयास करें।', 'Invalid or expired OTP code.'));
     } finally {
       setVerifyingLoginOtp(false);
@@ -355,7 +373,11 @@ export default function Login() {
               type="button"
               role="tab"
               aria-selected={authMode === 'password'}
-              onClick={() => setAuthMode('password')}
+              onClick={() => {
+                setAuthMode('password');
+                setCaptchaError('');
+                setCaptchaRefresh((n) => n + 1);
+              }}
               className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                 authMode === 'password'
                   ? 'bg-surface text-primary shadow-sm border border-border-subtle'
@@ -369,7 +391,11 @@ export default function Login() {
               type="button"
               role="tab"
               aria-selected={authMode === 'otp'}
-              onClick={() => setAuthMode('otp')}
+              onClick={() => {
+                setAuthMode('otp');
+                setCaptchaError('');
+                setCaptchaRefresh((n) => n + 1);
+              }}
               className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                 authMode === 'otp'
                   ? 'bg-surface text-primary shadow-sm border border-border-subtle'
@@ -503,6 +529,17 @@ export default function Login() {
                 </div>
               </div>
 
+              <CaptchaWidget
+                inputId="login-captcha-input"
+                value={captchaState}
+                onChange={(val) => {
+                  setCaptchaState(val);
+                  setCaptchaError('');
+                }}
+                refreshTrigger={captchaRefresh}
+                error={captchaError}
+              />
+
               <Button
                 type="submit"
                 variant="primary"
@@ -608,6 +645,17 @@ export default function Login() {
                         : l('नया OTP भेजें', 'Resend OTP')}
                     </button>
                   </div>
+
+                  <CaptchaWidget
+                    inputId="otp-login-captcha-input"
+                    value={captchaState}
+                    onChange={(val) => {
+                      setCaptchaState(val);
+                      setCaptchaError('');
+                    }}
+                    refreshTrigger={captchaRefresh}
+                    error={captchaError}
+                  />
 
                   <Button
                     type="submit"

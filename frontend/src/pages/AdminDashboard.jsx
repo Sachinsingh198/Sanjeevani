@@ -30,6 +30,7 @@ import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import CountUp from '../components/CountUp';
 import { useLanguage } from '../context/LanguageContext';
+import { DEMO_EMERGENCY_TEL } from '../lib/emergencyConfig';
 import {
   Dialog,
   DialogContent,
@@ -1478,7 +1479,7 @@ export default function AdminDashboard() {
               { id: 'new-user', label: 'Add New Staff / ASHA Worker', sub: 'Create new user account', icon: UserPlus, action: () => { handleTabSelect('users'); setShowCreateForm(true); setCommandPaletteOpen(false); } },
               { id: 'export', label: 'Export User Registry CSV', sub: 'Download formatted audit CSV', icon: Download, action: () => { handleExportCSV(); setCommandPaletteOpen(false); } },
               { id: 'refresh', label: 'Refresh All System Data', sub: 'Force sync with backend services', icon: RefreshCw, action: () => { loadData(); setCommandPaletteOpen(false); } },
-              { id: 'sos-108', label: '108 Emergency Ambulance', sub: 'Emergency medical hotline dispatch', icon: PhoneCall, action: () => { window.location.href = 'tel:108'; setCommandPaletteOpen(false); } },
+              { id: 'sos-108', label: '108 Emergency Ambulance (Demo -> 8191980879)', sub: 'Safe demo emergency hotline dispatch', icon: PhoneCall, action: () => { window.location.href = DEMO_EMERGENCY_TEL; setCommandPaletteOpen(false); } },
             ]
               .filter(cmd => !commandQuery.trim() || cmd.label.toLowerCase().includes(commandQuery.toLowerCase()) || cmd.sub.toLowerCase().includes(commandQuery.toLowerCase()))
               .map((cmd) => {
