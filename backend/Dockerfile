@@ -15,5 +15,5 @@ RUN useradd -m -u 1000 user && chown -R user:user /app
 USER user
 ENV HOME=/home/user PATH="/home/user/.local/bin:$PATH"
 
-EXPOSE 7860
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+EXPOSE 10000
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]

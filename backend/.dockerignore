@@ -1,0 +1,12 @@
+.venv
+.env
+*.db
+*.db-shm
+*.db-wal
+.ai_care_secret.key
+__pycache__
+*.pyc
+.pytest_cache
+models_cache
+qdrant_data
+test_audio_outputs
