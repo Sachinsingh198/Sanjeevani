@@ -59,4 +59,9 @@ slowapi
 
 # PDF Generation
 reportlab
-
+
+pypdf
+pypdfium2
+cryptography
+google-auth
+python-dotenv

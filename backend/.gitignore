@@ -8,7 +8,7 @@ wheels/
 
 models_cache
 sessions.db
-sanjeevani.db
+sanjeevani.db*
 sessions.db-shm
 sessions.db-wal
 care_agent.db
@@ -19,3 +19,5 @@ care_agent.db-wal
 # Virtual environments
 .venv
 .env
+sanjeevani.db-shm
+sanjeevani.db-wal
