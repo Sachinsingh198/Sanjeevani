@@ -10,6 +10,11 @@
 [![Sarvam AI](https://img.shields.io/badge/Sarvam_AI-Indic_Voice_&_LLM-EA580C)](https://www.sarvam.ai/)
 [![Qdrant](https://img.shields.io/badge/Qdrant-Vector_RAG-DC2626?logo=qdrant&logoColor=white)](https://qdrant.tech/)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://python.org)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-sanjeevani--weld.vercel.app-16A34A?logo=vercel&logoColor=white)](https://sanjeevani-weld.vercel.app/)
+
+> [!TIP]
+> **🌐 Live Deployed Application:** [**https://sanjeevani-weld.vercel.app/**](https://sanjeevani-weld.vercel.app/)  
+> **Backend API Health:** [`https://sanjeevani-api-x4wo.onrender.com/health`](https://sanjeevani-api-x4wo.onrender.com/health) *(Hosted on Vercel + Render Free Tier + Neon PostgreSQL — if the API has been idle, the first request may take ~30–40 seconds while Render wakes the container.)*
 
 ---
 
