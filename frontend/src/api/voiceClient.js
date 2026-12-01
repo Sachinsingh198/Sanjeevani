@@ -4,8 +4,147 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const voiceApi = axios.create({
   baseURL: API_BASE,
-  timeout: 25000,
+  timeout: 45000,
 });
+
+let lastWarmPingTs = 0;
+
+/**
+ * Non-blocking health ping so cold cloud containers (e.g. Render Free) begin waking
+ * as soon as the user opens a voice surface, before they finish recording.
+ */
+export function warmVoiceBackend() {
+  const now = Date.now();
+  if (now - lastWarmPingTs < 120000) return;
+  lastWarmPingTs = now;
+  axios.get(`${API_BASE}/health`, { timeout: 45000 }).catch(() => {});
+}
+
+/**
+ * Detects mobile / touch phones & tablets where simultaneous getUserMedia +
+ * Web SpeechRecognition causes hardware mic contention or OS beep loops.
+ */
+export function isMobileAudioDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+    return true;
+  }
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+}
+
+/**
+ * Returns the best MediaRecorder MIME type supported by the current browser
+ * (handles Android Chrome WebM/Opus, iOS Safari MP4/AAC, and Firefox Ogg/WebM).
+ */
+export function pickSupportedRecorderMimeType() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/mp4',
+    'audio/aac',
+    'audio/ogg;codecs=opus',
+    'audio/ogg',
+  ];
+  for (const mime of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {
+      // ignore unsupported query
+    }
+  }
+  return '';
+}
+
+/**
+ * Starts a fresh MediaRecorder capture on a MediaStream and returns a controller
+ * whose `stop()` reliably awaits `onstop` / final `ondataavailable` before returning the Blob.
+ */
+export function startMediaRecorderCapture(stream, timeslice = 200) {
+  const mimeType = pickSupportedRecorderMimeType();
+  const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  const chunks = [];
+  let stopped = false;
+
+  const stopPromise = new Promise((resolve) => {
+    const finish = () => {
+      const finalMime = recorder.mimeType || mimeType || 'audio/webm';
+      resolve(new Blob(chunks, { type: finalMime }));
+    };
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        chunks.push(e.data);
+      }
+    };
+    recorder.onstop = finish;
+    recorder.onerror = finish;
+  });
+
+  recorder.start(timeslice);
+
+  return {
+    recorder,
+    getChunkCount: () => chunks.length,
+    stop: async () => {
+      if (stopped) return stopPromise;
+      stopped = true;
+      try {
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        } else {
+          const finalMime = recorder.mimeType || mimeType || 'audio/webm';
+          return new Blob(chunks, { type: finalMime });
+        }
+      } catch {
+        const finalMime = recorder.mimeType || mimeType || 'audio/webm';
+        return new Blob(chunks, { type: finalMime });
+      }
+      return Promise.race([
+        stopPromise,
+        new Promise((resolve) =>
+          setTimeout(() => {
+            const finalMime = recorder.mimeType || mimeType || 'audio/webm';
+            resolve(new Blob(chunks, { type: finalMime }));
+          }, 700)
+        ),
+      ]);
+    },
+  };
+}
+
+/**
+ * Returns user-friendly bilingual guidance when mobile/desktop microphone acquisition fails.
+ */
+export function getMicErrorMessage(err, l) {
+  const name = err?.name || '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return l(
+      'माइक्रोफ़ोन की अनुमति बंद है। ब्राउज़र के ताला (🔒) आइकन में जाकर Microphone को Allow करें।',
+      'Microphone permission is blocked. Please allow Microphone access in your browser site settings.'
+    );
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return l(
+      'कोई माइक्रोफ़ोन नहीं मिला। कृपया डिवाइस माइक या हेडसेट जांचें।',
+      'No microphone device found. Please check your phone mic or headset.'
+    );
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return l(
+      'माइक्रोफ़ोन किसी अन्य ऐप या कॉल में व्यस्त है। कृपया उसे बंद करके पुनः प्रयास करें।',
+      'Microphone is currently in use by another app or call. Please close it and retry.'
+    );
+  }
+  return l(
+    'माइक्रोफ़ोन शुरू नहीं हो सका। कृपया अनुमति जांचें और पुनः प्रयास करें।',
+    'Could not start microphone. Please verify permission and try again.'
+  );
+}
 
 /**
  * In-memory client cache: maps cacheKey -> audio Blob object URL.
@@ -44,14 +183,20 @@ export function base64ToAudioUrl(base64, format = 'mp3') {
  * This guarantees 100% format acceptance by Sarvam AI STT (Saaras) and Bhashini ASR.
  */
 export async function convertBlobToWav(blob) {
+  let audioCtx = null;
   try {
     if (!blob || blob.size < 100) return blob;
     const arrayBuffer = await blob.arrayBuffer();
     const AudioContextClass = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
     if (!AudioContextClass) return blob;
 
-    const audioCtx = new AudioContextClass();
-    const decoded = await audioCtx.decodeAudioData(arrayBuffer);
+    audioCtx = new AudioContextClass();
+    const decoded = await new Promise((resolve, reject) => {
+      const p = audioCtx.decodeAudioData(arrayBuffer, resolve, reject);
+      if (p && typeof p.then === 'function') {
+        p.then(resolve).catch(reject);
+      }
+    });
 
     // Resample/render to 16kHz mono for optimal speech recognition
     const targetSampleRate = 16000;
@@ -68,7 +213,6 @@ export async function convertBlobToWav(blob) {
     source.start(0);
 
     const renderedBuffer = await offlineCtx.startRendering();
-    audioCtx.close().catch(() => {});
 
     // Encode renderedBuffer to 16-bit PCM WAV
     const channelData = renderedBuffer.getChannelData(0);
@@ -106,6 +250,12 @@ export async function convertBlobToWav(blob) {
   } catch (err) {
     console.warn('[Audio to WAV conversion skipped, sending original]:', err);
     return blob;
+  } finally {
+    try {
+      await audioCtx?.close();
+    } catch {
+      // ignore close errors on restricted contexts
+    }
   }
 }
 
@@ -114,7 +264,7 @@ export async function convertBlobToWav(blob) {
  * Accepts any audio Blob recorded from MediaRecorder (auto-converts to 16kHz WAV).
  */
 export const transcribeAudio = async (blob) => {
-  if (!blob || blob.size < 500) {
+  if (!blob || blob.size < 150) {
     return { transcript: '', language_code: 'hi-IN' };
   }
 
@@ -128,7 +278,7 @@ export const transcribeAudio = async (blob) => {
     ? 'wav'
     : cleanMime.includes('webm')
     ? 'webm'
-    : cleanMime.includes('mp4') || cleanMime.includes('m4a')
+    : cleanMime.includes('mp4') || cleanMime.includes('m4a') || cleanMime.includes('aac')
     ? 'm4a'
     : cleanMime.includes('ogg')
     ? 'ogg'
@@ -140,7 +290,7 @@ export const transcribeAudio = async (blob) => {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
-    timeout: 30000,
+    timeout: 55000,
   });
   return res.data; // { transcript: string, language_code: string, confidence: number, provider: string }
 };
@@ -910,14 +1060,28 @@ export const speakText = (text, { language = 'hi', gender, provider, model, spea
     utterance.pitch  = 1.0;
     utterance.volume = 1.0;
 
+    let started = false;
+    // Mobile WebViews/Safari often ignore speechSynthesis outside direct taps without firing onerror.
+    const startStallTimer = setTimeout(() => {
+      if (!started && !cancelled) {
+        try { window.speechSynthesis.cancel(); } catch {}
+        if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
+        onEnd?.();
+      }
+    }, 1200);
+
     utterance.onstart = () => {
+      started = true;
+      clearTimeout(startStallTimer);
       if (!cancelled) onStart?.();
     };
     utterance.onend   = () => {
+      clearTimeout(startStallTimer);
       if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
       if (!cancelled) onEnd?.();
     };
     utterance.onerror = () => {
+      clearTimeout(startStallTimer);
       if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
       if (!cancelled) onEnd?.();
     };
@@ -960,10 +1124,15 @@ export const speakText = (text, { language = 'hi', gender, provider, model, spea
       if (cancelled || axios.isCancel(err) || err?.name === 'CanceledError' || err?.name === 'AbortError') return;
       console.warn('[Sanjeevani Voice] Neural Indic backend error, attempting local fallback:', err?.message);
       if (window.speechSynthesis && window.speechSynthesis.getVoices().length === 0) {
-        window.speechSynthesis.onvoiceschanged = () => {
-          window.speechSynthesis.onvoiceschanged = null;
+        let triggered = false;
+        const triggerOnce = () => {
+          if (triggered) return;
+          triggered = true;
+          if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = null;
           fallbackToBrowserTTS();
         };
+        window.speechSynthesis.onvoiceschanged = triggerOnce;
+        setTimeout(triggerOnce, 350);
       } else {
         fallbackToBrowserTTS();
       }

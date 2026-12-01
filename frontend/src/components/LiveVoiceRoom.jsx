@@ -1,7 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PhoneOff, Volume2, VolumeX, Mic, X, AlertCircle, Sparkles, PhoneCall, CheckCircle2, BookOpen } from 'lucide-react';
 import { sendChatMessage, getOrCreateConversationId } from '../api/client';
-import { speakText, preloadSpeech, base64ToAudioUrl, transcribeAudio, applyPlaybackRate, stopAllVoiceAudio } from '../api/voiceClient';
+import {
+  speakText,
+  preloadSpeech,
+  base64ToAudioUrl,
+  transcribeAudio,
+  applyPlaybackRate,
+  stopAllVoiceAudio,
+  startMediaRecorderCapture,
+  isMobileAudioDevice,
+  warmVoiceBackend,
+  getMicErrorMessage,
+} from '../api/voiceClient';
 import SanjeevaniOrb from './SanjeevaniOrb';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
@@ -41,6 +52,11 @@ export default function LiveVoiceRoom({ onClose }) {
   const [sttLangOverride, setSttLangOverride] = useState(null);
   const [isTextExpanded, setIsTextExpanded] = useState(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState(false);
+  const [liveAmplitude, setLiveAmplitude] = useState(0);
+  const [vadMode, setVadMode] = useState(() => {
+    const hasSR = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    return !hasSR || isMobileAudioDevice();
+  });
 
   const latestAudioRef = useRef(null);
   const latestVoiceTextRef = useRef('');
@@ -58,14 +74,22 @@ export default function LiveVoiceRoom({ onClose }) {
   const tierRef = useRef('Green');
   tierRef.current = tier;
   const recognitionRef = useRef(null);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
+  const recorderControllerRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const currentAudioRef = useRef(null);
   const stopSpeakRef = useRef(null);
   const silenceTimerRef = useRef(null);
   const speechBufferRef = useRef('');
   const isRecognizingRef = useRef(false);
+  const useWebSpeechRef = useRef(!vadMode);
+  const vadCtxRef = useRef(null);
+  const vadSourceRef = useRef(null);
+  const vadAnalyserRef = useRef(null);
+  const vadIntervalRef = useRef(null);
+  const isFlushingRef = useRef(false);
+  const isAcquiringMicRef = useRef(false);
+  const startListeningRef = useRef(null);
+  const dispatchUserMessageRef = useRef(null);
   const currentRequestIdRef = useRef(0);
   const currentAbortControllerRef = useRef(null);
 
@@ -86,6 +110,25 @@ export default function LiveVoiceRoom({ onClose }) {
     setConvState(nextState);
   }, []);
 
+  const stopVadMonitor = useCallback(() => {
+    if (vadIntervalRef.current) {
+      clearInterval(vadIntervalRef.current);
+      vadIntervalRef.current = null;
+    }
+    setLiveAmplitude(0);
+  }, []);
+
+  const stopActiveRecorderQuietly = useCallback(async () => {
+    stopVadMonitor();
+    const ctrl = recorderControllerRef.current;
+    recorderControllerRef.current = null;
+    if (ctrl) {
+      try {
+        await ctrl.stop();
+      } catch { /* ignore */ }
+    }
+  }, [stopVadMonitor]);
+
   const stopCurrentAudio = useCallback(() => {
     if (currentAudioRef.current) {
       try {
@@ -104,36 +147,264 @@ export default function LiveVoiceRoom({ onClose }) {
     stopAllVoiceAudio();
   }, []);
 
-  /* ── Speech Recognition Controls ────────────────────────────────────── */
-  const startListening = useCallback(() => {
-    if (!isLiveActiveRef.current) return;
-    if (convStateRef.current === 'speaking' || convStateRef.current === 'thinking') return;
-
-    // Start native speech recognition if ready
-    try {
-      if (recognitionRef.current && !isRecognizingRef.current) {
-        recognitionRef.current.lang = effectiveLangRef.current;
-        recognitionRef.current.start();
+  /* ── Acquire Microphone Once (with Tap-to-Unlock AudioContext) ──────── */
+  const ensureMicrophoneStream = useCallback(async () => {
+    if (mediaStreamRef.current) {
+      const tracks = mediaStreamRef.current.getAudioTracks();
+      if (tracks.some((t) => t.readyState === 'live')) {
+        if (vadCtxRef.current?.state === 'suspended') {
+          vadCtxRef.current.resume().catch(() => {});
+        }
+        return mediaStreamRef.current;
       }
-    } catch (err) {
-      if (err?.name !== 'InvalidStateError') {
-        console.debug('[Sanjeevani Voice] startListening note:', err);
-      }
+      mediaStreamRef.current = null;
     }
 
-    // Start MediaRecorder for capturing the next user audio phrase
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'inactive') {
-      try {
-        audioChunksRef.current = [];
-        mediaRecorderRef.current.start(100);
-      } catch (err) {
-        console.debug('[Sanjeevani Voice] MediaRecorder start note:', err);
+    if (isAcquiringMicRef.current) return null;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setMicNotice(l(
+        'इस ब्राउज़र में माइक्रोफ़ोन ऑडियो रिकॉर्डिंग उपलब्ध नहीं है। कृपया Chrome या Safari का नया संस्करण उपयोग करें।',
+        'Microphone recording is unavailable in this browser. Please use an up-to-date Chrome or Safari browser.'
+      ));
+      return null;
+    }
+
+    isAcquiringMicRef.current = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (!isLiveActiveRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return null;
       }
+      mediaStreamRef.current = stream;
+
+      // Setup reusable AudioContext + AnalyserNode for zero-contention mobile RMS VAD
+      const AudioCtx = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+      if (AudioCtx && !vadCtxRef.current) {
+        try {
+          const ctx = new AudioCtx();
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          analyser.smoothingTimeConstant = 0.35;
+          src.connect(analyser);
+          vadCtxRef.current = ctx;
+          vadSourceRef.current = src;
+          vadAnalyserRef.current = analyser;
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+        } catch (vadErr) {
+          console.debug('[LiveVoiceRoom] VAD AudioContext init note:', vadErr);
+        }
+      }
+
+      setMicNotice('');
+      return stream;
+    } catch (err) {
+      console.warn('[LiveVoiceRoom] Microphone access error:', err);
+      setMicNotice(getMicErrorMessage(err, l));
+      return null;
+    } finally {
+      isAcquiringMicRef.current = false;
+    }
+  }, [l]);
+
+  /* ── Flush Recorded Audio & Transcribe via /voice/stt ───────────────── */
+  const flushAndTranscribeTurn = useCallback(async (localTranscriptFallback = '') => {
+    if (isFlushingRef.current || !isLiveActiveRef.current) return;
+    isFlushingRef.current = true;
+
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    stopVadMonitor();
+    speechBufferRef.current = '';
+
+    try {
+      if (recognitionRef.current && isRecognizingRef.current) {
+        recognitionRef.current.abort();
+      }
+    } catch { /* ignore */ }
+    isRecognizingRef.current = false;
+
+    const ctrl = recorderControllerRef.current;
+    recorderControllerRef.current = null;
+
+    let audioBlob = null;
+    if (ctrl) {
+      try {
+        audioBlob = await ctrl.stop();
+      } catch { /* ignore */ }
+    }
+
+    if (!isLiveActiveRef.current) {
+      isFlushingRef.current = false;
+      return;
+    }
+
+    const fallbackClean = String(localTranscriptFallback || '').trim();
+
+    if (audioBlob && audioBlob.size >= 150) {
+      updateConvState('thinking');
+      setInterimUserText(l('आवाज़ समझ रहे हैं…', 'Understanding your voice…'));
+      try {
+        const sarvamRes = await transcribeAudio(audioBlob);
+        if (!isLiveActiveRef.current) {
+          isFlushingRef.current = false;
+          return;
+        }
+        const spoken = (sarvamRes?.transcript || fallbackClean || '').trim();
+        isFlushingRef.current = false;
+        if (spoken) {
+          dispatchUserMessageRef.current?.(spoken);
+          return;
+        }
+      } catch (sttErr) {
+        console.warn('[LiveVoiceRoom] STT error:', sttErr);
+        if (!isLiveActiveRef.current) {
+          isFlushingRef.current = false;
+          return;
+        }
+        if (fallbackClean) {
+          isFlushingRef.current = false;
+          dispatchUserMessageRef.current?.(fallbackClean);
+          return;
+        }
+        setMicNotice(l(
+          'आवाज़ सर्वर से जुड़ने में समय लग रहा है। कृपया दोबारा बोलें या ✓ दबाएं।',
+          'Voice server took too long to respond. Please speak again.'
+        ));
+      }
+    } else if (fallbackClean) {
+      isFlushingRef.current = false;
+      dispatchUserMessageRef.current?.(fallbackClean);
+      return;
+    }
+
+    isFlushingRef.current = false;
+    setInterimUserText('');
+    updateConvState('idle');
+    if (isLiveActiveRef.current) {
+      setTimeout(() => startListeningRef.current?.(), 250);
+    }
+  }, [l, stopVadMonitor, updateConvState]);
+
+  /* ── Client-Side RMS VAD Loop (Mobile / Non-WebSpeech Mode) ─────────── */
+  const startVadMonitor = useCallback(() => {
+    stopVadMonitor();
+    const analyser = vadAnalyserRef.current;
+    if (!analyser) return;
+
+    const buf = new Uint8Array(analyser.fftSize);
+    const startedAt = Date.now();
+    let speechActiveFrames = 0;
+    let speechDetected = false;
+    let lastSpeechAt = Date.now();
+    let noiseFloor = 0.014;
+
+    vadIntervalRef.current = setInterval(() => {
+      if (!isLiveActiveRef.current || convStateRef.current !== 'listening' || isFlushingRef.current) {
+        return;
+      }
+      if (vadCtxRef.current?.state === 'suspended') {
+        return;
+      }
+
+      analyser.getByteTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const normalized = (buf[i] - 128) / 128;
+        sumSq += normalized * normalized;
+      }
+      const rms = Math.sqrt(sumSq / buf.length);
+      setLiveAmplitude(Math.min(1, rms * 6));
+
+      if (!speechDetected && rms < 0.035) {
+        noiseFloor = noiseFloor * 0.9 + rms * 0.1;
+      }
+
+      const threshold = Math.max(0.022, noiseFloor * 2.4);
+      const now = Date.now();
+
+      if (rms >= threshold) {
+        speechActiveFrames++;
+        lastSpeechAt = now;
+        if (!speechDetected && speechActiveFrames >= 2) {
+          speechDetected = true;
+          setInterimUserText(l('सुन रहे हैं… बोलते रहें', 'Listening… keep speaking'));
+        }
+      } else {
+        speechActiveFrames = 0;
+      }
+
+      const elapsed = now - startedAt;
+      const silenceElapsed = now - lastSpeechAt;
+      if ((speechDetected && silenceElapsed >= 1350 && elapsed >= 650) || elapsed >= 18000) {
+        flushAndTranscribeTurn('');
+      }
+    }, 80);
+  }, [flushAndTranscribeTurn, l, stopVadMonitor]);
+
+  /* ── Speech Recognition / VAD Recorder Controls ─────────────────────── */
+  const startListening = useCallback(async () => {
+    if (!isLiveActiveRef.current || isFlushingRef.current) return;
+    if (convStateRef.current === 'speaking' || convStateRef.current === 'thinking') return;
+
+    const stream = await ensureMicrophoneStream();
+    if (!stream || !isLiveActiveRef.current) {
+      updateConvState('idle');
+      return;
+    }
+
+    if (convStateRef.current === 'speaking' || convStateRef.current === 'thinking') {
+      return;
+    }
+
+    await stopActiveRecorderQuietly();
+    if (!isLiveActiveRef.current) return;
+
+    try {
+      recorderControllerRef.current = startMediaRecorderCapture(stream, 150);
+    } catch (recErr) {
+      console.warn('[LiveVoiceRoom] MediaRecorder start error:', recErr);
+      setMicNotice(l('ऑडियो रिकॉर्डिंग शुरू नहीं हो सकी। कृपया माइक अनुमति जांचें।', 'Could not start audio recorder. Check mic permissions.'));
+      updateConvState('idle');
+      return;
     }
 
     updateConvState('listening');
     setMicNotice('');
-  }, [updateConvState]);
+    setInterimUserText('');
+    speechBufferRef.current = '';
+
+    if (useWebSpeechRef.current && recognitionRef.current) {
+      try {
+        if (!isRecognizingRef.current) {
+          recognitionRef.current.lang = effectiveLangRef.current;
+          recognitionRef.current.start();
+        }
+      } catch (err) {
+        if (err?.name !== 'InvalidStateError') {
+          console.debug('[Sanjeevani Voice] Switching to VAD recorder fallback:', err);
+          useWebSpeechRef.current = false;
+          setVadMode(true);
+          startVadMonitor();
+        }
+      }
+    } else {
+      startVadMonitor();
+    }
+  }, [ensureMicrophoneStream, l, startVadMonitor, stopActiveRecorderQuietly, updateConvState]);
+
+  startListeningRef.current = startListening;
 
   const fallbackToVoiceClient = useCallback((text, reqId) => {
     if (!isLiveActiveRef.current) return;
@@ -152,19 +423,20 @@ export default function LiveVoiceRoom({ onClose }) {
           stopAllVoiceAudio();
           return;
         }
+        stopActiveRecorderQuietly();
         updateConvState('speaking');
       },
       onEnd: () => {
         if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
           return;
         }
-        updateConvState('listening');
+        updateConvState('idle');
         if (isLiveActiveRef.current) {
-          setTimeout(startListening, 250);
+          setTimeout(() => startListeningRef.current?.(), 200);
         }
       },
     });
-  }, [updateConvState, startListening]);
+  }, [stopActiveRecorderQuietly, updateConvState]);
 
   /* ── Playback with Progressive Streaming & Inline Audio ─────────────── */
   const playVoiceAudio = useCallback((audioBase64, audioFormat, spokenText, reqId) => {
@@ -187,6 +459,7 @@ export default function LiveVoiceRoom({ onClose }) {
             try { audio.pause(); audio.src = ''; } catch { /* ignore */ }
             return;
           }
+          stopActiveRecorderQuietly();
           updateConvState('speaking');
         };
 
@@ -196,9 +469,9 @@ export default function LiveVoiceRoom({ onClose }) {
           if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
             return;
           }
-          updateConvState('listening');
+          updateConvState('idle');
           if (isLiveActiveRef.current) {
-            setTimeout(startListening, 200);
+            setTimeout(() => startListeningRef.current?.(), 200);
           }
         };
 
@@ -238,6 +511,7 @@ export default function LiveVoiceRoom({ onClose }) {
           try { streamAudio.pause(); streamAudio.src = ''; } catch { /* ignore */ }
           return;
         }
+        stopActiveRecorderQuietly();
         updateConvState('speaking');
       };
 
@@ -246,9 +520,9 @@ export default function LiveVoiceRoom({ onClose }) {
         if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
           return;
         }
-        updateConvState('listening');
+        updateConvState('idle');
         if (isLiveActiveRef.current) {
-          setTimeout(startListening, 200);
+          setTimeout(() => startListeningRef.current?.(), 200);
         }
       };
 
@@ -273,7 +547,7 @@ export default function LiveVoiceRoom({ onClose }) {
     }
 
     fallbackToVoiceClient(fallbackText, reqId);
-  }, [stopCurrentAudio, updateConvState, startListening, fallbackToVoiceClient]);
+  }, [stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, fallbackToVoiceClient]);
 
   /* ── Dispatch User Query ────────────────────────────────────────────── */
   const dispatchUserMessage = useCallback(async (userText) => {
@@ -284,6 +558,7 @@ export default function LiveVoiceRoom({ onClose }) {
     // Abort any prior in-flight request and immediately halt previous audio
     abortInFlightRequest();
     stopCurrentAudio();
+    await stopActiveRecorderQuietly();
 
     const requestId = ++currentRequestIdRef.current;
     const abortController = new AbortController();
@@ -361,60 +636,22 @@ export default function LiveVoiceRoom({ onClose }) {
       setTranscript(prev => [...prev, { role: 'ai', text: fallback }]);
       fallbackToVoiceClient(fallback, requestId);
     }
-  }, [abortInFlightRequest, stopCurrentAudio, updateConvState, playVoiceAudio, fallbackToVoiceClient]);
+  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, fallbackToVoiceClient, openEmergencyModal]);
 
-  /* ── Initialize Speech Recognition & MediaRecorder ──────────────────── */
+  dispatchUserMessageRef.current = dispatchUserMessage;
+
+  /* ── Initialize Voice Pipeline (Desktop WebSpeech + Mobile VAD Recorder) ── */
   useEffect(() => {
     isLiveActiveRef.current = true;
+    warmVoiceBackend();
     preloadSpeech(INITIAL_GREETING, 'hi', 'female');
 
-    let stream = null;
-
-    // 1. Setup MediaRecorder for capturing exact audio bytes for Sarvam STT
-    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
-      navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      })
-        .then((s) => {
-          stream = s;
-          mediaStreamRef.current = s;
-
-          const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-            ? 'audio/webm;codecs=opus'
-            : MediaRecorder.isTypeSupported('audio/webm')
-              ? 'audio/webm'
-              : MediaRecorder.isTypeSupported('audio/mp4')
-                ? 'audio/mp4'
-                : '';
-
-          const recorder = mimeType ? new MediaRecorder(s, { mimeType }) : new MediaRecorder(s);
-          mediaRecorderRef.current = recorder;
-
-          recorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) {
-              audioChunksRef.current.push(e.data);
-            }
-          };
-
-          try {
-            audioChunksRef.current = [];
-            recorder.start(100);
-          } catch { /* ignore */ }
-        })
-        .catch((err) => {
-          console.warn('[LiveVoiceRoom] Microphone access note:', err);
-          setMicNotice('Microphone ki anumati (permission) ki zaroorat hai. Kripya browser me mic allow karein.');
-        });
-    }
-
-    // 2. Setup Real-time WebSpeech recognition for live instant interim text & VAD debounce
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    // Only use concurrent WebSpeech on non-mobile browsers that support it;
+    // mobile OSes (Android/iOS) lock the hardware mic exclusively to one API.
+    const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
     let rec = null;
-    if (SR) {
+
+    if (SR && !isMobileAudioDevice()) {
       rec = new SR();
       rec.lang = effectiveLangRef.current;
       rec.interimResults = true;
@@ -429,18 +666,8 @@ export default function LiveVoiceRoom({ onClose }) {
       };
 
       rec.onresult = (e) => {
-        // If Sanjeevani is currently thinking or speaking, ignore any recognition events
-        // to prevent trailing user speech or speaker audio from self-aborting or echoing
-        if (convStateRef.current === 'thinking' || convStateRef.current === 'speaking') {
+        if (convStateRef.current === 'thinking' || convStateRef.current === 'speaking' || isFlushingRef.current) {
           return;
-        }
-
-        // Ensure MediaRecorder is active and capturing
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'inactive') {
-          try {
-            audioChunksRef.current = [];
-            mediaRecorderRef.current.start(100);
-          } catch { /* ignore */ }
         }
 
         let currentInterim = '';
@@ -461,92 +688,87 @@ export default function LiveVoiceRoom({ onClose }) {
         const debounceMs = activeText.length < 15 ? 1800 : activeText.length < 40 ? 1400 : 1100;
         if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
         if (activeText.length >= 2) {
-          silenceTimerRef.current = setTimeout(async () => {
+          silenceTimerRef.current = setTimeout(() => {
             const finalSpoken = activeText.trim();
             if (!finalSpoken || !isLiveActiveRef.current || convStateRef.current !== 'listening') return;
-
-            // Stop MediaRecorder to flush complete audio blob with valid headers
-            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-              try {
-                mediaRecorderRef.current.stop();
-              } catch { /* ignore */ }
-            }
-
-            // Brief tick to collect final chunk
-            await new Promise(r => setTimeout(r, 60));
-            if (!isLiveActiveRef.current) return;
-
-            const chunks = [...audioChunksRef.current];
-            audioChunksRef.current = [];
-
-            // Try Sarvam AI STT (Saaras v3) on the recorded audio blob
-            if (chunks.length > 0) {
-              const mime = mediaRecorderRef.current?.mimeType || 'audio/webm';
-              const audioBlob = new Blob(chunks, { type: mime });
-              if (audioBlob.size > 800) {
-                try {
-                  const sarvamRes = await transcribeAudio(audioBlob);
-                  if (!isLiveActiveRef.current) return;
-                  if (sarvamRes?.transcript && sarvamRes.transcript.trim()) {
-                    dispatchUserMessage(sarvamRes.transcript.trim());
-                    return;
-                  }
-                } catch (sttErr) {
-                  console.warn('[LiveVoiceRoom] Sarvam STT failed, using WebSpeech fallback:', sttErr);
-                }
-              }
-            }
-
-            // Fallback to local recognition transcript
-            if (!isLiveActiveRef.current) return;
-            dispatchUserMessage(finalSpoken);
+            flushAndTranscribeTurn(finalSpoken);
           }, debounceMs);
         }
       };
 
       rec.onerror = (e) => {
-        if (e.error === 'not-allowed') {
-          setMicNotice('Microphone ki anumati (permission) band hai. Kripya browser me mic allow karein.');
+        isRecognizingRef.current = false;
+        if (e.error === 'not-allowed' && !mediaStreamRef.current) {
+          setMicNotice(getMicErrorMessage({ name: 'NotAllowedError' }, l));
+        } else if (e.error === 'audio-capture' || e.error === 'network' || e.error === 'service-not-allowed' || e.error === 'language-not-supported') {
+          // Seamless self-healing switch to pure MediaRecorder + RMS VAD
+          useWebSpeechRef.current = false;
+          setVadMode(true);
+          if (isLiveActiveRef.current && convStateRef.current === 'listening') {
+            startVadMonitor();
+          }
         } else if (e.error === 'no-speech') {
-          if (isLiveActiveRef.current && convStateRef.current !== 'speaking' && convStateRef.current !== 'thinking') {
-            setTimeout(startListening, 300);
+          if (isLiveActiveRef.current && convStateRef.current === 'listening' && useWebSpeechRef.current) {
+            setTimeout(() => {
+              if (isLiveActiveRef.current && convStateRef.current === 'listening' && !isRecognizingRef.current && useWebSpeechRef.current) {
+                try { rec.start(); } catch { /* ignore */ }
+              }
+            }, 300);
           }
         }
       };
 
       rec.onend = () => {
         isRecognizingRef.current = false;
-        if (isLiveActiveRef.current && convStateRef.current !== 'speaking' && convStateRef.current !== 'thinking') {
-          setTimeout(startListening, 200);
+        if (isLiveActiveRef.current && convStateRef.current === 'listening' && useWebSpeechRef.current) {
+          setTimeout(() => {
+            if (isLiveActiveRef.current && convStateRef.current === 'listening' && !isRecognizingRef.current && useWebSpeechRef.current) {
+              try { rec.start(); } catch { /* ignore */ }
+            }
+          }, 250);
         }
       };
 
       recognitionRef.current = rec;
     } else {
-      setMicNotice('Aapke browser me speech recognition upalabdha nahi hai. Kripya Chrome ya Edge istemaal karein.');
+      useWebSpeechRef.current = false;
+      setVadMode(true);
     }
 
-    // Greet user and initiate listening loop
+    // Pre-acquire microphone permission cleanly on mount, then open listening if greeting hasn't started playing
+    ensureMicrophoneStream();
     fallbackToVoiceClient(INITIAL_GREETING);
+
+    // Safety timer: if backend TTS greeting takes >1.8s (cold start) or autoplay blocks,
+    // allow immediate listening instead of stalling the screen on idle.
     const bootTimer = setTimeout(() => {
-      startListening();
-    }, 500);
+      if (isLiveActiveRef.current && convStateRef.current === 'idle') {
+        startListeningRef.current?.();
+      }
+    }, 1800);
 
     return () => {
       isLiveActiveRef.current = false;
       clearTimeout(bootTimer);
       abortInFlightRequest();
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+      stopVadMonitor();
+
+      const ctrl = recorderControllerRef.current;
+      recorderControllerRef.current = null;
+      if (ctrl) {
+        try { ctrl.recorder?.stop(); } catch { /* ignore */ }
+      }
 
       try {
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-          mediaRecorderRef.current.stop();
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
         }
       } catch { /* ignore */ }
 
-      try {
-        if (stream) stream.getTracks().forEach((t) => t.stop());
-      } catch { /* ignore */ }
+      try { vadCtxRef.current?.close(); } catch { /* ignore */ }
+      vadCtxRef.current = null;
 
       try { rec?.abort(); } catch { /* ignore */ }
       stopCurrentAudio();
@@ -557,17 +779,27 @@ export default function LiveVoiceRoom({ onClose }) {
 
   /* ── Interactive Orb / Mic Button Tap ────────────────────────────────── */
   const toggleListeningOrInterrupt = () => {
-    if (convState === 'speaking' || convState === 'thinking') {
+    if (vadCtxRef.current?.state === 'suspended') {
+      vadCtxRef.current.resume().catch(() => {});
+    }
+
+    if (convStateRef.current === 'speaking') {
       stopCurrentAudio();
       abortInFlightRequest();
-      updateConvState('listening');
-      startListening();
-    } else if (convState === 'listening' && interimUserText.trim().length >= 2) {
-      // Manual immediate trigger if user taps while speaking
+      updateConvState('idle');
+      startListeningRef.current?.();
+    } else if (convStateRef.current === 'thinking') {
+      if (isFlushingRef.current) return; // STT upload in flight
+      stopCurrentAudio();
+      abortInFlightRequest();
+      updateConvState('idle');
+      startListeningRef.current?.();
+    } else if (convStateRef.current === 'listening') {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-      dispatchUserMessage(interimUserText.trim());
+      const fallbackText = useWebSpeechRef.current ? interimUserText.trim() : '';
+      flushAndTranscribeTurn(fallbackText);
     } else {
-      startListening();
+      startListeningRef.current?.();
     }
   };
 
@@ -576,12 +808,21 @@ export default function LiveVoiceRoom({ onClose }) {
     isLiveActiveRef.current = false;
     abortInFlightRequest();
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    stopVadMonitor();
     try { recognitionRef.current?.abort(); } catch { /* ignore */ }
+    const ctrl = recorderControllerRef.current;
+    recorderControllerRef.current = null;
+    if (ctrl) {
+      try { ctrl.recorder?.stop(); } catch { /* ignore */ }
+    }
     try {
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
       }
     } catch { /* ignore */ }
+    try { vadCtxRef.current?.close(); } catch { /* ignore */ }
+    vadCtxRef.current = null;
     stopCurrentAudio();
     stopAllVoiceAudio();
     onClose();
@@ -619,7 +860,9 @@ export default function LiveVoiceRoom({ onClose }) {
 
   const statusHint = {
     idle: l('बोलना शुरू करें या माइक बटन दबाएं', 'Start speaking or tap the mic button', 'Bolna shuru karein ya Orb dabayein'),
-    listening: l('बोलते रहिए (थोड़ा रुकने पर उत्तर मिलेगा)', 'Keep speaking (responds when you pause)', 'Baat karte rahiye'),
+    listening: vadMode
+      ? l('बोलिए — रुकने पर या माइक/✓ दबाने पर तुरंत उत्तर मिलेगा', 'Speak — auto-sends on pause, or tap Mic / ✓ to send', 'Baat karke Mic ya ✓ dabayein')
+      : l('बोलते रहिए (थोड़ा रुकने पर उत्तर मिलेगा)', 'Keep speaking (responds when you pause)', 'Baat karte rahiye'),
     thinking: l('चिकित्सीय सलाह तैयार हो रही है…', 'Preparing clinical guidance…', 'Sanjeevani uttar taiyar kar rahi hai…'),
     speaking: l('रोकने के लिए बीच में बोलें या बटन दबाएं', 'To pause, speak or tap the button', 'Rokne ke liye tap karein'),
   }[convState];
@@ -728,7 +971,7 @@ export default function LiveVoiceRoom({ onClose }) {
             <SanjeevaniOrb
               state={convState === 'idle' ? 'idle' : convState}
               size={140}
-              amplitude={convState === 'speaking' ? 0.65 : convState === 'listening' ? 0.4 : 0}
+              amplitude={convState === 'speaking' ? 0.65 : convState === 'listening' ? Math.max(0.25, liveAmplitude) : 0}
             />
 
             <div className="absolute -bottom-1 flex items-center justify-center">
@@ -903,16 +1146,16 @@ export default function LiveVoiceRoom({ onClose }) {
 
               <button
                 type="button"
-                onClick={async () => {
-                  if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-                  const toSend = interimUserText.trim();
-                  if (!toSend || convStateRef.current === 'thinking') return;
-                  if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-                    try { mediaRecorderRef.current.stop(); } catch {}
+                onClick={() => {
+                  if (vadCtxRef.current?.state === 'suspended') {
+                    vadCtxRef.current.resume().catch(() => {});
                   }
-                  dispatchUserMessage(toSend);
+                  if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+                  if (convStateRef.current === 'thinking') return;
+                  const fallbackText = useWebSpeechRef.current ? interimUserText.trim() : '';
+                  flushAndTranscribeTurn(fallbackText);
                 }}
-                disabled={!interimUserText.trim() || convState === 'thinking'}
+                disabled={convState === 'thinking' || (convState !== 'listening' && !interimUserText.trim())}
                 className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-[#86EFAC] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
                 aria-label="Send spoken transcript immediately"
               >

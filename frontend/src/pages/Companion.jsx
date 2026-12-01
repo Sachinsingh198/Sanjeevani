@@ -9,6 +9,14 @@ import {
 } from 'lucide-react';
 import { speakCue } from '../lib/audioSynthesizer';
 import toast from 'react-hot-toast';
+import {
+  transcribeAudio,
+  startMediaRecorderCapture,
+  isMobileAudioDevice,
+  stopAllVoiceAudio,
+  getMicErrorMessage,
+  warmVoiceBackend,
+} from '../api/voiceClient';
 import StructuredBotMessage from '../components/StructuredBotMessage';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
@@ -182,6 +190,20 @@ export default function Companion() {
   const messagesEndRef = useRef(null);
   const chatInputRef   = useRef(null);
   const recognitionRef = useRef(null);
+  const recorderCtrlRef = useRef(null);
+  const mediaStreamRef  = useRef(null);
+
+  useEffect(() => () => {
+    const ctrl = recorderCtrlRef.current;
+    recorderCtrlRef.current = null;
+    if (ctrl) {
+      try { ctrl.recorder?.stop(); } catch { /* ignore */ }
+    }
+    if (mediaStreamRef.current) {
+      try { mediaStreamRef.current.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      mediaStreamRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -227,7 +249,7 @@ export default function Companion() {
       }));
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SR) {
+    if (SR && !isMobileAudioDevice()) {
       const rec = new SR();
       rec.continuous = false; rec.interimResults = false; rec.lang = 'hi-IN';
       rec.onresult = (e) => {
@@ -246,7 +268,7 @@ export default function Companion() {
   useEffect(() => {
     if (searchParams.get('voice') === '1' && activeTab === 'baat') {
       const timer = setTimeout(() => {
-        if (!isListening && recognitionRef.current) {
+        if (!isListening && recognitionRef.current && !isMobileAudioDevice()) {
           try {
             recognitionRef.current.start();
             setIsListening(true);
@@ -260,19 +282,78 @@ export default function Companion() {
     }
   }, [searchParams, activeTab, isListening]);
 
-  const handleToggleMic = () => {
+  const stopCompanionRecording = async () => {
+    const ctrl = recorderCtrlRef.current;
+    recorderCtrlRef.current = null;
+    setIsListening(false);
+
+    let blob = null;
+    if (ctrl) {
+      try { blob = await ctrl.stop(); } catch { /* ignore */ }
+    }
+    if (mediaStreamRef.current) {
+      try { mediaStreamRef.current.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      mediaStreamRef.current = null;
+    }
+    if (!blob || blob.size < 150) {
+      toast('कोई आवाज़ रिकॉर्ड नहीं हुई। कृपया दोबारा बोलें।', { icon: 'ℹ️' });
+      return;
+    }
+    const loadId = toast.loading('आवाज़ समझ रहे हैं…');
+    try {
+      const stt = await transcribeAudio(blob);
+      toast.dismiss(loadId);
+      const text = (stt?.transcript || '').trim();
+      if (text) {
+        setInputText(text);
+        handleSendMessage(text);
+      } else {
+        toast('कृपया थोड़ा स्पष्ट बोलें।', { icon: 'ℹ️' });
+      }
+    } catch {
+      toast.dismiss(loadId);
+      toast.error('आवाज़ पहचानने में समस्या आई। कृपया पुनः प्रयास करें।');
+    }
+  };
+
+  const handleToggleMic = async () => {
+    warmVoiceBackend();
+    stopAllVoiceAudio();
+
+    if (isListening) {
+      if (recorderCtrlRef.current) {
+        await stopCompanionRecording();
+        return;
+      }
+      try { recognitionRef.current?.stop(); } catch { /* ignore */ }
+      setIsListening(false);
+      return;
+    }
+
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined' && (isMobileAudioDevice() || !recognitionRef.current)) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        mediaStreamRef.current = stream;
+        recorderCtrlRef.current = startMediaRecorderCapture(stream, 200);
+        setIsListening(true);
+        toast('सुन रहा हूँ... बोलकर दोबारा माइक दबाएं', { icon: '🎙️' });
+      } catch (err) {
+        setIsListening(false);
+        toast.error(getMicErrorMessage(err, (hi) => hi));
+      }
+      return;
+    }
+
     if (!recognitionRef.current) {
       toast.error('Voice input is not supported in this browser. Please type your message.');
       return;
     }
-    if (isListening) {
-      recognitionRef.current.stop(); setIsListening(false);
-    } else {
-      try {
-        recognitionRef.current.start(); setIsListening(true);
-        toast('Aapki aawaz sun raha hoon... Kahiye', { icon: '🎙️' });
-      } catch { setIsListening(false); }
-    }
+    try {
+      recognitionRef.current.start(); setIsListening(true);
+      toast('Aapki aawaz sun raha hoon... Kahiye', { icon: '🎙️' });
+    } catch { setIsListening(false); }
   };
 
   const handleSelectMood = (mood) => {

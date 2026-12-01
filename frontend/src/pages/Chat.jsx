@@ -34,7 +34,16 @@ import { useEmergency } from '../context/EmergencyContext';
 import {
   sendChatMessage, streamChatMessage, getOrCreateConversationId, resetConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
 } from '../api/client';
-import { speakText, transcribeAudio, getVoiceProviderConfig, getCachedVoiceConfig } from '../api/voiceClient';
+import {
+  speakText,
+  transcribeAudio,
+  getVoiceProviderConfig,
+  getCachedVoiceConfig,
+  startMediaRecorderCapture,
+  stopAllVoiceAudio,
+  getMicErrorMessage,
+  warmVoiceBackend,
+} from '../api/voiceClient';
 import { downloadConsultationReport } from '../api/reportsClient';
 import { listSessions, clearSessionHistory, deleteSession, recordSessionTurn, fetchServerSessions, saveSessionMessages, loadSessionMessages } from '../lib/sessionStore';
 import { useAuth } from '../context/AuthContext';
@@ -203,8 +212,7 @@ export default function Chat() {
   const isNearBottomRef = useRef(true);
   const inputRef = useRef(null);
   const recognitionRef = useRef(null);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
+  const recorderCtrlRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const stopSpeakingRef = useRef(null);
 
@@ -234,9 +242,10 @@ export default function Chat() {
     textarea.style.height = `${newHeight}px`;
   }, [inputText]);
 
-  /* Backend health */
+  /* Backend health + non-blocking cold-start prewarm */
   useEffect(() => {
     let ok = true;
+    warmVoiceBackend();
     checkBackendHealth().then(v => { if (ok) setBackendOnline(v); });
     return () => { ok = false; };
   }, []);
@@ -244,11 +253,14 @@ export default function Chat() {
   /* Cleanup TTS and MediaRecorder on unmount */
   useEffect(() => () => {
     stopSpeakingRef.current?.();
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try { mediaRecorderRef.current.stop(); } catch { /* ignore */ }
+    const ctrl = recorderCtrlRef.current;
+    recorderCtrlRef.current = null;
+    if (ctrl) {
+      try { ctrl.recorder?.stop(); } catch { /* ignore */ }
     }
     if (mediaStreamRef.current) {
       try { mediaStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      mediaStreamRef.current = null;
     }
   }, []);
 
@@ -580,10 +592,10 @@ export default function Chat() {
     }
   }, [deleteModalConfig, user, handleNewSession, l]);
 
-  /* Fallback to browser SpeechRecognition if MediaRecorder or Sarvam STT is unavailable */
+  /* Fallback to browser SpeechRecognition if MediaRecorder is unavailable */
   const fallbackToWebSpeech = useCallback(() => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      toast.error('Aapke browser mein aawaz pehchan upalabdh nahi hai.');
+      toast.error(l('आपके ब्राउज़र में आवाज़ रिकॉर्डिंग उपलब्ध नहीं है।', 'Voice recording is unavailable in this browser.'));
       setIsListening(false);
       return;
     }
@@ -596,89 +608,107 @@ export default function Chat() {
     r.onresult = e => {
       setInputText(e.results[0][0].transcript);
       setIsListening(false);
-      toast.success('Aawaz pehchani gayi');
+      toast.success(l('आवाज़ पहचानी गई', 'Voice recognized'));
     };
-    r.onerror = () => { setIsListening(false); };
+    r.onerror = (err) => {
+      setIsListening(false);
+      if (err?.error === 'not-allowed') {
+        toast.error(getMicErrorMessage({ name: 'NotAllowedError' }, l));
+      }
+    };
     r.onend = () => setIsListening(false);
     recognitionRef.current = r;
-    r.start();
-    setIsListening(true);
-    toast(`Sun raha hoon... (${effectiveLang === 'en-IN' ? 'English' : 'Hindi'} mode)`, { icon: '🎙️' });
-  }, [detectedLanguage, sttLangOverride]);
+    try {
+      r.start();
+      setIsListening(true);
+      toast(l(`सुन रहा हूँ... (${effectiveLang === 'en-IN' ? 'English' : 'हिंदी'})`, `Listening... (${effectiveLang === 'en-IN' ? 'English' : 'Hindi'})`), { icon: '🎙️' });
+    } catch {
+      setIsListening(false);
+    }
+  }, [detectedLanguage, sttLangOverride, l]);
+
+  const stopAndTranscribeRecording = useCallback(async () => {
+    const ctrl = recorderCtrlRef.current;
+    recorderCtrlRef.current = null;
+    setIsListening(false);
+
+    let audioBlob = null;
+    if (ctrl) {
+      try {
+        audioBlob = await ctrl.stop();
+      } catch { /* ignore */ }
+    }
+
+    if (mediaStreamRef.current) {
+      try {
+        mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      } catch { /* ignore */ }
+      mediaStreamRef.current = null;
+    }
+
+    if (!ctrl) return;
+
+    if (!audioBlob || audioBlob.size < 150) {
+      toast(l('कोई आवाज़ रिकॉर्ड नहीं हुई। कृपया माइक के पास थोड़ा ज़ोर से बोलें।', 'No audio captured. Please speak closer to the mic and try again.'), { icon: 'ℹ️' });
+      return;
+    }
+
+    const loadingToast = toast.loading(l('आवाज़ समझ रहे हैं (Sarvam AI)...', 'Transcribing voice (Sarvam AI)...'));
+    try {
+      const data = await transcribeAudio(audioBlob);
+      toast.dismiss(loadingToast);
+      if (data?.transcript && data.transcript.trim()) {
+        setInputText(data.transcript.trim());
+        toast.success(l('आवाज़ पहचानी गई', 'Voice recognized'));
+      } else {
+        toast(l('कृपया थोड़ा स्पष्ट या ज़ोर से बोलें।', 'Could not hear words clearly — please try speaking again.'), { icon: 'ℹ️' });
+      }
+    } catch (err) {
+      toast.dismiss(loadingToast);
+      console.warn('[Chat STT error]:', err);
+      toast.error(
+        err?.code === 'ECONNABORTED'
+          ? l('आवाज़ सर्वर जागने में समय लगा। कृपया 1 बार पुनः बोलकर प्रयास करें।', 'Voice server was waking up and timed out. Please speak again.')
+          : l('आवाज़ पहचानने में समस्या आई। कृपया पुनः बोलें या टाइप करें।', 'Could not transcribe audio right now. Please try again or type.')
+      );
+    }
+  }, [l]);
 
   const startRecordingStream = useCallback(async () => {
+    warmVoiceBackend();
+    stopSpeakingRef.current?.();
+    stopAllVoiceAudio();
+
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       fallbackToWebSpeech();
       return;
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : MediaRecorder.isTypeSupported('audio/mp4')
-            ? 'audio/mp4'
-            : '';
-
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
-          audioChunksRef.current.push(e.data);
-        }
-      };
-
-      recorder.onstop = async () => {
-        setIsListening(false);
-        try {
-          stream.getTracks().forEach(track => track.stop());
-        } catch { /* ignore */ }
-
-        const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        if (audioBlob.size > 500) {
-          const loadingToast = toast.loading('Sarvam Saaras STT se pehchan rahe hain...');
-          try {
-            const data = await transcribeAudio(audioBlob);
-            toast.dismiss(loadingToast);
-            if (data.transcript && data.transcript.trim()) {
-              setInputText(data.transcript.trim());
-              toast.success('Aawaz pehchani gayi (Sarvam AI)');
-            } else {
-              toast('Kripya thoda saaf ya zor se boliye.', { icon: 'ℹ️' });
-            }
-          } catch (err) {
-            toast.dismiss(loadingToast);
-            console.warn('[Sarvam STT failed, falling back to Web Speech]:', err);
-            toast.error('Sarvam STT asuvidha. Offline pehchan chalu...');
-            fallbackToWebSpeech();
-          }
-        }
-      };
-
-      recorder.start(200);
+      recorderCtrlRef.current = startMediaRecorderCapture(stream, 200);
       setIsListening(true);
-      toast('Sun raha hoon... Kahiye (Sarvam Saaras v3)', { icon: '🎙️' });
+      toast(l('सुन रहा हूँ... बोलकर दोबारा माइक दबाएं', 'Listening... tap mic again when done'), { icon: '🎙️' });
     } catch (err) {
       console.warn('[Microphone getUserMedia error]:', err);
-      fallbackToWebSpeech();
+      setIsListening(false);
+      toast.error(getMicErrorMessage(err, l));
     }
-  }, [fallbackToWebSpeech]);
+  }, [fallbackToWebSpeech, l]);
 
   const toggleListening = useCallback(async () => {
     if (isListening) {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        mediaRecorderRef.current.stop();
-      }
       if (recognitionRef.current) {
-        recognitionRef.current.stop();
+        try { recognitionRef.current.stop(); } catch { /* ignore */ }
       }
-      setIsListening(false);
+      await stopAndTranscribeRecording();
       return;
     }
 
@@ -689,7 +719,7 @@ export default function Chat() {
     }
 
     startRecordingStream();
-  }, [isListening, startRecordingStream]);
+  }, [isListening, startRecordingStream, stopAndTranscribeRecording]);
 
   const handleConsentGranted = useCallback(() => {
     localStorage.setItem('sanjeevani_audio_consent', 'granted');

@@ -18,6 +18,12 @@ import {
   performAiCareTaskAction,
   transcribeVoiceAudio,
 } from '../../api/aiCareClient';
+import {
+  convertBlobToWav,
+  startMediaRecorderCapture,
+  isMobileAudioDevice,
+  getMicErrorMessage,
+} from '../../api/voiceClient';
 
 export default function VoiceToActionWorkspace({
   sessionId,
@@ -45,6 +51,7 @@ export default function VoiceToActionWorkspace({
   const [audioWarning, setAudioWarning] = useState('');
 
   const recognitionRef = useRef(null);
+  const recorderCtrlRef = useRef(null);
   const canvasRef = useRef(null);
   const audioStreamRef = useRef(null);
   const animFrameRef = useRef(null);
@@ -57,6 +64,11 @@ export default function VoiceToActionWorkspace({
 
     return () => {
       stopAudioVisualizer();
+      const ctrl = recorderCtrlRef.current;
+      recorderCtrlRef.current = null;
+      if (ctrl) {
+        try { ctrl.recorder?.stop(); } catch { /* ignore */ }
+      }
       try {
         recognitionRef.current?.stop();
       } catch {
@@ -84,15 +96,14 @@ export default function VoiceToActionWorkspace({
     }
   };
 
-  const startAudioVisualizer = async () => {
-    if (reducedMotion || !navigator.mediaDevices?.getUserMedia || !canvasRef.current) return;
+  const startAudioVisualizer = async (existingStream) => {
+    if (reducedMotion || !existingStream || !canvasRef.current) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioStreamRef.current = stream;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
       const ctx = new AudioCtx();
       audioCtxRef.current = ctx;
-      const src = ctx.createMediaStreamSource(stream);
+      const src = ctx.createMediaStreamSource(existingStream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 64;
       src.connect(analyser);
@@ -118,13 +129,56 @@ export default function VoiceToActionWorkspace({
       };
       draw();
     } catch {
-      // Microphone permission may be blocked in headless/restricted browsers cleanly
+      // Microphone visualization optional on restricted devices
+    }
+  };
+
+  const stopRecorderAndTranscribe = async () => {
+    const ctrl = recorderCtrlRef.current;
+    recorderCtrlRef.current = null;
+    setListening(false);
+
+    let blob = null;
+    if (ctrl) {
+      try {
+        blob = await ctrl.stop();
+      } catch {
+        // ignore
+      }
+    }
+    stopAudioVisualizer();
+
+    if (!blob || blob.size < 150) {
+      setAudioWarning(l('कोई ऑडियो रिकॉर्ड नहीं हुआ। कृपया दोबारा बोलें।', 'No audio captured. Please speak clearly and tap stop.'));
+      return;
+    }
+
+    setTranscribing(true);
+    try {
+      const wavBlob = await convertBlobToWav(blob);
+      const res = await transcribeVoiceAudio(sessionId, wavBlob, voiceLang);
+      if (res?.ok && res?.transcript) {
+        setTranscript(res.transcript);
+        toast.success(l('ऑडियो ट्रांसक्राइब हो गया। कृपया जांच कर लक्ष्य योजना बनाएं।', 'Audio transcribed via OpenRouter! Edit or generate plan below.'));
+      } else {
+        setAudioWarning(res?.error || 'Audio transcription unavailable with current OpenRouter model.');
+        toast.error(res?.error || 'Audio model unsupported');
+      }
+      await onStateUpdated?.();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Audio transcription error.');
+    } finally {
+      setTranscribing(false);
     }
   };
 
   const toggleLiveMic = async () => {
     setAudioWarning('');
     if (listening) {
+      if (recorderCtrlRef.current) {
+        await stopRecorderAndTranscribe();
+        return;
+      }
       try {
         recognitionRef.current?.stop();
       } catch {
@@ -136,6 +190,27 @@ export default function VoiceToActionWorkspace({
     }
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    // On mobile phones or browsers without SpeechRecognition, record natively via MediaRecorder
+    // with a single shared stream so hardware mic never locks, then transcribe via OpenRouter.
+    if ((isMobileAudioDevice() || !SpeechRec) && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioStreamRef.current = stream;
+        recorderCtrlRef.current = startMediaRecorderCapture(stream, 200);
+        setListening(true);
+        await startAudioVisualizer(stream);
+        toast(l('सुन रहा हूँ... बोलने के बाद दोबारा माइक दबाएं', 'Listening... tap mic again when done'), { icon: '🎙️' });
+      } catch (err) {
+        stopAudioVisualizer();
+        setListening(false);
+        const msg = getMicErrorMessage(err, l);
+        setAudioWarning(msg);
+        toast.error(msg);
+      }
+      return;
+    }
+
     if (!SpeechRec) {
       setAudioWarning(
         l(
@@ -169,7 +244,6 @@ export default function VoiceToActionWorkspace({
       recognitionRef.current = rec;
       rec.start();
       setListening(true);
-      await startAudioVisualizer();
     } catch {
       stopAudioVisualizer();
       setListening(false);
