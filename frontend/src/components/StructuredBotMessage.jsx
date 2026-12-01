@@ -379,7 +379,7 @@ export default function StructuredBotMessage({
   };
 
   const renderFeedbackWidget = () => {
-    if (!isRemedyConclusion) return null;
+    if (!isRemedyConclusion || (isConcluded && remedies && remedies.length > 0)) return null;
     return (
       <div className="mt-3 pt-2.5 border-t border-sage/15 dark:border-gray-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fadeIn">
         <div className="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -591,7 +591,7 @@ export default function StructuredBotMessage({
   // This guarantees 100% visual consistency between streaming and completed phases.
   if (blocks && blocks.length > 0) {
     return (
-      <div className="space-y-3 text-sm sm:text-base leading-relaxed">
+      <div className="space-y-2 sm:space-y-3 text-xs sm:text-sm leading-relaxed">
         {blocks.map((block, idx) => {
           // --- 1. EMERGENCY WARNING BLOCK ---
           if (block.type === 'emergency') {

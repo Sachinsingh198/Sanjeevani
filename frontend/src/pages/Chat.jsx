@@ -5,7 +5,7 @@ import {
   Volume2, VolumeX, WifiOff, FileDown, PhoneCall,
   Sparkles, Stethoscope, Clock, Leaf, Edit3, ThumbsUp, ThumbsDown,
   QrCode, Camera, Share2, MessageCircle, Pill, HeartPulse, Eye, ArrowRight,
-  SlidersHorizontal, ShieldCheck, AudioWaveform
+  SlidersHorizontal, ShieldCheck, AudioWaveform, X
 } from 'lucide-react';
 import useTypewriter from '../lib/useTypewriter';
 import toast from 'react-hot-toast';
@@ -43,6 +43,7 @@ import {
   stopAllVoiceAudio,
   getMicErrorMessage,
   warmVoiceBackend,
+  isMobileAudioDevice,
 } from '../api/voiceClient';
 import { downloadConsultationReport } from '../api/reportsClient';
 import { listSessions, clearSessionHistory, deleteSession, recordSessionTurn, fetchServerSessions, saveSessionMessages, loadSessionMessages } from '../lib/sessionStore';
@@ -208,6 +209,7 @@ export default function Chat() {
 
   /* Refs */
   const chatEndRef = useRef(null);
+  const latestBotRef = useRef(null);
   const chatScrollRef = useRef(null);
   const isNearBottomRef = useRef(true);
   const inputRef = useRef(null);
@@ -224,13 +226,31 @@ export default function Chat() {
     isNearBottomRef.current = atBottom;
   }, []);
 
-  /* Auto-scroll only when user is near bottom to avoid hijacking user reading */
+  /* Auto-scroll: keep start of rich remedy/clinical cards visible on phones instead of scrolling past them */
   useEffect(() => {
+    const lastMsg = messages[messages.length - 1];
+    const isRichBotCard =
+      !loading &&
+      messages.length > 1 &&
+      lastMsg &&
+      lastMsg.sender === 'bot' &&
+      !lastMsg.isLiveStreaming &&
+      ((lastMsg.remedies && lastMsg.remedies.length > 0) ||
+        lastMsg.phase === 'CONCLUDED' ||
+        (lastMsg.text && lastMsg.text.length > 260));
+
+    if (isRichBotCard && latestBotRef.current) {
+      latestBotRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
     if (isNearBottomRef.current) {
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, loading]);
-  useEffect(() => { inputRef.current?.focus(); }, []);
+  useEffect(() => {
+    if (!isMobileAudioDevice()) inputRef.current?.focus();
+  }, []);
 
   /* Auto-resize textarea height to accommodate multiline text */
   useEffect(() => {
@@ -238,7 +258,8 @@ export default function Chat() {
     if (!textarea) return;
     textarea.style.height = 'auto';
     const scrollHeight = textarea.scrollHeight;
-    const newHeight = Math.min(Math.max(scrollHeight, 40), 140);
+    const minH = isMobileAudioDevice() ? 36 : 40;
+    const newHeight = Math.min(Math.max(scrollHeight, minH), 120);
     textarea.style.height = `${newHeight}px`;
   }, [inputText]);
 
@@ -1084,7 +1105,7 @@ export default function Chat() {
           console.warn('[OfflineSync] Failed to queue chat encounter:', qErr);
         }
       }
-    } finally { setLoading(false); inputRef.current?.focus(); }
+    } finally { setLoading(false); if (!isMobileAudioDevice()) inputRef.current?.focus(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, knownConditions, currentPhase, refreshSessions, messages]);
 
@@ -1329,7 +1350,7 @@ export default function Chat() {
   return (
     <div
       ref={chatContainerRef}
-      className="max-w-[1380px] mx-auto px-2 sm:px-4 lg:px-6 pt-2 pb-[4.5rem] lg:pb-3 h-[calc(100dvh-4rem)] w-full overflow-hidden flex flex-col"
+      className="max-w-[1380px] mx-auto px-0 sm:px-4 lg:px-6 pt-0 sm:pt-2 pb-[calc(3.9rem+env(safe-area-inset-bottom))] lg:pb-3 h-[calc(100dvh-4rem)] w-full overflow-hidden flex flex-col"
       style={{ fontSize: `${textScale}rem` }}
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full overflow-hidden flex-1 min-h-0">
@@ -1337,16 +1358,16 @@ export default function Chat() {
         {/* ════════════════════════════════════════════════════════
             LEFT / PRIMARY CONVERSATION STUDIO (8 COLS)
             ════════════════════════════════════════════════════ */}
-        <div className="lg:col-span-8 flex flex-col h-full bg-surface rounded-3xl border border-border-subtle shadow-card overflow-hidden relative min-h-0">
+        <div className="lg:col-span-8 flex flex-col h-full bg-surface rounded-none sm:rounded-3xl border-0 sm:border border-border-subtle shadow-none sm:shadow-card overflow-hidden relative min-h-0">
 
-          {/* Calm Unified Consultation Header Bar */}
-          <header className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shrink-0 bg-surface z-10">
+          {/* Calm Unified Consultation Header Bar (Compact Single-Row on Mobile) */}
+          <header className="px-2.5 sm:px-5 py-2 sm:py-3 border-b border-border-subtle flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 bg-surface z-10">
             {/* Left: Doctor Avatar, Active Patient, Live Stage */}
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileContextOpen(true)}
-                className="lg:hidden h-10 w-10 rounded-xl bg-surface-secondary border border-border-subtle text-primary flex items-center justify-center shrink-0 cursor-pointer"
+                className="lg:hidden h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-surface-secondary border border-border-subtle text-primary flex items-center justify-center shrink-0 cursor-pointer"
                 aria-label={l('मरीज व सुरक्षा पैनल खोलें', 'Open patient & safety panel')}
                 title={l('मरीज प्रोफ़ाइल व सुरक्षा', 'Patient profile & safeguards')}
               >
@@ -1362,12 +1383,12 @@ export default function Chat() {
               >
                 <SanjeevaniOrb
                   state={isListening ? 'listening' : loading ? 'thinking' : speakingMsgIdx !== null ? 'speaking' : 'idle'}
-                  size={34}
+                  size={28}
                 />
               </button>
 
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   <h1 className="font-serif font-bold text-sm sm:text-base text-primary truncate leading-tight">
                     {l('डॉ. संजीवनी', 'Dr. Sanjeevani')}
                   </h1>
@@ -1375,7 +1396,7 @@ export default function Chat() {
                     <button
                       type="button"
                       onClick={() => setMobileContextOpen(true)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle truncate max-w-[140px] cursor-pointer lg:pointer-events-none"
+                      className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle truncate max-w-[140px] cursor-pointer lg:pointer-events-none"
                     >
                       <User className="w-3 h-3 shrink-0" />
                       <span className="truncate">{currentFamilyMember.name}</span>
@@ -1393,30 +1414,30 @@ export default function Chat() {
               </div>
             </div>
 
-            {/* Right Toolbar: Sarvam/Bhashini Audio Studio Pill + Live Call + History + Reset */}
-            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 min-w-0 w-full sm:w-auto shrink-0">
+            {/* Right Toolbar: Desktop Audio Switcher + Live Voice Call + History + Reset */}
+            <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
               <VoiceProviderSwitcher
                 mode="compact"
                 onCustomize={() => setShowVoiceStudioModal(true)}
-                className="flex flex-1 sm:flex-initial min-w-0 max-w-full"
+                className="hidden md:flex"
               />
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowLiveRoom(true)}
-                  className="btn-primary h-10 text-xs px-3 sm:px-3.5 rounded-xl shadow-xs cursor-pointer"
+                  className="btn-primary h-9 sm:h-10 text-xs px-2.5 sm:px-3.5 rounded-xl shadow-xs cursor-pointer"
                   title={l('हाथ-मुक्त लाइव आवाज़ कॉल', 'Hands-free Live Voice Call')}
                 >
                   <Mic className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{l('लाइव आवाज़', 'Live Voice')}</span>
-                  <span className="sm:hidden">{l('बोलें', 'Talk')}</span>
+                  <span className="hidden sm:inline">{l('लाइव कॉल', 'Live Voice')}</span>
+                  <span className="sm:hidden">{l('लाइव', 'Live')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShowHistoryDrawer(true)}
-                  className="btn-secondary h-10 w-10 p-0 rounded-xl cursor-pointer shrink-0"
+                  className="btn-secondary h-9 w-9 sm:h-10 sm:w-10 p-0 rounded-xl cursor-pointer shrink-0"
                   aria-label={l('परामर्श इतिहास खोलें', 'Open session history')}
                   title={l('परामर्श इतिहास', 'Session History')}
                 >
@@ -1426,7 +1447,7 @@ export default function Chat() {
                 <button
                   type="button"
                   onClick={handleNewSession}
-                  className="btn-secondary h-10 w-10 p-0 rounded-xl cursor-pointer shrink-0"
+                  className="btn-secondary h-9 w-9 sm:h-10 sm:w-10 p-0 rounded-xl cursor-pointer shrink-0"
                   aria-label={l('नया परामर्श सत्र शुरू करें', 'Start new session')}
                   title={l('नया सत्र शुरू करें', 'New Consultation')}
                 >
@@ -1436,52 +1457,48 @@ export default function Chat() {
             </div>
           </header>
 
-          {/* Compact Mobile Context Progress Strip during active consultation */}
-          {!isEmptyChat && (
-            <div className="lg:hidden px-3.5 py-2 bg-surface-secondary/70 border-b border-border-subtle shrink-0 flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-forest dark:bg-sage shrink-0" />
-                <span className="font-semibold text-primary truncate">{getPhaseDescription()}</span>
-              </span>
-              <span className="font-mono text-xs uppercase tracking-wider bg-forest-subtle text-forest dark:text-sage px-2 py-0.5 rounded-full font-bold shrink-0">
-                {currentPhase}
-              </span>
-            </div>
-          )}
-
-          {/* Offline / Technical Status Banners */}
-          {backendOnline === false && (
-            <div className="shrink-0 mx-3 sm:mx-5 mt-2.5 bg-tier-yellow-bg border border-tier-yellow-border rounded-2xl p-3 flex items-start gap-2.5 text-xs text-tier-yellow-text animate-fadeIn">
-              <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
-              <div>
-                <strong className="font-bold block">{l('ऑफ़लाइन मोड सक्रिय:', 'Offline Guidance Active:')}</strong>
-                <span>
-                  {l('सर्वर उपलब्ध न होने के कारण स्थानीय प्राथमिक सलाह चल रही है।', 'Server unreachable — using on-device offline triage protocol.')}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {error && (
-            <div className="shrink-0 mx-3 sm:mx-5 mt-2.5 bg-tier-red-bg border border-tier-red-border rounded-2xl p-3 flex items-start gap-2.5 text-xs text-tier-red-text animate-fadeIn">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <div>
-                <strong className="font-bold block">{l('तकनीकी असुविधा:', 'Notice:')}</strong>
-                <span>{error}</span>
-              </div>
-            </div>
-          )}
-
-          <FollowUpBanner onEscalate={handleFollowUpEscalation} />
-
           {/* Main Scrollable Stage: Consultation Studio Launchpad OR Live Thread */}
           <div
             ref={chatScrollRef}
             onScroll={handleScroll}
             aria-live="polite"
             aria-relevant="additions text"
-            className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 min-h-0 relative overscroll-contain bg-mist/35 bg-topo-pattern"
+            className="flex-1 overflow-y-auto px-2 sm:px-6 py-2.5 sm:py-4 min-h-0 relative overscroll-contain bg-mist/35 bg-topo-pattern"
           >
+            {/* Status Banners placed inside scrollable flow so they never pin over mobile chat space */}
+            {backendOnline === false && (
+              <div className="max-w-3xl mx-auto mb-2.5 bg-tier-yellow-bg border border-tier-yellow-border rounded-xl px-3 py-2 flex items-start gap-2 text-xs text-tier-yellow-text animate-fadeIn">
+                <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <strong className="font-bold mr-1">{l('ऑफ़लाइन मोड सक्रिय:', 'Offline Mode:')}</strong>
+                  <span>
+                    {l('सर्वर उपलब्ध न होने के कारण स्थानीय सलाह चल रही है।', 'Using on-device offline guidance.')}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div className="max-w-3xl mx-auto mb-2.5 bg-tier-red-bg border border-tier-red-border rounded-xl px-3 py-2 flex items-start justify-between gap-2 text-xs text-tier-red-text animate-fadeIn">
+                <div className="flex items-start gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span className="break-words leading-snug">
+                    <strong className="font-bold mr-1">{l('सूचना:', 'Notice:')}</strong>
+                    {error}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="p-1 rounded-lg hover:bg-black/5 shrink-0 cursor-pointer"
+                  aria-label={l('सूचना बंद करें', 'Dismiss notice')}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <FollowUpBanner onEscalate={handleFollowUpEscalation} />
             {isEmptyChat ? (
               <div className="max-w-3xl mx-auto py-2 sm:py-4 space-y-6 animate-fadeIn">
                 {/* Editorial Sanctuary Greeting */}
@@ -1724,39 +1741,40 @@ export default function Chat() {
                 </div>
               </div>
             ) : (
-              <div className="max-w-3xl mx-auto w-full space-y-4 pb-6">
+              <div className="max-w-3xl mx-auto w-full space-y-3 sm:space-y-4 pb-3 sm:pb-6">
                 {messages.map((msg, idx) => (
-                  <MessageBubble
-                    key={idx}
-                    msg={msg}
-                    conversationId={conversationIdRef.current}
-                    turnIndex={idx}
-                    patientMember={currentFamilyMember}
-                    voiceEngineLabel={activeVoiceLabel}
-                    onOpenVoiceStudio={() => setShowVoiceStudioModal(true)}
-                    isSpeaking={speakingMsgIdx === idx}
-                    isDownloading={downloadingIdx?.startsWith(`${idx}-`)}
-                    downloadingFormat={downloadingIdx?.replace(`${idx}-`, '')}
-                    isLatestBot={idx === lastBotIdx}
-                    currentPhase={currentPhase}
-                    isCorrecting={correctingIdx === idx}
-                    correctionText={correctionText}
-                    onStartCorrection={() => {
-                      setCorrectionText(lastUserText);
-                      setCorrectingIdx(idx);
-                    }}
-                    onCancelCorrection={() => setCorrectingIdx(null)}
-                    onCorrectionChange={setCorrectionText}
-                    onSubmitCorrection={handleCorrectionSubmit}
-                    onReadAloud={() => readAloud(msg.text, idx, msg.spoken_text || msg.spoken_reply_text)}
-                    onStopSpeaking={() => {
-                      stopSpeakingRef.current?.();
-                      setSpeakingMsgIdx(null);
-                    }}
-                    onDownloadReport={(format) => handleDownloadReport(msg, idx, format)}
-                    onShowReferralQR={(data) => setQrModalData(data)}
-                    onOpenJanAushadhi={() => setShowJanAushadhiModal(true)}
-                  />
+                  <div key={idx} ref={idx === lastBotIdx ? latestBotRef : undefined} className="scroll-mt-2">
+                    <MessageBubble
+                      msg={msg}
+                      conversationId={conversationIdRef.current}
+                      turnIndex={idx}
+                      patientMember={currentFamilyMember}
+                      voiceEngineLabel={activeVoiceLabel}
+                      onOpenVoiceStudio={() => setShowVoiceStudioModal(true)}
+                      isSpeaking={speakingMsgIdx === idx}
+                      isDownloading={downloadingIdx?.startsWith(`${idx}-`)}
+                      downloadingFormat={downloadingIdx?.replace(`${idx}-`, '')}
+                      isLatestBot={idx === lastBotIdx}
+                      currentPhase={currentPhase}
+                      isCorrecting={correctingIdx === idx}
+                      correctionText={correctionText}
+                      onStartCorrection={() => {
+                        setCorrectionText(lastUserText);
+                        setCorrectingIdx(idx);
+                      }}
+                      onCancelCorrection={() => setCorrectingIdx(null)}
+                      onCorrectionChange={setCorrectionText}
+                      onSubmitCorrection={handleCorrectionSubmit}
+                      onReadAloud={() => readAloud(msg.text, idx, msg.spoken_text || msg.spoken_reply_text)}
+                      onStopSpeaking={() => {
+                        stopSpeakingRef.current?.();
+                        setSpeakingMsgIdx(null);
+                      }}
+                      onDownloadReport={(format) => handleDownloadReport(msg, idx, format)}
+                      onShowReferralQR={(data) => setQrModalData(data)}
+                      onOpenJanAushadhi={() => setShowJanAushadhiModal(true)}
+                    />
+                  </div>
                 ))}
                 {loading && (
                   <div className="py-2">
@@ -1768,14 +1786,14 @@ export default function Chat() {
             )}
           </div>
 
-          {/* Grounded Unified Multimodal Composer (Active both on Launchpad and Thread) */}
-          <div className="shrink-0 px-3 sm:px-5 py-2.5 sm:py-3 bg-surface border-t border-border-subtle z-10 space-y-2">
+          {/* Grounded Unified Multimodal Composer (Compact on Mobile Phones) */}
+          <div className="shrink-0 px-2 sm:px-5 py-1.5 sm:py-2.5 bg-surface border-t border-border-subtle z-10 space-y-1.5 sm:space-y-2">
             {/* Contextual Ada-Style Quick Replies during Consultation */}
             {!isEmptyChat && contextualQuickReplies.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar max-w-3xl mx-auto">
-                <span className="text-xs font-bold text-muted uppercase tracking-wider shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-subtle">
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 no-scrollbar max-w-3xl mx-auto">
+                <span className="text-[11px] sm:text-xs font-bold text-muted uppercase tracking-wider shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-surface-secondary border border-border-subtle">
                   <Sparkles className="w-3 h-3 text-forest dark:text-sage" />
-                  <span>{l('त्वरित उत्तर:', 'Quick Reply:')}</span>
+                  <span className="hidden sm:inline">{l('त्वरित उत्तर:', 'Quick Reply:')}</span>
                 </span>
                 {contextualQuickReplies.map((pill, pIdx) => (
                   <button
@@ -1783,7 +1801,7 @@ export default function Chat() {
                     type="button"
                     onClick={() => sendText(pill)}
                     disabled={loading}
-                    className="min-h-[44px] shrink-0 text-xs sm:text-sm px-4 py-2 rounded-full bg-forest-subtle hover:opacity-90 text-forest dark:text-sage border border-forest/25 dark:border-sage/35 transition-all font-semibold cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] sm:min-h-[40px] shrink-0 text-xs px-3 sm:px-4 py-1 sm:py-1.5 rounded-full bg-forest-subtle hover:opacity-90 text-forest dark:text-sage border border-forest/25 dark:border-sage/35 transition-all font-semibold cursor-pointer whitespace-nowrap"
                   >
                     {pill}
                   </button>
@@ -1793,7 +1811,7 @@ export default function Chat() {
 
             <form
               onSubmit={handleSend}
-              className="max-w-3xl mx-auto rounded-2xl bg-surface-secondary/75 border border-border-strong focus-within:border-forest focus-within:ring-2 focus-within:ring-forest/20 p-2 sm:p-2.5 transition-all space-y-2"
+              className="max-w-3xl mx-auto rounded-2xl bg-surface-secondary/75 border border-border-strong focus-within:border-forest focus-within:ring-2 focus-within:ring-forest/20 p-1.5 sm:p-2.5 transition-all space-y-1.5"
             >
               <textarea
                 ref={inputRef}
@@ -1803,23 +1821,20 @@ export default function Chat() {
                 aria-label={l('स्वास्थ्य लक्षण या प्रश्न लिखें', 'Describe symptoms or ask Dr. Sanjeevani')}
                 placeholder={
                   isListening
-                    ? l('सुन रहा हूँ… कृपया अपने लक्षण बोलें', 'Listening… please speak your symptoms')
-                    : l(
-                        'लक्षण लिखें या माइक दबाकर बोलें (उदा. 2 दिन से हल्का बुखार व गले में खराश है)...',
-                        'Describe symptoms or tap Speak (e.g., mild fever & cough since 2 days)...'
-                      )
+                    ? l('सुन रहा हूँ… कृपया बोलें', 'Listening… please speak')
+                    : l('लक्षण लिखें या बोलकर बताएं…', 'Type symptoms or tap Speak…')
                 }
                 rows={1}
                 disabled={loading}
-                className="w-full px-2 py-1.5 text-sm sm:text-base bg-transparent text-primary placeholder:text-muted focus:outline-none resize-none leading-relaxed font-medium"
+                className="w-full px-2 py-1 text-sm sm:text-base bg-transparent text-primary placeholder:text-muted focus:outline-none resize-none leading-snug font-medium"
               />
 
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border-subtle">
-                <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2 pt-1 border-t border-border-subtle">
+                <div className="flex items-center gap-1 sm:gap-1.5">
                   <button
                     type="button"
                     onClick={toggleListening}
-                    className={`min-h-[42px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer text-xs font-bold ${
+                    className={`min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer text-xs font-bold ${
                       isListening
                         ? 'bg-[#B42824] text-white animate-pulse'
                         : 'bg-forest text-white hover:bg-forest-hover'
@@ -1829,7 +1844,7 @@ export default function Chat() {
                     {isListening ? (
                       <>
                         <span className="w-2 h-2 bg-white rounded-full animate-ping" />
-                        <span>{l('सुन रहे हैं...', 'Listening...')}</span>
+                        <span>{l('सुन रहे...', 'Listening...')}</span>
                       </>
                     ) : (
                       <>
@@ -1843,17 +1858,17 @@ export default function Chat() {
                     type="button"
                     onClick={() => setShowVisionModal(true)}
                     disabled={loading}
-                    className="min-h-[42px] px-3 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
+                    className="min-h-[38px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
                     title={l('दवा पर्ची या त्वचा फोटो स्कैन करें', 'Scan Rx or rash photo')}
                   >
                     <Camera className="w-4 h-4 shrink-0 text-forest dark:text-sage" />
-                    <span className="hidden xs:inline">{l('फोटो / पर्ची', 'Photo / Rx')}</span>
+                    <span className="hidden sm:inline">{l('फोटो / पर्ची', 'Photo / Rx')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setShowVoiceStudioModal(true)}
-                    className="min-h-[42px] px-2.5 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
+                    className="min-h-[38px] sm:min-h-[42px] px-2.5 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
                     title={l('सर्वम / भाषिणी ऑडियो मॉडल बदलें', 'Select Sarvam or Bhashini audio model')}
                   >
                     <AudioWaveform className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
@@ -1864,7 +1879,7 @@ export default function Chat() {
                 <button
                   type="submit"
                   disabled={!inputText.trim() || loading}
-                  className="btn-primary min-h-[42px] px-4 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-xs sm:text-sm"
+                  className="btn-primary min-h-[38px] sm:min-h-[42px] px-3.5 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-xs sm:text-sm"
                 >
                   {loading ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -2087,30 +2102,22 @@ function MessageBubble({
       initial={reducedMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-      className={`flex gap-2.5 sm:gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+      className={`flex gap-2 sm:gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
     >
       {!isUser && (
-        <div className="shrink-0 mt-1">
-          <div className="hidden sm:block">
-            <SanjeevaniOrb
-              state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
-              size={30}
-            />
-          </div>
-          <div className="sm:hidden">
-            <SanjeevaniOrb
-              state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
-              size={24}
-            />
-          </div>
+        <div className="hidden sm:block shrink-0 mt-1">
+          <SanjeevaniOrb
+            state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
+            size={30}
+          />
         </div>
       )}
 
       <div
-        className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-4 sm:px-5 py-3.5 text-xs sm:text-sm leading-relaxed ${
+        className={`min-w-0 rounded-2xl px-3 sm:px-5 py-2.5 sm:py-3.5 text-xs sm:text-sm leading-relaxed break-words ${
           isUser
-            ? 'bg-forest text-white shadow-card rounded-tr-xs'
-            : `bg-surface text-primary rounded-tl-xs border border-border-subtle shadow-card ${tierBorderAccent}`
+            ? 'max-w-[88%] sm:max-w-[78%] bg-forest text-white shadow-card rounded-tr-xs'
+            : `w-full sm:w-auto sm:max-w-[85%] bg-surface text-primary rounded-tl-xs border border-border-subtle shadow-card ${tierBorderAccent}`
         }`}
       >
         {isUser ? (
@@ -2126,16 +2133,22 @@ function MessageBubble({
             )}
           </div>
         ) : (
-          <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 border-b ${msg.tier === 'Red' ? 'border-tier-red-border' : 'border-border-subtle'} pb-2.5`}>
+          <div className={`mb-2 sm:mb-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 border-b ${msg.tier === 'Red' ? 'border-tier-red-border' : 'border-border-subtle'} pb-1.5 sm:pb-2.5`}>
             {msg.tier === 'Red' ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B42824] text-white font-bold text-xs">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-[#B42824] text-white font-bold text-xs">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{l('आपातकालीन चेतावनी (108)', 'EMERGENCY ALERT (108)')}</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle">
-                  <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage" />
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                <span className="sm:hidden shrink-0">
+                  <SanjeevaniOrb
+                    state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
+                    size={20}
+                  />
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage text-xs font-bold border border-border-subtle">
+                  <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage" />
                   <span>{l('डॉ. संजीवनी', 'Dr. Sanjeevani')}</span>
                 </span>
                 {(msg.tier === 'Yellow' || msg.remedies?.length > 0 || msg.phase === 'CONCLUDED') && (
@@ -2144,23 +2157,23 @@ function MessageBubble({
               </div>
             )}
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {onOpenVoiceStudio && (
                 <button
                   type="button"
                   onClick={onOpenVoiceStudio}
-                  className="min-h-[34px] px-2.5 py-1 rounded-full bg-surface-secondary hover:bg-forest-subtle text-secondary hover:text-primary border border-border-subtle text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  className="hidden sm:inline-flex min-h-[34px] px-2.5 py-1 rounded-full bg-surface-secondary hover:bg-forest-subtle text-secondary hover:text-primary border border-border-subtle text-xs font-semibold items-center gap-1 cursor-pointer transition-colors"
                   title={l('सर्वम या भाषिणी आवाज़ बदलें', 'Switch Sarvam / Bhashini voice')}
                 >
                   <AudioWaveform className="w-3 h-3 text-forest dark:text-sage" />
-                  <span className="hidden xs:inline truncate max-w-[100px]">{voiceEngineLabel}</span>
+                  <span className="truncate max-w-[100px]">{voiceEngineLabel}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={handleToggleTTS}
-                className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
+                className={`min-h-[32px] sm:min-h-[34px] inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
                   isSpeaking
                     ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
                     : 'bg-forest-subtle hover:opacity-90 text-forest dark:text-sage border-forest/20 dark:border-sage/30'
@@ -2435,26 +2448,26 @@ function MessageBubble({
 
         {/* Clinical Protocol Verification Pill */}
         {!isUser && (msg.phase === 'CONCLUDED' || (msg.remedies && msg.remedies.length > 0) || msg.consultation_summary) && (
-          <div className="my-3 px-3 py-2 rounded-xl bg-surface-secondary border border-border-subtle flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <span className="flex items-center gap-1.5 text-forest dark:text-sage font-bold">
+          <div className="my-1.5 sm:my-2.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono">
+            <span className="flex items-center gap-1.5 text-forest dark:text-sage font-bold truncate">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>{l('MTS नैदानिक प्रोटोकॉल सक्रिय', 'MTS Clinical Protocol Verified')}</span>
+              <span className="truncate">{l('MTS प्रोटोकॉल सक्रिय', 'MTS Protocol Verified')}</span>
             </span>
-            <span className="text-xs text-muted uppercase tracking-wider">
-              NetworkX Guard • 0 Conflicts
+            <span className="text-[10px] sm:text-xs text-muted uppercase tracking-wider shrink-0">
+              0 Conflicts
             </span>
           </div>
         )}
 
         {/* Concluded AYUSH Prescription, Diet & Action Grid */}
         {!isUser && msg.phase === 'CONCLUDED' && msg.remedies?.length > 0 && (
-          <div className="mt-3 space-y-3 pt-3 border-t border-border-subtle">
+          <div className="mt-2 sm:mt-3 space-y-2.5 sm:space-y-3 pt-2 sm:pt-3 border-t border-border-subtle">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-forest dark:text-sage uppercase tracking-wider flex items-center gap-1.5">
-                <Leaf className="w-4 h-4 shrink-0" />
+                <Leaf className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>{l('आयुष प्रमाणित उपचार पर्चा', 'AYUSH Verified Care Plan')}</span>
               </div>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary">
+              <span className="hidden sm:inline-flex text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary">
                 CCRAS Formularies
               </span>
             </div>
@@ -2473,51 +2486,51 @@ function MessageBubble({
               {l('यह AI का प्रारंभिक अनुमान है, डॉक्टर का निश्चित निदान नहीं।', "Preliminary clinical AI triage guidance — not a doctor's final diagnosis.")}
             </div>
 
-            {/* Grouped Prescription Export & Share Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {/* Grouped Prescription Export & Share Grid (2-column compact on phone) */}
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => onDownloadReport('docx')}
                 disabled={isDownloading}
-                className="btn-secondary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer disabled:opacity-60"
+                className="btn-secondary min-h-[40px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl cursor-pointer disabled:opacity-60"
               >
                 {isDownloading && downloadingFormat === 'docx' ? (
-                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('तैयार हो रहा है…', 'Preparing…')}</>
+                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('तैयार…', 'Preparing…')}</>
                 ) : (
-                  <><FileDown className="w-3.5 h-3.5" /> {l('पर्चा (.docx)', 'Slip (.docx)')}</>
+                  <><FileDown className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{l('पर्चा (.docx)', 'Slip (.docx)')}</span></>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => onDownloadReport('pdf')}
                 disabled={isDownloading}
-                className="btn-secondary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer disabled:opacity-60"
+                className="btn-secondary min-h-[40px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl cursor-pointer disabled:opacity-60"
               >
                 {isDownloading && downloadingFormat === 'pdf' ? (
-                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('PDF बन रहा है…', 'Generating…')}</>
+                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('PDF…', 'Generating…')}</>
                 ) : (
-                  <><FileDown className="w-3.5 h-3.5 text-tier-red-text" /> {l('पर्चा (PDF)', 'Slip (PDF)')}</>
+                  <><FileDown className="w-3.5 h-3.5 text-tier-red-text shrink-0" /> <span className="truncate">{l('पर्चा (PDF)', 'Slip (PDF)')}</span></>
                 )}
               </button>
               <button
                 type="button"
                 onClick={handleWhatsAppShare}
-                className="btn-primary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
+                className="btn-primary min-h-[40px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl cursor-pointer"
               >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>{l('व्हाट्सएप शेयर', 'Share WhatsApp')}</span>
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{l('व्हाट्सएप', 'WhatsApp')}</span>
               </button>
               <button
                 type="button"
                 onClick={handleSmsShare}
-                className="btn-secondary min-h-[44px] text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
+                className="btn-secondary min-h-[40px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl cursor-pointer"
               >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>{l('SMS सारांश', 'Send SMS')}</span>
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{l('SMS भेजें', 'Send SMS')}</span>
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
               {onShowReferralQR && (
                 <button
                   type="button"
@@ -2531,20 +2544,20 @@ function MessageBubble({
                       timestamp: new Date().toISOString(),
                     })
                   }
-                  className="btn-secondary min-h-[44px] text-forest dark:text-sage text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
+                  className="btn-secondary min-h-[40px] sm:min-h-[44px] text-forest dark:text-sage text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl cursor-pointer"
                 >
                   <QrCode className="w-4 h-4 shrink-0" />
-                  <span>{l('PHC रेफरल QR पास', 'PHC Referral QR')}</span>
+                  <span className="truncate">{l('PHC QR पास', 'PHC QR')}</span>
                 </button>
               )}
               {onOpenJanAushadhi && (
                 <button
                   type="button"
                   onClick={onOpenJanAushadhi}
-                  className="btn-secondary min-h-[44px] text-forest dark:text-sage text-xs font-bold py-2 px-3 rounded-xl cursor-pointer"
+                  className="btn-secondary min-h-[40px] sm:min-h-[44px] text-forest dark:text-sage text-xs font-bold py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl cursor-pointer"
                 >
                   <Pill className="w-4 h-4 shrink-0" />
-                  <span>{l('जन औषधि सस्ती दवाएं', 'Jan Aushadhi Generics')}</span>
+                  <span className="truncate">{l('जन औषधि', 'Generics')}</span>
                 </button>
               )}
             </div>
