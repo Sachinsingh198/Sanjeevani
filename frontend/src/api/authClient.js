@@ -4,7 +4,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const authApi = axios.create({
   baseURL: API_BASE,
-  timeout: 15000,
+  timeout: 55000,
 });
 
 export function clearStoredAuthSession() {
@@ -12,6 +12,19 @@ export function clearStoredAuthSession() {
   localStorage.removeItem('sanjeevani_refresh_token');
   localStorage.removeItem('sanjeevani_user_role');
   localStorage.removeItem('sanjeevani_user_profile');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sanjeevani:auth-cleared'));
+  }
+}
+
+export function isTerminalAuthError(err) {
+  const status = err?.response?.status;
+  return status === 401 || status === 403 || status === 404;
+}
+
+function isTransientColdStartError(err) {
+  const status = err?.response?.status;
+  return !err?.response || status === 502 || status === 503 || status === 504 || err?.code === 'ECONNABORTED';
 }
 
 export function isJwtExpiredOrMalformed(jwtToken, skewMs = 5000) {
@@ -19,8 +32,10 @@ export function isJwtExpiredOrMalformed(jwtToken, skewMs = 5000) {
   try {
     const parts = jwtToken.split('.');
     if (parts.length !== 3) return true;
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (!payload || !payload.sub) return true;
+    let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const payload = JSON.parse(atob(b64));
+    if (!payload || (!payload.sub && !payload.user_id)) return true;
     return payload.exp ? (Date.now() + skewMs >= payload.exp * 1000) : false;
   } catch {
     return true;
@@ -61,11 +76,23 @@ function _processQueue(error, token = null) {
 
 export async function refreshAccessToken() {
   const refreshToken = localStorage.getItem('sanjeevani_refresh_token');
-  if (!refreshToken) return null;
+  if (!refreshToken || isJwtExpiredOrMalformed(refreshToken, 0)) {
+    clearStoredAuthSession();
+    return null;
+  }
   if (_refreshPromise) return _refreshPromise;
 
-  _refreshPromise = axios
-    .post(`${API_BASE}/auth/refresh`, { refresh_token: refreshToken })
+  const postRefresh = () =>
+    axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refreshToken }, { timeout: 55000 });
+
+  _refreshPromise = postRefresh()
+    .catch(async (err) => {
+      if (isTransientColdStartError(err)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        return postRefresh();
+      }
+      throw err;
+    })
     .then((res) => {
       const { access_token, refresh_token: newRefresh } = res.data;
       localStorage.setItem('sanjeevani_token', access_token);
@@ -75,7 +102,9 @@ export async function refreshAccessToken() {
       return access_token;
     })
     .catch((err) => {
-      clearStoredAuthSession();
+      if (isTerminalAuthError(err)) {
+        clearStoredAuthSession();
+      }
       throw err;
     })
     .finally(() => {
@@ -85,49 +114,56 @@ export async function refreshAccessToken() {
   return _refreshPromise;
 }
 
-authApi.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
-    // Only attempt refresh on 401 for non-auth endpoints
-    if (
-      error.response?.status === 401 &&
-      !originalRequest._retry &&
-      !originalRequest.url?.includes('/auth/login') &&
-      !originalRequest.url?.includes('/auth/register') &&
-      !originalRequest.url?.includes('/auth/refresh')
-    ) {
-      const refreshToken = localStorage.getItem('sanjeevani_refresh_token');
-      if (!refreshToken) return Promise.reject(error);
+export function attachAuthRefreshInterceptor(axiosInstance) {
+  axiosInstance.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const originalRequest = error.config;
+      if (!originalRequest) return Promise.reject(error);
+      // Only attempt refresh on 401 for non-auth endpoints
+      if (
+        error.response?.status === 401 &&
+        !originalRequest._retry &&
+        !originalRequest.url?.includes('/auth/login') &&
+        !originalRequest.url?.includes('/auth/register') &&
+        !originalRequest.url?.includes('/auth/refresh')
+      ) {
+        const refreshToken = localStorage.getItem('sanjeevani_refresh_token');
+        if (!refreshToken) return Promise.reject(error);
 
-      if (_isRefreshing) {
-        // Queue this request until refresh completes
-        return new Promise((resolve, reject) => {
-          _failedQueue.push({ resolve, reject });
-        }).then((token) => {
-          originalRequest.headers.Authorization = `Bearer ${token}`;
-          return authApi(originalRequest);
-        });
+        if (_isRefreshing) {
+          return new Promise((resolve, reject) => {
+            _failedQueue.push({ resolve, reject });
+          }).then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            return axiosInstance(originalRequest);
+          });
+        }
+
+        originalRequest._retry = true;
+        _isRefreshing = true;
+
+        try {
+          const access_token = await refreshAccessToken();
+          if (!access_token) {
+            throw error;
+          }
+          _processQueue(null, access_token);
+          originalRequest.headers.Authorization = `Bearer ${access_token}`;
+          return axiosInstance(originalRequest);
+        } catch (refreshErr) {
+          _processQueue(refreshErr, null);
+          return Promise.reject(refreshErr);
+        } finally {
+          _isRefreshing = false;
+        }
       }
-
-      originalRequest._retry = true;
-      _isRefreshing = true;
-
-      try {
-        const access_token = await refreshAccessToken();
-        _processQueue(null, access_token);
-        originalRequest.headers.Authorization = `Bearer ${access_token}`;
-        return authApi(originalRequest);
-      } catch (refreshErr) {
-        _processQueue(refreshErr, null);
-        return Promise.reject(refreshErr);
-      } finally {
-        _isRefreshing = false;
-      }
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
-  }
-);
+  );
+}
+
+attachAuthRefreshInterceptor(authApi);
 
 // ── Auth Endpoints ──────────────────────────────────────────────────────
 
@@ -275,25 +311,37 @@ export const fetchCurrentUser = async () => {
 
   _inFlightMePromise = (async () => {
     let token = localStorage.getItem('sanjeevani_token');
-    if (!token) return null;
+    const refreshToken = localStorage.getItem('sanjeevani_refresh_token');
+    if (!token && !refreshToken) return null;
 
-    if (isJwtExpiredOrMalformed(token)) {
-      const hasRefresh = Boolean(localStorage.getItem('sanjeevani_refresh_token'));
-      if (!hasRefresh) {
+    if (!token || isJwtExpiredOrMalformed(token)) {
+      if (!refreshToken || isJwtExpiredOrMalformed(refreshToken, 0)) {
         clearStoredAuthSession();
         return null;
       }
       try {
         token = await refreshAccessToken();
-      } catch {
-        clearStoredAuthSession();
-        return null;
+      } catch (err) {
+        if (isTerminalAuthError(err)) {
+          clearStoredAuthSession();
+          return null;
+        }
+        throw err;
       }
     }
 
     if (!token) return null;
-    const res = await authApi.get('/auth/me');
-    return res.data;
+    try {
+      const res = await authApi.get('/auth/me');
+      return res.data;
+    } catch (err) {
+      if (isTransientColdStartError(err)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const res = await authApi.get('/auth/me');
+        return res.data;
+      }
+      throw err;
+    }
   })().finally(() => {
     _inFlightMePromise = null;
   });

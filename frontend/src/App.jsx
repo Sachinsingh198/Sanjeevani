@@ -8,6 +8,8 @@ import { LanguageProvider } from './context/LanguageContext';
 import { EmergencyProvider } from './context/EmergencyContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
+import NotificationCenter, { LiveNotificationBanner } from './components/NotificationCenter';
+import { NotificationProvider } from './context/NotificationContext';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineBanner from './components/OfflineBanner';
 import SanjeevaniOrb from './components/SanjeevaniOrb';
@@ -71,6 +73,8 @@ function AppContent() {
       }`}>
         <OfflineBanner />
         <Navbar />
+        <LiveNotificationBanner />
+        <NotificationCenter />
         <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
@@ -214,9 +218,11 @@ export default function App() {
     <ThemeProvider>
       <LanguageProvider>
         <AuthProvider>
-          <EmergencyProvider>
-            <AppContent />
-          </EmergencyProvider>
+          <NotificationProvider>
+            <EmergencyProvider>
+              <AppContent />
+            </EmergencyProvider>
+          </NotificationProvider>
         </AuthProvider>
       </LanguageProvider>
     </ThemeProvider>

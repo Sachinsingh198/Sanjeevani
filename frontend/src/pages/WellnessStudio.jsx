@@ -17,6 +17,7 @@ import {
 } from '../lib/audioSynthesizer';
 import { useLanguage } from '../context/LanguageContext';
 import MountainRidge from '../components/MountainRidge';
+import { WellnessReminderStrip } from '../components/NotificationCenter';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import {
@@ -1722,6 +1723,14 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               </div>
             </div>
 
+            <WellnessReminderStrip
+              category="meditation"
+              defaultTime="20:30"
+              defaultTitle={l('दैनिक ध्यान व प्राणायाम सत्र', 'Daily Meditation & Pranayama')}
+              defaultBody={l('अनुलोम-विलोम व श्वास ध्यान का समय हो गया है।', 'Time for peaceful breathing and meditation.')}
+              dark={true}
+            />
+
             {/* DEDICATED IMMERSIVE SACRED BREATHING MANDALA CARD (MATCHING USER'S IMAGE) */}
             <div className="bg-[#111A24] border border-[#1E2E40] rounded-3xl p-4 sm:p-6 flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden">
               
@@ -2493,6 +2502,12 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'yoga' && (
           <div className="space-y-6">
+            <WellnessReminderStrip
+              category="yoga"
+              defaultTime="06:30"
+              defaultTitle={l('दैनिक योग और आसन अभ्यास', 'Daily Yoga & Posture Practice')}
+              defaultBody={l('ताड़ासन व दैनिक योग सत्र का समय हो गया है।', 'Time for your daily guided yoga & stretching session.')}
+            />
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               
               {/* Asana Selection Carousel */}

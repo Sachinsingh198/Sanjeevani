@@ -26,6 +26,7 @@ import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
 import ReferralQRModal from '../components/ReferralQRModal';
 import FamilyProfileSelector from '../components/FamilyProfileSelector';
 import FollowUpBanner from '../components/FollowUpBanner';
+import { useNotifications } from '../context/NotificationContext';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import SkeletonLoader from '../components/SkeletonLoader';
 
@@ -69,7 +70,14 @@ export default function PatientDashboard() {
   const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
 
-  const [activeTab, setActiveTab] = useState('overview'); // overview | remedies | facilities | firstaid
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab && ['overview', 'remedies', 'facilities', 'firstaid'].includes(tab)) return tab;
+    } catch {}
+    return 'overview';
+  }); // overview | remedies | facilities | firstaid
+  const { scheduleReminder, schedules, openDrawer } = useNotifications();
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [selectedReferral, setSelectedReferral] = useState(null);
@@ -103,6 +111,8 @@ export default function PatientDashboard() {
   const [showAddRemedy, setShowAddRemedy] = useState(false);
   const [newRemedyName, setNewRemedyName] = useState('');
   const [newRemedyTiming, setNewRemedyTiming] = useState('Subah (Morning)');
+  const [newRemedyAlertTime, setNewRemedyAlertTime] = useState('08:00');
+  const [newRemedyNotify, setNewRemedyNotify] = useState(true);
 
   // District Advisory
   const [advisory, setAdvisory] = useState(() => {
@@ -242,6 +252,7 @@ export default function PatientDashboard() {
       id: `rem-${Date.now()}`,
       name: newRemedyName.trim(),
       timing: newRemedyTiming,
+      alertTime: newRemedyNotify ? newRemedyAlertTime : null,
       note: l('डॉ. संजीवनी या स्वयं की देखभाल सूची से जोड़ा गया', 'Added to daily recovery schedule'),
       completed: false,
     };
@@ -251,9 +262,24 @@ export default function PatientDashboard() {
       localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
     } catch {}
     syncDashboardDataToServer(null, updated);
+    if (newRemedyNotify && newRemedyAlertTime) {
+      scheduleReminder({
+        client_uid: `med-${item.id}`,
+        category: 'medicine',
+        title: item.name,
+        body: `${newRemedyTiming} — ${l('दवा / नुस्खा लेने का समय हो गया है।', 'Time to take your scheduled dosage.')}`,
+        schedule_kind: 'daily',
+        time_of_day: newRemedyAlertTime,
+        meta: { remedyId: item.id, timingLabel: newRemedyTiming },
+      });
+    }
     setNewRemedyName('');
     setShowAddRemedy(false);
-    toast.success(l('नया नुस्खा दिनचर्या में जुड़ गया!', 'Added to your daily care list!'));
+    toast.success(
+      newRemedyNotify
+        ? l(`नुस्खा जोड़ा गया व ${newRemedyAlertTime} का लाइव अलर्ट सेट हुआ!`, `Added with daily live alert at ${newRemedyAlertTime}!`)
+        : l('नया नुस्खा दिनचर्या में जुड़ गया!', 'Added to your daily care list!')
+    );
   };
 
   const handleResumeConsultation = (item) => {
@@ -832,32 +858,62 @@ export default function PatientDashboard() {
             </div>
 
             {showAddRemedy && (
-              <form onSubmit={handleAddRemedy} className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                <div>
-                  <label className="text-xs font-bold text-primary block mb-1">{l('नुस्खे / दवाई का नाम', 'Remedy / Medicine Name')}</label>
-                  <input
-                    type="text"
-                    value={newRemedyName}
-                    onChange={(e) => setNewRemedyName(e.target.value)}
-                    placeholder={l('उदा. गिलोय काढ़ा', 'e.g. Giloy Kadha')}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-border-strong bg-surface text-sm"
-                  />
+              <form onSubmit={handleAddRemedy} className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block text-xs font-bold text-muted mb-1">
+                      {l('नुस्खा / दवा का नाम', 'Remedy / Medicine Name')}
+                    </label>
+                    <input
+                      type="text"
+                      value={newRemedyName}
+                      onChange={(e) => setNewRemedyName(e.target.value)}
+                      placeholder={l('जैसे: तुलसी काढ़ा', 'e.g., Tulsi Kadha')}
+                      className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-xs text-primary"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-muted mb-1">
+                      {l('समय अवधि', 'Schedule Slot')}
+                    </label>
+                    <select
+                      value={newRemedyTiming}
+                      onChange={(e) => setNewRemedyTiming(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-xs text-primary"
+                    >
+                      <option value="Subah (Morning)">Subah (Morning)</option>
+                      <option value="Dophar (Afternoon)">Dophar (Afternoon)</option>
+                      <option value="Shaam (Evening)">Shaam (Evening)</option>
+                      <option value="Raat (Night)">Raat (Night)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-muted mb-1">
+                      {l('दैनिक अलर्ट समय', 'Exact Live Alert Time')}
+                    </label>
+                    <input
+                      type="time"
+                      value={newRemedyAlertTime}
+                      onChange={(e) => setNewRemedyAlertTime(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-xs font-semibold text-primary"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-primary block mb-1">{l('समय', 'Time of Day')}</label>
-                  <select
-                    value={newRemedyTiming}
-                    onChange={(e) => setNewRemedyTiming(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-border-strong bg-surface text-sm"
-                  >
-                    <option value="Subah (Morning)">{l('सुबह (Morning)', 'Morning')}</option>
-                    <option value="Dophar (Afternoon)">{l('दोपहर (Afternoon)', 'Afternoon')}</option>
-                    <option value="Raat (Night)">{l('रात (Night)', 'Night')}</option>
-                  </select>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-secondary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newRemedyNotify}
+                      onChange={(e) => setNewRemedyNotify(e.target.checked)}
+                      className="rounded border-border-subtle"
+                    />
+                    <span>{l('रोज़ लाइव नोटिफिकेशन अलर्ट भेजें', 'Send daily live dosage notification')}</span>
+                  </label>
+                  <button type="submit" className="btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
+                    {l('सूची व अलर्ट जोड़ें', 'Save Remedy & Alert')}
+                  </button>
                 </div>
-                <Button type="submit" variant="primary" className="w-full">
-                  {l('सूची में जोड़ें', 'Save to Schedule')}
-                </Button>
               </form>
             )}
 
@@ -874,40 +930,79 @@ export default function PatientDashboard() {
               />
             ) : (
               <div className="space-y-3">
-                {remedies.map((rem) => (
-                  <div
-                    key={rem.id}
-                    className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-colors ${
-                      rem.completed
-                        ? 'bg-tier-green-bg/60 border-tier-green-border'
-                        : 'bg-surface-secondary/50 border-border-subtle'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className={`text-sm font-bold ${rem.completed ? 'line-through text-muted' : 'text-primary'}`}>
-                          {rem.name}
-                        </p>
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-secondary">
-                          {rem.timing}
-                        </span>
-                      </div>
-                      {rem.note && <p className="text-xs text-secondary mt-1">{rem.note}</p>}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleRemedy(rem.id)}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold min-h-[42px] shrink-0 cursor-pointer transition-colors ${
+                {remedies.map((rem) => {
+                  const activeAlert = schedules.find((s) => s.client_uid === `med-${rem.id}` && s.status === 'active');
+                  const alertTime = activeAlert?.time_of_day || rem.alertTime || '';
+                  return (
+                    <div
+                      key={rem.id}
+                      className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 transition-colors ${
                         rem.completed
-                          ? 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
-                          : 'btn-primary'
+                          ? 'bg-tier-green-bg/60 border-tier-green-border'
+                          : 'bg-surface-secondary/50 border-border-subtle'
                       }`}
                     >
-                      {rem.completed ? l('पूर्ण ✓', 'Done ✓') : l('पूर्ण करें', 'Mark Done')}
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className={`text-sm font-bold ${rem.completed ? 'line-through text-muted' : 'text-primary'}`}>
+                            {rem.name}
+                          </p>
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-secondary">
+                            {rem.timing}
+                          </span>
+                          {alertTime && (
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                              🔔 {alertTime}
+                            </span>
+                          )}
+                        </div>
+                        {rem.note && <p className="text-xs text-secondary mt-1">{rem.note}</p>}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          type="time"
+                          defaultValue={alertTime || '08:00'}
+                          aria-label={`Set live alert time for ${rem.name}`}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            scheduleReminder({
+                              client_uid: `med-${rem.id}`,
+                              category: 'medicine',
+                              title: rem.name,
+                              body: `${rem.timing} — ${l('दवा लेने का समय हो गया है।', 'Time to take your scheduled dosage.')}`,
+                              schedule_kind: 'daily',
+                              time_of_day: val,
+                              meta: { remedyId: rem.id, timingLabel: rem.timing },
+                            });
+                            toast.success(l(`${rem.name} का अलर्ट ${val} पर सेट हुआ!`, `Live alert for ${rem.name} set to ${val}!`));
+                          }}
+                          className="px-2 py-1.5 rounded-xl border border-border-subtle bg-surface text-xs font-semibold text-primary"
+                        />
+                        <button
+                          type="button"
+                          onClick={openDrawer}
+                          className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-surface border border-border-subtle text-secondary hover:text-primary cursor-pointer"
+                          title={l('सभी अलर्ट देखें', 'Manage all reminders')}
+                        >
+                          🔔
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleRemedy(rem.id)}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold min-h-[42px] shrink-0 cursor-pointer transition-colors ${
+                            rem.completed
+                              ? 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
+                              : 'btn-primary'
+                          }`}
+                        >
+                          {rem.completed ? l('पूर्ण ✓', 'Done ✓') : l('पूर्ण करें', 'Mark Done')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

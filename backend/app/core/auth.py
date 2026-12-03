@@ -38,9 +38,11 @@ def verify_password(plain: str, hashed: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def create_access_token(data: Dict[str, Any], expires_minutes: Optional[int] = None) -> str:
-    """Creates a signed JWT access token (short-lived, default 30 min)."""
+    """Creates a signed JWT access token (default lifetime from settings)."""
     now = datetime.now(timezone.utc)
     to_encode = data.copy()
+    if "sub" not in to_encode and to_encode.get("user_id") is not None:
+        to_encode["sub"] = str(to_encode["user_id"])
     expire = now + timedelta(
         minutes=expires_minutes or settings.JWT_ACCESS_EXPIRE_MINUTES
     )
@@ -54,9 +56,11 @@ def create_access_token(data: Dict[str, Any], expires_minutes: Optional[int] = N
 
 
 def create_refresh_token(data: Dict[str, Any], expires_days: Optional[int] = None) -> str:
-    """Creates a signed JWT refresh token (longer-lived, default 7 days)."""
+    """Creates a signed JWT refresh token (longer-lived, default 30 days)."""
     now = datetime.now(timezone.utc)
     to_encode = data.copy()
+    if "sub" not in to_encode and to_encode.get("user_id") is not None:
+        to_encode["sub"] = str(to_encode["user_id"])
     expire = now + timedelta(
         days=expires_days or settings.JWT_REFRESH_EXPIRE_DAYS
     )

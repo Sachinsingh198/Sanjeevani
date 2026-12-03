@@ -13,7 +13,7 @@ import smtplib
 import urllib.request
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from app.config import settings
 from app.core.logger import logger
@@ -167,23 +167,48 @@ def _send_via_brevo(to_email: str, subject: str, plain_text: str, html_content: 
     )
 
 
-def _send_via_ntfy(target_label: str, otp: str, purpose_label: str) -> bool:
-    topic = _clean_secret(getattr(settings, "NTFY_TOPIC", None))
-    if not topic:
+def send_ntfy_push(
+    topic: str,
+    title: str,
+    message: str,
+    tags: str = "bell",
+    priority: str = "default",
+    click_url: Optional[str] = None,
+) -> bool:
+    """Delivers a free push notification via ntfy.sh (or configured NTFY_SERVER)."""
+    clean_topic = _clean_secret(topic).lstrip("/")
+    if not clean_topic:
         return False
     server = (_clean_secret(getattr(settings, "NTFY_SERVER", None)) or "https://ntfy.sh").rstrip("/")
-    url = f"{server}/{topic.lstrip('/')}"
-    body = f"Target: {target_label}\nPurpose: {purpose_label}\nOTP Code: {otp} (Valid 10 mins)".encode("utf-8")
+    url = f"{server}/{clean_topic}"
+    body = (message or "").encode("utf-8")
     req = urllib.request.Request(url, data=body, method="POST")
-    req.add_header("Title", f"Sanjeevani OTP: {otp}")
-    req.add_header("Priority", "high")
-    req.add_header("Tags", "key,shield")
+    # Strip non-ASCII header characters safely for HTTP headers
+    safe_title = (title or "Sanjeevani Reminder").encode("latin-1", "replace").decode("latin-1")
+    req.add_header("Title", safe_title)
+    req.add_header("Priority", priority or "default")
+    req.add_header("Tags", tags or "bell")
+    if click_url:
+        req.add_header("Click", click_url)
 
     def _do_ntfy():
         with urllib.request.urlopen(req, timeout=8.0) as resp:
             return 200 <= resp.status < 300
 
     return bool(retry_sync(_do_ntfy, max_retries=2, base_delay=0.4, max_delay=2.0, caller_name="ntfy_push"))
+
+
+def _send_via_ntfy(target_label: str, otp: str, purpose_label: str) -> bool:
+    topic = _clean_secret(getattr(settings, "NTFY_TOPIC", None))
+    if not topic:
+        return False
+    return send_ntfy_push(
+        topic=topic,
+        title=f"Sanjeevani OTP: {otp}",
+        message=f"Target: {target_label}\nPurpose: {purpose_label}\nOTP Code: {otp} (Valid 10 mins)",
+        tags="key,shield",
+        priority="high",
+    )
 
 
 def _send_via_telegram(target_label: str, otp: str, purpose_label: str) -> bool:

@@ -8,6 +8,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useEmergency } from '../context/EmergencyContext';
 import AccessibilityBar from './AccessibilityBar';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
+import { NotificationBell } from './NotificationCenter';
 import {
   MessageSquare, Eye, Users, Info, PhoneCall,
   LogOut, LogIn, Shield, Menu, X, User, Sun, Moon,
@@ -293,6 +294,8 @@ export default function Navbar() {
             <PhoneCall className="w-3.5 h-3.5 shrink-0" />
             <span>{toEnglishDigits('108')}</span>
           </button>
+
+          <NotificationBell />
 
           {/* Authenticated User Dropdown OR Sign In CTA */}
           {isAuthenticated ? (

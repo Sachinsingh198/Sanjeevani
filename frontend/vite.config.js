@@ -41,6 +41,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          importScripts: ['/sw-notifications.js'],
           globIgnores: ['**/wasm/**', '**/models/**'],
           runtimeCaching: [
             {
@@ -51,6 +52,7 @@ export default defineConfig(({ mode }) => {
                 url.pathname.startsWith('/admin') ||
                 url.pathname.startsWith('/voice') ||
                 url.pathname.startsWith('/screen') ||
+                url.pathname.startsWith('/notifications') ||
                 url.pathname.startsWith('/companion'),
               handler: 'NetworkOnly',
             },
@@ -87,6 +89,8 @@ export default defineConfig(({ mode }) => {
         '/admin': 'http://localhost:8000',
         '/reports': 'http://localhost:8000',
         '/voice': 'http://localhost:8000',
+        '/notifications': 'http://localhost:8000',
+        '/activity': 'http://localhost:8000',
         '/api': {
           target: 'http://localhost:8000',
           rewrite: (path) => path.replace(/^\/api/, ''),

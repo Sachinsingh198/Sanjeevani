@@ -18,6 +18,8 @@ from app.db.schema import (
     outbreak_actions_table,
     triage_logs_table,
     screening_logs_table,
+    notification_schedules_table,
+    user_notification_prefs_table,
     create_all_tables,
 )
 from app.db.session import (
@@ -47,6 +49,8 @@ __all__ = [
     "system_settings_table",
     "cmo_broadcasts_table",
     "outbreak_actions_table",
+    "notification_schedules_table",
+    "user_notification_prefs_table",
     "create_all_tables",
     "get_db_connection",
     "get_db_conn",

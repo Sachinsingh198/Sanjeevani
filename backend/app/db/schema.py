@@ -247,6 +247,43 @@ screening_logs_table = Table(
     Column("created_at", DateTime, nullable=False, server_default=func.now(), index=True),
 )
 
+# 15. User Live Notification Schedules (Medicine Dosage, Yoga, Meditation, Health Follow-ups)
+notification_schedules_table = Table(
+    "notification_schedules",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("user_id", Integer, nullable=False, index=True),
+    Column("client_uid", String(120), nullable=True, index=True),
+    Column("category", String(40), nullable=False, index=True),  # medicine | yoga | meditation | followup
+    Column("title", String(255), nullable=False),
+    Column("body", Text, nullable=False),
+    Column("schedule_kind", String(30), nullable=False, server_default="daily"),  # daily | once
+    Column("time_of_day", String(10), nullable=True),  # "HH:MM" in user's local timezone
+    Column("timezone_offset_minutes", Integer, nullable=False, server_default="330"),
+    Column("next_due_at", DateTime, nullable=False, index=True),
+    Column("last_notified_at", DateTime, nullable=True),
+    Column("last_acked_at", DateTime, nullable=True),
+    Column("status", String(30), nullable=False, server_default="active", index=True),  # active | paused | completed | dismissed
+    Column("target_url", String(255), nullable=True),
+    Column("meta_json", Text, nullable=True),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime, nullable=False, server_default=func.now()),
+)
+
+# 16. Per-User Notification Preferences (ntfy push topic, quiet hours, timezone)
+user_notification_prefs_table = Table(
+    "user_notification_prefs",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("user_id", Integer, unique=True, nullable=False, index=True),
+    Column("ntfy_topic", String(160), nullable=True),
+    Column("push_enabled", Boolean, nullable=False, default=True),
+    Column("timezone_offset_minutes", Integer, nullable=False, server_default="330"),
+    Column("quiet_start", String(10), nullable=True),
+    Column("quiet_end", String(10), nullable=True),
+    Column("updated_at", DateTime, nullable=False, server_default=func.now()),
+)
+
 
 def _migrate_columns_safely(engine):
     """
@@ -304,7 +341,11 @@ def create_all_tables(engine):
     if engine.dialect.name == "postgresql":
         try:
             with engine.begin() as conn:
-                for table_name in ["users", "otps", "analytics_events", "activity_logs", "consultations", "access_logs", "consultation_feedback"]:
+                for table_name in [
+                    "users", "otps", "analytics_events", "activity_logs",
+                    "consultations", "access_logs", "consultation_feedback",
+                    "notification_schedules", "user_notification_prefs",
+                ]:
                     conn.execute(text(f"""
                         SELECT setval(
                             pg_get_serial_sequence('{table_name}', 'id'),

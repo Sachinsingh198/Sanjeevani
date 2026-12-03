@@ -2,6 +2,7 @@ import axios from 'axios';
 import { evaluateLocalRedFlags } from '../lib/localTriageFallback.js';
 import { processOfflineConsultation } from '../lib/offlineTriageEngine.js';
 import { queueOfflineChat } from '../lib/offlineSyncManager.js';
+import { attachAuthRefreshInterceptor, isJwtExpiredOrMalformed, refreshAccessToken } from './authClient.js';
 
 const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'http://localhost:8000';
 
@@ -12,14 +13,23 @@ const api = axios.create({
   timeout: 45000,
 });
 
-// Automatically pass Bearer token for authenticated patients/staff
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('sanjeevani_token');
+// Automatically pass fresh Bearer token for authenticated patients/staff
+api.interceptors.request.use(async (config) => {
+  let token = localStorage.getItem('sanjeevani_token');
+  if (token && isJwtExpiredOrMalformed(token) && localStorage.getItem('sanjeevani_refresh_token')) {
+    try {
+      token = await refreshAccessToken();
+    } catch {
+      // Fall through with existing token; response interceptor handles 401 cleanly
+    }
+  }
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
+
+attachAuthRefreshInterceptor(api);
 
 /**
  * Returns a stable conversation ID for this browser session.

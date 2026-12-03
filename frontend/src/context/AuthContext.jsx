@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   loginUser,
   loginWithOtp as loginWithOtpApi,
@@ -8,64 +8,101 @@ import {
   logoutUser,
   clearStoredAuthSession,
   isJwtExpiredOrMalformed,
+  isTerminalAuthError,
 } from '../api/authClient';
 
 const AuthContext = createContext(null);
 
+function readCachedProfile() {
+  try {
+    const raw = localStorage.getItem('sanjeevani_user_profile');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasUsableStoredSession() {
+  const storedToken = localStorage.getItem('sanjeevani_token');
+  const storedRefresh = localStorage.getItem('sanjeevani_refresh_token');
+  if (!storedToken && !storedRefresh) return false;
+  const refreshValid = Boolean(storedRefresh && !isJwtExpiredOrMalformed(storedRefresh, 0));
+  const accessValid = Boolean(storedToken && !isJwtExpiredOrMalformed(storedToken, 0));
+  return accessValid || refreshValid;
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => (hasUsableStoredSession() ? readCachedProfile() : null));
   const [token, setToken] = useState(() => {
     const stored = localStorage.getItem('sanjeevani_token');
-    if (!stored) return null;
-    const hasRefresh = Boolean(localStorage.getItem('sanjeevani_refresh_token'));
-    if (isJwtExpiredOrMalformed(stored) && !hasRefresh) {
+    const refresh = localStorage.getItem('sanjeevani_refresh_token');
+    if (!stored && !refresh) return null;
+    if (!hasUsableStoredSession()) {
       clearStoredAuthSession();
       return null;
     }
-    return stored;
+    return stored || refresh;
   });
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('sanjeevani_token')));
+  const [loading, setLoading] = useState(() => {
+    const cached = hasUsableStoredSession() ? readCachedProfile() : null;
+    return hasUsableStoredSession() && !cached;
+  });
+  const verifiedSessionTokenRef = useRef(null);
 
-  // On mount: if token exists, fetch user profile (refreshing expired access tokens before calling /auth/me)
+  useEffect(() => {
+    const handleCleared = () => {
+      verifiedSessionTokenRef.current = null;
+      setToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener('sanjeevani:auth-cleared', handleCleared);
+    return () => window.removeEventListener('sanjeevani:auth-cleared', handleCleared);
+  }, []);
+
+  // On mount: silently verify/refresh session without logging out on Render cold-start timeouts
   useEffect(() => {
     let cancelled = false;
-    if (user) {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    if (verifiedSessionTokenRef.current === token && user) {
       setLoading(false);
       return;
     }
 
-    if (token) {
-      fetchCurrentUser()
-        .then((profile) => {
-          if (cancelled) return;
-          if (profile) {
-            setUser(profile);
-            setToken(localStorage.getItem('sanjeevani_token'));
-            if (profile?.role) {
-              localStorage.setItem('sanjeevani_user_role', profile.role);
-            }
-            localStorage.setItem('sanjeevani_user_profile', JSON.stringify(profile));
-          } else {
-            clearStoredAuthSession();
-            setToken(null);
-            setUser(null);
+    verifiedSessionTokenRef.current = token;
+    fetchCurrentUser()
+      .then((profile) => {
+        if (cancelled) return;
+        if (profile) {
+          const latestToken = localStorage.getItem('sanjeevani_token') || token;
+          verifiedSessionTokenRef.current = latestToken;
+          setUser(profile);
+          setToken(latestToken);
+          if (profile?.role) {
+            localStorage.setItem('sanjeevani_user_role', profile.role);
           }
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          // Clear session on 401/403 (revoked, expired refresh, rotated secret)
-          if (err?.response?.status === 401 || err?.response?.status === 403) {
-            clearStoredAuthSession();
-            setToken(null);
-            setUser(null);
-          }
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
-    } else {
-      setLoading(false);
-    }
+          localStorage.setItem('sanjeevani_user_profile', JSON.stringify(profile));
+        } else {
+          clearStoredAuthSession();
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        // Clear session ONLY on explicit 401/403/404 revocation; keep cached session during cold starts/offline
+        if (isTerminalAuthError(err)) {
+          clearStoredAuthSession();
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     return () => {
       cancelled = true;
@@ -88,6 +125,7 @@ export function AuthProvider({ children }) {
       localStorage.removeItem('sanjeevani_session_history_guest');
       localStorage.removeItem('sanjeevani_session_history_v1');
     }
+    verifiedSessionTokenRef.current = data.access_token;
     setUser(data.user);
     setToken(data.access_token);
     return data.user;
@@ -120,24 +158,8 @@ export function AuthProvider({ children }) {
       };
     }
     const data = await registerUser(payload);
-    localStorage.setItem('sanjeevani_token', data.access_token);
-    if (data.refresh_token) {
-      localStorage.setItem('sanjeevani_refresh_token', data.refresh_token);
-    }
-    if (data.user?.role) {
-      localStorage.setItem('sanjeevani_user_role', data.user.role);
-    }
-    if (data.user) {
-      localStorage.setItem('sanjeevani_user_profile', JSON.stringify(data.user));
-    }
-    // Clean old conversation ID and guest history for the fresh account
-    sessionStorage.removeItem('sanjeevani_conv_id');
-    localStorage.removeItem('sanjeevani_session_history_guest');
-    localStorage.removeItem('sanjeevani_session_history_v1');
-    setUser(data.user);
-    setToken(data.access_token);
-    return data.user;
-  }, []);
+    return applyAuthenticatedSession(data, true);
+  }, [applyAuthenticatedSession]);
 
   const updateUser = useCallback((updatedProfile) => {
     setUser((prev) => {

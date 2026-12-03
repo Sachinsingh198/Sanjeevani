@@ -30,6 +30,8 @@ import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
 import { BotanicalSprigAccent } from '../components/visuals/HimalayanVisuals';
 import { getActiveFamilyMember } from '../lib/familyStore';
 import { scheduleFollowUp } from '../lib/followUpStore';
+import { useNotifications } from '../context/NotificationContext';
+import { ConsultationReminderBar } from '../components/NotificationCenter';
 import { useEmergency } from '../context/EmergencyContext';
 import {
   sendChatMessage, streamChatMessage, getOrCreateConversationId, resetConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
@@ -151,13 +153,17 @@ const getInitialBotMessage = (lang) => {
 export default function Chat() {
   const { lang, setLang, l, t, isHindi, isEnglish, isHinglish, toEnglishDigits, formatDate, textScale, setTextScale } = useLanguage();
   const { openEmergencyModal } = useEmergency();
+  const { scheduleReminder } = useNotifications();
   const [searchParams] = useSearchParams();
   const convQueryParam = searchParams.get('conv');
+  const followupQueryParam = searchParams.get('followup');
   const conversationIdRef = useRef(getOrCreateConversationId());
 
   /* State */
   const [messages, setMessages] = useState(() => [getInitialBotMessage(lang)]);
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(() =>
+    followupQueryParam ? `Follow-up regarding "${followupQueryParam}": ` : ''
+  );
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showVisionModal, setShowVisionModal] = useState(false);
@@ -1029,11 +1035,30 @@ export default function Chat() {
       }
 
       if (phase === 'CONCLUDED' && res.remedies?.length > 0) {
-        scheduleFollowUp({
+        const fuCondition = res.consultation_summary?.condition || trimmed;
+        const createdFu = scheduleFollowUp({
           conversationId: conversationIdRef.current,
-          condition: res.consultation_summary?.condition || trimmed,
+          condition: fuCondition,
           tier: res.tier,
           patientName: currentFamilyMember?.name || 'Self',
+          queryText: trimmed,
+        });
+        scheduleReminder({
+          client_uid: createdFu?.id || `fu-${conversationIdRef.current}`,
+          category: 'followup',
+          title: `Health Check-In: ${fuCondition}`,
+          body: trimmed
+            ? `How is "${trimmed.slice(0, 90)}" feeling now?`
+            : `How are your symptoms for ${fuCondition} progressing?`,
+          schedule_kind: 'once',
+          delay_minutes: 24 * 60,
+          target_url: `/mitra/chat?conv=${encodeURIComponent(conversationIdRef.current)}&followup=${encodeURIComponent(fuCondition)}`,
+          meta: {
+            conversationId: conversationIdRef.current,
+            condition: fuCondition,
+            queryText: trimmed,
+            followUpId: createdFu?.id,
+          },
         });
       }
     } catch (err) {
@@ -2473,6 +2498,12 @@ function MessageBubble({
             </div>
 
             <RemedyCard remedies={msg.remedies} />
+            <ConsultationReminderBar
+              conversationId={msg.conversation_id || getOrCreateConversationId()}
+              condition={msg.consultation_summary?.condition || msg.remedies[0]?.remedy_name || 'Health Recovery'}
+              remedies={msg.remedies}
+              queryText={msg.consultation_summary?.chief_complaint || msg.consultation_summary?.condition || ''}
+            />
 
             {(msg.consultation_summary?.pathya?.length > 0 || msg.consultation_summary?.apathya?.length > 0) && (
               <PathyaApathyaCard

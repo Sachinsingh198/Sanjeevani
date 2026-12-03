@@ -81,8 +81,8 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "sanjeevani-2026-gopeshwar-secret"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440  # 24 hours (legacy, kept for compat)
-    JWT_ACCESS_EXPIRE_MINUTES: int = 30  # Short-lived access token
-    JWT_REFRESH_EXPIRE_DAYS: int = 7  # Longer-lived refresh token
+    JWT_ACCESS_EXPIRE_MINUTES: int = 120  # 2-hour access token; silent refresh handles renewal
+    JWT_REFRESH_EXPIRE_DAYS: int = 30  # Persistent 30-day refresh token for PWA / web sessions
     JWT_REFRESH_SECRET_KEY: str = "sanjeevani-2026-refresh-gopeshwar-secret"
 
     # Relational Database & LangGraph State Persistence
