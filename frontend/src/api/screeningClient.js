@@ -13,12 +13,12 @@ const api = axios.create({
  * @param {File | Blob} fileOrBlob - The uploaded image or webcam capture blob.
  * @returns {Promise<Object>} The diagnostic result including biomarkers, estimated metrics, risk, and annotated image.
  */
-export const runEdgeDiagnosticScreening = async (type, fileOrBlob) => {
+export const runEdgeDiagnosticScreening = async (type, fileOrBlob, languageHint = 'hi') => {
   const endpointMap = {
     ANEMIA: '/screen/anemia',
     JAUNDICE: '/screen/jaundice',
     ORAL: '/screen/oral',
-    SKIN: '/screen/skin',
+    SKIN: `/screen/skin?language_hint=${encodeURIComponent(languageHint || 'hi')}`,
   };
 
   const endpoint = endpointMap[type] || '/screen/anemia';
@@ -27,6 +27,7 @@ export const runEdgeDiagnosticScreening = async (type, fileOrBlob) => {
 
   const response = await api.post(endpoint, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 45000,
   });
 
   return response.data;

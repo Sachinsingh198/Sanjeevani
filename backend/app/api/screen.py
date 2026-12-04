@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any
-from fastapi import APIRouter, UploadFile, File, HTTPException, Request, Depends
+from fastapi import APIRouter, UploadFile, File, HTTPException, Request, Depends, Query
 import numpy as np
 import cv2
 from sqlalchemy import select, desc
@@ -125,11 +125,12 @@ async def screen_oral(
 async def screen_skin(
     request: Request,
     file: UploadFile = File(...),
+    language_hint: str = Query("hi"),
     user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
     """
-    Screens dermatological photos for cutaneous erythema (inflammation),
-    ringworm (Tinea fungal infection), and eczema lesions.
+    Screens dermatological photos using OpenCV cutaneous biomarkers paired with
+    multimodal Vision LLM + Medical Vision MCP classification when available.
     """
     contents = await file.read()
     img = _decode_image_file(contents)
@@ -137,6 +138,30 @@ async def screen_skin(
     res = engine.screen_skin(img)
     if "error" in res:
         raise HTTPException(status_code=422, detail=res["error"])
+
+    try:
+        from app.core.vision_service import MedicalVisionService
+
+        vision_res = await MedicalVisionService.analyze_medical_image(
+            image_bytes=contents,
+            scan_type="symptom_skin",
+            language_hint=language_hint,
+            conversation_id="screen_skin",
+        )
+        if vision_res and vision_res.classification_label:
+            res["visual_classification"] = vision_res.classification_label
+            res["differential_possibilities"] = vision_res.differential_possibilities or []
+            res["visual_observations"] = vision_res.visual_observations or []
+            res["vision_provider"] = vision_res.vision_provider
+            res["mcp_tools_used"] = vision_res.mcp_tools_used or []
+            if vision_res.vision_provider and "fallback" not in vision_res.vision_provider:
+                res["clinical_recommendation"] = (
+                    f"{vision_res.classification_label}: {vision_res.plain_language_summary}"
+                )
+                if vision_res.ayurvedic_interaction_note:
+                    res["ayurvedic_recommendation"] = vision_res.ayurvedic_interaction_note
+    except Exception:
+        pass
 
     _log_screening_result(request, res, user)
     return VisionScreenResponse(**res)

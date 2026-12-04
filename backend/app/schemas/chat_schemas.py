@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 class PatientContext(BaseModel):
     age: Optional[int] = Field(None, ge=0, le=125)
@@ -35,15 +35,27 @@ class ConsultationSummary(BaseModel):
 
 class MedicalVisionResponse(BaseModel):
     conversation_id: str
-    scan_type: str  # 'prescription_medicine' or 'symptom_skin'
+    scan_type: str  # 'auto' | 'prescription_medicine' | 'symptom_skin' | 'body_part_injury'
+    detected_category: str = "medicine_strip"  # 'medicine_strip' | 'prescription' | 'skin_condition' | 'body_part_injury' | 'eye_oral_exam' | 'unclear'
+    classification_label: Optional[str] = None
+    confidence_level: str = "moderate"  # 'high' | 'moderate' | 'low'
+    confidence_score: Optional[float] = None
+    body_part_or_form: Optional[str] = None
     title: str
     identified_items: List[str] = Field(default_factory=list)
+    active_salts: List[str] = Field(default_factory=list)
+    visual_observations: List[str] = Field(default_factory=list)
+    differential_possibilities: List[str] = Field(default_factory=list)
     key_findings: str
     dosage_instructions: Optional[str] = None
     safety_warnings: List[str] = Field(default_factory=list)
     ayurvedic_interaction_note: Optional[str] = None
     recommended_tier: str = "Green"
     plain_language_summary: str
+    follow_up_questions: List[str] = Field(default_factory=list)
+    vision_provider: Optional[str] = None
+    mcp_tools_used: List[str] = Field(default_factory=list)
+    verified_drug_facts: Optional[Dict[str, Any]] = None
     image_url: Optional[str] = None
     annotated_image_url: Optional[str] = None
 

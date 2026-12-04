@@ -378,18 +378,32 @@ export const clearAllChatHistory = async (token = null) => {
 };
 
 /**
- * Analyzes prescription slips, medicine blister strips, or visible symptoms/rashes.
+ * Analyzes medicine strips, prescriptions, skin lesions, or external body-part photos
+ * using the Multimodal Vision + Medical Vision MCP pipeline.
  */
-export const scanMedicalImage = async (file, scanType = 'prescription_medicine', languageHint = 'hi', conversationId = 'default_conv') => {
+export const scanMedicalImage = async (
+  file,
+  scanType = 'auto',
+  languageHint = 'hi',
+  conversationId = 'default_conv',
+  userQuestion = '',
+  patientContext = null
+) => {
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('scan_type', scanType);
+  formData.append('scan_type', scanType || 'auto');
   formData.append('language_hint', languageHint);
   formData.append('conversation_id', conversationId);
+  if (userQuestion && userQuestion.trim()) {
+    formData.append('user_question', userQuestion.trim());
+  }
+  if (patientContext && typeof patientContext === 'object') {
+    formData.append('patient_context_json', JSON.stringify(patientContext));
+  }
 
   const res = await api.post('/chat/scan-medical-image', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 45000,
+    timeout: 60000,
   });
   return res.data;
 };

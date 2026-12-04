@@ -13,6 +13,7 @@ from app.api import reports
 from app.api import companion
 from app.core.logger import logger
 from app.care_agent import routes as care_agent_routes
+from app.mcp.medical_vision_mcp import mcp_router
 
 
 @asynccontextmanager
@@ -148,6 +149,7 @@ app.include_router(companion.router)
 app.include_router(asha.router)
 app.include_router(activity_api.router)
 app.include_router(notifications.router)
+app.include_router(mcp_router)
 app.include_router(care_agent_routes.router)
 app.include_router(care_agent_routes.ai_care_router)
 

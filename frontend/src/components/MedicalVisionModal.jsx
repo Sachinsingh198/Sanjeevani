@@ -1,6 +1,16 @@
 import React, { useState, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Camera, Upload, X, Pill, Stethoscope, Sparkles, Loader2, AlertCircle } from 'lucide-react';
+import {
+  Camera,
+  Upload,
+  X,
+  Pill,
+  Stethoscope,
+  Sparkles,
+  Loader2,
+  AlertCircle,
+  Wand2,
+} from 'lucide-react';
 import { scanMedicalImage } from '../api/client';
 import { useLanguage } from '../context/LanguageContext';
 import toast from 'react-hot-toast';
@@ -9,14 +19,17 @@ export default function MedicalVisionModal({
   isOpen,
   onClose,
   conversationId,
+  patientContext = null,
   onScanComplete,
 }) {
   const { lang, l } = useLanguage();
-  const [scanType, setScanType] = useState('prescription_medicine');
+  const [scanType, setScanType] = useState('auto');
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [userQuestion, setUserQuestion] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -25,10 +38,18 @@ export default function MedicalVisionModal({
         toast.error(l('कृपया एक वैध फोटो चुनें', 'Please choose a valid image file', 'Kripya ek valid photo chunein'));
         return;
       }
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
       setSelectedFile(file);
       const url = URL.createObjectURL(file);
       setPreviewUrl(url);
     }
+    if (e.target) e.target.value = '';
+  };
+
+  const resetSelection = () => {
+    setSelectedFile(null);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
   };
 
   const handleAnalyze = async () => {
@@ -39,10 +60,19 @@ export default function MedicalVisionModal({
 
     setAnalyzing(true);
     try {
-      const result = await scanMedicalImage(selectedFile, scanType, lang, conversationId);
-      toast.success(l('विश्लेषण पूर्ण हुआ', 'Analysis complete', 'Analysis complete ho gaya'));
-      onScanComplete(result);
-      onClose();
+      const result = await scanMedicalImage(
+        selectedFile,
+        scanType,
+        lang,
+        conversationId,
+        userQuestion,
+        patientContext
+      );
+      toast.success(l('एआई वर्गीकरण व जांच पूर्ण हुई', 'Vision AI classification complete', 'Analysis complete ho gaya'));
+      onScanComplete?.({ ...result, user_question: userQuestion.trim() });
+      resetSelection();
+      setUserQuestion('');
+      onClose?.();
     } catch (err) {
       console.error('[Vision Scan Error]', err);
       toast.error(l('विश्लेषण विफल रहा, कृपया दोबारा प्रयास करें', 'Scan failed, please try again', 'Scan fail ho gaya, kripya dobara try karein'));
@@ -51,18 +81,11 @@ export default function MedicalVisionModal({
     }
   };
 
-  const resetSelection = () => {
-    setSelectedFile(null);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
-  };
-
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => { if (!open) onClose?.(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs radix-dialog-overlay" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-lg clean-card border border-border-subtle shadow-card overflow-hidden flex flex-col max-h-[90vh] radix-dialog-content rounded-2xl focus:outline-none">
-          
+        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[92vw] max-w-lg clean-card border border-border-subtle shadow-card overflow-hidden flex flex-col max-h-[92vh] radix-dialog-content rounded-2xl focus:outline-none">
           {/* Header */}
           <div className="px-5 py-4 border-b border-border-subtle flex items-center justify-between bg-surface-secondary">
             <div className="flex items-center gap-2.5">
@@ -71,10 +94,14 @@ export default function MedicalVisionModal({
               </div>
               <div>
                 <Dialog.Title className="text-base font-bold text-primary">
-                  {l('मेडिकल विज़न स्कैनर', 'Medical Vision Scanner', 'Medical Vision Scanner')}
+                  {l('मल्टीमॉडल एआई विज़न स्कैनर', 'Multimodal Vision Classifier', 'Medical Vision Scanner')}
                 </Dialog.Title>
                 <Dialog.Description className="text-xs text-secondary">
-                  {l('दवा पर्ची, स्ट्रिप या चकत्ते की फोटो स्कैन करें', 'Scan Rx, medicine strip or skin rash', 'Dawa parchi, strip ya rash ki photo scan karein')}
+                  {l(
+                    'त्वचा, शरीर का अंग, चोट, दवा स्ट्रिप या पर्ची की स्पष्ट पहचान',
+                    'AI classification for skin, body parts, injuries, or medicine strips',
+                    'Twacha, body part ya dawa strip ki AI pahchan'
+                  )}
                 </Dialog.Description>
               </div>
             </div>
@@ -90,43 +117,55 @@ export default function MedicalVisionModal({
           </div>
 
           {/* Body */}
-          <div className="p-5 overflow-y-auto space-y-4">
-            
+          <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
             {/* Scan Mode Toggle */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-secondary mb-2">
-                {l('स्कैन का प्रकार चुनें', 'Select Scan Mode', 'Scan Ka Type Chunein')}
+                {l('पहचान मोड चुनें', 'Classification Mode', 'Scan Ka Type Chunein')}
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setScanType('auto')}
+                  className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
+                    scanType === 'auto'
+                      ? 'border-forest bg-forest/10 text-forest dark:text-sage shadow-xs'
+                      : 'border-border-subtle text-secondary hover:border-forest/40'
+                  }`}
+                >
+                  <Wand2 className="w-4 h-4 shrink-0" />
+                  <span>{l('ऑटो-पहचान', 'Smart Auto')}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setScanType('prescription_medicine')}
-                  className={`flex items-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
                     scanType === 'prescription_medicine'
                       ? 'border-forest bg-forest/10 text-forest dark:text-sage shadow-xs'
                       : 'border-border-subtle text-secondary hover:border-forest/40'
                   }`}
                 >
                   <Pill className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{l('दवा / पर्ची (Rx)', 'Medicine / Strip', 'Dawa / Parchi')}</span>
+                  <span>{l('दवा / पर्ची', 'Medicine Strip')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setScanType('symptom_skin')}
-                  className={`flex items-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
                     scanType === 'symptom_skin'
                       ? 'border-forest bg-forest/10 text-forest dark:text-sage shadow-xs'
                       : 'border-border-subtle text-secondary hover:border-forest/40'
                   }`}
                 >
                   <Stethoscope className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{l('त्वचा / लक्षण', 'Skin / Rash', 'Skin / Lakshan')}</span>
+                  <span>{l('त्वचा / अंग', 'Skin / Body')}</span>
                 </button>
               </div>
             </div>
 
-            {/* Upload or Capture Preview Area */}
+            {/* Upload or Camera Capture */}
             <div>
               <input
                 type="file"
@@ -135,30 +174,56 @@ export default function MedicalVisionModal({
                 accept="image/*"
                 className="hidden"
               />
+              <input
+                type="file"
+                ref={cameraInputRef}
+                onChange={handleFileChange}
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+              />
 
               {!previewUrl ? (
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="cursor-pointer border-2 border-dashed border-border-subtle hover:border-forest rounded-2xl p-6 flex flex-col items-center justify-center text-center transition-all bg-surface-secondary hover:bg-black/5 dark:hover:bg-white/5"
-                >
-                  <div className="p-3 bg-surface rounded-full shadow-xs text-forest dark:text-sage mb-3">
-                    <Camera className="w-7 h-7" />
+                <div className="border-2 border-dashed border-border-subtle rounded-2xl p-5 flex flex-col items-center justify-center text-center bg-surface-secondary space-y-3">
+                  <div className="p-3 bg-surface rounded-full shadow-xs text-forest dark:text-sage">
+                    <Camera className="w-6 h-6" />
                   </div>
-                  <p className="text-sm font-bold text-primary">
-                    {l('कैमरा से फोटो लें या गैलरी से चुनें', 'Take a photo or choose from gallery', 'Camera se photo lein ya gallery se chunein')}
-                  </p>
-                  <p className="text-xs text-secondary mt-1">
-                    {l('PNG, JPG या WEBP (स्पष्ट और अच्छी रोशनी में)', 'PNG, JPG or WEBP (Clear & well lit)', 'PNG, JPG ya WEBP (Saaf roshni mein)')}
-                  </p>
+                  <div>
+                    <p className="text-sm font-bold text-primary">
+                      {l('कैमरा से फोटो लें या गैलरी से चुनें', 'Capture photo or upload from device')}
+                    </p>
+                    <p className="text-xs text-secondary mt-0.5">
+                      {l('PNG, JPG या WEBP (स्पष्ट व अच्छी रोशनी में)', 'Well-lit crisp photo works best for accurate classification')}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="btn-primary px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{l('कैमरा खोलें', 'Take Photo')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{l('गैलरी / फ़ाइल', 'Upload Image')}</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="relative rounded-xl overflow-hidden border border-border-subtle bg-surface-secondary">
                   <img
                     src={previewUrl}
                     alt="Medical scan preview"
-                    className="w-full max-h-60 object-contain mx-auto"
+                    className="w-full max-h-56 object-contain mx-auto"
                   />
                   <button
+                    type="button"
                     onClick={resetSelection}
                     className="absolute top-2 right-2 p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full transition-colors cursor-pointer"
                     title="Remove"
@@ -170,16 +235,40 @@ export default function MedicalVisionModal({
               )}
             </div>
 
-            {/* Clinical Guidance note */}
+            {/* Optional User Context / Prompt Box (Gemini / ChatGPT style) */}
+            <div>
+              <label className="block text-xs font-bold text-secondary mb-1">
+                {l('इस फोटो से जुड़ा सवाल या लक्षण लिखें (वैकल्पिक)', 'Ask a question or add context (Optional)')}
+              </label>
+              <input
+                type="text"
+                value={userQuestion}
+                onChange={(e) => setUserQuestion(e.target.value)}
+                maxLength={250}
+                placeholder={
+                  scanType === 'prescription_medicine'
+                    ? l('जैसे: यह दवा किस काम आती है और दिन में कितनी बार लें?', 'e.g. What is this strip for and when to take it?')
+                    : l('जैसे: 3 दिन से हाथ पर खुजली/सूजन है, यह क्या हो सकता है?', 'e.g. Itchy patch on arm for 3 days — what could this be?')
+                }
+                className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface-secondary text-xs text-primary focus:outline-none focus:border-forest"
+              />
+            </div>
+
+            {/* Guidance Note */}
             <div className="flex items-start gap-2 p-3 bg-surface-secondary border border-border-subtle rounded-xl text-xs text-secondary">
               <AlertCircle className="w-4 h-4 text-forest shrink-0 mt-0.5" />
               <p>
                 {scanType === 'prescription_medicine'
-                  ? l('दवा का नाम (उदा. Paracetamol 500mg, Amoxicillin आदि) और खुराक वाली साइड साफ रोशनी में स्कैन करें। डॉ. संजीवनी दवा का पूरा विवरण, डॉक्टर की अनुशंसित खुराक, समय और काढ़े के साथ इंटरेक्शन बताएंगी।', 'Scan the side with printed medicine name (e.g. Paracetamol 500mg, Amoxicillin) and dosage. Dr. Sanjeevani will identify what the medicine is for, doctor dosage recommendations, timings, and Ayurvedic interactions.', 'Dawa ka naam aur mg wali printed side scan karein.')
-                  : l('प्रभावित त्वचा या चकत्ते को प्राकृतिक रोशनी में केंद्र में रखकर फोटो लें। संजीवनी का कंप्यूटर विज़न एरिथेमा (लालिमा) और खुरदरेपन की जांच कर प्राथमिक फर्स्ट-एड व सलाह देगा।', 'Center the affected skin rash or lesion in clear daylight. Sanjeevani computer vision will evaluate erythema index (redness) and border scaling for triage.', 'Twacha ke rash ko roshni me center karke photo lein.')}
+                  ? l(
+                      'दवा के नाम, सॉल्ट व खुराक वाली साइड की साफ फोटो लें। एआई + MCP फार्मेसी टूल सक्रिय सॉल्ट, खुराक और आयुर्वेदिक अंतर की पुष्टि करेंगे।',
+                      'Photograph the printed drug/salt side clearly. Vision AI + Medical MCP tools verify active salts, dosage safety, and Ayurvedic interactions.'
+                    )
+                  : l(
+                      'प्रभावित त्वचा, सूजन, घाव या शरीर के अंग को साफ रोशनी में केंद्रित करें। यह प्रारंभिक एआई वर्गीकरण है — गंभीर स्थिति में डॉक्टर या 108 से संपर्क करें।',
+                      'Keep skin rash, swelling, eye/oral area, or injury clearly framed in bright light. This provides preliminary multimodal classification alongside PHC triage guidance.'
+                    )}
               </p>
             </div>
-
           </div>
 
           {/* Footer */}
@@ -205,17 +294,16 @@ export default function MedicalVisionModal({
               {analyzing ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{l('विश्लेषण हो रहा है...', 'Analyzing...', 'Analyze ho raha hai...')}</span>
+                  <span>{l('एआई विश्लेषण जारी है...', 'Classifying Image...', 'Analyze ho raha hai...')}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>{l('स्कैन और विश्लेषण करें', 'Scan & Analyze', 'Scan & Analyze Karein')}</span>
+                  <span>{l('पहचानें और विश्लेषण करें', 'Classify & Analyze', 'Scan & Analyze Karein')}</span>
                 </>
               )}
             </button>
           </div>
-
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

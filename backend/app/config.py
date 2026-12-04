@@ -28,7 +28,14 @@ class Settings(BaseSettings):
     GROQ_MODEL: str = "openai/gpt-oss-120b"
     
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+
+    # Multimodal Vision Models (Groq Llama-4 Vision & OpenRouter multimodal cascade)
+    GROQ_VISION_MODEL: str = "meta-llama/llama-4-maverick-17b-128e-instruct"
+    OPENROUTER_API_KEY: Optional[str] = None
+    OPENROUTER_FALLBACK_API_KEY_1: Optional[str] = None
+    OPENROUTER_FALLBACK_API_KEY_2: Optional[str] = None
+    OPENROUTER_VISION_MODEL: str = "openai/gpt-4o-mini"
 
     # Hugging Face Token (for gated models like ai4bharat/indic-parler-tts)
     HF_TOKEN: Optional[str] = None

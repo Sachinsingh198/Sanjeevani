@@ -1013,39 +1013,51 @@ async def sync_offline_chat(
 @router.post("/scan-medical-image", response_model=MedicalVisionResponse)
 async def scan_medical_image(
     file: UploadFile = File(...),
-    scan_type: str = Form("prescription_medicine"),
+    scan_type: str = Form("auto"),
     language_hint: str = Form("hi"),
     conversation_id: str = Form("default_conv"),
+    user_question: Optional[str] = Form(None),
+    patient_context_json: Optional[str] = Form(None),
     current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
     """
-    Multimodal clinical vision analysis for medicine strips, handwritten prescriptions,
-    or skin rashes/symptoms with drug-herb interaction checks.
+    Multimodal clinical vision classification for medicine strips, prescriptions,
+    skin lesions, or body-part injuries with Medical Vision MCP verification.
     Persists scan encounter to consultations_table, conversation_index_table, and checkpointer state.
     """
     try:
         content = await file.read()
         if not content or len(content) < 100:
             raise HTTPException(status_code=400, detail="Invalid or empty image file uploaded")
-        
+
+        patient_ctx: Optional[Dict[str, Any]] = None
+        if patient_context_json:
+            try:
+                parsed_ctx = json.loads(patient_context_json)
+                if isinstance(parsed_ctx, dict):
+                    patient_ctx = parsed_ctx
+            except Exception:
+                patient_ctx = None
+
         res = await MedicalVisionService.analyze_medical_image(
             image_bytes=content,
             scan_type=scan_type,
             language_hint=language_hint,
             conversation_id=conversation_id,
+            user_question=user_question,
+            patient_context=patient_ctx,
         )
 
         # 1. Persist vision consultation turn to database
         try:
             from app.db import get_db_connection, consultations_table, conversation_index_table
             from sqlalchemy import insert, select, update, func
-            import json
-
             user_id = current_user["id"] if current_user else None
             flags_json = json.dumps(res.safety_warnings, ensure_ascii=False)
+            is_med = res.scan_type == "prescription_medicine" or res.detected_category in ("medicine_strip", "prescription")
             remedies_data = []
             if res.ayurvedic_interaction_note:
-                if scan_type == "prescription_medicine":
+                if is_med:
                     remedies_data.append({
                         "remedy_name": "दवा एवं आयुर्वेदिक इंटरेक्शन सलाह",
                         "remedy_text": res.ayurvedic_interaction_note,

@@ -35,7 +35,7 @@ const formatDate = (date) =>
 
 export default function Screening() {
   const { user } = useAuth();
-  const { l, isHindi, isEnglish, toEnglishDigits } = useLanguage();
+  const { lang, l, isHindi, isEnglish, toEnglishDigits } = useLanguage();
   const { openEmergencyModal } = useEmergency();
   const [screeningType, setScreeningType] = useState('ANEMIA');
   const [selectedFile, setSelectedFile] = useState(null);
@@ -342,7 +342,7 @@ export default function Screening() {
         data = await runVisionScreening(screeningType, fileToSend);
       } else {
         try {
-          data = await runEdgeDiagnosticScreening(screeningType, fileToSend);
+          data = await runEdgeDiagnosticScreening(screeningType, fileToSend, lang);
         } catch {
           data = await runClientDiagnosticScreening(screeningType, fileToSend || selectedImage);
         }
@@ -381,6 +381,11 @@ export default function Screening() {
         annotated_image: data.annotated_image_base64,
         fhir_report: data.abdm_fhir_report,
         roi_localization_method: data.roi_localization_method || 'estimated',
+        visual_classification: data.visual_classification || null,
+        differential_possibilities: data.differential_possibilities || [],
+        visual_observations: data.visual_observations || [],
+        vision_provider: data.vision_provider || null,
+        mcp_tools_used: data.mcp_tools_used || [],
         is_demo: isDemoSample,
         source: data.source || (data.is_offline_fallback ? 'offline_fallback' : 'backend_cv'),
         timestamp: timestampIso,
@@ -930,6 +935,31 @@ export default function Screening() {
                 <h3 className="font-serif font-bold text-xl text-primary">
                   {result.type}
                 </h3>
+                {result.visual_classification && (
+                  <div className="mt-2.5 p-3 rounded-xl bg-forest/10 border border-forest/25 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-forest dark:text-sage flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{l('एआई विज़न वर्गीकरण', 'Multimodal AI Classification')}</span>
+                      </span>
+                      {result.vision_provider && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface text-muted border border-border-subtle">
+                          {result.vision_provider}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-primary">{result.visual_classification}</p>
+                    {Array.isArray(result.differential_possibilities) && result.differential_possibilities.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {result.differential_possibilities.map((diff, dIdx) => (
+                          <span key={dIdx} className="text-[11px] px-2 py-0.5 rounded-lg bg-surface text-secondary border border-border-subtle">
+                            {diff}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Estimated Clinical Metric Highlight Card */}

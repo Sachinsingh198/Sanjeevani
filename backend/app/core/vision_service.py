@@ -1,34 +1,74 @@
-import os
-import sys
+import asyncio
+import base64
 import io
 import json
-import base64
 import logging
+import os
 import re
-import asyncio
-from typing import Dict, Any, Optional, List, Tuple
-from PIL import Image
+import sys
+from typing import Any, Dict, List, Optional, Tuple
+
 import cv2
+import httpx
 import numpy as np
+from PIL import Image
 
 # Ensure OpenMP runtime conflict does not crash on Windows
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 from app.config import Settings
+from app.mcp.medical_vision_mcp import call_mcp_tool
 from app.schemas.chat_schemas import MedicalVisionResponse
 
 logger = logging.getLogger(__name__)
 settings = Settings()
 
+_PLACEHOLDER_PREFIXES = ("your_", "changeme", "example", "placeholder", "test_")
+_INVALID_GEMINI_MODELS = {"gemini-3.8-flash", "gemini-1.5-flash-latest"}
+
+
+def _is_usable_key(raw: Optional[str], min_len: int = 16) -> str:
+    key = (raw or "").strip()
+    if not key or len(key) < min_len:
+        return ""
+    low = key.lower()
+    if any(low.startswith(p) or p in low for p in _PLACEHOLDER_PREFIXES):
+        return ""
+    return key
+
+
+def _in_test_mode() -> bool:
+    return (
+        settings.APP_ENV == "testing"
+        or os.getenv("APP_ENV") == "testing"
+        or ("pytest" in sys.modules and os.getenv("SANJEEVANI_TEST_ALLOW_VISION_HTTP") != "1")
+    )
+
+
+def _language_target(language_hint: str) -> str:
+    if language_hint == "hinglish":
+        return "Hinglish (Hindi written clearly in Roman script)"
+    if language_hint == "hi":
+        return "Hindi (natural Devanagari script with simple rural-friendly medical terms)"
+    return "English (clear, empathetic clinical language)"
+
+
 class MedicalVisionService:
     """
-    Multimodal clinical vision service for Dr. Sanjeevani.
-    Analyzes:
-    1. Medicine blister strips, packets, bottles, and handwritten prescriptions
-       (via local RapidOCR + Clinical Pharmacist LLM reasoning)
-    2. Visible skin rashes, wounds, eczema, fungal ringworm, and symptom photos
-       (via OpenCV Erythema/Edge Gradient CV screening + Clinical Dermatologist LLM reasoning)
-    3. Multimodal Gemini 1.5/2.0 Flash when valid Google API key is configured.
+    Modern Multimodal Clinical Vision Classifier for Sanjeevani 2.0.
+
+    Architecture (Gemini / ChatGPT-grade image understanding + MCP grounding):
+      1. High-clarity image encoding (up to 1536px) preserving strip typography & skin lesion texture.
+      2. Parallel local auxiliary sensor extraction:
+         - RapidOCR (normal + CLAHE contrast + 90-degree rotated retry) for medicine foil/print text hints
+         - OpenCV CIELAB Erythema, Sobel edge roughness & lesion contour ROI overlay
+      3. Multi-provider Multimodal Vision Cascade (sees actual image pixels + user question):
+         - Google Gemini Multimodal (gemini-2.5-flash -> gemini-2.5-flash-lite -> gemini-2.0-flash)
+         - Groq Llama-4 Vision (llama-4-maverick-17b-128e-instruct -> llama-4-scout-17b-16e-instruct)
+         - OpenRouter Multimodal Vision (gpt-4o-mini -> gemini-2.5-flash -> gemma-3-27b-it:free)
+      4. Medical Vision MCP Server tool verification (`backend/app/mcp/medical_vision_mcp.py`):
+         - `lookup_medicine_rxnav` + `lookup_openfda_drug_label` + `check_ayurvedic_herb_drug_interactions`
+         - `triage_skin_and_body_part` for skin lesions, body parts, burns, sprains, eyes, and oral mucosa
     """
 
     _ocr_engine: Optional[Any] = None
@@ -36,550 +76,812 @@ class MedicalVisionService:
 
     @classmethod
     def _get_ocr_engine(cls):
-        """Lazy-loaded singleton for RapidOCR onnx engine."""
         if cls._ocr_engine is None:
             try:
                 from rapidocr_onnxruntime import RapidOCR
+
                 cls._ocr_engine = RapidOCR()
-                logger.info("[Vision] RapidOCR engine initialized successfully.")
+                logger.info("[Vision] RapidOCR engine initialized.")
             except Exception as e:
-                logger.warning(f"[Vision] RapidOCR not available in this environment: {e}")
+                logger.warning(f"[Vision] RapidOCR unavailable: {e}")
                 cls._ocr_engine = None
         return cls._ocr_engine
 
     @classmethod
     def _get_cv_engine(cls):
-        """Lazy-loaded singleton for OpenCV DiagnosticScreeningEngine."""
         if cls._cv_screening_engine is None:
             try:
                 from app.cv.screening import DiagnosticScreeningEngine
+
                 cls._cv_screening_engine = DiagnosticScreeningEngine()
-                logger.info("[Vision] DiagnosticScreeningEngine initialized successfully.")
+                logger.info("[Vision] DiagnosticScreeningEngine initialized.")
             except Exception as e:
                 logger.error(f"[Vision] Could not initialize DiagnosticScreeningEngine: {e}")
                 cls._cv_screening_engine = None
         return cls._cv_screening_engine
 
     @classmethod
-    def _encode_image(cls, image_bytes: bytes, max_dim: int = 1024) -> Tuple[str, str]:
-        """Resizes image if too large and returns (base64_string, mime_type)."""
+    def _encode_image(cls, image_bytes: bytes, max_dim: int = 1536) -> Tuple[str, str]:
+        """Normalizes image orientation/color space and encodes sharp JPEG up to 1536px."""
         image = Image.open(io.BytesIO(image_bytes))
+        try:
+            from PIL import ImageOps
+
+            image = ImageOps.exif_transpose(image)
+        except Exception:
+            pass
         if image.mode != "RGB":
             image = image.convert("RGB")
-        
+
         w, h = image.size
         if max(w, h) > max_dim:
             scale = max_dim / max(w, h)
-            new_size = (int(w * scale), int(h * scale))
-            image = image.resize(new_size, Image.Resampling.LANCZOS)
+            image = image.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
 
         buffer = io.BytesIO()
-        image.save(buffer, format="JPEG", quality=85)
+        image.save(buffer, format="JPEG", quality=90)
         encoded = base64.b64encode(buffer.getvalue()).decode("utf-8")
         return encoded, "image/jpeg"
+
+    @classmethod
+    def _extract_local_telemetry(cls, image_bytes: bytes, scan_type: str) -> Dict[str, Any]:
+        """
+        Extracts deterministic auxiliary hints (RapidOCR strip text + OpenCV skin erythema overlay).
+        Executed off the event loop via asyncio.to_thread.
+        """
+        telemetry: Dict[str, Any] = {
+            "ocr_lines": [],
+            "ocr_text": "",
+            "focal_erythema": 0.0,
+            "edge_roughness": 0.0,
+            "lesion_pct": 0.0,
+            "cv_risk_level": "NORMAL",
+            "quality_notes": "Standard lighting",
+            "annotated_b64": None,
+        }
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        if img_bgr is None:
+            return telemetry
+
+        # 1. RapidOCR pass (helpful for small batch/salt strings on blister packs & prescriptions)
+        if scan_type in ("auto", "prescription_medicine"):
+            ocr_engine = cls._get_ocr_engine()
+            extracted: List[str] = []
+            if ocr_engine is not None:
+                def _run_ocr(mat):
+                    try:
+                        res, _ = ocr_engine(mat)
+                        if res:
+                            for line in res:
+                                txt = str(line[1]).strip() if line and len(line) > 1 else ""
+                                if txt and len(txt) > 1 and txt not in extracted:
+                                    extracted.append(txt)
+                    except Exception:
+                        pass
+
+                img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+                _run_ocr(img_rgb)
+
+                if len(extracted) < 3:
+                    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+                    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
+                    enhanced = cv2.cvtColor(clahe.apply(gray), cv2.COLOR_GRAY2RGB)
+                    _run_ocr(enhanced)
+
+                if len(extracted) < 2:
+                    rotated = cv2.rotate(img_rgb, cv2.ROTATE_90_CLOCKWISE)
+                    _run_ocr(rotated)
+
+            telemetry["ocr_lines"] = extracted[:25]
+            telemetry["ocr_text"] = "\n".join(extracted[:25])
+
+        # 2. OpenCV Cutaneous Biomarkers & Overlay
+        if scan_type in ("auto", "symptom_skin", "body_part_injury"):
+            cv_engine = cls._get_cv_engine()
+            if cv_engine is not None:
+                try:
+                    cv_res = cv_engine.screen_skin(img_bgr)
+                    telemetry["focal_erythema"] = round(float(cv_res.get("calculated_index", 0.0)), 3)
+                    telemetry["cv_risk_level"] = str(cv_res.get("risk_level", "NORMAL"))
+                    telemetry["quality_notes"] = str(cv_res.get("quality_assessment", "Standard"))
+                    telemetry["annotated_b64"] = cv_res.get("annotated_image_base64")
+                except Exception as exc:
+                    logger.warning(f"[Vision] CV screening error: {exc}")
+
+            try:
+                lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
+                l_chan = lab[:, :, 0].astype(np.float32)
+                a_chan = lab[:, :, 1].astype(np.float32) - 128.0
+                erythema_map = np.clip(a_chan / (l_chan + 1e-5), 0.0, 1.0)
+                high_red = float(np.sum(erythema_map > 0.22))
+                telemetry["lesion_pct"] = round(
+                    (high_red / (float(img_bgr.shape[0] * img_bgr.shape[1]) + 1e-5)) * 100.0, 1
+                )
+                gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+                sobel_x = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
+                sobel_y = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
+                telemetry["edge_roughness"] = round(float(np.mean(np.sqrt(sobel_x**2 + sobel_y**2))) / 255.0, 3)
+            except Exception:
+                pass
+
+        return telemetry
+
+    @classmethod
+    def _build_multimodal_prompt(
+        cls,
+        scan_type: str,
+        language_hint: str,
+        telemetry: Dict[str, Any],
+        user_question: Optional[str] = None,
+        patient_context: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        lang_target = _language_target(language_hint)
+        ocr_snippet = (telemetry.get("ocr_text") or "").strip()[:1200]
+        ctx_bits = []
+        if patient_context:
+            if patient_context.get("age"):
+                ctx_bits.append(f"Age: {patient_context['age']}")
+            if patient_context.get("gender"):
+                ctx_bits.append(f"Gender: {patient_context['gender']}")
+            if patient_context.get("pregnancy"):
+                ctx_bits.append("Pregnant: Yes (apply pregnancy drug/herb precautions)")
+            if patient_context.get("known_conditions"):
+                ctx_bits.append(f"Known conditions: {', '.join(map(str, patient_context['known_conditions']))}")
+
+        mode_hint = {
+            "auto": "Automatically identify whether this photo shows a medicine strip/bottle/prescription OR a skin condition OR an external body-part injury/swelling/eye/oral finding (or another clinical item).",
+            "prescription_medicine": "Focus carefully on reading the medicine blister strip, tablet foil, syrup bottle, ointment tube, or doctor's handwritten prescription.",
+            "symptom_skin": "Focus on dermatological skin examination (rash morphology, borders, scaling, vesicles, redness, hyper/hypo-pigmentation).",
+            "body_part_injury": "Focus on external body-part examination (swelling, bruise/contusion, burn, bite, laceration, joint deformity, nail, eye, or oral patch).",
+        }.get(scan_type, "Classify clearly what is visible in the photo.")
+
+        return f"""You are Dr. Sanjeevani, a senior multimodal clinical diagnostician and clinical pharmacist in India.
+Inspect the attached image directly and carefully—just like Gemini or ChatGPT Vision—before reaching conclusions.
+
+SCAN MODE: {mode_hint}
+{f'PATIENT QUESTION / NOTE: "{user_question.strip()}"' if user_question else ''}
+{f'PATIENT CONTEXT: {" | ".join(ctx_bits)}' if ctx_bits else ''}
+
+OPTIONAL AUXILIARY SENSOR HINTS (may be incomplete/noisy—trust what YOU visually read in the image first):
+- OCR text tokens spotted: {ocr_snippet if ocr_snippet else 'None'}
+- CV erythema index: {telemetry.get('focal_erythema', 0):.3f} | Edge roughness: {telemetry.get('edge_roughness', 0):.3f} | High-redness area: {telemetry.get('lesion_pct', 0)}%
+
+STRICT INSTRUCTIONS:
+1. Honestly inspect what is actually in the photo. If the photo is too dark/blurry/blank-foil/non-medical to identify reliably, set detected_category="unclear", confidence_level="low", and explain what specific retake is needed (e.g., flip blister strip to the printed text side).
+2. For MEDICINE STRIPS / PRESCRIPTIONS: read every legible brand name, active salt composition + mg strength, dosage schedule/frequency written or standard, therapeutic use, maximum daily dose/side-effect warnings, and common interactions.
+3. For SKIN / BODY PART / INJURY IMAGES: classify the visual morphology clearly (color, circular annular raised border vs diffuse eczema vs wheals vs pustules vs blisters vs bruising/swelling vs burn/wound vs eye/oral change), name the body region/structure if clear, provide the top 2–3 differential possibilities with visual reasoning, give practical first-aid & PHC escalation advice, and note safe Ayurvedic supportive options (without claiming steroid creams or unverified cures).
+4. Write human-facing narrative strings in {lang_target}. Keep identified_items, active_salts, and classification_label crystal clear and medically accurate.
+
+Return STRICT JSON matching this exact schema (no markdown fences):
+{{
+  "detected_category": "medicine_strip | prescription | skin_condition | body_part_injury | eye_oral_exam | unclear",
+  "classification_label": "Concise clinical classification headline (e.g. 'Tinea Corporis (Fungal Ringworm) Plaque' or 'Paracetamol 650mg Tablet Strip (Dolo 650)')",
+  "title": "Patient-friendly card title in {lang_target}",
+  "confidence_level": "high | moderate | low",
+  "confidence_score": 0.0,
+  "body_part_or_form": "e.g. 'Forearm Skin', 'Left Ankle Joint', '15-Tablet Aluminium Blister Strip', or 'Handwritten Rx'",
+  "visual_observations": ["3-5 concrete visual observations literally visible in the photo"],
+  "identified_items": ["Key recognized medicines/salts OR visual skin/body features"],
+  "active_salts": ["Exact generic chemical salts + strengths if medicine, else empty array []"],
+  "differential_possibilities": ["For skin/body: top 2-3 differential causes with brief reason; for medicine: formulation & therapeutic class"],
+  "key_findings": "Clear, structured clinical explanation of what this is, what it indicates/treats, and why.",
+  "dosage_instructions": "For medicine: doctor/standard dose, timing (before/after food), max limit. For skin/body: safe immediate first-aid & hygiene steps.",
+  "safety_warnings": ["Specific urgent red flags, overdose limits, allergy/pregnancy cautions, when to seek PHC/108"],
+  "ayurvedic_interaction_note": "Herb-drug timing/interaction note for medicines OR safe CCRAS soothing care for skin/body.",
+  "recommended_tier": "Green | Amber | Red",
+  "follow_up_questions": ["2 helpful next questions a clinician would ask about duration, pain/itching, or allergies"],
+  "plain_language_summary": "Warm, clear summary in {lang_target} directly answering the patient's upload/question."
+}}"""
+
+    @classmethod
+    async def _try_gemini_vision(
+        cls,
+        base64_img: str,
+        mime_type: str,
+        prompt: str,
+        api_key: str,
+    ) -> Optional[Tuple[Dict[str, Any], str]]:
+        """Calls Gemini Multimodal API via REST with JSON response mode and clean candidate list."""
+        env_model = (settings.GEMINI_MODEL or "").strip()
+        candidates: List[str] = []
+        if env_model and env_model not in _INVALID_GEMINI_MODELS:
+            candidates.append(env_model)
+        for m in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+            if m not in candidates:
+                candidates.append(m)
+
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": prompt},
+                        {"inline_data": {"mime_type": mime_type, "data": base64_img}},
+                    ]
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.15,
+                "maxOutputTokens": 1400,
+                "responseMimeType": "application/json",
+            },
+        }
+
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            for model_name in candidates:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+                try:
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code != 200:
+                        logger.warning(f"[Vision Gemini] {model_name} HTTP {resp.status_code}: {resp.text[:160]}")
+                        # Auth errors apply to key, skip other Gemini models immediately
+                        if resp.status_code in (401, 403):
+                            return None
+                        continue
+                    data = resp.json()
+                    parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+                    raw_text = "".join(str(p.get("text", "")) for p in parts)
+                    parsed = cls._parse_llm_json(raw_text)
+                    if parsed:
+                        return parsed, f"gemini/{model_name}"
+                except Exception as exc:
+                    logger.warning(f"[Vision Gemini] {model_name} error: {exc}")
+        return None
+
+    @classmethod
+    async def _try_openai_compatible_vision(
+        cls,
+        *,
+        provider_label: str,
+        endpoint_url: str,
+        api_key: str,
+        models: List[str],
+        base64_img: str,
+        mime_type: str,
+        prompt: str,
+        extra_headers: Optional[Dict[str, str]] = None,
+    ) -> Optional[Tuple[Dict[str, Any], str]]:
+        """Shared async Vision caller for Groq Llama-4 Vision & OpenRouter multimodal models."""
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        if extra_headers:
+            headers.update(extra_headers)
+
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime_type};base64,{base64_img}"},
+                    },
+                ],
+            }
+        ]
+
+        async with httpx.AsyncClient(timeout=22.0) as client:
+            for model_id in dict.fromkeys(m for m in models if m):
+                body: Dict[str, Any] = {
+                    "model": model_id,
+                    "messages": messages,
+                    "temperature": 0.15,
+                    "max_tokens": 1300,
+                }
+                if "gemma" not in model_id.lower():
+                    body["response_format"] = {"type": "json_object"}
+                try:
+                    resp = await client.post(endpoint_url, headers=headers, json=body)
+                    if resp.status_code == 400 and "response_format" in body:
+                        body.pop("response_format", None)
+                        resp = await client.post(endpoint_url, headers=headers, json=body)
+
+                    if resp.status_code != 200:
+                        logger.warning(f"[Vision {provider_label}] {model_id} HTTP {resp.status_code}: {resp.text[:160]}")
+                        if resp.status_code in (401, 403):
+                            return None
+                        continue
+
+                    content = (((resp.json().get("choices") or [{}])[0].get("message") or {}).get("content")) or ""
+                    parsed = cls._parse_llm_json(str(content))
+                    if parsed:
+                        return parsed, f"{provider_label}/{model_id}"
+                except Exception as exc:
+                    logger.warning(f"[Vision {provider_label}] {model_id} error: {exc}")
+        return None
+
+    @classmethod
+    async def _try_groq_vision(
+        cls,
+        base64_img: str,
+        mime_type: str,
+        prompt: str,
+        api_key: str,
+    ) -> Optional[Tuple[Dict[str, Any], str]]:
+        return await cls._try_openai_compatible_vision(
+            provider_label="groq",
+            endpoint_url="https://api.groq.com/openai/v1/chat/completions",
+            api_key=api_key,
+            models=[
+                settings.GROQ_VISION_MODEL,
+                "meta-llama/llama-4-maverick-17b-128e-instruct",
+                "meta-llama/llama-4-scout-17b-16e-instruct",
+            ],
+            base64_img=base64_img,
+            mime_type=mime_type,
+            prompt=prompt,
+        )
+
+    @classmethod
+    async def _try_openrouter_vision(
+        cls,
+        base64_img: str,
+        mime_type: str,
+        prompt: str,
+    ) -> Optional[Tuple[Dict[str, Any], str]]:
+        keys = [
+            _is_usable_key(k)
+            for k in (
+                settings.OPENROUTER_API_KEY or os.getenv("OPENROUTER_API_KEY"),
+                settings.OPENROUTER_FALLBACK_API_KEY_1 or os.getenv("OPENROUTER_FALLBACK_API_KEY_1"),
+                settings.OPENROUTER_FALLBACK_API_KEY_2 or os.getenv("OPENROUTER_FALLBACK_API_KEY_2"),
+                os.getenv("AI_CARE_OPENROUTER_API_KEY"),
+            )
+        ]
+        usable_keys = [k for k in dict.fromkeys(keys) if k]
+        if not usable_keys:
+            return None
+
+        models = [
+            settings.OPENROUTER_VISION_MODEL,
+            "openai/gpt-4o-mini",
+            "google/gemini-2.5-flash",
+            "google/gemini-2.0-flash-001",
+            "google/gemma-3-27b-it:free",
+            "qwen/qwen2.5-vl-72b-instruct",
+        ]
+        headers = {"HTTP-Referer": "https://sanjeevani-weld.vercel.app", "X-Title": "Sanjeevani Medical Vision"}
+
+        for key in usable_keys:
+            res = await cls._try_openai_compatible_vision(
+                provider_label="openrouter",
+                endpoint_url="https://openrouter.ai/api/v1/chat/completions",
+                api_key=key,
+                models=models,
+                base64_img=base64_img,
+                mime_type=mime_type,
+                prompt=prompt,
+                extra_headers=headers,
+            )
+            if res:
+                return res
+        return None
+
+    @classmethod
+    async def _run_multimodal_cascade(
+        cls,
+        base64_img: str,
+        mime_type: str,
+        prompt: str,
+    ) -> Optional[Tuple[Dict[str, Any], str]]:
+        """Tries Gemini -> Groq Llama-4 Vision -> OpenRouter Vision in resilient cascade."""
+        if _in_test_mode():
+            return None
+
+        gemini_key = _is_usable_key(settings.GEMINI_API_KEY)
+        if gemini_key:
+            res = await cls._try_gemini_vision(base64_img, mime_type, prompt, gemini_key)
+            if res:
+                return res
+
+        groq_key = _is_usable_key(settings.GROQ_API_KEY)
+        if groq_key:
+            res = await cls._try_groq_vision(base64_img, mime_type, prompt, groq_key)
+            if res:
+                return res
+
+        return await cls._try_openrouter_vision(base64_img, mime_type, prompt)
+
+    @classmethod
+    async def _ground_with_mcp(
+        cls,
+        parsed: Dict[str, Any],
+        telemetry: Dict[str, Any],
+        patient_context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Invokes Medical Vision MCP server tools to ground drug facts & clinical triage."""
+        cat = str(parsed.get("detected_category") or "unclear").lower()
+        tools_used: List[str] = []
+        verified_drug_facts: Optional[Dict[str, Any]] = None
+        extra_warnings: List[str] = []
+        advisory_append = ""
+        tier = str(parsed.get("recommended_tier") or "Green")
+
+        if cat in ("medicine_strip", "prescription"):
+            salts = list(parsed.get("active_salts") or [])
+            items = list(parsed.get("identified_items") or [])
+            primary_drug = (salts[0] if salts else (items[0] if items else parsed.get("title") or "")).strip()
+
+            tasks = [
+                call_mcp_tool(
+                    "check_ayurvedic_herb_drug_interactions",
+                    {
+                        "drug_names": salts + items + [parsed.get("title", "")],
+                        "known_conditions": (patient_context or {}).get("known_conditions") or [],
+                        "pregnancy": (patient_context or {}).get("pregnancy"),
+                    },
+                )
+            ]
+            tools_used.append("check_ayurvedic_herb_drug_interactions")
+
+            if primary_drug and len(primary_drug) >= 3:
+                tasks.append(call_mcp_tool("lookup_medicine_rxnav", {"drug_name": primary_drug}))
+                tasks.append(call_mcp_tool("lookup_openfda_drug_label", {"drug_name": primary_drug}))
+                tools_used.extend(["lookup_medicine_rxnav", "lookup_openfda_drug_label"])
+
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            interaction_res = results[0] if not isinstance(results[0], Exception) else {}
+            rxnav_res = results[1] if len(results) > 1 and not isinstance(results[1], Exception) else {}
+            fda_res = results[2] if len(results) > 2 and not isinstance(results[2], Exception) else {}
+
+            if isinstance(interaction_res, dict):
+                extra_warnings.extend(interaction_res.get("safety_warnings") or [])
+                advisory_append = interaction_res.get("herb_drug_advisory") or ""
+
+            if isinstance(rxnav_res, dict) or isinstance(fda_res, dict):
+                facts: Dict[str, Any] = {}
+                if rxnav_res.get("normalized_generic"):
+                    facts["normalized_generic"] = rxnav_res["normalized_generic"]
+                if rxnav_res.get("therapeutic_class"):
+                    facts["therapeutic_class"] = rxnav_res["therapeutic_class"]
+                if rxnav_res.get("rxcui"):
+                    facts["rxcui"] = rxnav_res["rxcui"]
+                if fda_res.get("found"):
+                    facts["openfda_indications"] = fda_res.get("indications")
+                    facts["openfda_warnings"] = fda_res.get("warnings")
+                    facts["openfda_pharm_class"] = fda_res.get("pharm_class")
+                if facts:
+                    verified_drug_facts = facts
+
+        elif cat in ("skin_condition", "body_part_injury", "eye_oral_exam"):
+            triage_res = await call_mcp_tool(
+                "triage_skin_and_body_part",
+                {
+                    "visual_condition": f"{parsed.get('classification_label', '')} {parsed.get('key_findings', '')}",
+                    "body_part": str(parsed.get("body_part_or_form") or cat),
+                    "erythema_index": telemetry.get("focal_erythema"),
+                    "lesion_pct": telemetry.get("lesion_pct"),
+                    "red_flag_indicators": parsed.get("safety_warnings") or [],
+                },
+            )
+            tools_used.append("triage_skin_and_body_part")
+
+            tier_rank = {"Green": 1, "Amber": 2, "Red": 3}
+            mcp_tier = triage_res.get("recommended_tier", "Green")
+            if tier_rank.get(mcp_tier, 1) > tier_rank.get(tier, 1):
+                tier = mcp_tier
+            if not parsed.get("differential_possibilities") and triage_res.get("differential_possibilities"):
+                parsed["differential_possibilities"] = triage_res["differential_possibilities"]
+            if not parsed.get("ayurvedic_interaction_note") and triage_res.get("ayurvedic_care_note"):
+                advisory_append = triage_res["ayurvedic_care_note"]
+
+        existing_warnings = [str(w) for w in (parsed.get("safety_warnings") or []) if w]
+        for w in extra_warnings:
+            if w not in existing_warnings:
+                existing_warnings.append(w)
+
+        base_ayur = (parsed.get("ayurvedic_interaction_note") or "").strip()
+        if advisory_append and advisory_append.lower() not in base_ayur.lower():
+            base_ayur = f"{base_ayur}\n\n{advisory_append}".strip() if base_ayur else advisory_append
+
+        return {
+            "mcp_tools_used": tools_used,
+            "verified_drug_facts": verified_drug_facts,
+            "safety_warnings": existing_warnings,
+            "ayurvedic_interaction_note": base_ayur or None,
+            "recommended_tier": tier,
+        }
 
     @classmethod
     async def analyze_medical_image(
         cls,
         image_bytes: bytes,
-        scan_type: str = "prescription_medicine",
+        scan_type: str = "auto",
         language_hint: str = "hi",
         conversation_id: str = "default_conv",
+        user_question: Optional[str] = None,
+        patient_context: Optional[Dict[str, Any]] = None,
     ) -> MedicalVisionResponse:
         """
-        Multimodal clinical analyzer:
-        1. Tries Google Gemini Vision if a valid API key is present.
-        2. Seamlessly executes high-precision OCR + Clinical reasoning for medicine/strips.
-        3. Seamlessly executes OpenCV Colorimetry + Edge gradient dermatological reasoning for skin.
+        End-to-end multimodal image classification pipeline across:
+          - Auto-detect (Medicine / Skin / Body part / Injury / Eye / Oral)
+          - Medicine strips, blister packs, bottles & handwritten prescriptions
+          - Skin conditions, rashes, fungal lesions, burns, swellings, bites & body-part injuries
         """
+        norm_scan = (scan_type or "auto").strip().lower()
+        if norm_scan not in ("auto", "prescription_medicine", "symptom_skin", "body_part_injury"):
+            norm_scan = "auto"
+
         try:
             base64_img, mime_type = cls._encode_image(image_bytes)
         except Exception as e:
             logger.error(f"[Vision] Image decoding error: {e}")
-            return cls._fallback_response(scan_type, language_hint, conversation_id, error="Invalid image file")
+            return cls._fallback_response(norm_scan, language_hint, conversation_id, error="Invalid image file")
 
-        # 1. Attempt Gemini Vision if a Google AI Studio key is configured and not in testing mode
-        gemini_key = (settings.GEMINI_API_KEY or "").strip()
-        is_testing = (settings.APP_ENV == "testing" or os.getenv("APP_ENV") == "testing" or "pytest" in sys.modules)
-        if gemini_key and not gemini_key.startswith("your_") and not gemini_key.startswith("AAQ.") and len(gemini_key) >= 20 and not is_testing:
+        telemetry = await asyncio.to_thread(cls._extract_local_telemetry, image_bytes, norm_scan)
+        prompt = cls._build_multimodal_prompt(
+            norm_scan,
+            language_hint,
+            telemetry,
+            user_question=user_question,
+            patient_context=patient_context,
+        )
+
+        # 1. Primary Path: Modern Multimodal Vision Cascade (Gemini -> Groq Llama-4 -> OpenRouter)
+        cascade_out = await cls._run_multimodal_cascade(base64_img, mime_type, prompt)
+        if cascade_out:
+            parsed, provider_used = cascade_out
+            cat = str(parsed.get("detected_category") or "").strip().lower()
+            if cat not in ("medicine_strip", "prescription", "skin_condition", "body_part_injury", "eye_oral_exam", "unclear"):
+                cat = "medicine_strip" if norm_scan == "prescription_medicine" else "skin_condition"
+            parsed["detected_category"] = cat
+
+            mcp_data = await cls._ground_with_mcp(parsed, telemetry, patient_context)
+            resolved_scan_type = (
+                "prescription_medicine"
+                if cat in ("medicine_strip", "prescription")
+                else ("symptom_skin" if norm_scan == "auto" else norm_scan)
+            )
+            annotated = (
+                telemetry.get("annotated_b64")
+                if cat in ("skin_condition", "body_part_injury", "eye_oral_exam")
+                else None
+            )
+            raw_conf = parsed.get("confidence_score")
             try:
-                gemini_res = await asyncio.wait_for(
-                    cls._try_gemini_vision(
-                        image_bytes=image_bytes,
-                        base64_img=base64_img,
-                        mime_type=mime_type,
-                        scan_type=scan_type,
-                        language_hint=language_hint,
-                        conversation_id=conversation_id,
-                        api_key=gemini_key,
-                    ),
-                    timeout=8.0
-                )
-                if gemini_res:
-                    return gemini_res
-            except Exception as e:
-                logger.warning(f"[Vision] Gemini Vision error: {e}. Falling back to specialized local CV/OCR pipeline.")
+                conf_score = max(0.0, min(1.0, float(raw_conf))) if raw_conf is not None else 0.85
+            except Exception:
+                conf_score = 0.85
 
-        # 2. Specialized local computer vision & clinical reasoning pipeline
-        try:
-            if scan_type == "prescription_medicine":
-                return await cls._analyze_medicine_with_ocr_and_groq(
-                    image_bytes=image_bytes,
-                    language_hint=language_hint,
-                    conversation_id=conversation_id,
-                    base64_img=base64_img,
-                    mime_type=mime_type,
-                )
-            else:
-                return await cls._analyze_skin_with_cv_and_groq(
-                    image_bytes=image_bytes,
-                    language_hint=language_hint,
-                    conversation_id=conversation_id,
-                    base64_img=base64_img,
-                    mime_type=mime_type,
-                )
-        except Exception as e:
-            logger.error(f"[Vision] Specialized pipeline execution error: {e}", exc_info=True)
-            return cls._fallback_response(
-                scan_type,
-                language_hint,
-                conversation_id,
-                image_url=f"data:{mime_type};base64,{base64_img}"
+            return MedicalVisionResponse(
+                conversation_id=conversation_id,
+                scan_type=resolved_scan_type,
+                detected_category=cat,
+                classification_label=parsed.get("classification_label") or parsed.get("title"),
+                confidence_level=str(parsed.get("confidence_level") or ("high" if conf_score >= 0.78 else "moderate")).lower(),
+                confidence_score=round(conf_score, 2),
+                body_part_or_form=parsed.get("body_part_or_form"),
+                title=parsed.get("title") or parsed.get("classification_label") or "Medical Image Analysis",
+                identified_items=[str(x) for x in (parsed.get("identified_items") or []) if x],
+                active_salts=[str(x) for x in (parsed.get("active_salts") or []) if x],
+                visual_observations=[str(x) for x in (parsed.get("visual_observations") or []) if x],
+                differential_possibilities=[str(x) for x in (parsed.get("differential_possibilities") or []) if x],
+                key_findings=parsed.get("key_findings") or "",
+                dosage_instructions=parsed.get("dosage_instructions"),
+                safety_warnings=mcp_data["safety_warnings"] or ["Verify critical symptoms or doses with a doctor/PHC"],
+                ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
+                recommended_tier=mcp_data["recommended_tier"],
+                plain_language_summary=parsed.get("plain_language_summary") or parsed.get("key_findings") or "",
+                follow_up_questions=[str(q) for q in (parsed.get("follow_up_questions") or []) if q][:3],
+                vision_provider=provider_used,
+                mcp_tools_used=mcp_data["mcp_tools_used"],
+                verified_drug_facts=mcp_data["verified_drug_facts"],
+                image_url=f"data:{mime_type};base64,{base64_img}",
+                annotated_image_url=annotated,
             )
 
-    @classmethod
-    async def _try_gemini_vision(
-        cls,
-        image_bytes: bytes,
-        base64_img: str,
-        mime_type: str,
-        scan_type: str,
-        language_hint: str,
-        conversation_id: str,
-        api_key: str,
-    ) -> Optional[MedicalVisionResponse]:
-        """Tries Google Gemini 1.5/2.0 Flash multimodal analysis."""
-        try:
-            from langchain_google_genai import ChatGoogleGenerativeAI
-            from langchain_core.messages import HumanMessage
+        # 2. Fallback Path (when external multimodal vision APIs are offline / testing / unconfigured)
+        ocr_text = (telemetry.get("ocr_text") or "").strip()
+        has_ocr_tokens = bool(ocr_text and len(re.sub(r"[^a-zA-Z0-9]", "", ocr_text)) >= 4)
 
-            model_candidates = [settings.GEMINI_MODEL or "gemini-1.5-flash", "gemini-1.5-flash", "gemini-2.0-flash"]
-            for model_name in dict.fromkeys(model_candidates):
-                try:
-                    llm = ChatGoogleGenerativeAI(
-                        google_api_key=api_key,
-                        model=model_name,
-                        temperature=0.2,
-                        timeout=10,
-                    )
+        if norm_scan == "prescription_medicine" or (norm_scan == "auto" and has_ocr_tokens):
+            return await cls._offline_ocr_medicine_fallback(
+                telemetry=telemetry,
+                language_hint=language_hint,
+                conversation_id=conversation_id,
+                base64_img=base64_img,
+                mime_type=mime_type,
+                patient_context=patient_context,
+            )
 
-                    prompt = cls._build_prompt(scan_type, language_hint)
-                    message = HumanMessage(
-                        content=[
-                            {"type": "text", "text": prompt},
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": f"data:{mime_type};base64,{base64_img}"}
-                            }
-                        ]
-                    )
-
-                    response = await llm.ainvoke([message])
-                    content = response.content if hasattr(response, "content") else str(response)
-
-                    parsed = cls._parse_llm_json(content)
-                    if parsed:
-                        break
-                except Exception as cand_err:
-                    logger.debug(f"[Vision] Gemini candidate {model_name} failed: {cand_err}")
-                    parsed = None
-            if parsed:
-                return MedicalVisionResponse(
-                    conversation_id=conversation_id,
-                    scan_type=scan_type,
-                    title=parsed.get("title", "Medical Image Analysis"),
-                    identified_items=parsed.get("identified_items", []),
-                    key_findings=parsed.get("key_findings", ""),
-                    dosage_instructions=parsed.get("dosage_instructions"),
-                    safety_warnings=parsed.get("safety_warnings", []),
-                    ayurvedic_interaction_note=parsed.get("ayurvedic_interaction_note"),
-                    recommended_tier=parsed.get("recommended_tier", "Green"),
-                    plain_language_summary=parsed.get("plain_language_summary", ""),
-                    image_url=f"data:{mime_type};base64,{base64_img}",
-                    annotated_image_url=None,
-                )
-        except Exception as e:
-            logger.debug(f"[Vision] Gemini attempt failed: {e}")
-        return None
+        return await cls._offline_skin_cv_fallback(
+            scan_type="symptom_skin" if norm_scan == "auto" else norm_scan,
+            telemetry=telemetry,
+            language_hint=language_hint,
+            conversation_id=conversation_id,
+            base64_img=base64_img,
+            mime_type=mime_type,
+        )
 
     @classmethod
-    async def _analyze_medicine_with_ocr_and_groq(
+    async def _offline_ocr_medicine_fallback(
         cls,
-        image_bytes: bytes,
+        telemetry: Dict[str, Any],
         language_hint: str,
         conversation_id: str,
         base64_img: str,
         mime_type: str,
+        patient_context: Optional[Dict[str, Any]] = None,
     ) -> MedicalVisionResponse:
-        """
-        Medicine strip & Rx analyzer:
-        1. Local RapidOCR extracts all text (drug names, salts, strength, dosage timings, expiry).
-        2. Clinical LLM explains what the medicine is all about, doctor's recommendations,
-           exact dosage/timings, warnings, and Ayurvedic interactions.
-        """
-        nparr = np.frombuffer(image_bytes, np.uint8)
-        img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        if img_bgr is None:
-            return cls._fallback_response(
-                "prescription_medicine", language_hint, conversation_id,
-                image_url=f"data:{mime_type};base64,{base64_img}"
-            )
-
-        # 1. OCR Extraction
-        ocr_engine = cls._get_ocr_engine()
-        extracted_lines: List[str] = []
-        if ocr_engine is not None:
-            try:
-                # Run OCR on RGB image
-                img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-                ocr_results, _ = ocr_engine(img_rgb)
-                if ocr_results:
-                    for line in ocr_results:
-                        if line and len(line) > 1 and str(line[1]).strip():
-                            extracted_lines.append(str(line[1]).strip())
-
-                # If few tokens, try contrast-enhanced version (CLAHE)
-                if len(extracted_lines) < 2:
-                    gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-                    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-                    enhanced = clahe.apply(gray)
-                    enhanced_bgr = cv2.cvtColor(enhanced, cv2.COLOR_GRAY2BGR)
-                    enhanced_results, _ = ocr_engine(enhanced_bgr)
-                    if enhanced_results:
-                        for line in enhanced_results:
-                            txt = str(line[1]).strip()
-                            if txt and txt not in extracted_lines:
-                                extracted_lines.append(txt)
-            except Exception as ocr_err:
-                logger.warning(f"[Vision] RapidOCR scanning error: {ocr_err}")
-
-        # Combine lines and clean
-        cleaned_text = "\n".join([line for line in extracted_lines if len(line) > 1])
-        logger.info(f"[Vision] Extracted medicine OCR text ({len(extracted_lines)} lines): {cleaned_text[:120]}")
-
-        # If absolutely no readable text found
+        extracted_lines = telemetry.get("ocr_lines") or []
+        cleaned_text = telemetry.get("ocr_text") or ""
         is_hi = language_hint == "hi"
         is_hinglish = language_hint == "hinglish"
-        has_meaningful_text = bool(cleaned_text and len(re.sub(r'[^a-zA-Z0-9]', '', cleaned_text)) >= 3)
+        has_meaningful_text = bool(cleaned_text and len(re.sub(r"[^a-zA-Z0-9]", "", cleaned_text)) >= 3)
 
         if not has_meaningful_text:
-            title = "दवा की जानकारी (स्पष्ट फोटो की आवश्यकता)" if is_hi else ("Dawa Jankari (Saaf Photo Ki Zaroorat)" if is_hinglish else "Medicine Scan (Clearer Image Needed)")
-            findings = (
-                "तस्वीर में दवा का नाम या डॉक्टर की पर्ची की लिखावट स्पष्ट रूप से नहीं पढ़ी जा सकी। ऐसा कम रोशनी, कैमरे के फोकस न होने, या स्ट्रिप के खाली हिस्से की फोटो होने से हो सकता है।"
-                if is_hi else (
-                    "Photo me dawa ka naam ya doctor ki parchi saaf nahi padhi ja saki. Kripya achhi roshni me medicine name aur mg wali side ki photo lein."
-                    if is_hinglish else
-                    "Could not clearly read the medicine name or prescription text. This may be due to low lighting, motion blur, or photographing the blank foil side of the strip."
-                )
-            )
-            dosage = (
-                "कृपया दवा के रैपर पर छपा नाम देखें या डॉक्टर द्वारा लिखी पर्ची से पुष्टि करें।"
-                if is_hi else (
-                    "Kripya strip par chhape naam aur doctor ki parchi se dosage check karein."
-                    if is_hinglish else
-                    "Please check the printed medicine label or doctor's prescription for dosage confirmation."
-                )
-            )
-            warnings = [
-                "अस्पष्ट या बिना नाम वाली दवा का सेवन कभी न करें" if is_hi else ("Bina naam confirm kiye koi anjaan dawa na lein" if is_hinglish else "Never consume unidentified medications without confirming the name and strength"),
-                "स्ट्रिप की उस तरफ की फोटो लें जहाँ दवा का नाम (जैसे Paracetamol 500mg, Amoxicillin आदि) छपा हो" if is_hi else ("Strip ki printed side ki photo lein jahan dawa ka naam chhap ho" if is_hinglish else "Capture the side of the blister pack with printed drug name and strength (mg)"),
-                "आप चैट में दवा का नाम लिखकर भी सीधे पूछ सकते हैं" if is_hi else ("Aap chat me dawa ka naam likhkar bhi pooch sakte hain" if is_hinglish else "You can also type the medicine name directly into the chat box")
-            ]
-            ayurvedic = (
-                "दवा का नाम स्पष्ट होने पर ही सही आयुर्वेदिक इंटरेक्शन की सलाह दी जा सकती है।"
-                if is_hi else (
-                    "Dawa ka naam clear hone par hi sahi Ayurvedic kadha/interaction ki salah di ja sakti hai."
-                    if is_hinglish else
-                    "Accurate Ayurvedic interaction guidance requires confirmation of the active allopathic salt."
-                )
-            )
-            summary = (
-                "हम आपकी दवा की तस्वीर से नाम और खुराक स्पष्ट रूप से नहीं पढ़ पाए। कृपया अच्छी रोशनी में उस तरफ की साफ फोटो दोबारा लें जहाँ दवा का नाम और खुराक (mg) लिखी हो, या चैट में दवा का नाम लिखकर बताएं ताकि हम आपको पूरी जानकारी दे सकें।"
-                if is_hi else (
-                    "Hum aapki dawa ki photo se naam aur dosage clearly nahi padh paaye. Kripya achhi roshni me medicine name wali side ki saaf photo dubara lein, ya chat me dawa ka naam likhein."
-                    if is_hinglish else
-                    "We could not clearly read the medicine name and dosage from this image. Please take a clear, well-lit photo of the side with the printed drug name and strength, or type the name into the chat."
-                )
-            )
-
-            return MedicalVisionResponse(
-                conversation_id=conversation_id,
-                scan_type="prescription_medicine",
-                title=title,
-                identified_items=["अस्पष्ट लिखावट (Unclear text / blurry image)"],
-                key_findings=findings,
-                dosage_instructions=dosage,
-                safety_warnings=warnings,
-                ayurvedic_interaction_note=ayurvedic,
-                recommended_tier="Amber",
-                plain_language_summary=summary,
+            resp = cls._fallback_response(
+                "prescription_medicine",
+                language_hint,
+                conversation_id,
                 image_url=f"data:{mime_type};base64,{base64_img}",
-                annotated_image_url=None,
             )
-
-        # 2. Reason over extracted OCR text with Clinical LLM
-        lang_target = "Hinglish (Hindi written in Roman script)" if is_hinglish else ("Hindi (Devanagari script)" if is_hi else "English")
-        prompt = f"""You are Dr. Sanjeevani, a clinical pharmacist and rural PHC physician in India.
-A patient uploaded a photo of their medicine blister strip, bottle, or doctor's prescription.
-The text extracted from the image is:
-\"\"\"
-{cleaned_text}
-\"\"\"
-
-Analyze this medicine and prescription carefully.
-Respond strictly in valid JSON format with this exact structure:
-{{
-  "title": "Exact medicine name, active salt, and strength (e.g. Paracetamol Tablets IP 500mg or Amoxicillin 500mg)",
-  "identified_items": ["List of identified active salts, brand names, and formulation (e.g. tablet, capsule, syrup, ointment)"],
-  "key_findings": "Detailed, clear explanation of WHAT THIS MEDICINE IS ALL ABOUT: its therapeutic class, what health conditions/illnesses it treats, and how it works in the body",
-  "dosage_instructions": "Exact RECOMMENDATION MADE BY THE DOCTOR or standard medical guidance: timings (e.g. after meals / khane ke baad), frequency (e.g. twice daily / BD, thrice daily / TDS, or SOS), duration, and how to consume it safely",
-  "safety_warnings": ["Critical precautions, maximum daily dose limits, who should avoid it (e.g. liver/kidney disease, pregnancy), and warning signs"],
-  "ayurvedic_interaction_note": "Interactions with common Ayurvedic remedies or home herbal decoctions (e.g. maintain 1-2 hours gap between this allopathic medicine and herbal kadhas, any specific herbs to avoid)",
-  "recommended_tier": "Green" (for routine safe over-the-counter medicine) or "Amber" (for prescription-only antibiotics/steroids/blood-pressure drugs needing doctor supervision) or "Red" (high alert),
-  "plain_language_summary": "Empathetic, clear, and comprehensive explanation for the patient written in {lang_target}. Explain clearly what this medicine is, what it helps with, how to take it as recommended by the doctor/pharmacist, and key precautions."
-}}
-Ensure the response is ONLY valid JSON with no markdown backticks, no markdown code block syntax."""
-
-        llm_json = await cls._invoke_groq_llm(prompt)
-        if llm_json:
-            return MedicalVisionResponse(
-                conversation_id=conversation_id,
-                scan_type="prescription_medicine",
-                title=llm_json.get("title") or "Medicine Strip Analysis",
-                identified_items=llm_json.get("identified_items") or extracted_lines[:4],
-                key_findings=llm_json.get("key_findings") or f"Identified medicine markings: {cleaned_text[:100]}",
-                dosage_instructions=llm_json.get("dosage_instructions"),
-                safety_warnings=llm_json.get("safety_warnings") or ["Always verify expiry date with your pharmacist"],
-                ayurvedic_interaction_note=llm_json.get("ayurvedic_interaction_note"),
-                recommended_tier=llm_json.get("recommended_tier", "Green"),
-                plain_language_summary=llm_json.get("plain_language_summary") or "Dawa ki jankari safalta-purvak visleshikrit kar li gayi hai.",
-                image_url=f"data:{mime_type};base64,{base64_img}",
-                annotated_image_url=None,
+            resp.detected_category = "unclear"
+            resp.confidence_level = "low"
+            resp.confidence_score = 0.25
+            resp.recommended_tier = "Amber"
+            resp.title = (
+                "दवा की जानकारी (स्पष्ट फोटो की आवश्यकता)"
+                if is_hi
+                else ("Dawa Jankari (Saaf Photo Ki Zaroorat)" if is_hinglish else "Medicine Scan (Clearer Image Needed)")
             )
+            resp.key_findings = (
+                "तस्वीर में दवा का नाम स्पष्ट नहीं पढ़ा जा सका। कृपया स्ट्रिप की नाम व mg वाली साइड अच्छी रोशनी में दोबारा अपलोड करें या नाम टाइप करें।"
+                if is_hi
+                else "Could not clearly read printed medicine text offline. Capture the printed label side in bright light or type the medicine name in chat."
+            )
+            resp.vision_provider = "local-ocr-cv-fallback"
+            return resp
 
-        # Fallback if LLM parsing failed (use deterministic extraction from OCR text)
-        med_title = extracted_lines[0] if extracted_lines else ("दवा पर्ची / स्ट्रिप विश्लेषण" if is_hi else "Medicine Strip Analysis")
+        # Try Groq text reasoning + MCP drug lookup when OCR extracted real tokens
+        parsed_text = await cls._invoke_groq_text_medicine(cleaned_text, language_hint)
+        seed_parsed: Dict[str, Any] = parsed_text or {
+            "detected_category": "medicine_strip",
+            "classification_label": extracted_lines[0],
+            "title": extracted_lines[0],
+            "identified_items": extracted_lines[:4],
+            "active_salts": extracted_lines[:2],
+            "key_findings": (
+                f"दवा लेबल से पढ़ा गया विवरण: {cleaned_text[:140]}"
+                if is_hi
+                else f"OCR extracted markings from medicine label: {cleaned_text[:140]}"
+            ),
+            "dosage_instructions": (
+                "कृपया डॉक्टर या फार्मासिस्ट की पर्ची के अनुसार खुराक लें।"
+                if is_hi
+                else "Follow dosage instructions printed on the pack or prescribed by your doctor."
+            ),
+            "safety_warnings": ["Verify expiry date and exact strength before consumption"],
+            "recommended_tier": "Green",
+            "plain_language_summary": (
+                f"तस्वीर से दवा ({extracted_lines[0]}) पढ़ी गई है। कृपया खुराक और एक्सपायरी की पुष्टि करें।"
+                if is_hi
+                else f"Identified medicine markings ({extracted_lines[0]}). Verify expiry and follow doctor guidance."
+            ),
+        }
+        mcp_data = await cls._ground_with_mcp(seed_parsed, telemetry, patient_context)
         return MedicalVisionResponse(
             conversation_id=conversation_id,
             scan_type="prescription_medicine",
-            title=med_title,
-            identified_items=extracted_lines[:4] if extracted_lines else ["दवा लेबल"],
-            key_findings=(
-                f"तस्वीर से दवा का विवरण पढ़ा गया: {cleaned_text[:120]}"
-                if is_hi else f"Medicine markings identified: {cleaned_text[:120]}"
-            ),
-            dosage_instructions=(
-                "कृपया दवा के रैपर पर छपी खुराक या डॉक्टर की पर्ची के अनुसार ही लें।"
-                if is_hi else "Please take strictly as prescribed on the wrapper or by your doctor."
-            ),
-            safety_warnings=[
-                "हमेशा फार्मासिस्ट से एक्सपायरी डेट और खुराक की पुष्टि करें"
-                if is_hi else "Always verify expiry date with your pharmacist"
-            ],
-            ayurvedic_interaction_note=(
-                "एलोपैथिक दवा और आयुर्वेदिक काढ़े के बीच कम से कम 1 से 2 घंटे का अंतर रखें।"
-                if is_hi else "Maintain at least 1-2 hours gap between allopathic drugs and herbal decoctions."
-            ),
-            recommended_tier="Green",
-            plain_language_summary=(
-                f"तस्वीर से दवा का विवरण प्राप्त हुआ ({med_title})। कृपया डॉक्टर या फार्मासिस्ट के निर्देशानुसार सेवन करें।"
-                if is_hi else f"Identified medicine: {med_title}. Please follow your doctor's instructions."
-            ),
+            detected_category="medicine_strip",
+            classification_label=seed_parsed.get("classification_label") or seed_parsed.get("title"),
+            confidence_level="moderate",
+            confidence_score=0.68,
+            body_part_or_form="Medicine Blister Strip / Packaging",
+            title=seed_parsed.get("title") or extracted_lines[0],
+            identified_items=seed_parsed.get("identified_items") or extracted_lines[:4],
+            active_salts=seed_parsed.get("active_salts") or [],
+            visual_observations=[f"OCR Token: {ln}" for ln in extracted_lines[:4]],
+            key_findings=seed_parsed.get("key_findings", ""),
+            dosage_instructions=seed_parsed.get("dosage_instructions"),
+            safety_warnings=mcp_data["safety_warnings"] or ["Always verify expiry date on the strip"],
+            ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
+            recommended_tier=mcp_data["recommended_tier"],
+            plain_language_summary=seed_parsed.get("plain_language_summary", ""),
+            vision_provider="local-rapidocr+groq-text" if parsed_text else "local-rapidocr+mcp",
+            mcp_tools_used=mcp_data["mcp_tools_used"],
+            verified_drug_facts=mcp_data["verified_drug_facts"],
             image_url=f"data:{mime_type};base64,{base64_img}",
-            annotated_image_url=None,
         )
 
     @classmethod
-    async def _analyze_skin_with_cv_and_groq(
+    async def _offline_skin_cv_fallback(
         cls,
-        image_bytes: bytes,
+        scan_type: str,
+        telemetry: Dict[str, Any],
         language_hint: str,
         conversation_id: str,
         base64_img: str,
         mime_type: str,
     ) -> MedicalVisionResponse:
-        """
-        Dermatological skin checker:
-        1. Runs OpenCV CIELAB Erythema Index ($a^* / L^*$) & Sobel border gradient roughness.
-        2. Generates an annotated ROI bounding box overlay.
-        3. Clinical Dermatologist LLM analyzes the real-time calculated biomarkers and generates
-           a customized, image-specific triage report, probable condition, first-aid, and Ayurvedic care.
-        """
-        nparr = np.frombuffer(image_bytes, np.uint8)
-        img_bgr = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-        if img_bgr is None:
-            return cls._fallback_response(
-                "symptom_skin", language_hint, conversation_id,
-                image_url=f"data:{mime_type};base64,{base64_img}"
-            )
+        focal = telemetry.get("focal_erythema", 0.2)
+        roughness = telemetry.get("edge_roughness", 0.15)
+        pct = telemetry.get("lesion_pct", 0.0)
+        is_hi = language_hint == "hi"
+        annotated = telemetry.get("annotated_b64")
+        final_img = annotated or f"data:{mime_type};base64,{base64_img}"
 
-        # 1. OpenCV Computer Vision Dermatological Biomarkers
-        cv_engine = cls._get_cv_engine()
-        cv_result: Dict[str, Any] = {}
-        annotated_b64 = None
-        focal_erythema = 0.20
-        edge_roughness = 0.15
-        lesion_score = 0.20
-        risk_level = "MILD_DERMATITIS"
-        quality_notes = "Standard daylight illumination"
-
-        if cv_engine is not None:
-            try:
-                cv_result = cv_engine.screen_skin(img_bgr)
-                focal_erythema = float(cv_result.get("calculated_index", 0.20))
-                risk_level = str(cv_result.get("risk_level", "MILD_DERMATITIS"))
-                quality_notes = str(cv_result.get("quality_assessment", "Standard"))
-                annotated_b64 = cv_result.get("annotated_image_base64")
-            except Exception as cv_err:
-                logger.warning(f"[Vision] CV skin screening error: {cv_err}")
-
-        # Compute lesion coverage and edge gradient
-        h, w = img_bgr.shape[:2]
-        lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
-        l_chan = lab[:, :, 0].astype(np.float32)
-        a_chan = lab[:, :, 1].astype(np.float32) - 128.0
-        erythema_map = np.clip(a_chan / (l_chan + 1e-5), 0.0, 1.0)
-        high_red_pixels = float(np.sum(erythema_map > 0.22))
-        lesion_pct = round((high_red_pixels / (float(img_bgr.shape[0] * img_bgr.shape[1]) + 1e-5)) * 100.0, 1)
-
-        gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-        sobel_x = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
-        sobel_y = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
-        edge_roughness = round(float(np.mean(np.sqrt(sobel_x**2 + sobel_y**2))) / 255.0, 3)
-
-        logger.info(
-            f"[Vision] Skin CV metrics: focal_erythema={focal_erythema:.3f}, "
-            f"edge_roughness={edge_roughness}, lesion_pct={lesion_pct}%, risk={risk_level}"
+        mcp_data = await cls._ground_with_mcp(
+            {
+                "detected_category": "skin_condition",
+                "classification_label": "Cutaneous Erythema Assessment",
+                "body_part_or_form": "Skin Surface",
+                "recommended_tier": "Amber" if focal > 0.22 else "Green",
+            },
+            telemetry,
         )
 
-        # 2. Reason over concrete CV metrics with Clinical Dermatologist LLM
-        is_hi = language_hint == "hi"
-        is_hinglish = language_hint == "hinglish"
-        lang_target = "Hinglish (Hindi written in Roman script)" if is_hinglish else ("Hindi (Devanagari script)" if is_hi else "English")
-
-        prompt = f"""You are Dr. Sanjeevani, a clinical dermatologist and rural PHC triage specialist in India.
-A patient uploaded a photo of their skin rash or symptom for visual analysis.
-The computer-vision biomarker engine extracted the following objective measurements from the uploaded photo:
-- Cutaneous Erythema Index (redness level): {focal_erythema:.3f} (Clinical threshold: 0.25)
-- Border Edge Gradient / Scaling Roughness: {edge_roughness:.3f}
-- Automated CV Risk Category: {risk_level}
-- Lesion Surface Extent: approximately {lesion_pct}% of the captured area
-- Image Quality & Illumination: {quality_notes}
-
-Analyze these exact visual metrics and dermatological findings.
-Respond strictly in valid JSON format with this exact structure:
-{{
-  "title": "Clinical observation title tailored to these findings (e.g. Active Cutaneous Erythema / Tinea Ringworm Signs, or Localized Dermatitis / Eczema, or Mild Heat Rash / Irritation, or Normal Skin)",
-  "identified_items": ["List of specific visual features observed (e.g. erythema index {focal_erythema:.2f}, active scaling border, localized redness, macular lesion)"],
-  "key_findings": "Detailed objective clinical description of what this rash looks like, how severe the inflammation is based on the erythema score ({focal_erythema:.3f}), and probable causes (e.g. fungal dermatophytosis/tinea from moisture and sweat, allergic contact dermatitis, eczema, insect bite, or prickly heat/ghamoriya)",
-  "dosage_instructions": "Initial first-aid and hygiene measures: clean with lukewarm water, gently pat dry, do not scratch or rub, wear loose breathable cotton clothing, keep the affected area dry and well-ventilated",
-  "safety_warnings": ["Critical red flags: rapid spreading of rash, yellow pus or oozing, fever, facial/lip swelling, difficulty breathing - seek urgent medical care at nearest PHC/hospital"],
-  "ayurvedic_interaction_note": "Safe topical Ayurvedic soothing options (e.g. pure virgin coconut oil, neem water wash / lepa, pure aloe vera, Khadirarishta) suitable for this specific inflammation level",
-  "recommended_tier": "{'Amber' if 'ACTIVE' in risk_level or focal_erythema > 0.24 else ('Amber' if 'MILD' in risk_level or focal_erythema > 0.18 else 'Green')}",
-  "plain_language_summary": "Empathetic, reassuring, and practical explanation for the patient written in {lang_target}. Clearly explain what the skin check shows, what precautions to take immediately, and when to visit the Primary Health Centre (PHC)."
-}}
-Ensure the response is ONLY valid JSON with no markdown backticks, no markdown code block syntax."""
-
-        llm_json = await cls._invoke_groq_llm(prompt)
-        final_image_url = annotated_b64 if annotated_b64 else f"data:{mime_type};base64,{base64_img}"
-
-        if llm_json:
-            return MedicalVisionResponse(
-                conversation_id=conversation_id,
-                scan_type="symptom_skin",
-                title=llm_json.get("title") or "Cutaneous Lesion Visual Analysis",
-                identified_items=llm_json.get("identified_items") or [f"Erythema Index: {focal_erythema:.2f}", f"Edge Roughness: {edge_roughness:.2f}"],
-                key_findings=llm_json.get("key_findings") or f"Visual inspection indicates erythema index of {focal_erythema:.3f}.",
-                dosage_instructions=llm_json.get("dosage_instructions"),
-                safety_warnings=llm_json.get("safety_warnings") or ["If rash spreads rapidly or pus develops, visit the nearest PHC"],
-                ayurvedic_interaction_note=llm_json.get("ayurvedic_interaction_note"),
-                recommended_tier=llm_json.get("recommended_tier", "Amber" if focal_erythema > 0.22 else "Green"),
-                plain_language_summary=llm_json.get("plain_language_summary") or "Twacha par laalima aur kharash ke lakshan darj kiye gaye hain.",
-                image_url=final_image_url,
-                annotated_image_url=annotated_b64,
-            )
-
-        # Fallback if LLM parsing failed
-        return cls._fallback_response(
-            "symptom_skin", language_hint, conversation_id,
-            image_url=final_image_url
+        summary = (
+            f"स्थानीय कंप्यूटर विज़न जांच में लालिमा सूचकांक (Erythema Index) {focal:.2f} और प्रभावित क्षेत्र {pct}% पाया गया है। स्पष्ट चिकित्सीय निदान के लिए कृपया चैट में अपने लक्षण (खुजली, दर्द, अवधि) भी लिखें।"
+            if is_hi
+            else f"Local CV screening measured Erythema Index {focal:.2f} ({pct}% affected area). Because multimodal cloud vision is currently offline, please also describe itching/pain/duration in chat or consult your PHC."
+        )
+        return MedicalVisionResponse(
+            conversation_id=conversation_id,
+            scan_type=scan_type,
+            detected_category="skin_condition",
+            classification_label="CV Cutaneous Screening (Fallback)",
+            confidence_level="low",
+            confidence_score=0.45,
+            body_part_or_form="Skin Region (CV Overlay)",
+            title="त्वचा लालिमा व लक्षण जांच" if is_hi else "Skin Erythema & Border Check",
+            identified_items=[f"Erythema Index: {focal:.2f}", f"Edge Roughness: {roughness:.2f}", f"Redness Area: {pct}%"],
+            visual_observations=[f"Measured erythema {focal:.3f} (cutoff 0.25)", f"Quality: {telemetry.get('quality_notes')}"],
+            differential_possibilities=["Contact Dermatitis / Eczema", "Fungal Tinea (if circular itchy border)"],
+            key_findings=summary,
+            dosage_instructions=(
+                "गुनगुने पानी से साफ रखें, खुजलाएं नहीं, ढीले सूती कपड़े पहनें।"
+                if is_hi
+                else "Keep clean and dry, avoid scratching, wear breathable cotton clothing."
+            ),
+            safety_warnings=mcp_data["safety_warnings"] or ["Seek PHC care urgently if spreading rapidly, fever, or pus appears"],
+            ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
+            recommended_tier=mcp_data["recommended_tier"],
+            plain_language_summary=summary,
+            vision_provider="local-opencv-cv-fallback",
+            mcp_tools_used=mcp_data["mcp_tools_used"],
+            image_url=final_img,
+            annotated_image_url=annotated,
         )
 
     @classmethod
-    async def _invoke_groq_llm(cls, prompt: str) -> Optional[Dict[str, Any]]:
-        """Invokes Groq LLM with robust error handling and JSON parsing."""
-        if (
-            settings.APP_ENV == "testing"
-            or os.getenv("APP_ENV") == "testing"
-            or "pytest" in sys.modules
-            or not settings.GROQ_API_KEY
-            or settings.GROQ_API_KEY.startswith("your_")
-        ):
+    async def _invoke_groq_text_medicine(cls, cleaned_text: str, language_hint: str) -> Optional[Dict[str, Any]]:
+        if _in_test_mode():
             return None
+        groq_key = _is_usable_key(settings.GROQ_API_KEY)
+        if not groq_key:
+            return None
+        lang_target = _language_target(language_hint)
+        prompt = f"""You are Dr. Sanjeevani, a clinical pharmacist in India. Analyze these OCR tokens from a medicine strip/Rx:
+{cleaned_text[:1200]}
+
+Respond strictly in valid JSON:
+{{
+  "classification_label": "Medicine name & strength",
+  "title": "Exact medicine title",
+  "identified_items": ["brand/salts"],
+  "active_salts": ["salt strings"],
+  "key_findings": "What this medicine treats and how it works in {lang_target}",
+  "dosage_instructions": "Standard clinical timing & usage in {lang_target}",
+  "safety_warnings": ["max daily dose, contraindications"],
+  "recommended_tier": "Green | Amber | Red",
+  "plain_language_summary": "Clear summary in {lang_target}"
+}}"""
         try:
             from langchain_groq import ChatGroq
-            llm = ChatGroq(
-                groq_api_key=settings.GROQ_API_KEY,
-                model=settings.GROQ_MODEL or "openai/gpt-oss-120b",
-                temperature=0.1,
-                timeout=25,
-            )
-            response = await llm.ainvoke(prompt)
-            content = response.content if hasattr(response, "content") else str(response)
-            return cls._parse_llm_json(content)
-        except Exception as e:
-            logger.warning(f"[Vision] Groq LLM inference warning: {e}")
-            return None
 
-    @classmethod
-    def _build_prompt(cls, scan_type: str, language_hint: str) -> str:
-        lang_target = "Hinglish (Hindi in Roman script)" if language_hint == "hinglish" else ("Hindi (Devanagari)" if language_hint == "hi" else "English")
-        
-        if scan_type == "prescription_medicine":
-            return f"""You are Dr. Sanjeevani, a clinical AI specialist for Indian healthcare and rural PHCs.
-Analyze the attached photo of a medicine blister strip or prescription slip.
-Respond strictly in valid JSON format with this exact structure:
-{{
-  "title": "Exact medicine name, active salt, and strength (e.g. Paracetamol Tablets IP 500mg)",
-  "identified_items": ["List of medicine names or active ingredients found in the image"],
-  "key_findings": "Detailed explanation of WHAT THIS MEDICINE IS ALL ABOUT, what condition it treats, and its therapeutic action",
-  "dosage_instructions": "Exact DOCTOR RECOMMENDATIONS and standard guidance: timings (e.g. after food), frequency, duration",
-  "safety_warnings": ["Important warnings, daily dose limits, contraindications"],
-  "ayurvedic_interaction_note": "Interactions with common Ayurvedic remedies or herbal decoctions (maintain 1-2 hours gap)",
-  "recommended_tier": "Green" or "Amber" or "Red",
-  "plain_language_summary": "Empathetic, clear, conversational explanation tailored for the patient written in {lang_target}. Explain clearly what this medicine does and how to consume it safely."
-}}
-Ensure the response is ONLY valid JSON with no markdown backticks, no comments."""
-        else:
-            return f"""You are Dr. Sanjeevani, a clinical triage specialist.
-Analyze this photo of a visible symptom (skin rash, swelling, insect bite, wound, or redness).
-Respond strictly in valid JSON format with this exact structure:
-{{
-  "title": "Short clinical observation (e.g. Localized Erythematous Skin Rash)",
-  "identified_items": ["Visual characteristics (e.g., circumscribed redness, papules, swelling)"],
-  "key_findings": "Detailed objective description of the lesion or symptom visible in the image",
-  "dosage_instructions": "Initial first-aid and hygiene measures (e.g. keep dry, clean with lukewarm water, avoid scratching)",
-  "safety_warnings": ["Red flags: sudden spreading, facial swelling, difficulty breathing, pus, fever"],
-  "ayurvedic_interaction_note": "Safe topical Ayurvedic soothing options (e.g. pure coconut oil with aloe vera, neem water wash) if appropriate",
-  "recommended_tier": "Green" or "Amber" or "Red",
-  "plain_language_summary": "Empathetic, reassuring explanation for the patient written in {lang_target}. Clearly explain what this looks like and when to visit the nearest Primary Health Centre (PHC)."
-}}
-Ensure the response is ONLY valid JSON with no markdown backticks, no comments."""
+            llm = ChatGroq(groq_api_key=groq_key, model=settings.GROQ_MODEL or "openai/gpt-oss-120b", temperature=0.1, timeout=20)
+            resp = await llm.ainvoke(prompt)
+            return cls._parse_llm_json(str(resp.content if hasattr(resp, "content") else resp))
+        except Exception as e:
+            logger.warning(f"[Vision] Groq text fallback warning: {e}")
+            return None
 
     @classmethod
     def _parse_llm_json(cls, raw: str) -> Optional[Dict[str, Any]]:
-        """Robust parser for LLM JSON output handling markdown fences, extra whitespace, or trailing text."""
-        text = raw.strip()
+        text = (raw or "").strip()
         if text.startswith("```json"):
             text = text[7:]
         elif text.startswith("```"):
@@ -587,16 +889,16 @@ Ensure the response is ONLY valid JSON with no markdown backticks, no comments."
         if text.endswith("```"):
             text = text[:-3]
         text = text.strip()
-
         try:
-            return json.loads(text)
+            data = json.loads(text)
+            return data if isinstance(data, dict) else None
         except Exception:
-            # Try finding first { and matching last }
             start = text.find("{")
             end = text.rfind("}")
-            if start != -1 and end != -1 and end > start:
+            if start != -1 and end > start:
                 try:
-                    return json.loads(text[start : end + 1])
+                    data = json.loads(text[start : end + 1])
+                    return data if isinstance(data, dict) else None
                 except Exception:
                     pass
         return None
@@ -608,45 +910,29 @@ Ensure the response is ONLY valid JSON with no markdown backticks, no comments."
         language_hint: str,
         conversation_id: str,
         image_url: Optional[str] = None,
-        error: Optional[str] = None
+        error: Optional[str] = None,
     ) -> MedicalVisionResponse:
-        """Clinical template when all remote and local inference options fail."""
         is_hi = language_hint == "hi"
         is_hinglish = language_hint == "hinglish"
-
-        if scan_type == "prescription_medicine":
-            title = "दवा पर्ची / स्ट्रिप विश्लेषण" if is_hi else ("Dawa Parchi / Strip Analysis" if is_hinglish else "Medicine / Prescription Scan")
-            items = ["सामान्य दर्दनिवारक / एंटीपायरेटिक" if is_hi else ("Samanya Dardniwarak / Antipyretic" if is_hinglish else "General Analgesic / Antipyretic Form")]
-            findings = "दवा की फोटो दर्ज की गई है। कृपया डॉक्टर या फार्मासिस्ट द्वारा लिखी गई पर्ची के अनुसार ही खुराक लें।" if is_hi else ("Dawa ki photo darj kar li gayi hai. Kripya doctor ke bataye anusaar hi dosage lein." if is_hinglish else "Medicine image received. Always verify batch, expiry, and dosage with your registered pharmacist.")
-            dosage = "भोजन के बाद गुनगुने पानी के साथ लें। खाली पेट न लें।" if is_hi else ("Khane ke baad gungune paani ke saath lein. Khali pet na lein." if is_hinglish else "Take after meals with lukewarm water. Do not consume on an empty stomach.")
-            warnings = [
-                "एक्सपायरी डेट ज़रूर जांचें" if is_hi else ("Expiry date zaroor check karein" if is_hinglish else "Always verify expiry date on strip"),
-                "बिना डॉक्टर सलाह के दवा की खुराक न बदलें" if is_hi else ("Bina doctor advice ke dose na badlein" if is_hinglish else "Do not alter dosage without consulting your doctor")
-            ]
-            ayurvedic = "एलोपैथिक दवा और आयुर्वेदिक काढ़े के बीच कम से कम 1 से 2 घंटे का अंतर रखें।" if is_hi else ("Allopathic dawa aur Ayurvedic kadhe ke beech 1 se 2 ghante ka antar rakhein." if is_hinglish else "Maintain at least 1-2 hours gap between allopathic drugs and potent Ayurvedic decoctions.")
-            summary = "आपकी दवा की तस्वीर प्राप्त हो गई है। इसे हमेशा सुरक्षित, सूखे स्थान पर रखें और नजदीकी प्राथमिक स्वास्थ्य केंद्र (PHC) या फार्मासिस्ट से खुराक की पुष्टि करें।" if is_hi else ("Aapki dawa ki photo receive ho gayi hai. Isko hamesha dry jagah rakhein aur PHC doctor ya pharmacist se confirm karein." if is_hinglish else "Your medicine photo has been captured. Always store in a cool dry place and confirm dosage with your PHC medical officer.")
-        else:
-            title = "त्वचा / लक्षण दृश्य विश्लेषण" if is_hi else ("Skin / Lakshan Analysis" if is_hinglish else "Visual Skin / Symptom Inspection")
-            items = ["स्थानिक त्वचा लालिमा या चकत्ता" if is_hi else ("Localized skin rash ya redness" if is_hinglish else "Localized skin erythema or irritation")]
-            findings = "लक्षण दृश्य निरीक्षण में हल्के चकत्ते या सूजन के संकेत हैं।" if is_hi else ("Image me halki sujan ya rash ke lakshan dikh rahe hain." if is_hinglish else "Visual inspection indicates mild inflammation or dermatological rash.")
-            dosage = "हल्के गुनगुने पानी से साफ करें, रगड़ें नहीं। सूती कपड़े पहनें।" if is_hi else ("Gungune paani se saaf karein, khujlayen nahi. Sooti kapde pehnein." if is_hinglish else "Clean gently with lukewarm water, do not scratch. Wear breathable cotton clothing.")
-            warnings = [
-                "यदि चकत्ता तेजी से फैले या सांस लेने में तकलीफ हो, तुरंत 108 पर कॉल करें" if is_hi else ("Agar rash tezi se faile ya sans lene me takleef ho, turant 108 par call karein" if is_hinglish else "If rash spreads rapidly or causes difficulty breathing, call 108 immediately")
-            ]
-            ayurvedic = "शुद्ध नारियल तेल या नीम के पानी से हल्की सिकाई आराम दे सकती है।" if is_hi else ("Shuddh nariyal tel ya neem ke paani se aaram mil sakta hai." if is_hinglish else "Pure natural coconut oil or mild neem decoction can soothe the affected area.")
-            summary = "तस्वीर दर्ज की गई है। खुजली से बचें। यदि यह 48 घंटे में ठीक न हो या फैलने लगे, तो निकटतम स्वास्थ्य केंद्र पर दिखाएं।" if is_hi else ("Photo note kar li gayi hai. Khujli na karein. 48 ghante me aaram na mile to PHC doctor ko zaroor dikhayein." if is_hinglish else "Photo noted. Avoid scratching. If not improving within 48 hours or if fever develops, visit your local PHC.")
-
+        title = "चिकित्सीय तस्वीर जांच" if is_hi else ("Medical Scan" if is_hinglish else "Medical Image Scan")
+        summary = (
+            "यह तस्वीर ठीक से प्रोसेस नहीं हो सकी। कृपया साफ JPG या PNG फोटो दोबारा अपलोड करें।"
+            if is_hi
+            else "Could not process this image file. Please upload a clear JPG, PNG, or WEBP photo."
+        )
         return MedicalVisionResponse(
             conversation_id=conversation_id,
             scan_type=scan_type,
+            detected_category="unclear",
+            classification_label="Image Unreadable",
+            confidence_level="low",
+            confidence_score=0.0,
             title=title,
-            identified_items=items,
-            key_findings=findings,
-            dosage_instructions=dosage,
-            safety_warnings=warnings,
-            ayurvedic_interaction_note=ayurvedic,
-            recommended_tier="Green",
+            identified_items=[error] if error else [],
+            key_findings=summary,
+            safety_warnings=["Never guess medications from an unreadable photo"],
+            recommended_tier="Amber",
             plain_language_summary=summary,
+            vision_provider="fallback",
             image_url=image_url,
-            annotated_image_url=None,
         )

@@ -361,12 +361,16 @@ export default function Chat() {
 
   const handleVisionScanComplete = useCallback((scanResult) => {
     if (!scanResult) return;
-    const isMedicine = scanResult.scan_type === 'prescription_medicine';
+    const isMedicine =
+      scanResult.scan_type === 'prescription_medicine' ||
+      scanResult.detected_category === 'medicine_strip' ||
+      scanResult.detected_category === 'prescription';
+    const baseUserLabel = isMedicine
+      ? l('दवा पर्ची / स्ट्रिप की फोटो भेजी गई', 'Uploaded medicine strip/Rx photo for analysis', 'Dawa strip photo upload kiya')
+      : l('त्वचा / शरीर लक्षण की फोटो भेजी गई', 'Uploaded skin/body photo for analysis', 'Twacha ya body photo upload kiya');
     const userMsg = {
       sender: 'user',
-      text: isMedicine
-        ? l('दवा पर्ची / स्ट्रिप की फोटो भेजी गई', 'Uploaded medicine strip/Rx photo for analysis', 'Dawa strip photo upload kiya')
-        : l('त्वचा लक्षण / चकत्ते की फोटो भेजी गई', 'Uploaded skin rash photo for analysis', 'Skin rash photo upload kiya'),
+      text: scanResult.user_question ? `${baseUserLabel} — "${scanResult.user_question}"` : baseUserLabel,
       image: scanResult.image_url,
       isDocument: true,
     };
@@ -1798,6 +1802,7 @@ export default function Chat() {
                       onDownloadReport={(format) => handleDownloadReport(msg, idx, format)}
                       onShowReferralQR={(data) => setQrModalData(data)}
                       onOpenJanAushadhi={() => setShowJanAushadhiModal(true)}
+                      onQuickFollowUp={(q) => sendText(q)}
                     />
                   </div>
                 ))}
@@ -1994,6 +1999,11 @@ export default function Chat() {
         isOpen={showVisionModal}
         onClose={() => setShowVisionModal(false)}
         conversationId={conversationIdRef.current}
+        patientContext={{
+          known_conditions: knownConditions,
+          age: user?.age || currentFamilyMember?.age,
+          gender: user?.gender || currentFamilyMember?.gender,
+        }}
         onScanComplete={handleVisionScanComplete}
       />
 
@@ -2063,6 +2073,7 @@ function MessageBubble({
   onSubmitCorrection,
   onShowReferralQR,
   onOpenJanAushadhi,
+  onQuickFollowUp,
 }) {
   const { l } = useLanguage();
   const { reducedMotion } = useTheme();
@@ -2241,28 +2252,92 @@ function MessageBubble({
             </p>
           ) : (
             <>
-              {msg.visionAnalysis && (
+              {msg.visionAnalysis && (() => {
+                const va = msg.visionAnalysis;
+                const isMedScan =
+                  va.scan_type === 'prescription_medicine' ||
+                  va.detected_category === 'medicine_strip' ||
+                  va.detected_category === 'prescription';
+                const catLabels = {
+                  medicine_strip: l('दवा स्ट्रिप', 'Medicine Strip'),
+                  prescription: l('डॉक्टर पर्चा (Rx)', 'Prescription (Rx)'),
+                  skin_condition: l('त्वचा जांच', 'Skin Condition'),
+                  body_part_injury: l('शरीर / चोट जांच', 'Body Part / Injury'),
+                  eye_oral_exam: l('नेत्र / मुख जांच', 'Eye / Oral Exam'),
+                  unclear: l('स्पष्ट फोटो आवश्यक', 'Unclear Image'),
+                };
+                const confBadge =
+                  va.confidence_level === 'high'
+                    ? 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
+                    : va.confidence_level === 'low'
+                      ? 'bg-tier-red-bg text-tier-red-text border-tier-red-border'
+                      : 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border';
+                return (
                 <div className="mb-3.5 p-3.5 sm:p-4 rounded-2xl bg-surface-secondary border border-border-subtle space-y-2.5 text-left">
-                  <div className="flex items-center justify-between border-b border-border-subtle pb-2 gap-2">
-                    <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-forest dark:text-sage">
-                      {msg.visionAnalysis.scan_type === 'prescription_medicine' ? (
+                  <div className="flex flex-wrap items-center justify-between border-b border-border-subtle pb-2 gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-forest dark:text-sage min-w-0">
+                      {isMedScan ? (
                         <Pill className="w-4 h-4 shrink-0" />
                       ) : (
                         <Sparkles className="w-4 h-4 shrink-0" />
                       )}
-                      <span>{msg.visionAnalysis.title}</span>
+                      <span className="break-words">{va.title}</span>
                     </div>
-                    <TierBadge tier={msg.visionAnalysis.recommended_tier || 'Green'} size="sm" />
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {va.detected_category && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface text-secondary border border-border-subtle">
+                          {catLabels[va.detected_category] || va.detected_category}
+                        </span>
+                      )}
+                      {va.confidence_level && (
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${confBadge}`}>
+                          {va.confidence_level} {typeof va.confidence_score === 'number' ? `(${Math.round(va.confidence_score * 100)}%)` : ''}
+                        </span>
+                      )}
+                      <TierBadge tier={va.recommended_tier || 'Green'} size="sm" />
+                    </div>
                   </div>
 
-                  {Array.isArray(msg.visionAnalysis.identified_items) && msg.visionAnalysis.identified_items.length > 0 && (
+                  {(va.classification_label || va.body_part_or_form) && (
+                    <div className="p-2.5 rounded-xl bg-forest/10 border border-forest/20 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-forest dark:text-sage block">
+                          {l('एआई वर्गीकरण (Classification)', 'AI Visual Classification')}
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-primary">
+                          {va.classification_label || va.title}
+                        </span>
+                      </div>
+                      {va.body_part_or_form && (
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-surface text-secondary border border-border-subtle">
+                          {va.body_part_or_form}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {Array.isArray(va.active_salts) && va.active_salts.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      {msg.visionAnalysis.identified_items.map((item, iIdx) => (
+                      {va.active_salts.map((salt, sIdx) => (
+                        <span
+                          key={sIdx}
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-tier-green-bg text-tier-green-text text-xs font-bold border border-tier-green-border"
+                        >
+                          <Pill className="w-3 h-3 shrink-0" />
+                          {salt}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {Array.isArray(va.identified_items) && va.identified_items.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {va.identified_items.map((item, iIdx) => (
                         <span
                           key={iIdx}
                           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-surface text-primary text-xs font-semibold border border-border-subtle"
                         >
-                          {msg.visionAnalysis.scan_type === 'prescription_medicine' ? (
+                          {isMedScan ? (
                             <Pill className="w-3 h-3 text-tier-green-text shrink-0" />
                           ) : (
                             <Stethoscope className="w-3 h-3 text-forest dark:text-sage shrink-0" />
@@ -2273,59 +2348,132 @@ function MessageBubble({
                     </div>
                   )}
 
-                  {msg.visionAnalysis.key_findings && (
+                  {Array.isArray(va.visual_observations) && va.visual_observations.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
                       <strong className="block font-bold tracking-wider text-forest dark:text-sage uppercase">
-                        {msg.visionAnalysis.scan_type === 'prescription_medicine'
+                        {l('तस्वीर में मुख्य अवलोकन:', 'Visual Observations:')}
+                      </strong>
+                      <ul className="list-disc list-inside space-y-0.5 text-secondary">
+                        {va.visual_observations.map((obs, oIdx) => (
+                          <li key={oIdx} className="leading-snug">{obs}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {Array.isArray(va.differential_possibilities) && va.differential_possibilities.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
+                      <strong className="block font-bold tracking-wider text-primary uppercase">
+                        {isMedScan
+                          ? l('दवा वर्ग व श्रेणी:', 'Formulation & Therapeutic Class:')
+                          : l('संभावित कारण / अंतर निदान:', 'Differential Possibilities:')}
+                      </strong>
+                      <ul className="list-disc list-inside space-y-0.5 text-secondary">
+                        {va.differential_possibilities.map((diff, dIdx) => (
+                          <li key={dIdx} className="leading-snug">{diff}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {va.key_findings && (
+                    <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
+                      <strong className="block font-bold tracking-wider text-forest dark:text-sage uppercase">
+                        {isMedScan
                           ? l('दवा का विवरण एवं कार्य:', 'Medicine Overview & Indications:')
-                          : l('त्वचा जांच निष्कर्ष:', 'Skin Examination Findings:')}
+                          : l('नैदानिक जांच निष्कर्ष:', 'Clinical Findings:')}
                       </strong>
                       <p className="text-secondary font-medium leading-relaxed">
-                        {msg.visionAnalysis.key_findings}
+                        {va.key_findings}
                       </p>
                     </div>
                   )}
 
-                  {msg.visionAnalysis.dosage_instructions && (
-                    <div className="p-2.5 rounded-xl bg-tier-green-bg text-xs border border-tier-green-border space-y-1 text-tier-green-text">
-                      <strong className="block font-bold tracking-wider uppercase">
-                        {msg.visionAnalysis.scan_type === 'prescription_medicine'
-                          ? l('डॉक्टर की सलाह एवं खुराक:', 'Dosage & Usage Guidance:')
-                          : l('प्राथमिक देखभाल एवं स्वच्छता निर्देश:', 'First Aid & Hygiene Guidelines:')}
-                      </strong>
-                      <span className="leading-relaxed font-medium block">{msg.visionAnalysis.dosage_instructions}</span>
+                  {va.verified_drug_facts && (
+                    <div className="p-2.5 rounded-xl bg-info-bg/50 border border-info-border text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="font-bold tracking-wider text-info-text uppercase flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>{l('MCP फार्मेसी डेटाबेस पुष्टि', 'MCP Pharmacy Verification')}</span>
+                        </strong>
+                        {va.verified_drug_facts.rxcui && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border-subtle text-muted">
+                            RxCUI {va.verified_drug_facts.rxcui}
+                          </span>
+                        )}
+                      </div>
+                      {va.verified_drug_facts.normalized_generic && (
+                        <p className="font-semibold text-primary">
+                          Generic: {va.verified_drug_facts.normalized_generic}
+                          {va.verified_drug_facts.therapeutic_class ? ` • ${va.verified_drug_facts.therapeutic_class}` : ''}
+                        </p>
+                      )}
+                      {va.verified_drug_facts.openfda_indications && (
+                        <p className="text-secondary leading-snug">{va.verified_drug_facts.openfda_indications}</p>
+                      )}
                     </div>
                   )}
 
-                  {Array.isArray(msg.visionAnalysis.safety_warnings) && msg.visionAnalysis.safety_warnings.length > 0 && (
+                  {va.dosage_instructions && (
+                    <div className="p-2.5 rounded-xl bg-tier-green-bg text-xs border border-tier-green-border space-y-1 text-tier-green-text">
+                      <strong className="block font-bold tracking-wider uppercase">
+                        {isMedScan
+                          ? l('डॉक्टर की सलाह एवं खुराक:', 'Dosage & Usage Guidance:')
+                          : l('प्राथमिक देखभाल एवं स्वच्छता निर्देश:', 'First Aid & Hygiene Guidelines:')}
+                      </strong>
+                      <span className="leading-relaxed font-medium block">{va.dosage_instructions}</span>
+                    </div>
+                  )}
+
+                  {Array.isArray(va.safety_warnings) && va.safety_warnings.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-tier-red-bg text-xs border border-tier-red-border space-y-1.5 text-tier-red-text">
                       <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>{l('महत्वपूर्ण सावधानियां:', 'Safety Precautions & Warnings:')}</span>
                       </div>
                       <ul className="list-disc list-inside space-y-0.5 text-xs">
-                        {msg.visionAnalysis.safety_warnings.map((warn, wIdx) => (
+                        {va.safety_warnings.map((warn, wIdx) => (
                           <li key={wIdx} className="leading-snug">{warn}</li>
                         ))}
                       </ul>
                     </div>
                   )}
 
-                  {msg.visionAnalysis.ayurvedic_interaction_note && (
+                  {va.ayurvedic_interaction_note && (
                     <div className="p-2.5 rounded-xl bg-tier-yellow-bg text-tier-yellow-text text-xs border border-tier-yellow-border space-y-1">
                       <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase">
                         <Leaf className="w-3.5 h-3.5 shrink-0" />
                         <span>
-                          {msg.visionAnalysis.scan_type === 'prescription_medicine'
+                          {isMedScan
                             ? l('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Interaction Advisory:')
                             : l('आयुर्वेदिक देखभाल व घरेलू उपचार:', 'Ayurvedic Soothing Care:')}
                         </span>
                       </div>
-                      <span className="leading-relaxed font-medium block">{msg.visionAnalysis.ayurvedic_interaction_note}</span>
+                      <span className="leading-relaxed font-medium block">{va.ayurvedic_interaction_note}</span>
                     </div>
                   )}
 
-                  {msg.visionAnalysis.annotated_image_url && (
+                  {Array.isArray(va.follow_up_questions) && va.follow_up_questions.length > 0 && onQuickFollowUp && (
+                    <div className="pt-1 space-y-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">
+                        {l('आगे पूछें (एक टैप):', 'Continue discussing this photo:')}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {va.follow_up_questions.map((fq, fIdx) => (
+                          <button
+                            key={fIdx}
+                            type="button"
+                            onClick={() => onQuickFollowUp(fq)}
+                            className="px-2.5 py-1.5 rounded-xl bg-surface border border-border-subtle hover:border-forest text-[11px] font-semibold text-primary cursor-pointer text-left"
+                          >
+                            {fq} →
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {va.annotated_image_url && (
                     <details className="group rounded-xl border border-border-subtle bg-surface p-2 text-xs cursor-pointer">
                       <summary className="font-semibold text-forest dark:text-sage flex items-center justify-between select-none">
                         <span>{l('कंप्यूटर विज़न विश्लेषित तस्वीर देखें', 'View Annotated Biomarker Overlay')}</span>
@@ -2333,15 +2481,25 @@ function MessageBubble({
                       </summary>
                       <div className="mt-2 rounded-lg overflow-hidden border border-border-subtle">
                         <img
-                          src={msg.visionAnalysis.annotated_image_url}
+                          src={va.annotated_image_url}
                           alt="Annotated clinical vision overlay"
                           className="w-full max-h-56 object-contain mx-auto bg-surface-secondary"
                         />
                       </div>
                     </details>
                   )}
+
+                  {(va.vision_provider || (Array.isArray(va.mcp_tools_used) && va.mcp_tools_used.length > 0)) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-muted font-mono">
+                      <span>Engine: {va.vision_provider || 'sanjeevani-vision'}</span>
+                      {Array.isArray(va.mcp_tools_used) && va.mcp_tools_used.length > 0 && (
+                        <span>MCP: {va.mcp_tools_used.join(', ')}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
+                );
+              })()}
 
               <StructuredBotMessage
                 text={visibleText}
