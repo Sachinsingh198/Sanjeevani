@@ -423,7 +423,8 @@ async def test_vision_and_mcp_strictly_follow_preferred_language():
 
 
 def test_scan_endpoint_stays_in_consultation_without_final_remedy_card():
-    conv_id = "conv-obs-only-1"
+    import uuid
+    conv_id = f"conv-obs-only-{uuid.uuid4().hex[:8]}"
     img_bytes = _sample_jpeg_bytes((175, 115, 115))
     cut_payload = {
         "detected_category": "body_part_injury",
@@ -472,11 +473,13 @@ def test_scan_endpoint_stays_in_consultation_without_final_remedy_card():
 
 
 def test_consultation_asks_for_photo_when_visual_symptoms_described():
+    import uuid
+    suffix = uuid.uuid4().hex[:8]
     # Describe a fungal skin rash without having uploaded a photo yet
     resp_skin = client.post(
         "/chat/message",
         json={
-            "conversation_id": "conv-ask-photo-skin-1",
+            "conversation_id": f"conv-ask-photo-skin-{suffix}",
             "message": "Mere haath par gol lal daad aur khujli ho rahi hai",
             "language_hint": "hinglish",
         },
@@ -492,7 +495,7 @@ def test_consultation_asks_for_photo_when_visual_symptoms_described():
     resp_cut = client.post(
         "/chat/message",
         json={
-            "conversation_id": "conv-ask-photo-cut-1",
+            "conversation_id": f"conv-ask-photo-cut-{suffix}",
             "message": "Meri ungli par chhota sa cut lag gaya hai aur halka khoon nikal raha hai",
             "language_hint": "hinglish",
         },
@@ -507,7 +510,7 @@ def test_consultation_asks_for_photo_when_visual_symptoms_described():
     resp_med = client.post(
         "/chat/message",
         json={
-            "conversation_id": "conv-ask-photo-med-1",
+            "conversation_id": f"conv-ask-photo-med-{suffix}",
             "message": "Yeh dawai ka patta kaunsi goli hai mujhe samajh nahi aa raha",
             "language_hint": "hinglish",
         },
@@ -516,3 +519,97 @@ def test_consultation_asks_for_photo_when_visual_symptoms_described():
     data_med = resp_med.json()
     assert data_med["request_image_upload"] is True
     assert data_med["suggested_scan_type"] == "prescription_medicine"
+
+
+def test_consultation_scan_preserves_prior_chat_language_and_concludes_with_diagnosis():
+    import uuid
+    conv_id = f"conv-acne-ctx-{uuid.uuid4().hex[:8]}"
+
+    # Turn 1: User starts Hinglish/Hindi chat even while navbar UI language_hint is 'en'
+    r1 = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": conv_id,
+            "message": "mere chehre pe daane ho rakhe hain",
+            "language_hint": "en",
+        },
+    )
+    assert r1.status_code == 200, r1.text
+    d1 = r1.json()
+    assert d1["detected_language"] == "hindi"
+
+    # Turn 2: User describes red, warm, pus-filled pimples -> doctor asks for photo
+    r2 = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": conv_id,
+            "message": "ye daani laal, garm push bhare hain",
+            "language_hint": "en",
+        },
+    )
+    assert r2.status_code == 200, r2.text
+    d2 = r2.json()
+    assert d2["detected_language"] == "hindi"
+
+    captured_prompts = []
+    acne_payload = {
+        "detected_category": "skin_condition",
+        "classification_label": "चेहरे के सूजन वाले दाने / एक्ने वल्गेरिस (Inflammatory Facial Acne)",
+        "title": "चेहरे पर लाल व पस-भरे दानों की पुष्टि",
+        "confidence_level": "high",
+        "confidence_score": 0.94,
+        "body_part_or_form": "चेहरा (गाल व ठुड्डी)",
+        "visual_observations": [
+            "चेहरे पर कई लाल उभरे हुए और पस-भरे दाने (पिंपल) दिख रहे हैं",
+            "दानों के आसपास हल्की सूजन व लालिमा मौजूद है",
+        ],
+        "identified_items": ["सूजन वाले दाने", "एक्ने वल्गेरिस (यौवनपिडिका)"],
+        "active_salts": [],
+        "differential_possibilities": ["एक्ने वल्गेरिस / मुंहासे (Acne Vulgaris)"],
+        "key_findings": "आपके पहले बताए लक्षणों और तस्वीर के आधार पर चेहरे पर सूजन वाले मुंहासे (एक्ने वल्गेरिस) की पुष्टि होती है।",
+        "dosage_instructions": "दिन में दो बार सौम्य फेसवॉश से चेहरा धोएं और दानों को बिल्कुल न फोड़ें या दबाएं।",
+        "safety_warnings": ["यदि दाने बहुत गहरे हों, तेज दर्द या निशान पड़ने लगें तो चर्म रोग विशेषज्ञ को दिखाएं।"],
+        "ayurvedic_interaction_note": "नीम के पानी से चेहरा धोना और एलोवेरा जेल लगाना सूजन व लालिमा कम करने में मदद करता है।",
+        "recommended_tier": "Green",
+        "follow_up_questions": ["क्या ये दाने पहले से किसी क्रीम से बढ़े हैं?"],
+        "plain_language_summary": "तस्वीर और आपके पहले बताए लक्षणों को देखकर यह चेहरे के सूजन वाले दाने (एक्ने वल्गेरिस) लग रहे हैं।",
+    }
+
+    async def capture_cascade(b64, mime, prompt):
+        captured_prompts.append(prompt)
+        return acne_payload, "gemini/gemini-2.5-flash"
+
+    img_bytes = _sample_jpeg_bytes((205, 130, 125))
+    with patch.object(MedicalVisionService, "_run_multimodal_cascade", side_effect=capture_cascade):
+        scan_resp = client.post(
+            "/chat/scan-medical-image",
+            files={"file": ("face.jpg", img_bytes, "image/jpeg")},
+            data={
+                "scan_type": "symptom_skin",
+                "language_hint": "en",  # Stale UI navbar toggle 'en' must be overridden by Hindi chat history!
+                "conversation_id": conv_id,
+                "user_question": "ye daane hain",
+            },
+        )
+    assert scan_resp.status_code == 200, scan_resp.text
+    sdata = scan_resp.json()
+
+    # 1. Vision prompt MUST receive prior consultation summary & Hindi Devanagari target
+    assert len(captured_prompts) == 1
+    assert "mere chehre pe daane" in captured_prompts[0]
+    assert "Devanagari" in captured_prompts[0]
+
+    # 2. Response preserves Hindi conversation language, context, AND delivers confirmed diagnosis & care plan!
+    assert sdata["context_preserved"] is True
+    assert sdata["detected_language"] == "hindi"
+    assert sdata["phase"] == "CONCLUDED"
+    assert len(sdata["remedies"]) >= 1
+    assert sdata["consultation_summary"] is not None
+    assert any("\u0900" <= c <= "\u097f" for c in (sdata["reply_text"] or ""))
+
+    # 3. Full conversation history retains earlier turns AND vision confirmation turn
+    hist_resp = client.get(f"/chat/history/{conv_id}")
+    assert hist_resp.status_code == 200, hist_resp.text
+    hist = hist_resp.json()
+    assert hist["phase"] == "CONCLUDED"
+    assert len(hist["turns"]) >= 3

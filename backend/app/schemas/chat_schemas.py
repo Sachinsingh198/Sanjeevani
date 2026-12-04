@@ -58,6 +58,12 @@ class MedicalVisionResponse(BaseModel):
     verified_drug_facts: Optional[Dict[str, Any]] = None
     image_url: Optional[str] = None
     annotated_image_url: Optional[str] = None
+    phase: str = "CONSULTATION"
+    detected_language: Optional[str] = None
+    reply_text: Optional[str] = None
+    remedies: List[RemedyItem] = Field(default_factory=list)
+    consultation_summary: Optional[ConsultationSummary] = None
+    context_preserved: bool = False
 
 class ChatResponse(BaseModel):
     conversation_id: str

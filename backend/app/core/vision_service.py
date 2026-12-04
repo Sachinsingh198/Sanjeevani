@@ -45,7 +45,11 @@ def _in_test_mode() -> bool:
     )
 
 
-def _resolve_effective_language(language_hint: Optional[str], user_question: Optional[str] = None) -> str:
+def _resolve_effective_language(
+    language_hint: Optional[str],
+    user_question: Optional[str] = None,
+    patient_context: Optional[Dict[str, Any]] = None,
+) -> str:
     raw = str(language_hint or "hi").strip().lower()
     if raw in ("hi", "hindi", "devanagari"):
         base = "hi"
@@ -56,11 +60,45 @@ def _resolve_effective_language(language_hint: Optional[str], user_question: Opt
     else:
         base = "en"
 
-    # Respect explicit Devanagari in a visual question unless user is already in Garhwali mode
-    if user_question and base != "garhwali":
-        q = user_question.strip()
-        if any("\u0900" <= ch <= "\u097f" for ch in q):
+    conv_lang_raw = str((patient_context or {}).get("conversation_language") or "").strip().lower()
+    conv_lang = ""
+    if conv_lang_raw in ("hi", "hindi", "devanagari"):
+        conv_lang = "hi"
+    elif conv_lang_raw in ("hinglish", "hi-en", "roman"):
+        conv_lang = "hinglish"
+    elif conv_lang_raw in ("garhwali", "garh", "pahadi"):
+        conv_lang = "garhwali"
+    elif conv_lang_raw in ("en", "english"):
+        conv_lang = "en"
+
+    q = (user_question or "").strip()
+    q_low = q.lower()
+
+    # Respect explicit language request in user_question
+    if re.search(r"\b(?:in\s+english|english\s+(?:mein|me)|angrezi)\b", q_low):
+        return "en"
+    if re.search(r"\b(?:garhwali|pahadi|गढ़वाली)\b", q_low):
+        return "garhwali"
+    if re.search(r"\b(?:hinglish)\b", q_low):
+        return "hinglish"
+    if re.search(r"\b(?:hindi\s+(?:mein|me)|in\s+hindi|हिंदी\s+में)\b", q_low) or any("\u0900" <= ch <= "\u097f" for ch in q):
+        return "garhwali" if conv_lang == "garhwali" else "hi"
+
+    # Preserve active ongoing consultation language over stale UI navbar language toggle
+    if conv_lang and conv_lang != "en":
+        return conv_lang
+
+    # Detect Romanized Hindi / Hinglish notes even when navbar UI toggle is 'en'
+    if base == "en" and q_low:
+        hinglish_hits = len(
+            re.findall(
+                r"\b(?:ye|yeh|daane|dane|hai|hain|kya|mere|mera|meri|chehre|hath|haath|ungli|dawai|dawa|goli|kharoch|khujli|sujan|dard|ghav|chot|lag|gaya|gayi|chhota|batao|bataiye|dekho|dekh|pe|par|mein|me|ho|rahe|raha|rahi|rakhe)\b",
+                q_low,
+            )
+        )
+        if hinglish_hits >= 2:
             return "hi"
+
     return base
 
 
@@ -256,9 +294,10 @@ class MedicalVisionService:
         user_question: Optional[str] = None,
         patient_context: Optional[Dict[str, Any]] = None,
     ) -> str:
-        lang_target = _language_target(_resolve_effective_language(language_hint, user_question))
+        lang_target = _language_target(_resolve_effective_language(language_hint, user_question, patient_context))
         ocr_snippet = (telemetry.get("ocr_text") or "").strip()[:1200]
         ctx_bits = []
+        prior_summary = ""
         if patient_context:
             if patient_context.get("age"):
                 ctx_bits.append(f"Age: {patient_context['age']}")
@@ -268,6 +307,22 @@ class MedicalVisionService:
                 ctx_bits.append("Pregnant: Yes (apply pregnancy drug/herb precautions)")
             if patient_context.get("known_conditions"):
                 ctx_bits.append(f"Known conditions: {', '.join(map(str, patient_context['known_conditions']))}")
+            prior_summary = str(patient_context.get("prior_consultation_summary") or "").strip()
+
+        prior_block = (
+            f"\nONGOING CONSULTATION CONTEXT (Patient already reported these symptoms in this session BEFORE uploading this requested photo):\n"
+            f"{prior_summary}\n"
+            "IMPORTANT: Do NOT restart the consultation from scratch and do NOT repeat questions they already answered above. "
+            "Directly connect what you visually observe in the photo to what they already told you, and state the confirmed clinical condition clearly!\n"
+            if prior_summary
+            else ""
+        )
+
+        style_instruction = (
+            "6. CONTEXTUAL CONFIRMATION STYLE: Open `plain_language_summary` by referencing the symptoms the patient already shared earlier in this chat (e.g., 'तस्वीर और आपके पहले बताए लक्षणों को देखकर...'), state the confirmed condition clearly, and keep follow-up questions strictly new (not repeated from prior turns)."
+            if prior_summary
+            else "6. CONVERSATIONAL OBSERVATION STYLE: Share clear visual observations and ask 1-2 short clarifying questions (`follow_up_questions`) naturally rather than acting like a closed final prescription."
+        )
 
         mode_hint = {
             "auto": "Automatically identify whether this photo shows a medicine strip/bottle/prescription OR a skin condition OR an external body-part injury/swelling/eye/oral finding (or another clinical item).",
@@ -282,7 +337,7 @@ Inspect the attached image directly and carefully—just like Gemini or ChatGPT 
 SCAN MODE: {mode_hint}
 {f'PATIENT QUESTION / NOTE: "{user_question.strip()}"' if user_question else ''}
 {f'PATIENT CONTEXT: {" | ".join(ctx_bits)}' if ctx_bits else ''}
-
+{prior_block}
 OPTIONAL AUXILIARY SENSOR HINTS (may be incomplete/noisy—trust what YOU visually read in the image first):
 - OCR text tokens spotted: {ocr_snippet if ocr_snippet else 'None'}
 - CV erythema index: {telemetry.get('focal_erythema', 0):.3f} | Edge roughness: {telemetry.get('edge_roughness', 0):.3f} | High-redness area: {telemetry.get('lesion_pct', 0)}%
@@ -299,7 +354,7 @@ STRICT INSTRUCTIONS:
    - Write ALL human-readable fields — `classification_label`, `title`, `body_part_or_form`, `visual_observations`, `identified_items`, `differential_possibilities`, `key_findings`, `dosage_instructions`, `safety_warnings`, `ayurvedic_interaction_note`, `follow_up_questions`, and `plain_language_summary` — strictly in **{lang_target}**!
    - Only enum keys (`detected_category`, `confidence_level`, `recommended_tier`) stay exact English enum tokens, and chemical drug salts in `active_salts` keep standard generic salt names.
    - Never use the word "virgin" (always say "pure coconut oil" / "शुद्ध नारियल तेल").
-6. CONVERSATIONAL OBSERVATION STYLE: Share clear visual observations and ask 1-2 short clarifying questions (`follow_up_questions`) naturally rather than acting like a closed final prescription.
+{style_instruction}
 
 Return STRICT JSON matching this exact schema (no markdown fences):
 {{
@@ -679,7 +734,7 @@ Return STRICT JSON matching this exact schema (no markdown fences):
         if norm_scan not in ("auto", "prescription_medicine", "symptom_skin", "body_part_injury"):
             norm_scan = "auto"
 
-        eff_lang = _resolve_effective_language(language_hint, user_question)
+        eff_lang = _resolve_effective_language(language_hint, user_question, patient_context)
 
         try:
             base64_img, mime_type = cls._encode_image(image_bytes)
@@ -717,10 +772,15 @@ Return STRICT JSON matching this exact schema (no markdown fences):
                 else None
             )
             raw_conf = parsed.get("confidence_score")
+            conf_level = str(parsed.get("confidence_level") or "moderate").strip().lower()
+            if conf_level not in ("high", "moderate", "low"):
+                conf_level = "moderate"
             try:
-                conf_score = max(0.0, min(1.0, float(raw_conf))) if raw_conf is not None else 0.85
+                conf_score = max(0.0, min(1.0, float(raw_conf))) if raw_conf is not None else 0.0
             except Exception:
-                conf_score = 0.85
+                conf_score = 0.0
+            if conf_score <= 0.0 and cat != "unclear":
+                conf_score = 0.90 if conf_level == "high" else (0.74 if conf_level == "moderate" else 0.45)
 
             default_title = _pick_vis_lang(
                 eff_lang,
@@ -742,7 +802,7 @@ Return STRICT JSON matching this exact schema (no markdown fences):
                 scan_type=resolved_scan_type,
                 detected_category=cat,
                 classification_label=parsed.get("classification_label") or parsed.get("title") or default_title,
-                confidence_level=str(parsed.get("confidence_level") or ("high" if conf_score >= 0.78 else "moderate")).lower(),
+                confidence_level=conf_level,
                 confidence_score=round(conf_score, 2),
                 body_part_or_form=parsed.get("body_part_or_form"),
                 title=parsed.get("title") or parsed.get("classification_label") or default_title,

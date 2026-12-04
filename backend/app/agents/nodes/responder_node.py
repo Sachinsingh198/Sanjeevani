@@ -969,10 +969,10 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
     notes = state.get("consultation_notes", user_msg)
     lang = state.get("detected_language", "hindi")
     raw_user_msg = state.get("raw_user_message", "")
-    is_devanagari = bool(re.search(r"[\u0900-\u097F]", raw_user_msg))
+    is_devanagari = bool(re.search(r"[\u0900-\u097F]", raw_user_msg)) or (lang == "hindi" and bool(re.search(r"[\u0900-\u097F]", notes)))
 
     vision_data = state.get("vision_analysis")
-    if vision_data or "Doctor (Vision Inspection)" in notes or "Uploaded medical scan" in notes:
+    if (vision_data or "Doctor (Vision Inspection)" in notes or "Uploaded medical scan" in notes) and not remedies and not state.get("clinical_diagnosis_summary"):
         return _format_vision_consultation_reply(state, llm)
 
     sym_data = get_symptom_data(notes)
@@ -1227,8 +1227,22 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
         if lang == "garhwali":
             canonical_system_prompt += f"\n\n{bhashini_engine.get_garhwali_guidance(is_devanagari)}"
 
+        vision_ctx_bit = ""
+        if vision_data:
+            v_cls = vision_data.get("classification_label") or vision_data.get("title") or ""
+            v_find = vision_data.get("key_findings") or ""
+            v_obs = "; ".join(vision_data.get("visual_observations") or [])
+            vision_ctx_bit = (
+                f"\nVisual Photo Confirmation:\n"
+                f"- Classification: {v_cls}\n"
+                f"- Observations: {v_obs}\n"
+                f"- Summary Findings: {v_find}\n"
+                "Open your assessment warmly by explicitly connecting the uploaded photo with the symptoms the patient shared earlier!\n"
+            )
+
         user_prompt = (
             f"Patient Consultation Notes:\n{notes}\n\n"
+            f"{vision_ctx_bit}"
             f"Clinical Assessment: {clinical_impression}\n"
             f"Inferred Dosha: {inferred_dosha}\n"
             f"Known Patient Conditions: {state.get('patient_conditions', [])}\n\n"
@@ -1314,7 +1328,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
                 if lang == "english" else
                 ("⚕️ यै सिर्फ प्रारम्भिक स्वास्थ्य मार्गदर्शन छ, डॉक्टरी उपचार नी। गम्भीर तकलीफ मा डॉक्टर बटि जरूर मिला।" if is_devanagari else "⚕️ Yai sirf prarambhik swasthya margdarshan chha, doctory upchar ni. Gambhir takleef ma doctor bati zaroor mila.")
                 if lang == "garhwali" else
-                "⚕️ Yeh sirf prathmik swasthya margdarshan hai, chikitsa parishad ka vivaranik upchar nahi. Kripya gambhir ya lagatar takleef mein doctor se zaroor milein."
+                ("⚕️ यह केवल प्रारंभिक स्वास्थ्य मार्गदर्शन है, डॉक्टर के प्रत्यक्ष परामर्श का विकल्प नहीं। गंभीर या लगातार तकलीफ़ में चिकित्सक से अवश्य मिलें।" if (lang == "hindi" and is_devanagari) else "⚕️ Yeh sirf prathmik swasthya margdarshan hai, chikitsa parishad ka vivaranik upchar nahi. Kripya gambhir ya lagatar takleef mein doctor se zaroor milein.")
             )
             safety_notice = _build_blocked_remedies_warning(state.get("blocked_remedies", []), lang, is_devanagari)
             if safety_notice and "⚠️" not in state["final_reply_text"]:

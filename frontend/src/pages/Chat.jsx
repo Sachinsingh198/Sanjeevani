@@ -181,6 +181,18 @@ export default function Chat() {
   const [currentPhase, setCurrentPhase] = useState('GREETING');
   const [error, setError] = useState(null);
   const [detectedLanguage, setDetectedLanguage] = useState(lang === 'en' ? 'english' : 'hindi');
+  const chatScanLanguage = useMemo(() => {
+    const hasConversationTurns = messages.length > 1;
+    if (hasConversationTurns) {
+      const low = String(detectedLanguage || '').toLowerCase();
+      if (low === 'hindi' || low === 'hi') return 'hi';
+      if (low === 'hinglish') return 'hinglish';
+      if (low === 'garhwali' || low === 'garh') return 'garhwali';
+      if (messages.slice(1).some((m) => /[\u0900-\u097F]/.test(m.text || ''))) return 'hi';
+      if (low === 'english' || low === 'en') return 'en';
+    }
+    return lang === 'en' ? 'en' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hi';
+  }, [messages, detectedLanguage, lang]);
   const [sttLangOverride] = useState(null);
   const [mobileContextOpen, setMobileContextOpen] = useState(false);
   const [showVoiceStudioModal, setShowVoiceStudioModal] = useState(false);
@@ -377,29 +389,33 @@ export default function Chat() {
     };
 
     const resolvedTier = scanResult.recommended_tier || 'Green';
-    const scanPhase = resolvedTier === 'Red' ? 'EMERGENCY' : 'CONSULTATION';
+    const resolvedPhase = scanResult.phase || (resolvedTier === 'Red' ? 'EMERGENCY' : 'CONSULTATION');
+    const resolvedRemedies = resolvedPhase === 'CONCLUDED' && Array.isArray(scanResult.remedies) ? scanResult.remedies : [];
+    const resolvedSummary = resolvedPhase === 'CONCLUDED' ? (scanResult.consultation_summary || null) : null;
+    if (scanResult.detected_language) setDetectedLanguage(scanResult.detected_language);
 
     const botMsg = {
       sender: 'bot',
-      text: scanResult.plain_language_summary || scanResult.key_findings || '',
+      text: scanResult.reply_text || scanResult.plain_language_summary || scanResult.key_findings || '',
       tier: resolvedTier,
-      phase: scanPhase,
+      phase: resolvedPhase,
       visionAnalysis: scanResult,
-      remedies: [],
+      remedies: resolvedRemedies,
+      consultation_summary: resolvedSummary,
       flags: scanResult.safety_warnings || [],
     };
     setMessages(prev => {
       const nextMsgs = [...prev, userMsg, botMsg];
       recordSessionTurn({
         conversationId: conversationIdRef.current,
-        summary: scanResult.title || (isMedicine ? 'Medicine Strip Observation' : 'Visual Observation'),
+        summary: scanResult.classification_label || scanResult.title || (isMedicine ? 'Medicine Strip Observation' : 'Visual Observation'),
         tier: resolvedTier,
         userId: user?.id,
         messages: nextMsgs,
       });
       return nextMsgs;
     });
-    setCurrentPhase(scanPhase);
+    setCurrentPhase(resolvedPhase);
     setVisionModalScanType('auto');
     refreshSessions();
   }, [l, user?.id, refreshSessions]);
@@ -2002,6 +2018,7 @@ export default function Chat() {
       <MedicalVisionModal
         isOpen={showVisionModal}
         initialScanType={visionModalScanType}
+        preferredLanguage={chatScanLanguage}
         onClose={() => { setShowVisionModal(false); setVisionModalScanType('auto'); }}
         conversationId={conversationIdRef.current}
         patientContext={{
@@ -2081,8 +2098,10 @@ function MessageBubble({
   onQuickFollowUp,
   onRequestPhotoUpload,
 }) {
-  const { l } = useLanguage();
+  const { lang, l } = useLanguage();
   const { reducedMotion } = useTheme();
+  const hasDevaMsg = /[\u0900-\u097F]/.test(msg.text || '');
+  const msgL = (hi, en, hinglish) => (hasDevaMsg && lang === 'en' ? hi : l(hi, en, hinglish));
   const [feedback, setFeedback] = useState(null);
 
   const isUser = msg.sender === 'user' || msg.role === 'user';
@@ -2264,18 +2283,20 @@ function MessageBubble({
                   va.scan_type === 'prescription_medicine' ||
                   va.detected_category === 'medicine_strip' ||
                   va.detected_category === 'prescription';
+                const hasDevaVision = /[\u0900-\u097F]/.test(`${va.title || ''} ${va.classification_label || ''} ${va.key_findings || ''}`);
+                const vl = (hi, en, hinglish) => (hasDevaVision && lang === 'en' ? hi : l(hi, en, hinglish));
                 const catLabels = {
-                  medicine_strip: l('दवा की पट्टी', 'Medicine Strip', 'Dawa ki Strip'),
-                  prescription: l('डॉक्टर की पर्ची', 'Prescription (Rx)', 'Doctor Parchi'),
-                  skin_condition: l('त्वचा अवलोकन', 'Skin Observation', 'Skin Observation'),
-                  body_part_injury: l('शरीर / चोट अवलोकन', 'Body Part / Injury', 'Body Part / Chot'),
-                  eye_oral_exam: l('आंख / मुंह जांच', 'Eye / Oral Exam', 'Aankh / Muh Jaanch'),
-                  unclear: l('स्पष्ट फोटो आवश्यक', 'Clearer Photo Needed', 'Saaf Photo Chahiye'),
+                  medicine_strip: vl('दवा की पट्टी', 'Medicine Strip', 'Dawa ki Strip'),
+                  prescription: vl('डॉक्टर की पर्ची', 'Prescription (Rx)', 'Doctor Parchi'),
+                  skin_condition: vl('त्वचा अवलोकन', 'Skin Observation', 'Skin Observation'),
+                  body_part_injury: vl('शरीर / चोट अवलोकन', 'Body Part / Injury', 'Body Part / Chot'),
+                  eye_oral_exam: vl('आंख / मुंह जांच', 'Eye / Oral Exam', 'Aankh / Muh Jaanch'),
+                  unclear: vl('स्पष्ट फोटो आवश्यक', 'Clearer Photo Needed', 'Saaf Photo Chahiye'),
                 };
                 const confLabels = {
-                  high: l('उच्च स्पष्टता', 'High Confidence', 'Saaf Pahchan'),
-                  moderate: l('मध्यम स्पष्टता', 'Moderate Confidence', 'Madhyam Pahchan'),
-                  low: l('कम स्पष्टता', 'Low Confidence', 'Kam Pahchan'),
+                  high: vl('उच्च स्पष्टता', 'High Confidence', 'Saaf Pahchan'),
+                  moderate: vl('मध्यम स्पष्टता', 'Moderate Confidence', 'Madhyam Pahchan'),
+                  low: vl('कम स्पष्टता', 'Low Confidence', 'Kam Pahchan'),
                 };
                 const confBadge =
                   va.confidence_level === 'high'
@@ -2313,7 +2334,7 @@ function MessageBubble({
                     <div className="p-2.5 rounded-xl bg-forest/10 border border-forest/20 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="text-[10px] font-bold tracking-wider text-forest dark:text-sage block">
-                          {l('तस्वीर की पहचान:', 'Visual Classification:', 'Photo ki Pahchan:')}
+                          {vl('तस्वीर की पहचान:', 'Visual Classification:', 'Photo ki Pahchan:')}
                         </span>
                         <span className="text-xs sm:text-sm font-bold text-primary">
                           {va.classification_label || va.title}
@@ -2362,7 +2383,7 @@ function MessageBubble({
                   {Array.isArray(va.visual_observations) && va.visual_observations.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
                       <strong className="block font-bold tracking-wider text-forest dark:text-sage">
-                        {l('तस्वीर में क्या दिख रहा है:', 'What is Observed in Photo:', 'Photo me Kya Dikh Raha Hai:')}
+                        {vl('तस्वीर में क्या दिख रहा है:', 'What is Observed in Photo:', 'Photo me Kya Dikh Raha Hai:')}
                       </strong>
                       <ul className="list-disc list-inside space-y-0.5 text-secondary">
                         {va.visual_observations.map((obs, oIdx) => (
@@ -2376,8 +2397,8 @@ function MessageBubble({
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
                       <strong className="block font-bold tracking-wider text-primary">
                         {isMedScan
-                          ? l('दवा वर्ग व श्रेणी:', 'Formulation & Therapeutic Class:', 'Dawai ka Varg:')
-                          : l('संभावित स्थिति:', 'Visual Possibilities:', 'Sambhavit Sthiti:')}
+                          ? vl('दवा वर्ग व श्रेणी:', 'Formulation & Therapeutic Class:', 'Dawai ka Varg:')
+                          : vl('संभावित स्थिति:', 'Visual Possibilities:', 'Sambhavit Sthiti:')}
                       </strong>
                       <ul className="list-disc list-inside space-y-0.5 text-secondary">
                         {va.differential_possibilities.map((diff, dIdx) => (
@@ -2391,8 +2412,8 @@ function MessageBubble({
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
                       <strong className="block font-bold tracking-wider text-forest dark:text-sage">
                         {isMedScan
-                          ? l('दवा का विवरण एवं कार्य:', 'Medicine Overview:', 'Dawai ka Vivaran:')
-                          : l('अवलोकन निष्कर्ष:', 'Observation Summary:', 'Avlokan Nishkarsh:')}
+                          ? vl('दवा का विवरण एवं कार्य:', 'Medicine Overview:', 'Dawai ka Vivaran:')
+                          : vl('अवलोकन निष्कर्ष:', 'Observation Summary:', 'Avlokan Nishkarsh:')}
                       </strong>
                       <p className="text-secondary font-medium leading-relaxed">
                         {va.key_findings}
@@ -2429,8 +2450,8 @@ function MessageBubble({
                     <div className="p-2.5 rounded-xl bg-tier-green-bg text-xs border border-tier-green-border space-y-1 text-tier-green-text">
                       <strong className="block font-bold tracking-wider">
                         {isMedScan
-                          ? l('उपयोग एवं खुराक निर्देश:', 'Usage Guidance:', 'Upyog aur Khurak:')
-                          : l('प्राथमिक देखभाल निर्देश:', 'Immediate Care Guidance:', 'Prathmik Dekhbhal:')}
+                          ? vl('उपयोग एवं खुराक निर्देश:', 'Usage Guidance:', 'Upyog aur Khurak:')
+                          : vl('प्राथमिक देखभाल निर्देश:', 'Immediate Care Guidance:', 'Prathmik Dekhbhal:')}
                       </strong>
                       <span className="leading-relaxed font-medium block">{va.dosage_instructions}</span>
                     </div>
@@ -2444,7 +2465,7 @@ function MessageBubble({
                     }`}>
                       <div className="flex items-center gap-1.5 font-bold tracking-wider">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{l('सावधानियां व कब डॉक्टर को दिखाएं:', 'Precautions & When to See a Doctor:', 'Savdhani:')}</span>
+                        <span>{vl('सावधानियां व कब डॉक्टर को दिखाएं:', 'Precautions & When to See a Doctor:', 'Savdhani:')}</span>
                       </div>
                       <ul className="list-disc list-inside space-y-0.5 text-xs">
                         {va.safety_warnings.map((warn, wIdx) => (
@@ -2460,8 +2481,8 @@ function MessageBubble({
                         <Leaf className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {isMedScan
-                            ? l('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Spacing Advice:', 'Kadha aur Dawai ka Gap:')
-                            : l('आयुर्वेदिक देखभाल सलाह:', 'Ayurvedic Supportive Care:', 'Ayurvedic Dekhbhal:')}
+                            ? vl('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Spacing Advice:', 'Kadha aur Dawai ka Gap:')
+                            : vl('आयुर्वेदिक देखभाल सलाह:', 'Ayurvedic Supportive Care:', 'Ayurvedic Dekhbhal:')}
                         </span>
                       </div>
                       <span className="leading-relaxed font-medium block">{va.ayurvedic_interaction_note}</span>
@@ -2471,7 +2492,7 @@ function MessageBubble({
                   {Array.isArray(va.follow_up_questions) && va.follow_up_questions.length > 0 && onQuickFollowUp && (
                     <div className="pt-1 space-y-1.5">
                       <span className="text-[10px] font-bold tracking-wider text-muted block">
-                        {l('आगे चर्चा करें (एक टैप):', 'Continue discussing this photo:', 'Aage poochhein:')}
+                        {vl('आगे चर्चा करें (एक टैप):', 'Continue discussing this photo:', 'Aage poochhein:')}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {va.follow_up_questions.map((fq, fIdx) => (
@@ -2491,7 +2512,7 @@ function MessageBubble({
                   {va.annotated_image_url && (
                     <details className="group rounded-xl border border-border-subtle bg-surface p-2 text-xs cursor-pointer">
                       <summary className="font-semibold text-forest dark:text-sage flex items-center justify-between select-none">
-                        <span>{l('विश्लेषित फोटो चिह्नांकन देखें', 'View Annotated Image Overlay', 'Annotated Photo Dekhein')}</span>
+                        <span>{vl('विश्लेषित फोटो चिह्नांकन देखें', 'View Annotated Image Overlay', 'Annotated Photo Dekhein')}</span>
                         <span className="text-xs text-muted group-open:rotate-180 transition-transform">▼</span>
                       </summary>
                       <div className="mt-2 rounded-lg overflow-hidden border border-border-subtle">
@@ -2558,8 +2579,8 @@ function MessageBubble({
               <Camera className="w-4 h-4 shrink-0" />
               <span>
                 {msg.suggestedScanType === 'prescription_medicine'
-                  ? l('दवा की फोटो लें / अपलोड करें', 'Upload Medicine Strip / Rx Photo', 'Dawai ki Photo Upload Karein')
-                  : l('प्रभावित हिस्से की फोटो लें / अपलोड करें', 'Upload / Take Photo to Confirm', 'Photo Upload Karein')}
+                  ? msgL('दवा की फोटो लें / अपलोड करें', 'Upload Medicine Strip / Rx Photo', 'Dawai ki Photo Upload Karein')
+                  : msgL('प्रभावित हिस्से की फोटो लें / अपलोड करें', 'Upload / Take Photo to Confirm', 'Photo Upload Karein')}
               </span>
             </button>
           </div>

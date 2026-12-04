@@ -22,6 +22,7 @@ export default function MedicalVisionModal({
   patientContext = null,
   onScanComplete,
   initialScanType = 'auto',
+  preferredLanguage = null,
 }) {
   const { lang, l } = useLanguage();
   const [scanType, setScanType] = useState(initialScanType || 'auto');
@@ -67,10 +68,11 @@ export default function MedicalVisionModal({
 
     setAnalyzing(true);
     try {
+      const effectiveLang = preferredLanguage || lang;
       const result = await scanMedicalImage(
         selectedFile,
         scanType,
-        lang,
+        effectiveLang,
         conversationId,
         userQuestion,
         patientContext
