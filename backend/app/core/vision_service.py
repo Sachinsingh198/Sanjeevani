@@ -45,11 +45,51 @@ def _in_test_mode() -> bool:
     )
 
 
+def _resolve_effective_language(language_hint: Optional[str], user_question: Optional[str] = None) -> str:
+    raw = str(language_hint or "hi").strip().lower()
+    if raw in ("hi", "hindi", "devanagari"):
+        base = "hi"
+    elif raw in ("hinglish", "hi-en", "roman"):
+        base = "hinglish"
+    elif raw in ("garhwali", "garh", "pahadi"):
+        base = "garhwali"
+    else:
+        base = "en"
+
+    # Respect explicit Devanagari in a visual question unless user is already in Garhwali mode
+    if user_question and base != "garhwali":
+        q = user_question.strip()
+        if any("\u0900" <= ch <= "\u097f" for ch in q):
+            return "hi"
+    return base
+
+
+def _pick_vis_lang(
+    lang: str,
+    *,
+    en: str,
+    hi: str,
+    hinglish: Optional[str] = None,
+    garhwali: Optional[str] = None,
+) -> str:
+    code = _resolve_effective_language(lang)
+    if code == "hi":
+        return hi
+    if code == "hinglish":
+        return hinglish or hi
+    if code == "garhwali":
+        return garhwali or hi
+    return en
+
+
 def _language_target(language_hint: str) -> str:
-    if language_hint == "hinglish":
-        return "Hinglish (Hindi written clearly in Roman script)"
-    if language_hint == "hi":
-        return "Hindi (natural Devanagari script with simple rural-friendly medical terms)"
+    code = _resolve_effective_language(language_hint)
+    if code == "hinglish":
+        return "Hinglish (natural conversational Hindi written in Roman Latin script, avoiding pure English paragraphs)"
+    if code == "hi":
+        return "Hindi (natural pure Devanagari script with simple rural-friendly clinical terms; do NOT reply in English)"
+    if code == "garhwali":
+        return "Garhwali (respectful Uttarakhand Pahadi-Garhwali blended with clear Hindi Devanagari; do NOT reply in English)"
     return "English (clear, empathetic clinical language)"
 
 
@@ -216,7 +256,7 @@ class MedicalVisionService:
         user_question: Optional[str] = None,
         patient_context: Optional[Dict[str, Any]] = None,
     ) -> str:
-        lang_target = _language_target(language_hint)
+        lang_target = _language_target(_resolve_effective_language(language_hint, user_question))
         ocr_snippet = (telemetry.get("ocr_text") or "").strip()[:1200]
         ctx_bits = []
         if patient_context:
@@ -248,30 +288,38 @@ OPTIONAL AUXILIARY SENSOR HINTS (may be incomplete/noisy—trust what YOU visual
 - CV erythema index: {telemetry.get('focal_erythema', 0):.3f} | Edge roughness: {telemetry.get('edge_roughness', 0):.3f} | High-redness area: {telemetry.get('lesion_pct', 0)}%
 
 STRICT INSTRUCTIONS:
-1. Honestly inspect what is actually in the photo. If the photo is too dark/blurry/blank-foil/non-medical to identify reliably, set detected_category="unclear", confidence_level="low", and explain what specific retake is needed (e.g., flip blister strip to the printed text side).
-2. For MEDICINE STRIPS / PRESCRIPTIONS: read every legible brand name, active salt composition + mg strength, dosage schedule/frequency written or standard, therapeutic use, maximum daily dose/side-effect warnings, and common interactions.
-3. For SKIN / BODY PART / INJURY IMAGES: classify the visual morphology clearly (color, circular annular raised border vs diffuse eczema vs wheals vs pustules vs blisters vs bruising/swelling vs burn/wound vs eye/oral change), name the body region/structure if clear, provide the top 2–3 differential possibilities with visual reasoning, give practical first-aid & PHC escalation advice, and note safe Ayurvedic supportive options (without claiming steroid creams or unverified cures).
-4. Write human-facing narrative strings in {lang_target}. Keep identified_items, active_salts, and classification_label crystal clear and medically accurate.
+1. Honestly inspect what is actually in the photo. If the photo is too dark/blurry/blank-foil/non-medical to identify reliably, set detected_category="unclear", confidence_level="low", and explain in {lang_target} what specific retake is needed (e.g., flip blister strip to the printed text side).
+2. For MEDICINE STRIPS / PRESCRIPTIONS: read every legible brand name, active salt composition + mg strength, standard usage, max daily dose/warnings, and interactions.
+3. For SKIN / BODY PART / INJURY IMAGES: calmly describe what is visibly present (size, edges, redness, swelling, circular border vs dry eczema vs wheals vs superficial cut vs burn), name the body region if clear, give 2-3 visual possibilities with brief reasoning, and give practical first-aid or next steps.
+4. CRITICAL WOUND / CUT TRIAGE CALIBRATION (DO NOT OVER-ESCALATE):
+   - Small, shallow, superficial, or localized cuts/scrapes on a finger, hand, or skin with a small/moderate amount of localized blood are NORMAL MINOR INJURIES -> set recommended_tier = "Green" (simple home first-aid: wash with clean water, gentle pressure, clean dressing), OR "Amber" ONLY if dirty/rusted/gaping/infected or needing a tetanus/clinic check.
+   - Reserve recommended_tier = "Red" STRICTLY for genuine life-threatening emergencies: spurting/arterial/uncontrolled heavy bleeding, deep gaping wounds with exposed tendon/bone, severe major burns, suspected bone fracture/deformity, or anaphylaxis/lip-throat swelling.
+   - Do NOT declare an emergency over a small finger cut or localized blood smear.
+5. STRICT LANGUAGE COMPLIANCE:
+   - Write ALL human-readable fields — `classification_label`, `title`, `body_part_or_form`, `visual_observations`, `identified_items`, `differential_possibilities`, `key_findings`, `dosage_instructions`, `safety_warnings`, `ayurvedic_interaction_note`, `follow_up_questions`, and `plain_language_summary` — strictly in **{lang_target}**!
+   - Only enum keys (`detected_category`, `confidence_level`, `recommended_tier`) stay exact English enum tokens, and chemical drug salts in `active_salts` keep standard generic salt names.
+   - Never use the word "virgin" (always say "pure coconut oil" / "शुद्ध नारियल तेल").
+6. CONVERSATIONAL OBSERVATION STYLE: Share clear visual observations and ask 1-2 short clarifying questions (`follow_up_questions`) naturally rather than acting like a closed final prescription.
 
 Return STRICT JSON matching this exact schema (no markdown fences):
 {{
   "detected_category": "medicine_strip | prescription | skin_condition | body_part_injury | eye_oral_exam | unclear",
-  "classification_label": "Concise clinical classification headline (e.g. 'Tinea Corporis (Fungal Ringworm) Plaque' or 'Paracetamol 650mg Tablet Strip (Dolo 650)')",
-  "title": "Patient-friendly card title in {lang_target}",
+  "classification_label": "Concise visual classification headline written in {lang_target}",
+  "title": "Patient-friendly short headline written in {lang_target}",
   "confidence_level": "high | moderate | low",
   "confidence_score": 0.0,
-  "body_part_or_form": "e.g. 'Forearm Skin', 'Left Ankle Joint', '15-Tablet Aluminium Blister Strip', or 'Handwritten Rx'",
-  "visual_observations": ["3-5 concrete visual observations literally visible in the photo"],
-  "identified_items": ["Key recognized medicines/salts OR visual skin/body features"],
+  "body_part_or_form": "Body region or medicine strip form written in {lang_target}",
+  "visual_observations": ["3-4 concrete visual observations seen in the photo, written in {lang_target}"],
+  "identified_items": ["Key recognized medicines/features written in {lang_target}"],
   "active_salts": ["Exact generic chemical salts + strengths if medicine, else empty array []"],
-  "differential_possibilities": ["For skin/body: top 2-3 differential causes with brief reason; for medicine: formulation & therapeutic class"],
-  "key_findings": "Clear, structured clinical explanation of what this is, what it indicates/treats, and why.",
-  "dosage_instructions": "For medicine: doctor/standard dose, timing (before/after food), max limit. For skin/body: safe immediate first-aid & hygiene steps.",
-  "safety_warnings": ["Specific urgent red flags, overdose limits, allergy/pregnancy cautions, when to seek PHC/108"],
-  "ayurvedic_interaction_note": "Herb-drug timing/interaction note for medicines OR safe CCRAS soothing care for skin/body.",
+  "differential_possibilities": ["2-3 calm visual possibilities with brief reasoning, written in {lang_target}"],
+  "key_findings": "Clear, calm visual explanation of what is observed, written strictly in {lang_target}",
+  "dosage_instructions": "Simple immediate care/first-aid (for minor injury/skin) OR medicine usage note (for strip/Rx), written in {lang_target}",
+  "safety_warnings": ["Calm conditional precautions (when to see a clinic/doctor), written in {lang_target}"],
+  "ayurvedic_interaction_note": "Safe Ayurvedic/natural supportive tip or herb-drug spacing note written in {lang_target}",
   "recommended_tier": "Green | Amber | Red",
-  "follow_up_questions": ["2 helpful next questions a clinician would ask about duration, pain/itching, or allergies"],
-  "plain_language_summary": "Warm, clear summary in {lang_target} directly answering the patient's upload/question."
+  "follow_up_questions": ["1-2 short follow-up questions in {lang_target} (e.g., pain/duration/how it happened)"],
+  "plain_language_summary": "Warm, direct conversational visual observation in {lang_target} telling the patient what you see."
 }}"""
 
     @classmethod
@@ -490,14 +538,23 @@ Return STRICT JSON matching this exact schema (no markdown fences):
         parsed: Dict[str, Any],
         telemetry: Dict[str, Any],
         patient_context: Optional[Dict[str, Any]] = None,
+        language_hint: str = "hi",
     ) -> Dict[str, Any]:
         """Invokes Medical Vision MCP server tools to ground drug facts & clinical triage."""
+        from app.mcp.medical_vision_mcp import (
+            _has_severe_hemorrhage_or_red_cue,
+            _is_minor_or_superficial_cut_text,
+        )
+
+        eff_lang = _resolve_effective_language(language_hint)
         cat = str(parsed.get("detected_category") or "unclear").lower()
         tools_used: List[str] = []
         verified_drug_facts: Optional[Dict[str, Any]] = None
         extra_warnings: List[str] = []
         advisory_append = ""
         tier = str(parsed.get("recommended_tier") or "Green")
+        if tier not in ("Green", "Amber", "Red"):
+            tier = "Green"
 
         if cat in ("medicine_strip", "prescription"):
             salts = list(parsed.get("active_salts") or [])
@@ -511,6 +568,7 @@ Return STRICT JSON matching this exact schema (no markdown fences):
                         "drug_names": salts + items + [parsed.get("title", "")],
                         "known_conditions": (patient_context or {}).get("known_conditions") or [],
                         "pregnancy": (patient_context or {}).get("pregnancy"),
+                        "language_hint": eff_lang,
                     },
                 )
             ]
@@ -546,22 +604,39 @@ Return STRICT JSON matching this exact schema (no markdown fences):
                     verified_drug_facts = facts
 
         elif cat in ("skin_condition", "body_part_injury", "eye_oral_exam"):
+            visual_desc = " ".join(
+                [
+                    str(parsed.get("classification_label") or ""),
+                    str(parsed.get("key_findings") or ""),
+                    " ".join(str(v) for v in (parsed.get("visual_observations") or [])),
+                ]
+            ).strip()
             triage_res = await call_mcp_tool(
                 "triage_skin_and_body_part",
                 {
-                    "visual_condition": f"{parsed.get('classification_label', '')} {parsed.get('key_findings', '')}",
+                    "visual_condition": visual_desc,
                     "body_part": str(parsed.get("body_part_or_form") or cat),
                     "erythema_index": telemetry.get("focal_erythema"),
                     "lesion_pct": telemetry.get("lesion_pct"),
-                    "red_flag_indicators": parsed.get("safety_warnings") or [],
+                    # Pass actual observed cues instead of conditional safety warnings
+                    "red_flag_indicators": parsed.get("visual_observations") or [],
+                    "language_hint": eff_lang,
                 },
             )
             tools_used.append("triage_skin_and_body_part")
 
             tier_rank = {"Green": 1, "Amber": 2, "Red": 3}
             mcp_tier = triage_res.get("recommended_tier", "Green")
-            if tier_rank.get(mcp_tier, 1) > tier_rank.get(tier, 1):
+            visual_lower = f"{visual_desc} {parsed.get('body_part_or_form', '')}".lower()
+            is_minor_cut = _is_minor_or_superficial_cut_text(visual_lower)
+            has_severe = _has_severe_hemorrhage_or_red_cue(visual_lower)
+
+            # Prevent minor superficial finger/hand cuts from sticking at "Red" even if LLM flagged it nervously
+            if is_minor_cut and not has_severe:
+                tier = mcp_tier if mcp_tier in ("Green", "Amber") else "Green"
+            elif tier_rank.get(mcp_tier, 1) > tier_rank.get(tier, 1):
                 tier = mcp_tier
+
             if not parsed.get("differential_possibilities") and triage_res.get("differential_possibilities"):
                 parsed["differential_possibilities"] = triage_res["differential_possibilities"]
             if not parsed.get("ayurvedic_interaction_note") and triage_res.get("ayurvedic_care_note"):
@@ -604,16 +679,18 @@ Return STRICT JSON matching this exact schema (no markdown fences):
         if norm_scan not in ("auto", "prescription_medicine", "symptom_skin", "body_part_injury"):
             norm_scan = "auto"
 
+        eff_lang = _resolve_effective_language(language_hint, user_question)
+
         try:
             base64_img, mime_type = cls._encode_image(image_bytes)
         except Exception as e:
             logger.error(f"[Vision] Image decoding error: {e}")
-            return cls._fallback_response(norm_scan, language_hint, conversation_id, error="Invalid image file")
+            return cls._fallback_response(norm_scan, eff_lang, conversation_id, error="Invalid image file")
 
         telemetry = await asyncio.to_thread(cls._extract_local_telemetry, image_bytes, norm_scan)
         prompt = cls._build_multimodal_prompt(
             norm_scan,
-            language_hint,
+            eff_lang,
             telemetry,
             user_question=user_question,
             patient_context=patient_context,
@@ -628,7 +705,7 @@ Return STRICT JSON matching this exact schema (no markdown fences):
                 cat = "medicine_strip" if norm_scan == "prescription_medicine" else "skin_condition"
             parsed["detected_category"] = cat
 
-            mcp_data = await cls._ground_with_mcp(parsed, telemetry, patient_context)
+            mcp_data = await cls._ground_with_mcp(parsed, telemetry, patient_context, language_hint=eff_lang)
             resolved_scan_type = (
                 "prescription_medicine"
                 if cat in ("medicine_strip", "prescription")
@@ -645,22 +722,37 @@ Return STRICT JSON matching this exact schema (no markdown fences):
             except Exception:
                 conf_score = 0.85
 
+            default_title = _pick_vis_lang(
+                eff_lang,
+                en="Medical Image Observation",
+                hi="तस्वीर का दृश्य अवलोकन",
+                hinglish="Photo Visual Observation",
+                garhwali="तस्वीर की जांच",
+            )
+            default_warning = _pick_vis_lang(
+                eff_lang,
+                en="Monitor closely and consult a doctor if symptoms worsen.",
+                hi="यदि सूजन, मवाद या दर्द बढ़े तो नजदीकी डॉक्टर से जांच कराएं।",
+                hinglish="Agar sujan, mawad ya dard badhe to doctor ko dikhayein.",
+                garhwali="अगर सूजन या दर्द बढ़ो त डॉक्टर थैं दिखौण।",
+            )
+
             return MedicalVisionResponse(
                 conversation_id=conversation_id,
                 scan_type=resolved_scan_type,
                 detected_category=cat,
-                classification_label=parsed.get("classification_label") or parsed.get("title"),
+                classification_label=parsed.get("classification_label") or parsed.get("title") or default_title,
                 confidence_level=str(parsed.get("confidence_level") or ("high" if conf_score >= 0.78 else "moderate")).lower(),
                 confidence_score=round(conf_score, 2),
                 body_part_or_form=parsed.get("body_part_or_form"),
-                title=parsed.get("title") or parsed.get("classification_label") or "Medical Image Analysis",
+                title=parsed.get("title") or parsed.get("classification_label") or default_title,
                 identified_items=[str(x) for x in (parsed.get("identified_items") or []) if x],
                 active_salts=[str(x) for x in (parsed.get("active_salts") or []) if x],
                 visual_observations=[str(x) for x in (parsed.get("visual_observations") or []) if x],
                 differential_possibilities=[str(x) for x in (parsed.get("differential_possibilities") or []) if x],
                 key_findings=parsed.get("key_findings") or "",
                 dosage_instructions=parsed.get("dosage_instructions"),
-                safety_warnings=mcp_data["safety_warnings"] or ["Verify critical symptoms or doses with a doctor/PHC"],
+                safety_warnings=mcp_data["safety_warnings"] or [default_warning],
                 ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
                 recommended_tier=mcp_data["recommended_tier"],
                 plain_language_summary=parsed.get("plain_language_summary") or parsed.get("key_findings") or "",
@@ -679,7 +771,7 @@ Return STRICT JSON matching this exact schema (no markdown fences):
         if norm_scan == "prescription_medicine" or (norm_scan == "auto" and has_ocr_tokens):
             return await cls._offline_ocr_medicine_fallback(
                 telemetry=telemetry,
-                language_hint=language_hint,
+                language_hint=eff_lang,
                 conversation_id=conversation_id,
                 base64_img=base64_img,
                 mime_type=mime_type,
@@ -689,7 +781,7 @@ Return STRICT JSON matching this exact schema (no markdown fences):
         return await cls._offline_skin_cv_fallback(
             scan_type="symptom_skin" if norm_scan == "auto" else norm_scan,
             telemetry=telemetry,
-            language_hint=language_hint,
+            language_hint=eff_lang,
             conversation_id=conversation_id,
             base64_img=base64_img,
             mime_type=mime_type,
@@ -707,14 +799,13 @@ Return STRICT JSON matching this exact schema (no markdown fences):
     ) -> MedicalVisionResponse:
         extracted_lines = telemetry.get("ocr_lines") or []
         cleaned_text = telemetry.get("ocr_text") or ""
-        is_hi = language_hint == "hi"
-        is_hinglish = language_hint == "hinglish"
+        eff_lang = _resolve_effective_language(language_hint)
         has_meaningful_text = bool(cleaned_text and len(re.sub(r"[^a-zA-Z0-9]", "", cleaned_text)) >= 3)
 
         if not has_meaningful_text:
             resp = cls._fallback_response(
                 "prescription_medicine",
-                language_hint,
+                eff_lang,
                 conversation_id,
                 image_url=f"data:{mime_type};base64,{base64_img}",
             )
@@ -722,46 +813,66 @@ Return STRICT JSON matching this exact schema (no markdown fences):
             resp.confidence_level = "low"
             resp.confidence_score = 0.25
             resp.recommended_tier = "Amber"
-            resp.title = (
-                "दवा की जानकारी (स्पष्ट फोटो की आवश्यकता)"
-                if is_hi
-                else ("Dawa Jankari (Saaf Photo Ki Zaroorat)" if is_hinglish else "Medicine Scan (Clearer Image Needed)")
+            resp.title = _pick_vis_lang(
+                eff_lang,
+                en="Medicine Scan (Clearer Image Needed)",
+                hi="दवा की जांच (स्पष्ट फोटो की आवश्यकता)",
+                hinglish="Dawa Jankari (Saaf Photo Ki Zaroorat)",
+                garhwali="दवाई की फोटो साफ नी छ",
             )
-            resp.key_findings = (
-                "तस्वीर में दवा का नाम स्पष्ट नहीं पढ़ा जा सका। कृपया स्ट्रिप की नाम व mg वाली साइड अच्छी रोशनी में दोबारा अपलोड करें या नाम टाइप करें।"
-                if is_hi
-                else "Could not clearly read printed medicine text offline. Capture the printed label side in bright light or type the medicine name in chat."
+            resp.classification_label = resp.title
+            resp.key_findings = _pick_vis_lang(
+                eff_lang,
+                en="Could not clearly read printed medicine text offline. Capture the printed label side in bright light or type the medicine name in chat.",
+                hi="तस्वीर में दवा का नाम स्पष्ट नहीं पढ़ा जा सका। कृपया स्ट्रिप की नाम व मात्रा (mg) वाली साइड अच्छी रोशनी में दोबारा अपलोड करें या नाम टाइप करें।",
+                hinglish="Photo me dawai ka naam saaf nahi padha ja saka. Strip ki naam aur mg wali side roshni me dobara upload karein ya chat me naam likhein.",
+                garhwali="फोटो मा दवाई को नौं साफ नि पढ़ी सक्या। साफ उजाला मा दुबारा फोटो खिंची भेजां या नौं लिखां।",
             )
+            resp.plain_language_summary = resp.key_findings
             resp.vision_provider = "local-ocr-cv-fallback"
             return resp
 
         # Try Groq text reasoning + MCP drug lookup when OCR extracted real tokens
-        parsed_text = await cls._invoke_groq_text_medicine(cleaned_text, language_hint)
+        parsed_text = await cls._invoke_groq_text_medicine(cleaned_text, eff_lang)
         seed_parsed: Dict[str, Any] = parsed_text or {
             "detected_category": "medicine_strip",
             "classification_label": extracted_lines[0],
             "title": extracted_lines[0],
             "identified_items": extracted_lines[:4],
             "active_salts": extracted_lines[:2],
-            "key_findings": (
-                f"दवा लेबल से पढ़ा गया विवरण: {cleaned_text[:140]}"
-                if is_hi
-                else f"OCR extracted markings from medicine label: {cleaned_text[:140]}"
+            "key_findings": _pick_vis_lang(
+                eff_lang,
+                en=f"OCR extracted markings from medicine label: {cleaned_text[:140]}",
+                hi=f"दवा की पट्टी/लेबल पर यह नाम पढ़ा गया है: {cleaned_text[:140]}",
+                hinglish=f"Dawai ke patte par yeh naam dikha hai: {cleaned_text[:140]}",
+                garhwali=f"दवाई का पत्ता मा यु नौं पढ़ी ग्या: {cleaned_text[:140]}",
             ),
-            "dosage_instructions": (
-                "कृपया डॉक्टर या फार्मासिस्ट की पर्ची के अनुसार खुराक लें।"
-                if is_hi
-                else "Follow dosage instructions printed on the pack or prescribed by your doctor."
+            "dosage_instructions": _pick_vis_lang(
+                eff_lang,
+                en="Follow dosage instructions printed on the pack or prescribed by your doctor.",
+                hi="कृपया डॉक्टर की पर्ची या पैकेट पर लिखे निर्देश के अनुसार ही खुराक लें।",
+                hinglish="Doctor ki parchi ya strip par likhe niyam ke hisab se hi dawai lein.",
+                garhwali="डॉक्टर की पर्ची का हिसाब से ही दवाई खायी।",
             ),
-            "safety_warnings": ["Verify expiry date and exact strength before consumption"],
+            "safety_warnings": [
+                _pick_vis_lang(
+                    eff_lang,
+                    en="Verify expiry date and exact strength before consumption",
+                    hi="सेवन से पहले स्ट्रिप पर समाप्ति तिथि (एक्सपायरी) और मात्रा अवश्य जांच लें।",
+                    hinglish="Lene se pehle strip ki expiry date aur mg zaroor check karein.",
+                    garhwali="खाण से पैली दवाई की एक्सपायरी तारीख देख ल्येण।",
+                )
+            ],
             "recommended_tier": "Green",
-            "plain_language_summary": (
-                f"तस्वीर से दवा ({extracted_lines[0]}) पढ़ी गई है। कृपया खुराक और एक्सपायरी की पुष्टि करें।"
-                if is_hi
-                else f"Identified medicine markings ({extracted_lines[0]}). Verify expiry and follow doctor guidance."
+            "plain_language_summary": _pick_vis_lang(
+                eff_lang,
+                en=f"Identified medicine markings ({extracted_lines[0]}). Verify expiry and follow doctor guidance.",
+                hi=f"तस्वीर में दवा ({extracted_lines[0]}) दिखाई दे रही है। कृपया एक्सपायरी की पुष्टि करें और यदि कोई प्रश्न हो तो पूछें।",
+                hinglish=f"Photo me dawai ({extracted_lines[0]}) dikh rahi hai. Expiry check karein aur agar koi sawal ho to batayein.",
+                garhwali=f"फोटो मा दवाई ({extracted_lines[0]}) दिखणी छ। एक्सपायरी देखी ल्येण।",
             ),
         }
-        mcp_data = await cls._ground_with_mcp(seed_parsed, telemetry, patient_context)
+        mcp_data = await cls._ground_with_mcp(seed_parsed, telemetry, patient_context, language_hint=eff_lang)
         return MedicalVisionResponse(
             conversation_id=conversation_id,
             scan_type="prescription_medicine",
@@ -769,14 +880,37 @@ Return STRICT JSON matching this exact schema (no markdown fences):
             classification_label=seed_parsed.get("classification_label") or seed_parsed.get("title"),
             confidence_level="moderate",
             confidence_score=0.68,
-            body_part_or_form="Medicine Blister Strip / Packaging",
+            body_part_or_form=_pick_vis_lang(
+                eff_lang,
+                en="Medicine Blister Strip / Packaging",
+                hi="दवा का पत्ता / पैकेजिंग",
+                hinglish="Dawai ki Strip / Packaging",
+                garhwali="दवाई को पत्तो / पैकेट",
+            ),
             title=seed_parsed.get("title") or extracted_lines[0],
             identified_items=seed_parsed.get("identified_items") or extracted_lines[:4],
             active_salts=seed_parsed.get("active_salts") or [],
-            visual_observations=[f"OCR Token: {ln}" for ln in extracted_lines[:4]],
+            visual_observations=[
+                _pick_vis_lang(
+                    eff_lang,
+                    en=f"Label text spotted: {ln}",
+                    hi=f"लेबल पर पढ़ा गया शब्द: {ln}",
+                    hinglish=f"Label par dikha shabd: {ln}",
+                    garhwali=f"लेबल पर दिख्यो: {ln}",
+                )
+                for ln in extracted_lines[:4]
+            ],
             key_findings=seed_parsed.get("key_findings", ""),
             dosage_instructions=seed_parsed.get("dosage_instructions"),
-            safety_warnings=mcp_data["safety_warnings"] or ["Always verify expiry date on the strip"],
+            safety_warnings=mcp_data["safety_warnings"] or [
+                _pick_vis_lang(
+                    eff_lang,
+                    en="Always verify expiry date on the strip",
+                    hi="पट्टी पर एक्सपायरी तारीख हमेशा जांचें।",
+                    hinglish="Strip par expiry date zaroor check karein.",
+                    garhwali="पत्ता पर एक्सपायरी तारीख जरूर देखण।",
+                )
+            ],
             ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
             recommended_tier=mcp_data["recommended_tier"],
             plain_language_summary=seed_parsed.get("plain_language_summary", ""),
@@ -799,46 +933,113 @@ Return STRICT JSON matching this exact schema (no markdown fences):
         focal = telemetry.get("focal_erythema", 0.2)
         roughness = telemetry.get("edge_roughness", 0.15)
         pct = telemetry.get("lesion_pct", 0.0)
-        is_hi = language_hint == "hi"
+        eff_lang = _resolve_effective_language(language_hint)
         annotated = telemetry.get("annotated_b64")
         final_img = annotated or f"data:{mime_type};base64,{base64_img}"
 
         mcp_data = await cls._ground_with_mcp(
             {
                 "detected_category": "skin_condition",
-                "classification_label": "Cutaneous Erythema Assessment",
-                "body_part_or_form": "Skin Surface",
-                "recommended_tier": "Amber" if focal > 0.22 else "Green",
+                "classification_label": _pick_vis_lang(
+                    eff_lang,
+                    en="Localized Skin / Redness Observation",
+                    hi="त्वचा पर लालिमा व सतही जांच",
+                    hinglish="Skin par Lalima / Nishan ki Jaanch",
+                    garhwali="खाल मा लालिमा की जांच",
+                ),
+                "body_part_or_form": _pick_vis_lang(
+                    eff_lang,
+                    en="Skin Surface",
+                    hi="त्वचा की सतह",
+                    hinglish="Twacha / Skin Surface",
+                    garhwali="खाल को हिस्सो",
+                ),
+                "recommended_tier": "Amber" if focal > 0.34 else "Green",
             },
             telemetry,
+            language_hint=eff_lang,
         )
 
-        summary = (
-            f"स्थानीय कंप्यूटर विज़न जांच में लालिमा सूचकांक (Erythema Index) {focal:.2f} और प्रभावित क्षेत्र {pct}% पाया गया है। स्पष्ट चिकित्सीय निदान के लिए कृपया चैट में अपने लक्षण (खुजली, दर्द, अवधि) भी लिखें।"
-            if is_hi
-            else f"Local CV screening measured Erythema Index {focal:.2f} ({pct}% affected area). Because multimodal cloud vision is currently offline, please also describe itching/pain/duration in chat or consult your PHC."
+        summary = _pick_vis_lang(
+            eff_lang,
+            en=f"Localized skin redness index measured {focal:.2f} ({pct}% highlighted region). Because cloud multimodal vision is currently unavailable, please tell me if there is itching, pain, a minor cut, or how long it has been there.",
+            hi=f"तस्वीर की प्राथमिक जांच में प्रभावित हिस्से में लालिमा सूचकांक {focal:.2f} ({pct}% क्षेत्र) दिखाई दे रहा है। कृपया बताएं कि यहाँ खुजली, जलन, कोई छोटा कट है या यह कब से है?",
+            hinglish=f"Photo ki prathmik jaanch me prabhavit hisse me lalima {focal:.2f} ({pct}% area) dikh rahi hai. Kripya batayein ki yahan khujli, jalan ya chhota cut hai aur yeh kab se hai?",
+            garhwali=f"फोटो मा लालिमा {focal:.2f} ({pct}% हिस्सो) दिखणी छ। बतावां कि खुजली, जलन या छोटु कट छ और कब से छ?",
         )
         return MedicalVisionResponse(
             conversation_id=conversation_id,
             scan_type=scan_type,
             detected_category="skin_condition",
-            classification_label="CV Cutaneous Screening (Fallback)",
+            classification_label=_pick_vis_lang(
+                eff_lang,
+                en="Visual Skin / Redness Assessment",
+                hi="त्वचा लालिमा व निशान अवलोकन",
+                hinglish="Skin Lalima / Nishan Observation",
+                garhwali="खाल मा लालिमा की जांच",
+            ),
             confidence_level="low",
             confidence_score=0.45,
-            body_part_or_form="Skin Region (CV Overlay)",
-            title="त्वचा लालिमा व लक्षण जांच" if is_hi else "Skin Erythema & Border Check",
-            identified_items=[f"Erythema Index: {focal:.2f}", f"Edge Roughness: {roughness:.2f}", f"Redness Area: {pct}%"],
-            visual_observations=[f"Measured erythema {focal:.3f} (cutoff 0.25)", f"Quality: {telemetry.get('quality_notes')}"],
-            differential_possibilities=["Contact Dermatitis / Eczema", "Fungal Tinea (if circular itchy border)"],
-            key_findings=summary,
-            dosage_instructions=(
-                "गुनगुने पानी से साफ रखें, खुजलाएं नहीं, ढीले सूती कपड़े पहनें।"
-                if is_hi
-                else "Keep clean and dry, avoid scratching, wear breathable cotton clothing."
+            body_part_or_form=_pick_vis_lang(
+                eff_lang,
+                en="Skin Surface",
+                hi="त्वचा की सतह",
+                hinglish="Twacha ki Satah",
+                garhwali="खाल की सतह",
             ),
-            safety_warnings=mcp_data["safety_warnings"] or ["Seek PHC care urgently if spreading rapidly, fever, or pus appears"],
+            title=_pick_vis_lang(
+                eff_lang,
+                en="Skin / Visible Mark Observation",
+                hi="त्वचा / निशान का दृश्य अवलोकन",
+                hinglish="Skin / Nishan Observation",
+                garhwali="खाल को दृश्य अवलोकन",
+            ),
+            identified_items=[
+                _pick_vis_lang(eff_lang, en=f"Redness Index: {focal:.2f}", hi=f"लालिमा स्तर: {focal:.2f}", hinglish=f"Lalima Star: {focal:.2f}"),
+                _pick_vis_lang(eff_lang, en=f"Border Texture: {roughness:.2f}", hi=f"किनारे की बनावट: {roughness:.2f}", hinglish=f"Kinare ki texture: {roughness:.2f}"),
+                _pick_vis_lang(eff_lang, en=f"Highlighted Area: {pct}%", hi=f"प्रभावित क्षेत्र: {pct}%", hinglish=f"Prabhavit hissa: {pct}%"),
+            ],
+            visual_observations=[
+                _pick_vis_lang(
+                    eff_lang,
+                    en=f"Measured localized redness {focal:.3f} across {pct}% of ROI",
+                    hi=f"तस्वीर के मुख्य हिस्से में {pct}% क्षेत्र पर लालिमा/रंग बदलाव देखा गया (सूचकांक {focal:.2f})",
+                    hinglish=f"Photo ke hisse me {pct}% area par lalima/nishan dekha gaya",
+                    garhwali=f"फोटो मा {pct}% हिस्सा पर लालिमा दिखणी छ",
+                )
+            ],
+            differential_possibilities=[
+                _pick_vis_lang(eff_lang, en="Minor superficial irritation or small scratch/cut", hi="हल्की त्वचा जलन, खरोंच या छोटा सतही कट", hinglish="Halki skin jalan, kharonch ya chhota cut", garhwali="हल्की खाल की जलन या छोटु कट"),
+                _pick_vis_lang(eff_lang, en="Localized dermatitis or mild rash", hi="स्थानीय एलर्जी या सामान्य रैश", hinglish="Sthaniya allergy ya halka rash", garhwali="स्थानीय एलर्जी या रैश"),
+            ],
+            key_findings=summary,
+            dosage_instructions=_pick_vis_lang(
+                eff_lang,
+                en="Keep clean and dry with plain cool water; avoid scratching or harsh chemicals.",
+                hi="हिस्से को साफ ठंडे पानी से धोकर सूखा व हवादार रखें; खुजलाएं या दबाएं नहीं।",
+                hinglish="Saaf thande paani se dhokar dry rakhein; khujlayein nahi.",
+                garhwali="साफ ठंडा पाणि से धोई सूखो रखण; खुजाण नि।",
+            ),
+            safety_warnings=mcp_data["safety_warnings"] or [
+                _pick_vis_lang(
+                    eff_lang,
+                    en="Consult a doctor if redness spreads rapidly, swells severely, or develops pus.",
+                    hi="यदि लालिमा तेजी से फैले, तेज सूजन या मवाद बने तो डॉक्टर को दिखाएं।",
+                    hinglish="Agar lalima tezi se faile, sujan ya mawad bane to doctor ko dikhayein.",
+                    garhwali="अगर लालिमा या सूजन बढ़े त डॉक्टर दिखौण।",
+                )
+            ],
             ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
             recommended_tier=mcp_data["recommended_tier"],
+            follow_up_questions=[
+                _pick_vis_lang(
+                    eff_lang,
+                    en="Is there pain, itching, or minor bleeding, and when did it start?",
+                    hi="क्या इसमें दर्द, खुजली या हल्का खून है, और यह कब शुरू हुआ?",
+                    hinglish="Kya isme dard, khujli ya halka khoon hai, aur yeh kab shuru hua?",
+                    garhwali="क्या यख मा दर्द या खुजली छ और कब से छ?",
+                )
+            ],
             plain_language_summary=summary,
             vision_provider="local-opencv-cv-fallback",
             mcp_tools_used=mcp_data["mcp_tools_used"],
@@ -912,25 +1113,40 @@ Respond strictly in valid JSON:
         image_url: Optional[str] = None,
         error: Optional[str] = None,
     ) -> MedicalVisionResponse:
-        is_hi = language_hint == "hi"
-        is_hinglish = language_hint == "hinglish"
-        title = "चिकित्सीय तस्वीर जांच" if is_hi else ("Medical Scan" if is_hinglish else "Medical Image Scan")
-        summary = (
-            "यह तस्वीर ठीक से प्रोसेस नहीं हो सकी। कृपया साफ JPG या PNG फोटो दोबारा अपलोड करें।"
-            if is_hi
-            else "Could not process this image file. Please upload a clear JPG, PNG, or WEBP photo."
+        eff_lang = _resolve_effective_language(language_hint)
+        title = _pick_vis_lang(
+            eff_lang,
+            en="Medical Image Scan",
+            hi="चिकित्सीय तस्वीर जांच",
+            hinglish="Medical Photo Jaanch",
+            garhwali="तस्वीर की जांच",
+        )
+        summary = _pick_vis_lang(
+            eff_lang,
+            en="Could not process this image file. Please upload a clear JPG, PNG, or WEBP photo.",
+            hi="यह तस्वीर ठीक से प्रोसेस नहीं हो सकी। कृपया साफ JPG, PNG या WEBP फोटो दोबारा अपलोड करें।",
+            hinglish="Yeh photo theek se process nahi ho saki. Kripya saaf JPG ya PNG photo dobara upload karein.",
+            garhwali="फोटो ठीक से प्रोसेस नी ह्वे सकी। दुबारा साफ फोटो भेजां।",
         )
         return MedicalVisionResponse(
             conversation_id=conversation_id,
             scan_type=scan_type,
             detected_category="unclear",
-            classification_label="Image Unreadable",
+            classification_label=title,
             confidence_level="low",
             confidence_score=0.0,
             title=title,
             identified_items=[error] if error else [],
             key_findings=summary,
-            safety_warnings=["Never guess medications from an unreadable photo"],
+            safety_warnings=[
+                _pick_vis_lang(
+                    eff_lang,
+                    en="Do not guess medicines from an unclear photo.",
+                    hi="अस्पष्ट फोटो देखकर दवा का अंदाजा न लगाएं।",
+                    hinglish="Dhundhli photo dekhkar dawai ka andaza na lagayein.",
+                    garhwali="धुंधली फोटो से दवाई को अंदाजो नि लगौण।",
+                )
+            ],
             recommended_tier="Amber",
             plain_language_summary=summary,
             vision_provider="fallback",

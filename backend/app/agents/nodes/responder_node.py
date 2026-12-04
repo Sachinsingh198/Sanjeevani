@@ -598,10 +598,86 @@ def _check_allopathic_hallucination(text: str) -> Tuple[bool, str]:
 # Concluded Remedy Delivery Node
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _needs_visual_confirmation(text: str, notes: str = "", has_vision: bool = False) -> Optional[str]:
+    """
+    Returns suggested scan type ('symptom_skin' or 'prescription_medicine') when
+    patient symptoms or medication questions benefit from visual inspection and no photo has been uploaded yet.
+    """
+    if has_vision:
+        return None
+    combined = f"{text or ''} {notes or ''}".lower()
+
+    med_cues = (
+        "medicine strip", "tablet strip", "blister pack", "which medicine", "which tablet",
+        "identify medicine", "identify pill", "identify tablet", "ointment tube", "cream tube",
+        "prescription photo", "ye goli", "yeh goli", "ye dawa", "ye dawai", "yeh dawa", "yeh dawai",
+        "kaunsi dawa", "kaun si dawa", "konsi dawa", "dawa ka patta", "dawai ka patta",
+        "parchi", "दवा का पत्ता", "कौन सी दवा", "कौनसी दवा", "यह दवा", "यह गोली", "पर्ची", "क्रीम",
+    )
+    if any(k in combined for k in med_cues):
+        return "prescription_medicine"
+
+    visual_skin_wound_cues = (
+        "rash", "ringworm", "tinea", "fungal", "eczema", "urticaria", "hives", "blister",
+        "boil", "pimple", "acne", "wound", "cut on", "small cut", "minor cut", "finger cut",
+        "burn", "scald", "bruise", "swelling on", "swollen finger", "swollen hand", "swollen ankle",
+        "insect bite", "ulcer", "skin patch", "red patch", "itchy patch", "spot on skin",
+        "daag", "daad", "dadru", "khujli", "chakatte", "chhota cut", "chota cut", "hath kat",
+        "ungli kat", "kat gaya", "kat gayi", "ghav", "chot", "phoda", "phunsi", "chhala",
+        "chhale", "faphola", "sujan", "neel pad", "lal nishan", "twacha par",
+        "दाद", "खाज", "खुजली", "चकत्ते", "फुंसी", "फोड़ा", "छाले", "फफोला", "कट लग",
+        "कट गया", "कट गई", "घाव", "चोट", "सूजन", "नील", "त्वचा पर", "लाल निशान", "रैश",
+    )
+    if any(k in combined for k in (
+        "rash", "ringworm", "tinea", "fungal", "eczema", "urticaria", "hives", "blister",
+        "boil", "pimple", "acne", "wound", "scald", "bruise", "swelling on", "swollen finger",
+        "swollen hand", "swollen ankle", "insect bite", "ulcer", "skin patch", "red patch",
+        "itchy patch", "spot on skin", "daag", "daad", "dadru", "khujli", "chakatte",
+        "chhota cut", "chota cut", "hath kat", "ungli kat", "kat gaya", "kat gayi",
+        "ghav", "chot", "phoda", "phunsi", "chhala", "chhale", "faphola", "sujan",
+        "neel pad", "lal nishan", "twacha par",
+        "दाद", "खाज", "खुजली", "चकत्ते", "फुंसी", "फोड़ा", "छाले", "फफोला", "कट लग",
+        "कट गया", "कट गई", "घाव", "चोट", "सूजन", "नील", "त्वचा पर", "लाल निशान", "रैश",
+    )) or bool(re.search(r"\b(?:cut|cuts|laceration|wound|rash|burn|bruise|blister|boil|pimple|acne|ulcer)\b", combined)):
+        return "symptom_skin"
+    return None
+
+
+def _has_photo_invite(reply_text: str) -> bool:
+    low = (reply_text or "").lower()
+    return any(
+        tok in low
+        for tok in ("photo", "image", "picture", "camera", "upload", "फोटो", "तस्वीर", "कैमर", "अपलोड", "चित्र")
+    )
+
+
+def _photo_request_sentence(scan_kind: str, lang: str, is_devanagari: bool) -> str:
+    if scan_kind == "prescription_medicine":
+        if lang == "english":
+            return "To verify the exact medicine and safe usage, please share a clear photo of the strip or prescription using the photo button below."
+        if lang == "garhwali":
+            return "सही पहचान खातिर नीचे कैमरा बटन से दवाई का पत्ता या पर्ची की साफ फोटो भेज द्यो।" if is_devanagari else "Sahi pehchan khatir neeche camera button se dawai ki photo bhej dyo."
+        if lang == "hindi" and not is_devanagari:
+            return "Sahi pehchan ke liye kripya neeche camera button se dawai ke patte ya parchi ki saaf photo bhej dein."
+        if lang == "hinglish":
+            return "Sahi pehchan ke liye kripya neeche camera button se dawai ke patte ya parchi ki saaf photo bhej dein."
+        return "सटीक जांच के लिए कृपया नीचे दिए कैमरे बटन से दवा के पत्ते या पर्ची की साफ फोटो भेज दें।"
+
+    if lang == "english":
+        return "To visually inspect and confirm this accurately, please share a clear photo of the affected area using the upload photo button below."
+    if lang == "garhwali":
+        return "सही जांच पक्की करण खातिर नीचे कैमरा बटन से वो हिस्सा की साफ फोटो भेज द्यो।" if is_devanagari else "Sahi jaanch khatir neeche camera button se prabhavit hisse ki saaf photo bhej dyo."
+    if (lang == "hindi" and not is_devanagari) or lang == "hinglish":
+        return "Sahi sthiti dekhkar confirm karne ke liye kripya neeche camera button se us hisse ki saaf photo bhej dein."
+    return "सही स्थिति देखकर जांच पक्की करने के लिए कृपया नीचे दिए कैमरे बटन से उस हिस्से की साफ फोटो साझा करें।"
+
+
 def _format_vision_consultation_reply(state: AgentState, llm) -> AgentState:
     """
-    Formats the clinical review/explanation of an image scan (skin rash / prescription)
+    Formats the clinical review/explanation of an image scan (skin rash / minor cut / prescription)
     in the requested language (Hindi, Hinglish, Garhwali, English) empathetically.
+    Preserves CONCLUDED phase only when explicitly called from a CONCLUDED state;
+    otherwise keeps dialogue in CONSULTATION (or EMERGENCY if tier == 'Red').
     """
     vision = state.get("vision_analysis") or {}
     notes = state.get("consultation_notes", "")
@@ -609,13 +685,18 @@ def _format_vision_consultation_reply(state: AgentState, llm) -> AgentState:
     raw_msg = state.get("raw_user_message", "")
     is_devanagari = bool(re.search(r"[\u0900-\u097F]", raw_msg)) or (lang == "hindi")
     tier = vision.get("recommended_tier") or state.get("detected_tier", "Green")
+    incoming_concluded = (
+        state.get("dialogue_phase") == "CONCLUDED"
+        or state.get("prev_dialogue_phase") == "CONCLUDED"
+    )
+    target_phase = "CONCLUDED" if incoming_concluded else ("EMERGENCY" if tier == "Red" else "CONSULTATION")
 
-    title = vision.get("title") or "Visual Skin / Symptom Inspection"
+    title = vision.get("classification_label") or vision.get("title") or "Visual Skin / Symptom Inspection"
     findings = vision.get("key_findings") or "Visual inspection indicates mild inflammation or dermatological rash."
     dosage = vision.get("dosage_instructions") or "Clean gently with lukewarm water, do not scratch. Wear breathable cotton clothing."
     ayurvedic = vision.get("ayurvedic_interaction_note") or "Pure natural coconut oil or mild neem decoction can soothe the affected area."
     warnings = vision.get("safety_warnings") or ["Avoid scratching. If not improving within 48 hours or if fever develops, visit your local PHC."]
-    summary = vision.get("plain_language_summary") or "Photo noted. Avoid scratching. If not improving within 48 hours or if fever develops, visit your local PHC."
+    summary = vision.get("plain_language_summary") or findings
 
     # Parse details from notes if vision_analysis dict was not directly present
     if not vision and "Doctor (Vision Inspection)" in notes:
@@ -625,10 +706,10 @@ def _format_vision_consultation_reply(state: AgentState, llm) -> AgentState:
                 title = line_s.replace("Title:", "").strip()
             elif line_s.startswith("Key Findings:"):
                 findings = line_s.replace("Key Findings:", "").strip()
-            elif line_s.startswith("Dosage / Instructions:"):
-                dosage = line_s.replace("Dosage / Instructions:", "").strip()
-            elif line_s.startswith("Ayurvedic Advice:"):
-                ayurvedic = line_s.replace("Ayurvedic Advice:", "").strip()
+            elif line_s.startswith("Dosage / Instructions:") or line_s.startswith("Guidance:"):
+                dosage = line_s.split(":", 1)[1].strip()
+            elif line_s.startswith("Ayurvedic Advice:") or line_s.startswith("Ayurvedic Note:"):
+                ayurvedic = line_s.split(":", 1)[1].strip()
             elif line_s.startswith("Summary:"):
                 summary = line_s.replace("Summary:", "").strip()
 
@@ -636,96 +717,111 @@ def _format_vision_consultation_reply(state: AgentState, llm) -> AgentState:
     if llm:
         sys_prompt = (
             "Tu Dr. Sanjeevani hai — Uttarakhand ke gaon ki anubhavi, mamtamayi aur samajhdaar mahila doctor.\n"
-            f"Patient ne apni medical scan photo / skin rash ki jaanch ko {lang} mein samjhane ya bataane ko kaha hai.\n"
+            f"Patient ne apni medical scan photo / injury / medicine strip ki jaanch ko {lang} mein samjhane ya bataane ko kaha hai.\n"
             f"Nimnlikhit Vision Inspection findings aur instructions ko patient ke liye bilkul aam bolchal, spasht, sahanubhooti-purna aur shant {lang} mein samjhao.\n\n"
             f"Title: {title}\n"
+            f"Tier: {tier}\n"
             f"Observations: {findings}\n"
             f"Care Instructions: {dosage}\n"
             f"Ayurvedic Soothing Care: {ayurvedic}\n"
             f"Safety: {', '.join(warnings) if isinstance(warnings, list) else warnings}\n\n"
-            "Format cleanly with bullet points:\n"
-            "**जांच (Observation):**\n"
+            "Format cleanly with short sections matching the user's preferred language:\n"
+            "**अवलोकन / जांच (Observation):**\n"
             "**देखभाल व निर्देश:**\n"
             "**आयुर्वेदिक देखभाल:**\n"
             "**सावधानी:**\n\n"
-            "Bhasha Nirdesh: Nariyal tel ke liye hamesha 'शुद्ध नारियल तेल' kahein, kabhi bhi 'वर्जिन' shabd ka upayog na karein."
+            "Bhasha Nirdesh: Nariyal tel ke liye hamesha 'शुद्ध नारियल तेल' kahein, kabhi bhi 'वर्जिन' shabd ka upayog na karein. "
+            "Small cuts/scrapes par panic na karein; sirf shant prathmik dekhbhal aur savdhani batayein."
         )
-        hum_prompt = f"Patient asked: \"{raw_msg}\"\nExplain the medical scan photo in natural {lang}."
+        hum_prompt = f"Patient asked: \"{raw_msg}\"\nExplain the medical scan photo clearly in natural {lang}."
         llm_reply = _try_llm(llm, [SystemMessage(content=sys_prompt), HumanMessage(content=hum_prompt)])
         if llm_reply and len(llm_reply.strip()) > 60:
             state["final_reply_text"] = llm_reply.strip()
-            state["dialogue_phase"] = "CONCLUDED"
-            state["consultation_summary"] = {
-                "condition": title,
-                "possible_cause": findings,
-                "remedy_name": "त्वचा देखभाल (आयुर्वेदिक लेप)",
-                "preparation_steps": [dosage],
-                "dosage": ["दिन में 1-2 बार प्रभावित जगह पर हल्के हाथ से लगाएं (केवल बाहरी उपयोग हेतु)"],
-                "precautions": warnings if isinstance(warnings, list) else [warnings],
-                "ayurvedic_note": ayurvedic,
-            }
+            state["dialogue_phase"] = target_phase
+            if incoming_concluded:
+                state["consultation_summary"] = {
+                    "condition": title,
+                    "possible_cause": findings,
+                    "remedy_name": "त्वचा व प्राथमिक देखभाल",
+                    "preparation_steps": [dosage],
+                    "dosage": ["निर्देशानुसार केवल बाहरी उपयोग या चिकित्सक परामर्श का पालन करें"],
+                    "precautions": warnings if isinstance(warnings, list) else [warnings],
+                    "ayurvedic_note": ayurvedic,
+                }
             return state
 
-    # Deterministic fallback matching verified templates
+    # Deterministic fallback matching verified templates (cleanly respecting tier & actual finding)
+    findings_has_deva = bool(re.search(r"[\u0900-\u097F]", findings))
+    tier_label_hi = (
+        "तुरंत चिकित्सा सहायता (108/PHC)"
+        if tier == "Red"
+        else ("क्लिनिक परामर्श उपयोगी" if tier == "Amber" else "घर पर प्राथमिक देखभाल सुरक्षित")
+    )
+    tier_label_en = (
+        "Seek Urgent 108/PHC Care"
+        if tier == "Red"
+        else ("Clinic Check Recommended" if tier == "Amber" else "Safe for Home Care")
+    )
+
     if lang == "hindi":
+        obs_hi = findings if findings_has_deva else "तस्वीर के दृश्य निरीक्षण में त्वचा पर हल्की सूजन या चकत्ते (mild inflammation / dermatological rash) के संकेत हैं।"
+        care_hi = dosage if bool(re.search(r"[\u0900-\u097F]", dosage)) else "प्रभावित हिस्से को हल्के गुनगुने या साफ पानी से धीरे से साफ करें, रगड़ें या खुजलाएं नहीं।"
+        ayur_hi = ayurvedic if bool(re.search(r"[\u0900-\u097F]", ayurvedic)) else "शुद्ध नारियल तेल या हल्के नीम के पानी से प्रभावित हिस्से को आराम मिल सकता है।"
         reply = (
-            f"**त्वचा / लक्षण दृश्य विश्लेषण** (Tier {tier}: घर पर देखभाल सुरक्षित)\n\n"
-            "**जांच (Clinical Observation):**\n"
-            "तस्वीर के दृश्य निरीक्षण में त्वचा पर हल्की सूजन या चकत्ते (mild inflammation / dermatological rash) के संकेत हैं।\n\n"
-            "**देखभाल व निर्देश:**\n"
-            "- प्रभावित हिस्से को हल्के गुनगुने पानी से धीरे से साफ करें, बिल्कुल न रगड़ें।\n"
-            "- खुजली करने से बचें और हवादार सूती (cotton) कपड़े पहनें।\n\n"
-            "**आयुर्वेदिक देखभाल:**\n"
-            "- शुद्ध नारियल तेल या हल्के नीम के पानी की सिकाई करने पर प्रभावित हिस्से को आराम मिल सकता है।\n\n"
+            f"**{title if findings_has_deva else 'त्वचा / लक्षण दृश्य अवलोकन'}** (Tier {tier}: {tier_label_hi})\n\n"
+            f"**अवलोकन (Visual Observation):**\n{obs_hi}\n\n"
+            f"**देखभाल व निर्देश:**\n- {care_hi}\n- साफ-सफाई बनाए रखें और हवादार सूती (cotton) कपड़े पहनें।\n\n"
+            f"**आयुर्वेदिक देखभाल:**\n- {ayur_hi}\n\n"
             "**सावधानी:**\n"
-            "- फोटो दर्ज कर ली गई है। खुजली से बचें। यदि 2-3 दिन में सुधार न दिखे या तकलीफ़ बढ़े, तो निकटतम स्वास्थ्य केंद्र या 104 पर दिखाएं।"
+            "- यदि 2-3 दिन में सुधार न दिखे, मवाद या सूजन बढ़े, तो नजदीकी स्वास्थ्य केंद्र या 104 पर दिखाएं।"
         )
     elif lang == "hinglish":
         reply = (
-            f"**Skin / Lakshan Analysis** (Tier {tier}: Home Care Safe)\n\n"
-            "**Clinical Observation:**\n"
-            "Image me halki sujan ya rash ke lakshan dikh rahe hain.\n\n"
+            f"**Skin / Lakshan Visual Observation** (Tier {tier}: {tier_label_en})\n\n"
+            "**Visual Observation:**\n"
+            "Photo ke observation ke mutabik halki sujan, rash ya satah par nishan dikh raha hai.\n\n"
             "**Dekhbhal aur Nirdesh:**\n"
-            "- Gungune paani se saaf karein, khujlayen nahi.\n"
-            "- Hawaadar sooti (cotton) kapde pehnein.\n\n"
+            "- Saaf paani se halka saaf karein, ragdein ya khujlayein nahi.\n"
+            "- Area ko saaf aur hawaadar rakhein.\n\n"
             "**Ayurvedic Salah:**\n"
-            "- Shuddh nariyal tel ya neem ke paani se halki sikaai aaram de sakti hai.\n\n"
+            "- Shuddh nariyal tel ya neem ke paani se halki dekhbhal aaram de sakti hai.\n\n"
             "**Savdhani:**\n"
-            "- Photo note kar li gayi hai. Khujli na karein. 2-3 din me aaram na mile ya takleef badhe toh nazdiki PHC doctor ko dikhayein ya 104 par call karein."
+            "- Agar 2-3 din me aaram na mile ya sujan/mawad badhe toh nazdiki PHC doctor ko dikhayein ya 104 par call karein."
         )
     elif lang == "garhwali":
         reply = (
-            f"**त्वचा / लक्षण दृश्य विश्लेषण** (Tier {tier}: घर पर देखभाल सुरक्षित)\n\n"
+            f"**त्वचा / लक्षण दृश्य अवलोकन** (Tier {tier}: {tier_label_hi})\n\n"
             "**जांच:**\n"
-            "तस्वीर मा त्वचा पर हल्की सूजन या चकत्ते दिखणा छन।\n\n"
+            "तस्वीर मा हल्की सूजन, लालिमा या सतही निशान दिखणा छन।\n\n"
             "**देखभाल व निर्देश:**\n"
-            "- हल्के गुनगुने पाणी से साफ करा, खुरचा नी। सूती कपड़ा पहरा।\n\n"
+            "- साफ पाणि से धोई साफ रख्या, खुरचा नी।\n\n"
             "**आयुर्वेदिक देखभाल:**\n"
-            "- शुद्ध नारियल तेल या नीम का पाणी से आराम मिल सकदु।\n\n"
+            "- शुद्ध नारियल तेल या नीम का पाणि से आराम मिल सकदु।\n\n"
             "**सावधानी:**\n"
-            "- 2-3 दिन मा आराम नी आला त PHC डॉक्टर थैं दिखावा या 104 पर फोन करा।"
+            "- 2-3 दिन मा आराम नी आला या दर्द बढ़ो त PHC डॉक्टर थैं दिखावा या 104 पर फोन करा।"
         )
     else:
         reply = (
-            f"**Visual Skin / Symptom Inspection** (Tier {tier}: Safe for Home Care)\n\n"
-            f"**Clinical Observation:**\n{findings}\n\n"
-            f"**Care Instructions:**\n- {dosage}\n- Avoid scratching and wear breathable cotton clothing.\n\n"
+            f"**{title}** (Tier {tier}: {tier_label_en})\n\n"
+            f"**Visual Observation:**\n{findings}\n\n"
+            f"**Care Instructions:**\n- {dosage}\n\n"
             f"**Ayurvedic Soothing Advice:**\n- {ayurvedic}\n\n"
-            "**Safety & Care:**\n"
-            "- Avoid scratching. If symptoms do not improve within 2-3 days or if fever develops, please visit your local Primary Health Centre (PHC) or call 104."
+            "**When to Seek Care:**\n"
+            "- Monitor closely; if symptoms worsen, spread, or show infection, consult your local PHC or call 104."
         )
 
     state["final_reply_text"] = reply
-    state["dialogue_phase"] = "CONCLUDED"
-    state["consultation_summary"] = {
-        "condition": title,
-        "possible_cause": findings,
-        "remedy_name": "त्वचा देखभाल (आयुर्वेदिक लेप)",
-        "preparation_steps": [dosage],
-        "dosage": ["दिन में 1-2 बार प्रभावित जगह पर हल्के हाथ से लगाएं (केवल बाहरी उपयोग हेतु)"],
-        "precautions": warnings if isinstance(warnings, list) else [warnings],
-        "ayurvedic_note": ayurvedic,
-    }
+    state["dialogue_phase"] = target_phase
+    if incoming_concluded:
+        state["consultation_summary"] = {
+            "condition": title,
+            "possible_cause": findings,
+            "remedy_name": "त्वचा व प्राथमिक देखभाल",
+            "preparation_steps": [dosage],
+            "dosage": ["निर्देशानुसार केवल बाहरी उपयोग या चिकित्सक परामर्श का पालन करें"],
+            "precautions": warnings if isinstance(warnings, list) else [warnings],
+            "ayurvedic_note": ayurvedic,
+        }
     return state
 
 
@@ -1555,6 +1651,8 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
 
     from app.core.dialogue_manager import is_language_request
     is_lang_req = is_language_request(raw_msg or user_msg)
+    state["request_image_upload"] = False
+    state["suggested_scan_type"] = None
     vision_data = state.get("vision_analysis")
     has_vision = bool(
         vision_data
@@ -1617,6 +1715,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
         re_remedy_req = bool(re.search(r"\b(remedy|dawa|nuskha|prescription|upchar|parcha|दवा|नुस्खा|उपचार|पर्चा|रेमेडी)\b", patient_query, re.IGNORECASE))
 
         if has_vision:
+            is_dur_q = bool(re.search(r"\b(kitna|kitne|din|time|kab\s*tak|how\s*long|days|din\s*lagega)\b", patient_query, re.IGNORECASE))
             if llm:
                 sys_prompt = (
                     "Tu Dr. Sanjeevani hai — Uttarakhand ke gaon ki anubhavi doctor.\n"
@@ -1626,18 +1725,19 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     f"Is sawaal ka seedha, apnepan bhara aur saaf aashwasankari jawab natural {lang} mein do (20-35 words max).\n"
                     "CRITICAL GUIDELINES:\n"
                     "1. Har baar 48 ghante ya PHC jaane ki chetawani bar-bar mat dohrao. Agar aam sawaal hai (jaise kitne din lagenge, kaise lagana hai) toh kewal seedha, shant jawab do bina kisi darane wali chetawani ke.\n"
-                    "2. Nariyal tel ke liye hamesha 'शुद्ध नारियल तेल' kahein, 'वर्जिन' shabd kabhi na bolein.\n"
-                    "3. Koi naya rog ya allopathic dawa mat batao."
+                    "2. Agar patient recovery duration pooche toh '2 से 3 दिन' / '2-3 दिन' (ya English mein '2 to 3 days') zaroor likho aur Hindi mein shuddh Devanagari lipi upyog karo.\n"
+                    "3. Nariyal tel ke liye hamesha 'शुद्ध नारियल तेल' kahein, 'वर्जिन' shabd kabhi na bolein.\n"
+                    "4. Koi naya rog ya allopathic dawa mat batao."
                 )
                 ans = _try_llm(llm, [SystemMessage(content=sys_prompt), HumanMessage(content=patient_query)])
-                if ans:
+                if ans and (not is_dur_q or any(t in ans for t in ("2-3", "2 से 3", "दिन", "days"))):
                     state["final_reply_text"] = ans.strip()
                     if not re_remedy_req:
                         state["retrieved_remedies"] = []
                     return state
 
             # Deterministic duration / common follow-up fallback
-            if re.search(r"\b(kitna|kitne|din|time|kab\s*tak|how\s*long|days|din\s*lagega)\b", patient_query, re.IGNORECASE):
+            if is_dur_q:
                 if lang == "hindi":
                     ans = "हल्के दाने या त्वचा की सूजन आमतौर पर सही देखभाल और शुद्ध नारियल तेल लगाने से 2 से 3 दिन में ठीक होने लगती है। बस जगह को साफ रखें और खुजलाएं नहीं।"
                 elif lang == "garhwali":
@@ -1824,6 +1924,13 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     reply = "Yeh takleef kab se hai aur kya iske sath koi anya gambhir pareshani mehsoos ho rahi hai?"
                 else:
                     reply = localize_clinical_text("यह तकलीफ कब से है और क्या इसके साथ कोई अन्य गंभीर परेशानी महसूस हो रही है?", lang, is_devanagari)
+
+            suggested_yellow_scan = _needs_visual_confirmation(raw_msg or user_msg, notes, has_vision)
+            if suggested_yellow_scan and not has_vision:
+                state["request_image_upload"] = True
+                state["suggested_scan_type"] = suggested_yellow_scan
+                if not _has_photo_invite(reply):
+                    reply = f"{reply} {_photo_request_sentence(suggested_yellow_scan, lang, is_devanagari)}"
 
             state["final_reply_text"] = reply
             return state
@@ -2016,6 +2123,49 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
 
         should_conclude = False
         conclude_llm = None
+        suggested_scan = _needs_visual_confirmation(patient_text, updated_notes, has_vision)
+
+        # Hold early Turn-1 conclusion when a photo would meaningfully confirm skin/wound/medicine diagnosis
+        hold_for_photo = bool(suggested_scan and not has_vision and turn_count <= 1 and not patient_denied_other)
+
+        # Follow-up question right after an uploaded image scan in CONSULTATION phase
+        if has_vision and not is_lang_req and turn_count <= 3 and not re.search(
+            r"\b(remedy|nuskha|upchar|parcha|final|conclude|नुस्खा|उपचार|पर्चा)\b",
+            patient_text,
+            re.IGNORECASE,
+        ):
+            v_info = vision_data or {}
+            v_title = v_info.get("classification_label") or v_info.get("title") or "Visual Inspection"
+            v_obs = "; ".join(v_info.get("visual_observations") or []) or v_info.get("key_findings") or ""
+            if llm:
+                sys_prompt = (
+                    "Tu Dr. Sanjeevani hai — Uttarakhand ke gaon ki anubhavi doctor.\n"
+                    f"Patient ne apni medical photo upload ki thi jiska drishya avlokan yeh hai:\n"
+                    f"- Classification: {v_title}\n"
+                    f"- Observations: {v_obs}\n"
+                    f"- Care Guidance: {v_info.get('dosage_instructions') or 'Gentle clean care'}\n"
+                    f"Patient ne yeh pucha/bataya: \"{patient_text}\"\n"
+                    f"Natural, calm, reassuring {lang} mein seedha jawab do (30-55 words). "
+                    "Small cuts par bilkul ghabrao nahi. Nariyal tel ko hamesha 'शुद्ध नारियल तेल' kaho."
+                )
+                ans = _try_llm(llm, [SystemMessage(content=sys_prompt), HumanMessage(content=patient_text)])
+                if ans:
+                    state["consultation_notes"] = f"{updated_notes}\nDoctor: {ans.strip()}"
+                    state["final_reply_text"] = ans.strip()
+                    return state
+
+            if re.search(r"\b(kitna|kitne|din|time|kab\s*tak|how\s*long|days|theek|heal)\b", patient_text, re.IGNORECASE):
+                if lang == "hindi":
+                    ans = "हल्का सतही कट या त्वचा की मामूली चोट सही सफाई व पट्टी के साथ आमतौर पर 3 से 5 दिन में भरने लगती है। बस जगह को साफ व सूखा रखें।"
+                elif lang == "garhwali":
+                    ans = "हल्को कट या खरोंच साफ-सफाई और पट्टी से 3-5 दिन मा ठीक ह्वे जांदु। बस साफ और सूखो रख्या।"
+                elif lang == "hinglish":
+                    ans = "Chhota cut ya halki skin chot saaf-safai aur patti ke saath aam taur par 3 se 5 din me theek hone lagti hai. Bas hisse ko saaf aur dry rakhein."
+                else:
+                    ans = "A small superficial cut or mild skin irritation typically heals within 3 to 5 days when kept clean, dry, and covered."
+                state["consultation_notes"] = f"{updated_notes}\nDoctor: {ans}"
+                state["final_reply_text"] = ans
+                return state
 
         if llm:
             canonical_consultation_prompt = CONSULTATION_SYSTEM
@@ -2029,11 +2179,19 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                 formatted_turns.append(f"{role_name}: {turn.get('content', '')}")
             formatted_transcript = "\n".join(formatted_turns) if formatted_turns else updated_notes
 
+            visual_hint_prompt = (
+                f"\nVISUAL CONFIRMATION HELPFUL: Patient described a visible skin/wound/medicine concern ({suggested_scan}) and has NOT uploaded a photo yet. "
+                "Do NOT conclude yet if seeing a photo would clarify diagnosis; ask AT MOST ONE brief clarifying question AND warmly invite them to upload a clear photo using the camera button.\n"
+                if (suggested_scan and not has_vision and turn_count <= 2)
+                else ""
+            )
+
             human_content = (
                 f"Dialogue Transcript:\n{formatted_transcript}\n\n"
                 f"Known Patient Conditions: {state.get('patient_conditions', [])}\n"
                 f"Consultation Turn: {turn_count}/4 (conclude dynamically in 2 to 4 turns when clinical clarity is achieved)\n"
-                f"Patient's Latest Message: \"{patient_text}\"\n\n"
+                f"Patient's Latest Message: \"{patient_text}\"\n"
+                f"{visual_hint_prompt}\n"
                 "As soon as you have formed a confident differential impression and safety screening is complete (or if Turn >= 4), output:\n"
                 "##CONCLUDE##\n"
                 "##DIAGNOSIS_SUMMARY: <1-2 sentence clinical & Ayurvedic Dosha assessment, e.g. 'Kaphaja Kasa (Productive Cough) with Kapha-Vata aggravation'>##\n"
@@ -2089,6 +2247,8 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     or (turn_count >= 3 and has_sufficient)
                     or (turn_count == 1 and has_sufficient and has_explicit_duration)
                 )
+                if hold_for_photo and not force_conclude:
+                    can_finish = False
 
                 if can_finish and has_actual_symptoms:
                     should_conclude = True
@@ -2110,13 +2270,19 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     else:
                         translated_reply = localize_clinical_text(clean_reply, lang, is_devanagari)
 
+                    if suggested_scan and not has_vision and turn_count <= 2:
+                        state["request_image_upload"] = True
+                        state["suggested_scan_type"] = suggested_scan
+                        if not _has_photo_invite(translated_reply):
+                            translated_reply = f"{translated_reply} {_photo_request_sentence(suggested_scan, lang, is_devanagari)}"
+
                     state["consultation_notes"] = f"{updated_notes}\nDoctor: {translated_reply}"
                     state["final_reply_text"] = translated_reply
                     return state
 
         # Deterministic fallback when no LLM
         if not should_conclude:
-            if (
+            if not hold_for_photo and (
                 turn_count >= 5
                 or force_conclude
                 or all_slots_filled
@@ -2176,6 +2342,12 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                 conclude_llm = None
 
             if not should_conclude:
+                if suggested_scan and not has_vision and turn_count <= 2:
+                    state["request_image_upload"] = True
+                    state["suggested_scan_type"] = suggested_scan
+                    if not _has_photo_invite(reply):
+                        reply = f"{reply} {_photo_request_sentence(suggested_scan, lang, is_devanagari)}"
+
                 state["consultation_notes"] = f"{updated_notes}\nDoctor: {reply}"
                 state["final_reply_text"] = reply
                 return state

@@ -199,10 +199,12 @@ def triage_node(state: AgentState) -> AgentState:
     elif intent == "LANGUAGE_REQUEST":
         if current_phase in ("CONCLUDED", "EMERGENCY"):
             state["dialogue_phase"] = "CONCLUDED"
-        elif current_phase == "CONSULTATION" and prior_turn_count > 0:
+        elif current_phase == "CONSULTATION":
             state["dialogue_phase"] = "CONSULTATION"
-        elif state.get("consultation_notes") or state.get("vision_analysis") or state.get("retrieved_remedies"):
+        elif state.get("consultation_notes") or state.get("retrieved_remedies"):
             state["dialogue_phase"] = "CONCLUDED"
+        elif state.get("vision_analysis"):
+            state["dialogue_phase"] = "CONSULTATION"
         else:
             state["dialogue_phase"] = "GREETING"
 

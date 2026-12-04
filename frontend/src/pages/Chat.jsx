@@ -167,6 +167,7 @@ export default function Chat() {
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showVisionModal, setShowVisionModal] = useState(false);
+  const [visionModalScanType, setVisionModalScanType] = useState('auto');
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [showJanAushadhiModal, setShowJanAushadhiModal] = useState(false);
   const [currentFamilyMember, setCurrentFamilyMember] = useState(getActiveFamilyMember);
@@ -366,48 +367,40 @@ export default function Chat() {
       scanResult.detected_category === 'medicine_strip' ||
       scanResult.detected_category === 'prescription';
     const baseUserLabel = isMedicine
-      ? l('दवा पर्ची / स्ट्रिप की फोटो भेजी गई', 'Uploaded medicine strip/Rx photo for analysis', 'Dawa strip photo upload kiya')
-      : l('त्वचा / शरीर लक्षण की फोटो भेजी गई', 'Uploaded skin/body photo for analysis', 'Twacha ya body photo upload kiya');
+      ? l('दवा पर्ची / स्ट्रिप की फोटो भेजी गई', 'Uploaded medicine strip/Rx photo for inspection', 'Dawa strip ki photo bheji gayi')
+      : l('त्वचा / शरीर लक्षण की फोटो भेजी गई', 'Uploaded skin/body photo for visual inspection', 'Twacha ya body ki photo bheji gayi');
     const userMsg = {
       sender: 'user',
       text: scanResult.user_question ? `${baseUserLabel} — "${scanResult.user_question}"` : baseUserLabel,
       image: scanResult.image_url,
       isDocument: true,
     };
-    const remedyList = scanResult.ayurvedic_interaction_note ? [{
-      remedy_name: isMedicine
-        ? l('दवा एवं आयुर्वेदिक इंटरेक्शन सलाह', 'Medicine & Ayurvedic Interaction Advisory', 'Dawa aur Ayurvedic Interaction Salah')
-        : l('त्वचा देखभाल (आयुर्वेदिक लेप व काढ़ा)', 'Skin Care (Ayurvedic Lepa & Wash)', 'Twacha Care (Ayurvedic Lepa)'),
-      remedy_text: scanResult.ayurvedic_interaction_note,
-      ayurvedic_note: scanResult.ayurvedic_interaction_note,
-      dosage: isMedicine
-        ? l('एलोपैथिक दवा और आयुर्वेदिक काढ़े के बीच कम से कम 1 से 2 घंटे का अंतर रखें।', 'Maintain 1-2 hours gap between allopathic medication and Ayurvedic herbal decoctions.', 'Dawa aur kadhe me 1-2 ghante ka gap rakhein.')
-        : l('दिन में 1-2 बार प्रभावित त्वचा पर हल्के हाथ से लगाएं (केवल बाहरी उपयोग हेतु)।', 'Apply gently to affected area 1-2 times daily (topical use only).', 'Din me 1-2 baar halka lagayein.'),
-      source: l('आयुर्वेदिक दिशानिर्देश', 'Ayurvedic Clinical Guidance', 'Ayurvedic Margdarshika'),
-      safety_check: l('सुरक्षित उपयोग मार्गदर्शिका', 'Safety Verified Guidance', 'Safety Check'),
-    }] : [];
+
+    const resolvedTier = scanResult.recommended_tier || 'Green';
+    const scanPhase = resolvedTier === 'Red' ? 'EMERGENCY' : 'CONSULTATION';
 
     const botMsg = {
       sender: 'bot',
-      text: scanResult.plain_language_summary,
-      tier: scanResult.recommended_tier || 'Green',
-      phase: 'CONCLUDED',
+      text: scanResult.plain_language_summary || scanResult.key_findings || '',
+      tier: resolvedTier,
+      phase: scanPhase,
       visionAnalysis: scanResult,
-      remedies: remedyList,
+      remedies: [],
       flags: scanResult.safety_warnings || [],
     };
     setMessages(prev => {
       const nextMsgs = [...prev, userMsg, botMsg];
       recordSessionTurn({
         conversationId: conversationIdRef.current,
-        summary: scanResult.title || (isMedicine ? 'Medicine Strip Scan' : 'Skin Rash Scan'),
-        tier: scanResult.recommended_tier || 'Green',
+        summary: scanResult.title || (isMedicine ? 'Medicine Strip Observation' : 'Visual Observation'),
+        tier: resolvedTier,
         userId: user?.id,
         messages: nextMsgs,
       });
       return nextMsgs;
     });
-    setCurrentPhase('CONCLUDED');
+    setCurrentPhase(scanPhase);
+    setVisionModalScanType('auto');
     refreshSessions();
   }, [l, user?.id, refreshSessions]);
 
@@ -484,18 +477,22 @@ export default function Chat() {
               m => m.sender === 'bot' && m.text === turn.final_reply_text
             );
 
+            const restoredPhase = turn.dialogue_phase || detail.phase || (isVision ? 'CONSULTATION' : 'CONCLUDED');
+            const restoredRemedies = restoredPhase === 'CONCLUDED'
+              ? (Array.isArray(turn.remedies_served) && turn.remedies_served.length > 0
+                  ? turn.remedies_served
+                  : (detail.remedies || []))
+              : [];
             restored.push({
               sender: 'bot',
               text: turn.final_reply_text,
               spoken_text: turn.final_reply_text,
               tier: turn.tier || session.tier || 'Green',
               flags: Array.isArray(turn.flags) ? turn.flags : [],
-              remedies: Array.isArray(turn.remedies_served) && turn.remedies_served.length > 0
-                ? turn.remedies_served
-                : (detail.remedies || []),
-              phase: turn.dialogue_phase || detail.phase || 'CONCLUDED',
+              remedies: restoredRemedies,
+              phase: restoredPhase,
               visionAnalysis: localBotMatch?.visionAnalysis || (isVision ? (detail.vision_analysis || {
-                title: 'Visual Skin / Symptom Inspection',
+                title: l('तस्वीर का दृश्य अवलोकन', 'Visual Medical Observation', 'Photo Visual Observation'),
                 plain_language_summary: turn.final_reply_text,
                 recommended_tier: turn.tier || 'Green',
               }) : null),
@@ -512,6 +509,7 @@ export default function Chat() {
       } else if (!localCached && detail && (detail.final_recommendation || detail.final_reply_text || detail.summary)) {
         const replyText = detail.final_recommendation || detail.final_reply_text || detail.summary;
         const isVision = detail.vision_analysis || replyText.includes('Visual Skin') || replyText.includes('Medical scan');
+        const restoredPhase = detail.phase || (isVision ? 'CONSULTATION' : 'CONCLUDED');
         const fallbackMsgs = [
           getInitialBotMessage(lang),
           {
@@ -519,10 +517,10 @@ export default function Chat() {
             text: replyText,
             tier: detail.tier || session.tier || 'Green',
             flags: detail.flags || [],
-            remedies: detail.remedies || [],
-            phase: detail.phase || 'CONCLUDED',
+            remedies: restoredPhase === 'CONCLUDED' ? (detail.remedies || []) : [],
+            phase: restoredPhase,
             visionAnalysis: detail.vision_analysis || (isVision ? {
-              title: 'Visual Skin / Symptom Inspection',
+              title: l('तस्वीर का दृश्य अवलोकन', 'Visual Medical Observation', 'Photo Visual Observation'),
               plain_language_summary: replyText,
               recommended_tier: detail.tier || 'Green',
             } : null),
@@ -983,6 +981,8 @@ export default function Chat() {
         escalation: res.escalation_triggered,
         phase,
         consultation_summary: res.consultation_summary,
+        requestImageUpload: Boolean(res.request_image_upload),
+        suggestedScanType: res.suggested_scan_type || null,
         is_offline_fallback: Boolean(res.is_offline_fallback),
         isLiveStreaming: false,
       };
@@ -1619,7 +1619,7 @@ export default function Chat() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setShowVisionModal(true)}
+                      onClick={() => { setVisionModalScanType('auto'); setShowVisionModal(true); }}
                       className="btn-secondary w-full min-h-[46px] rounded-xl text-xs sm:text-sm font-bold cursor-pointer"
                     >
                       <Camera className="w-4 h-4 shrink-0 text-forest dark:text-sage" />
@@ -1803,6 +1803,10 @@ export default function Chat() {
                       onShowReferralQR={(data) => setQrModalData(data)}
                       onOpenJanAushadhi={() => setShowJanAushadhiModal(true)}
                       onQuickFollowUp={(q) => sendText(q)}
+                      onRequestPhotoUpload={(suggestedType) => {
+                        setVisionModalScanType(suggestedType || 'auto');
+                        setShowVisionModal(true);
+                      }}
                     />
                   </div>
                 ))}
@@ -1886,7 +1890,7 @@ export default function Chat() {
 
                   <button
                     type="button"
-                    onClick={() => setShowVisionModal(true)}
+                    onClick={() => { setVisionModalScanType('auto'); setShowVisionModal(true); }}
                     disabled={loading}
                     className="min-h-[38px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-surface border border-border-subtle hover:border-border-strong text-secondary hover:text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-xs font-semibold"
                     title={l('दवा पर्ची या त्वचा फोटो स्कैन करें', 'Scan Rx or rash photo')}
@@ -1997,7 +2001,8 @@ export default function Chat() {
       {/* Medical Vision Multimodal Scanner Modal */}
       <MedicalVisionModal
         isOpen={showVisionModal}
-        onClose={() => setShowVisionModal(false)}
+        initialScanType={visionModalScanType}
+        onClose={() => { setShowVisionModal(false); setVisionModalScanType('auto'); }}
         conversationId={conversationIdRef.current}
         patientContext={{
           known_conditions: knownConditions,
@@ -2074,6 +2079,7 @@ function MessageBubble({
   onShowReferralQR,
   onOpenJanAushadhi,
   onQuickFollowUp,
+  onRequestPhotoUpload,
 }) {
   const { l } = useLanguage();
   const { reducedMotion } = useTheme();
@@ -2259,18 +2265,23 @@ function MessageBubble({
                   va.detected_category === 'medicine_strip' ||
                   va.detected_category === 'prescription';
                 const catLabels = {
-                  medicine_strip: l('दवा स्ट्रिप', 'Medicine Strip'),
-                  prescription: l('डॉक्टर पर्चा (Rx)', 'Prescription (Rx)'),
-                  skin_condition: l('त्वचा जांच', 'Skin Condition'),
-                  body_part_injury: l('शरीर / चोट जांच', 'Body Part / Injury'),
-                  eye_oral_exam: l('नेत्र / मुख जांच', 'Eye / Oral Exam'),
-                  unclear: l('स्पष्ट फोटो आवश्यक', 'Unclear Image'),
+                  medicine_strip: l('दवा की पट्टी', 'Medicine Strip', 'Dawa ki Strip'),
+                  prescription: l('डॉक्टर की पर्ची', 'Prescription (Rx)', 'Doctor Parchi'),
+                  skin_condition: l('त्वचा अवलोकन', 'Skin Observation', 'Skin Observation'),
+                  body_part_injury: l('शरीर / चोट अवलोकन', 'Body Part / Injury', 'Body Part / Chot'),
+                  eye_oral_exam: l('आंख / मुंह जांच', 'Eye / Oral Exam', 'Aankh / Muh Jaanch'),
+                  unclear: l('स्पष्ट फोटो आवश्यक', 'Clearer Photo Needed', 'Saaf Photo Chahiye'),
+                };
+                const confLabels = {
+                  high: l('उच्च स्पष्टता', 'High Confidence', 'Saaf Pahchan'),
+                  moderate: l('मध्यम स्पष्टता', 'Moderate Confidence', 'Madhyam Pahchan'),
+                  low: l('कम स्पष्टता', 'Low Confidence', 'Kam Pahchan'),
                 };
                 const confBadge =
                   va.confidence_level === 'high'
                     ? 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
                     : va.confidence_level === 'low'
-                      ? 'bg-tier-red-bg text-tier-red-text border-tier-red-border'
+                      ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
                       : 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border';
                 return (
                 <div className="mb-3.5 p-3.5 sm:p-4 rounded-2xl bg-surface-secondary border border-border-subtle space-y-2.5 text-left">
@@ -2285,13 +2296,13 @@ function MessageBubble({
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {va.detected_category && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-surface text-secondary border border-border-subtle">
+                        <span className="text-[10px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-surface text-secondary border border-border-subtle">
                           {catLabels[va.detected_category] || va.detected_category}
                         </span>
                       )}
                       {va.confidence_level && (
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${confBadge}`}>
-                          {va.confidence_level} {typeof va.confidence_score === 'number' ? `(${Math.round(va.confidence_score * 100)}%)` : ''}
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${confBadge}`}>
+                          {confLabels[va.confidence_level] || va.confidence_level} {typeof va.confidence_score === 'number' ? `(${Math.round(va.confidence_score * 100)}%)` : ''}
                         </span>
                       )}
                       <TierBadge tier={va.recommended_tier || 'Green'} size="sm" />
@@ -2301,8 +2312,8 @@ function MessageBubble({
                   {(va.classification_label || va.body_part_or_form) && (
                     <div className="p-2.5 rounded-xl bg-forest/10 border border-forest/20 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-forest dark:text-sage block">
-                          {l('एआई वर्गीकरण (Classification)', 'AI Visual Classification')}
+                        <span className="text-[10px] font-bold tracking-wider text-forest dark:text-sage block">
+                          {l('तस्वीर की पहचान:', 'Visual Classification:', 'Photo ki Pahchan:')}
                         </span>
                         <span className="text-xs sm:text-sm font-bold text-primary">
                           {va.classification_label || va.title}
@@ -2350,8 +2361,8 @@ function MessageBubble({
 
                   {Array.isArray(va.visual_observations) && va.visual_observations.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
-                      <strong className="block font-bold tracking-wider text-forest dark:text-sage uppercase">
-                        {l('तस्वीर में मुख्य अवलोकन:', 'Visual Observations:')}
+                      <strong className="block font-bold tracking-wider text-forest dark:text-sage">
+                        {l('तस्वीर में क्या दिख रहा है:', 'What is Observed in Photo:', 'Photo me Kya Dikh Raha Hai:')}
                       </strong>
                       <ul className="list-disc list-inside space-y-0.5 text-secondary">
                         {va.visual_observations.map((obs, oIdx) => (
@@ -2363,10 +2374,10 @@ function MessageBubble({
 
                   {Array.isArray(va.differential_possibilities) && va.differential_possibilities.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
-                      <strong className="block font-bold tracking-wider text-primary uppercase">
+                      <strong className="block font-bold tracking-wider text-primary">
                         {isMedScan
-                          ? l('दवा वर्ग व श्रेणी:', 'Formulation & Therapeutic Class:')
-                          : l('संभावित कारण / अंतर निदान:', 'Differential Possibilities:')}
+                          ? l('दवा वर्ग व श्रेणी:', 'Formulation & Therapeutic Class:', 'Dawai ka Varg:')
+                          : l('संभावित स्थिति:', 'Visual Possibilities:', 'Sambhavit Sthiti:')}
                       </strong>
                       <ul className="list-disc list-inside space-y-0.5 text-secondary">
                         {va.differential_possibilities.map((diff, dIdx) => (
@@ -2378,10 +2389,10 @@ function MessageBubble({
 
                   {va.key_findings && (
                     <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
-                      <strong className="block font-bold tracking-wider text-forest dark:text-sage uppercase">
+                      <strong className="block font-bold tracking-wider text-forest dark:text-sage">
                         {isMedScan
-                          ? l('दवा का विवरण एवं कार्य:', 'Medicine Overview & Indications:')
-                          : l('नैदानिक जांच निष्कर्ष:', 'Clinical Findings:')}
+                          ? l('दवा का विवरण एवं कार्य:', 'Medicine Overview:', 'Dawai ka Vivaran:')
+                          : l('अवलोकन निष्कर्ष:', 'Observation Summary:', 'Avlokan Nishkarsh:')}
                       </strong>
                       <p className="text-secondary font-medium leading-relaxed">
                         {va.key_findings}
@@ -2392,9 +2403,9 @@ function MessageBubble({
                   {va.verified_drug_facts && (
                     <div className="p-2.5 rounded-xl bg-info-bg/50 border border-info-border text-xs space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <strong className="font-bold tracking-wider text-info-text uppercase flex items-center gap-1">
+                        <strong className="font-bold tracking-wider text-info-text flex items-center gap-1">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                          <span>{l('MCP फार्मेसी डेटाबेस पुष्टि', 'MCP Pharmacy Verification')}</span>
+                          <span>{l('दवा डेटाबेस पुष्टि', 'Pharmacy Database Verification', 'Pharmacy Verification')}</span>
                         </strong>
                         {va.verified_drug_facts.rxcui && (
                           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border-subtle text-muted">
@@ -2404,7 +2415,7 @@ function MessageBubble({
                       </div>
                       {va.verified_drug_facts.normalized_generic && (
                         <p className="font-semibold text-primary">
-                          Generic: {va.verified_drug_facts.normalized_generic}
+                          {l('मूल सॉल्ट:', 'Generic Salt:', 'Generic Salt:')} {va.verified_drug_facts.normalized_generic}
                           {va.verified_drug_facts.therapeutic_class ? ` • ${va.verified_drug_facts.therapeutic_class}` : ''}
                         </p>
                       )}
@@ -2416,20 +2427,24 @@ function MessageBubble({
 
                   {va.dosage_instructions && (
                     <div className="p-2.5 rounded-xl bg-tier-green-bg text-xs border border-tier-green-border space-y-1 text-tier-green-text">
-                      <strong className="block font-bold tracking-wider uppercase">
+                      <strong className="block font-bold tracking-wider">
                         {isMedScan
-                          ? l('डॉक्टर की सलाह एवं खुराक:', 'Dosage & Usage Guidance:')
-                          : l('प्राथमिक देखभाल एवं स्वच्छता निर्देश:', 'First Aid & Hygiene Guidelines:')}
+                          ? l('उपयोग एवं खुराक निर्देश:', 'Usage Guidance:', 'Upyog aur Khurak:')
+                          : l('प्राथमिक देखभाल निर्देश:', 'Immediate Care Guidance:', 'Prathmik Dekhbhal:')}
                       </strong>
                       <span className="leading-relaxed font-medium block">{va.dosage_instructions}</span>
                     </div>
                   )}
 
                   {Array.isArray(va.safety_warnings) && va.safety_warnings.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-tier-red-bg text-xs border border-tier-red-border space-y-1.5 text-tier-red-text">
-                      <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase">
+                    <div className={`p-2.5 rounded-xl text-xs border space-y-1.5 ${
+                      va.recommended_tier === 'Red'
+                        ? 'bg-tier-red-bg border-tier-red-border text-tier-red-text'
+                        : 'bg-tier-yellow-bg border-tier-yellow-border text-tier-yellow-text'
+                    }`}>
+                      <div className="flex items-center gap-1.5 font-bold tracking-wider">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{l('महत्वपूर्ण सावधानियां:', 'Safety Precautions & Warnings:')}</span>
+                        <span>{l('सावधानियां व कब डॉक्टर को दिखाएं:', 'Precautions & When to See a Doctor:', 'Savdhani:')}</span>
                       </div>
                       <ul className="list-disc list-inside space-y-0.5 text-xs">
                         {va.safety_warnings.map((warn, wIdx) => (
@@ -2441,12 +2456,12 @@ function MessageBubble({
 
                   {va.ayurvedic_interaction_note && (
                     <div className="p-2.5 rounded-xl bg-tier-yellow-bg text-tier-yellow-text text-xs border border-tier-yellow-border space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold tracking-wider uppercase">
+                      <div className="flex items-center gap-1.5 font-bold tracking-wider">
                         <Leaf className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {isMedScan
-                            ? l('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Interaction Advisory:')
-                            : l('आयुर्वेदिक देखभाल व घरेलू उपचार:', 'Ayurvedic Soothing Care:')}
+                            ? l('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Spacing Advice:', 'Kadha aur Dawai ka Gap:')
+                            : l('आयुर्वेदिक देखभाल सलाह:', 'Ayurvedic Supportive Care:', 'Ayurvedic Dekhbhal:')}
                         </span>
                       </div>
                       <span className="leading-relaxed font-medium block">{va.ayurvedic_interaction_note}</span>
@@ -2455,8 +2470,8 @@ function MessageBubble({
 
                   {Array.isArray(va.follow_up_questions) && va.follow_up_questions.length > 0 && onQuickFollowUp && (
                     <div className="pt-1 space-y-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">
-                        {l('आगे पूछें (एक टैप):', 'Continue discussing this photo:')}
+                      <span className="text-[10px] font-bold tracking-wider text-muted block">
+                        {l('आगे चर्चा करें (एक टैप):', 'Continue discussing this photo:', 'Aage poochhein:')}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {va.follow_up_questions.map((fq, fIdx) => (
@@ -2476,7 +2491,7 @@ function MessageBubble({
                   {va.annotated_image_url && (
                     <details className="group rounded-xl border border-border-subtle bg-surface p-2 text-xs cursor-pointer">
                       <summary className="font-semibold text-forest dark:text-sage flex items-center justify-between select-none">
-                        <span>{l('कंप्यूटर विज़न विश्लेषित तस्वीर देखें', 'View Annotated Biomarker Overlay')}</span>
+                        <span>{l('विश्लेषित फोटो चिह्नांकन देखें', 'View Annotated Image Overlay', 'Annotated Photo Dekhein')}</span>
                         <span className="text-xs text-muted group-open:rotate-180 transition-transform">▼</span>
                       </summary>
                       <div className="mt-2 rounded-lg overflow-hidden border border-border-subtle">
@@ -2491,9 +2506,9 @@ function MessageBubble({
 
                   {(va.vision_provider || (Array.isArray(va.mcp_tools_used) && va.mcp_tools_used.length > 0)) && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-muted font-mono">
-                      <span>Engine: {va.vision_provider || 'sanjeevani-vision'}</span>
+                      <span>{l('इंजन:', 'Engine:', 'Engine:')} {va.vision_provider || 'sanjeevani-vision'}</span>
                       {Array.isArray(va.mcp_tools_used) && va.mcp_tools_used.length > 0 && (
-                        <span>MCP: {va.mcp_tools_used.join(', ')}</span>
+                        <span>{l('क्लिनिकल जांच:', 'Clinical Tools:', 'Tools:')} {va.mcp_tools_used.join(', ')}</span>
                       )}
                     </div>
                   )}
@@ -2531,6 +2546,24 @@ function MessageBubble({
             </>
           )}
         </div>
+
+        {/* Proactive Photo Upload CTA when visual confirmation is helpful */}
+        {!isUser && msg.requestImageUpload && onRequestPhotoUpload && (
+          <div className="mt-2.5 pt-2 border-t border-border-subtle flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onRequestPhotoUpload(msg.suggestedScanType || 'auto')}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-forest text-white text-xs sm:text-sm font-bold shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+            >
+              <Camera className="w-4 h-4 shrink-0" />
+              <span>
+                {msg.suggestedScanType === 'prescription_medicine'
+                  ? l('दवा की फोटो लें / अपलोड करें', 'Upload Medicine Strip / Rx Photo', 'Dawai ki Photo Upload Karein')
+                  : l('प्रभावित हिस्से की फोटो लें / अपलोड करें', 'Upload / Take Photo to Confirm', 'Photo Upload Karein')}
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* In-consultation Symptom Correction */}
         {!isUser && isLatestBot && currentPhase === 'CONSULTATION' && (

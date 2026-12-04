@@ -78,6 +78,8 @@ class ChatResponse(BaseModel):
     blocked_remedies: List[dict] = Field(default_factory=list)
     detected_conditions: List[str] = Field(default_factory=list)
     symptom_profile: Optional[dict] = None
+    request_image_upload: bool = False
+    suggested_scan_type: Optional[str] = None
 
 class TTSRequest(BaseModel):
     text: str

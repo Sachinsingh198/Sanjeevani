@@ -299,3 +299,220 @@ def test_chat_scan_endpoint_and_screen_skin_with_vision_enrichment():
         sdata = screen_resp.json()
         assert sdata["visual_classification"] == "Soft-Tissue Ankle Swelling / Contusion"
         assert sdata["vision_provider"] == "openrouter/openai/gpt-4o-mini"
+
+
+@pytest.mark.asyncio
+async def test_minor_cuts_do_not_escalate_to_red_emergency():
+    from app.mcp.medical_vision_mcp import tool_triage_skin_and_body_part
+    from app.core.triage_engine import ClinicalTriageEngine, SeverityTier
+
+    # 1. Small cut on back of hand with minor localized blood (even with conditional warning or overly nervous LLM tier)
+    hand_cut_payload = {
+        "detected_category": "body_part_injury",
+        "classification_label": "हाथ की ऊपरी सतह पर छोटा सतही कट (Minor Superficial Cut)",
+        "title": "हाथ पर मामूली कट का अवलोकन",
+        "confidence_level": "high",
+        "confidence_score": 0.92,
+        "body_part_or_form": "दाएं हाथ के पीछे की त्वचा (Dorsal Hand)",
+        "visual_observations": [
+            "लगभग 1-2 सेमी लंबा छोटा सतही कट दिख रहा है",
+            "किनारों पर हल्का स्थानीय खून है (तेज रक्तस्राव नहीं)",
+        ],
+        "identified_items": ["छोटा सतही कट", "मामूली स्थानीय रक्त"],
+        "active_salts": [],
+        "differential_possibilities": ["छोटा सतही कट / खरोंच (Minor Superficial Laceration)"],
+        "key_findings": "हाथ की ऊपरी त्वचा पर एक छोटा और सतही कट दिखाई दे रहा है जिसमें सीमित खून है।",
+        "dosage_instructions": "साफ ठंडे पानी व हल्के साबुन से धोकर साफ कपड़े से 3-5 मिनट हल्का दबाएं और साफ पट्टी लगाएं।",
+        "safety_warnings": ["Seek urgent care if bleeding does not stop after 15 minutes or pus develops"],
+        "recommended_tier": "Red",  # Simulate over-sensitive LLM flagging blood
+        "follow_up_questions": ["यह कट किस चीज़ से और कब लगा?"],
+        "plain_language_summary": "हाथ पर हल्का छोटा कट दिख रहा है, इसे साफ पानी से धोकर साफ पट्टी बांध लें।",
+    }
+
+    with patch.object(
+        MedicalVisionService,
+        "_run_multimodal_cascade",
+        new=AsyncMock(return_value=(hand_cut_payload, "gemini/gemini-2.5-flash")),
+    ):
+        res_hand = await MedicalVisionService.analyze_medical_image(
+            image_bytes=_sample_jpeg_bytes((190, 120, 110)),
+            scan_type="auto",
+            language_hint="hi",
+            conversation_id="conv-hand-cut",
+        )
+    assert res_hand.recommended_tier in ("Green", "Amber")
+    assert res_hand.recommended_tier != "Red"
+
+    # 2. Small superficial index finger cut direct MCP test
+    mcp_finger = tool_triage_skin_and_body_part(
+        visual_condition="Small superficial cut on index finger with slight localized bleeding",
+        body_part="Left index finger pad",
+        erythema_index=0.22,
+        lesion_pct=2.1,
+        red_flag_indicators=["If swelling or pus appears after 48 hours, consult clinic"],
+        language_hint="hi",
+    )
+    assert mcp_finger["recommended_tier"] == "Green"
+    assert any("कट" in d or "खरोंच" in d for d in mcp_finger["differential_possibilities"])
+    assert "वर्जिन" not in mcp_finger["ayurvedic_care_note"]
+
+    # 3. True severe hemorrhage MUST still escalate to Red
+    mcp_severe = tool_triage_skin_and_body_part(
+        visual_condition="Deep gaping forearm laceration with active arterial spurting uncontrolled heavy bleeding",
+        body_part="wrist",
+        language_hint="en",
+    )
+    assert mcp_severe["recommended_tier"] == "Red"
+
+    # 4. Text triage engine handles minor cut with small blood calmly, keeps vomiting blood Red
+    engine = ClinicalTriageEngine()
+    tier_minor, _ = engine.evaluate("mere hath me chhota sa cut lag gaya, thoda taaza khoon nikal raha hai")
+    assert tier_minor == SeverityTier.GREEN
+    tier_severe, _ = engine.evaluate("patient ko khoon ki ulti ho rahi hai")
+    assert tier_severe == SeverityTier.RED
+
+
+@pytest.mark.asyncio
+async def test_vision_and_mcp_strictly_follow_preferred_language():
+    from app.mcp.medical_vision_mcp import (
+        tool_check_ayurvedic_herb_drug_interactions,
+        tool_triage_skin_and_body_part,
+    )
+
+    # Offline CV fallback in Hindi must return Devanagari across all user-facing text
+    with patch.object(MedicalVisionService, "_run_multimodal_cascade", new=AsyncMock(return_value=None)):
+        res_hi = await MedicalVisionService.analyze_medical_image(
+            image_bytes=_sample_jpeg_bytes((195, 110, 110)),
+            scan_type="symptom_skin",
+            language_hint="hi",
+            conversation_id="conv-lang-hi",
+        )
+    assert res_hi.recommended_tier != "Red"
+    assert any("\u0900" <= c <= "\u097f" for c in res_hi.title)
+    assert any("\u0900" <= c <= "\u097f" for c in (res_hi.classification_label or ""))
+    assert any("\u0900" <= c <= "\u097f" for c in " ".join(res_hi.differential_possibilities))
+    assert any("\u0900" <= c <= "\u097f" for c in " ".join(res_hi.safety_warnings))
+    assert "वर्जिन" not in (res_hi.ayurvedic_interaction_note or "")
+    assert "virgin" not in (res_hi.ayurvedic_interaction_note or "").lower()
+
+    # Garhwali fallback also avoids pure English leak
+    with patch.object(MedicalVisionService, "_run_multimodal_cascade", new=AsyncMock(return_value=None)):
+        res_garh = await MedicalVisionService.analyze_medical_image(
+            image_bytes=_sample_jpeg_bytes((195, 110, 110)),
+            scan_type="symptom_skin",
+            language_hint="garhwali",
+            conversation_id="conv-lang-garh",
+        )
+    assert any("\u0900" <= c <= "\u097f" for c in res_garh.plain_language_summary)
+
+    # Localized MCP herb-drug check in Hinglish
+    mcp_hing = tool_check_ayurvedic_herb_drug_interactions(
+        drug_names=["Dolo 650 (Paracetamol)", "Combiflam"],
+        known_conditions=["liver disease"],
+        language_hint="hinglish",
+    )
+    assert "dawai" in mcp_hing["herb_drug_advisory"].lower() or "kadhe" in mcp_hing["herb_drug_advisory"].lower()
+    assert any("liver" in w.lower() for w in mcp_hing["safety_warnings"])
+
+    mcp_skin_hi = tool_triage_skin_and_body_part(
+        visual_condition="minor ringworm patch on arm",
+        body_part="arm",
+        language_hint="hi",
+    )
+    assert any("\u0900" <= c <= "\u097f" for c in " ".join(mcp_skin_hi["differential_possibilities"]))
+
+
+def test_scan_endpoint_stays_in_consultation_without_final_remedy_card():
+    conv_id = "conv-obs-only-1"
+    img_bytes = _sample_jpeg_bytes((175, 115, 115))
+    cut_payload = {
+        "detected_category": "body_part_injury",
+        "classification_label": "उंगली पर हल्का सतही कट",
+        "title": "उंगली के छोटे कट का दृश्य अवलोकन",
+        "confidence_level": "high",
+        "confidence_score": 0.90,
+        "body_part_or_form": "बाएं हाथ की तर्जनी उंगली",
+        "visual_observations": ["उंगली के ऊपरी हिस्से पर छोटा सतही कट दिख रहा है"],
+        "identified_items": ["छोटा सतही कट"],
+        "active_salts": [],
+        "differential_possibilities": ["मामूली सतही कट (Minor Finger Cut)"],
+        "key_findings": "उंगली पर छोटा सा कट है, गंभीर या गहरा घाव नहीं दिख रहा।",
+        "dosage_instructions": "साफ पानी से धोकर हल्का दबाव दें और साफ पट्टी लगाएं।",
+        "safety_warnings": ["यदि सूजन या मवाद बने तो डॉक्टर को दिखाएं।"],
+        "ayurvedic_interaction_note": "घाव भरने के बाद आसपास शुद्ध नारियल तेल या नीम पानी उपयोग करें।",
+        "recommended_tier": "Green",
+        "follow_up_questions": ["यह कट कब लगा और क्या अभी दर्द है?"],
+        "plain_language_summary": "उंगली पर एक हल्का सतही कट दिख रहा है। इसे साफ पानी से धोकर साफ पट्टी बांध लें।",
+    }
+
+    with patch.object(
+        MedicalVisionService,
+        "_run_multimodal_cascade",
+        new=AsyncMock(return_value=(cut_payload, "gemini/gemini-2.5-flash")),
+    ):
+        resp = client.post(
+            "/chat/scan-medical-image",
+            files={"file": ("finger.jpg", img_bytes, "image/jpeg")},
+            data={
+                "scan_type": "auto",
+                "language_hint": "hi",
+                "conversation_id": conv_id,
+            },
+        )
+    assert resp.status_code == 200, resp.text
+    scan_data = resp.json()
+    assert scan_data["recommended_tier"] == "Green"
+
+    # Session state persisted as CONSULTATION with NO forced concluded remedy card
+    sess_resp = client.get(f"/chat/history/{conv_id}")
+    assert sess_resp.status_code == 200, sess_resp.text
+    sess_data = sess_resp.json()
+    assert sess_data["phase"] == "CONSULTATION"
+    assert sess_data["remedies"] == []
+
+
+def test_consultation_asks_for_photo_when_visual_symptoms_described():
+    # Describe a fungal skin rash without having uploaded a photo yet
+    resp_skin = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": "conv-ask-photo-skin-1",
+            "message": "Mere haath par gol lal daad aur khujli ho rahi hai",
+            "language_hint": "hinglish",
+        },
+    )
+    assert resp_skin.status_code == 200, resp_skin.text
+    data_skin = resp_skin.json()
+    assert data_skin["tier"] != "Red"
+    assert data_skin["request_image_upload"] is True
+    assert data_skin["suggested_scan_type"] == "symptom_skin"
+    assert any(w in data_skin["reply_text"].lower() for w in ("photo", "camera", "फोटो", "तस्वीर"))
+
+    # Describe a minor finger cut -> NOT Red emergency, still offers photo CTA
+    resp_cut = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": "conv-ask-photo-cut-1",
+            "message": "Meri ungli par chhota sa cut lag gaya hai aur halka khoon nikal raha hai",
+            "language_hint": "hinglish",
+        },
+    )
+    assert resp_cut.status_code == 200, resp_cut.text
+    data_cut = resp_cut.json()
+    assert data_cut["tier"] != "Red"
+    assert data_cut["request_image_upload"] is True
+    assert data_cut["suggested_scan_type"] == "symptom_skin"
+
+    # Describe an unknown medicine strip -> asks for prescription_medicine photo
+    resp_med = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": "conv-ask-photo-med-1",
+            "message": "Yeh dawai ka patta kaunsi goli hai mujhe samajh nahi aa raha",
+            "language_hint": "hinglish",
+        },
+    )
+    assert resp_med.status_code == 200, resp_med.text
+    data_med = resp_med.json()
+    assert data_med["request_image_upload"] is True
+    assert data_med["suggested_scan_type"] == "prescription_medicine"

@@ -149,14 +149,15 @@ async def _execute_chat_pipeline(
                         if last_remedies:
                             initial_state["retrieved_remedies"] = last_remedies
                         if has_vision_in_db:
+                            last_vision_txt = notes_list[-1].replace("Doctor: ", "", 1) if notes_list else "Visual observation recorded."
                             initial_state["vision_analysis"] = {
-                                "title": "Visual Skin / Symptom Inspection",
-                                "key_findings": "Visual inspection indicates mild inflammation or dermatological rash.",
-                                "dosage_instructions": "Clean gently with lukewarm water, do not scratch. Wear breathable cotton clothing.",
-                                "ayurvedic_interaction_note": "Pure natural coconut oil or mild neem decoction can soothe the affected area.",
-                                "safety_warnings": ["Avoid scratching. If not improving within 48 hours or fever develops, visit your local PHC."],
-                                "recommended_tier": "Green",
-                                "plain_language_summary": "Photo noted. Avoid scratching. If not improving within 48 hours or if fever develops, visit your local PHC."
+                                "title": "Visual Medical Inspection",
+                                "key_findings": last_vision_txt,
+                                "dosage_instructions": "",
+                                "ayurvedic_interaction_note": "",
+                                "safety_warnings": [],
+                                "recommended_tier": last_tier or "Green",
+                                "plain_language_summary": last_vision_txt,
                             }
             except Exception as db_seed_err:
                 logger.debug(f"[Chat] DB seeding notice: {db_seed_err}")
@@ -182,7 +183,7 @@ async def _execute_chat_pipeline(
                 curr_state = {**base_state, **t_state}
                 d_state = doctor_consultation_node(curr_state)
                 curr_state = {**curr_state, **d_state}
-                if curr_state.get("dialogue_phase") == "CONCLUDED" or not curr_state.get("retrieved_remedies"):
+                if curr_state.get("dialogue_phase") == "CONCLUDED" and not curr_state.get("retrieved_remedies") and not curr_state.get("vision_analysis"):
                     try:
                         curr_state = retriever_node_sync(curr_state)
                     except Exception as ret_err:
@@ -396,6 +397,8 @@ async def _execute_chat_pipeline(
             blocked_remedies=result.get("blocked_remedies", []),
             detected_conditions=result.get("patient_conditions", []),
             symptom_profile=result.get("symptom_profile"),
+            request_image_upload=bool(result.get("request_image_upload", False)),
+            suggested_scan_type=result.get("suggested_scan_type"),
         )
 
     except Exception as e:
@@ -751,13 +754,13 @@ async def get_consultation_history_detail(
     vision_payload = state_values.get("vision_analysis")
     if not vision_payload and has_vision:
         vision_payload = {
-            "title": "Visual Skin / Symptom Inspection",
-            "key_findings": "Visual inspection indicates mild inflammation or dermatological rash.",
-            "dosage_instructions": "Clean gently with lukewarm water, do not scratch. Wear breathable cotton clothing.",
-            "ayurvedic_interaction_note": "Pure natural coconut oil or mild neem decoction can soothe the affected area.",
-            "safety_warnings": ["Avoid scratching. If not improving within 48 hours or fever develops, visit your local PHC."],
-            "recommended_tier": "Green",
-            "plain_language_summary": "Photo noted. Avoid scratching. If not improving within 48 hours or if fever develops, visit your local PHC."
+            "title": "Visual Medical Observation",
+            "key_findings": final_reply or "Visual observation recorded.",
+            "dosage_instructions": "",
+            "ayurvedic_interaction_note": "",
+            "safety_warnings": flags,
+            "recommended_tier": tier,
+            "plain_language_summary": final_reply or "Visual observation recorded.",
         }
 
     return {
@@ -1054,35 +1057,18 @@ async def scan_medical_image(
             from sqlalchemy import insert, select, update, func
             user_id = current_user["id"] if current_user else None
             flags_json = json.dumps(res.safety_warnings, ensure_ascii=False)
-            is_med = res.scan_type == "prescription_medicine" or res.detected_category in ("medicine_strip", "prescription")
+            # Do NOT auto-generate final remedy/prescription cards after image screening;
+            # keep consultation open for visual observation and natural follow-up Q&A.
             remedies_data = []
-            if res.ayurvedic_interaction_note:
-                if is_med:
-                    remedies_data.append({
-                        "remedy_name": "दवा एवं आयुर्वेदिक इंटरेक्शन सलाह",
-                        "remedy_text": res.ayurvedic_interaction_note,
-                        "ayurvedic_note": res.ayurvedic_interaction_note,
-                        "dosage": "एलोपैथिक दवा और आयुर्वेदिक काढ़े/दवा के बीच कम से कम 1 से 2 घंटे का अंतर रखें।",
-                        "source": "आयुर्वेदिक इंटरेक्शन मार्गदर्शिका",
-                        "safety_check": "दवा सुरक्षा जांच",
-                        "is_topical": False,
-                    })
-                else:
-                    remedies_data.append({
-                        "remedy_name": "त्वचा देखभाल (आयुर्वेदिक लेप व काढ़ा)",
-                        "remedy_text": res.ayurvedic_interaction_note,
-                        "ayurvedic_note": res.ayurvedic_interaction_note,
-                        "dosage": "दिन में 1-2 बार प्रभावित त्वचा पर हल्के हाथ से लगाएं (केवल बाहरी उपयोग हेतु)।",
-                        "source": "आयुर्वेदिक त्वचा देखभाल",
-                        "safety_check": "त्वचा पर लगाने के लिए सुरक्षित",
-                        "is_topical": True,
-                    })
-            remedies_json = json.dumps(remedies_data, ensure_ascii=False)
+            remedies_json = "[]"
+            scan_phase = "EMERGENCY" if res.recommended_tier == "Red" else "CONSULTATION"
+            obs_text = "; ".join(res.visual_observations[:4]) if res.visual_observations else "N/A"
 
             vision_summary_text = (
-                f"{res.title}\n"
+                f"{res.classification_label or res.title}\n"
+                f"Observations: {obs_text}\n"
                 f"Findings: {res.key_findings}\n"
-                f"Instructions: {res.dosage_instructions or 'N/A'}\n"
+                f"Guidance: {res.dosage_instructions or 'N/A'}\n"
                 f"Ayurvedic Note: {res.ayurvedic_interaction_note or 'N/A'}\n"
                 f"Summary: {res.plain_language_summary}"
             )
@@ -1097,9 +1083,9 @@ async def scan_medical_image(
                         remedies_served=remedies_json,
                         detected_language=language_hint,
                         turn_count=1,
-                        dialogue_phase="CONCLUDED",
+                        dialogue_phase=scan_phase,
                         raw_user_message=f"Uploaded medical scan photo for {scan_type} analysis",
-                        final_reply_text=vision_summary_text,
+                        final_reply_text=res.plain_language_summary or vision_summary_text,
                     )
                 )
 
@@ -1140,7 +1126,7 @@ async def scan_medical_image(
             import uuid
             import time
 
-            config = {"configurable": {"thread_id": conversation_id}}
+            config = {"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}}
             vision_notes = (
                 f"Patient uploaded medical scan photo for {scan_type} inspection.\n"
                 f"Doctor (Vision Inspection):\n"
@@ -1162,7 +1148,7 @@ async def scan_medical_image(
                 "final_reply_text": res.plain_language_summary,
                 "spoken_reply_text": res.plain_language_summary,
                 "escalation_triggered": (res.recommended_tier == "Red"),
-                "dialogue_phase": "CONCLUDED",
+                "dialogue_phase": scan_phase,
                 "turn_count": 1,
                 "detected_language": language_hint,
                 "consultation_notes": vision_notes,

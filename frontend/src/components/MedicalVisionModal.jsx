@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   Camera,
@@ -21,15 +21,22 @@ export default function MedicalVisionModal({
   conversationId,
   patientContext = null,
   onScanComplete,
+  initialScanType = 'auto',
 }) {
   const { lang, l } = useLanguage();
-  const [scanType, setScanType] = useState('auto');
+  const [scanType, setScanType] = useState(initialScanType || 'auto');
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [userQuestion, setUserQuestion] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setScanType(initialScanType || 'auto');
+    }
+  }, [isOpen, initialScanType]);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];

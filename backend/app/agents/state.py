@@ -80,5 +80,9 @@ class AgentState(_AgentStateRequired, total=False):
     # Multimodal clinical vision analysis
     vision_analysis: Optional[Dict[str, Any]]
 
+    # Proactive prompt asking the user for a visual photo during consultation
+    request_image_upload: Optional[bool]
+    suggested_scan_type: Optional[str]
+
     # Retrieval guardrail flag to prevent cycle between retriever_node and doctor_consultation_node
     retrieval_attempted: Optional[bool]

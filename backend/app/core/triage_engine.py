@@ -72,15 +72,41 @@ class ClinicalTriageEngine:
 
         return False
 
+    def _is_minor_cut_hemorrhage(self, normalized: str, category: str, matched_phrase: str) -> bool:
+        """Prevent small/superficial finger or hand cuts with minor localized blood from triggering RED."""
+        if category != "severe_hemorrhage":
+            return False
+        phrase = matched_phrase.lower()
+        # Internal/systemic bleeding or explicitly heavy bleeding must stay RED
+        if any(k in phrase for k in ("ulti", "khasi", "vomit", "cough", "heavy", "profuse", "zyada", "उल्टी", "खांसी", "खाँसी", "ज्यादा")):
+            return False
+        if any(k in normalized for k in (
+            "arterial", "spurting", "heavy bleeding", "profuse", "uncontrolled", "won't stop",
+            "ruk nahi", "band nahi", "zyada khoon", "bahut khoon", "ज्यादा खून", "बहुत खून", "रुक नहीं",
+            "khoon ki ulti", "khoon ki khasi", "उल्टी", "खांसी"
+        )):
+            return False
+        minor_cues = (
+            "small cut", "minor cut", "superficial", "paper cut", "finger cut", "tiny cut",
+            "scratch", "scrape", "chhota cut", "chota cut", "halka cut", "chhota sa cut",
+            "thoda", "halka", "zara sa", "ungli", "kharonch",
+            "छोटा", "छोटी", "मामूली", "हल्का", "थोड़ा", "उंगली", "खरोंच"
+        )
+        return any(k in normalized for k in minor_cues)
+
     def evaluate(self, narrative: str) -> Tuple[SeverityTier, List[str]]:
         normalized = narrative.lower()
         matched_flags: List[str] = []
+        minor_wound_flags: List[str] = []
 
         # 1. Evaluate Red Tier (Priority 1: Emergency Life-Threats)
         for category, patterns in self.red_patterns.items():
             for pattern in patterns:
                 for match in re.finditer(pattern, normalized):
                     if not self._is_negated(normalized, match.start(), match.end()):
+                        if self._is_minor_cut_hemorrhage(normalized, category, match.group(0)):
+                            minor_wound_flags.append(f"MINOR_WOUND: superficial_cut ('{match.group(0)}')")
+                            continue
                         matched_flags.append(f"RED_FLAG: {category} ('{match.group(0)}')")
                         return SeverityTier.RED, matched_flags
 
@@ -95,6 +121,8 @@ class ClinicalTriageEngine:
             return SeverityTier.YELLOW, matched_flags
 
         # 3. Default to Green Tier (Routine / Self-Care)
+        if minor_wound_flags:
+            return SeverityTier.GREEN, minor_wound_flags
         return SeverityTier.GREEN, ["GREEN_FLAG: Routine/Community level symptoms"]
 
     def evaluate_with_context(
