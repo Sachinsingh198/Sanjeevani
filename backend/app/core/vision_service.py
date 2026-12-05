@@ -37,6 +37,28 @@ def _is_usable_key(raw: Optional[str], min_len: int = 16) -> str:
     return key
 
 
+def _sanitize_clinical_text(text: Optional[str]) -> str:
+    """Normalizes LLM clinical text: clean newlines, structured bullet labels, and safe Hindi terms."""
+    if not text:
+        return ""
+    out = str(text).replace("\\n", "\n")
+    out = re.sub(r"त्रिफला[\s-]+जलेबी", "त्रिफला क्वाथ (हल्का काढ़ा)", out)
+    out = re.sub(r"\bवर्जिन\b", "शुद्ध", out)
+    cleaned_lines = []
+    for raw_ln in out.splitlines():
+        ln = raw_ln.strip()
+        m = re.match(r"^(?:[-*•]\s+)?\*\*([^*]+?)\*\*\s*(?:[:]|[-–—]{1,2})\s*(.+)$", ln)
+        if m:
+            lbl = m.group(1).strip().rstrip(":")
+            body = m.group(2).strip()
+            cleaned_lines.append(f"- **{lbl}:** {body}")
+        else:
+            cleaned_lines.append(raw_ln)
+    out = "\n".join(cleaned_lines)
+    out = re.sub(r"(?<!\*)\*([^\s*][^*\n]*?[^\s*]|[^\s*])\*(?!\*)", r"\1", out)
+    return out.strip()
+
+
 def _in_test_mode() -> bool:
     return (
         settings.APP_ENV == "testing"
@@ -355,7 +377,8 @@ STRICT INSTRUCTIONS:
 5. STRICT LANGUAGE COMPLIANCE:
    - Write ALL human-readable fields — `classification_label`, `title`, `body_part_or_form`, `visual_observations`, `identified_items`, `differential_possibilities`, `key_findings`, `dosage_instructions`, `safety_warnings`, `ayurvedic_interaction_note`, `follow_up_questions`, and `plain_language_summary` — strictly in **{lang_target}**!
    - Only enum keys (`detected_category`, `confidence_level`, `recommended_tier`) stay exact English enum tokens, and chemical drug salts in `active_salts` keep standard generic salt names.
-   - Never use the word "virgin" (always say "pure coconut oil" / "शुद्ध नारियल तेल").
+   - Never use the word "virgin" (always say "pure coconut oil" / "शुद्ध नारियल तेल"), and never produce weird literal mistranslations like "त्रिफला-जलेबी" (say "त्रिफला क्वाथ").
+   - FORMAT CLEANLY: Do NOT use single-asterisk italics (*word*). When giving multi-step guidance in `dosage_instructions` or `plain_language_summary`, format each item cleanly on its own line as `- **शीर्षक:** विवरण`.
 {style_instruction}
 
 Return STRICT JSON matching this exact schema (no markdown fences):
@@ -808,17 +831,17 @@ Return STRICT JSON matching this exact schema (no markdown fences):
                 confidence_score=round(conf_score, 2),
                 body_part_or_form=parsed.get("body_part_or_form"),
                 title=parsed.get("title") or parsed.get("classification_label") or default_title,
-                identified_items=[str(x) for x in (parsed.get("identified_items") or []) if x],
+                identified_items=[_sanitize_clinical_text(str(x)) for x in (parsed.get("identified_items") or []) if x],
                 active_salts=[str(x) for x in (parsed.get("active_salts") or []) if x],
-                visual_observations=[str(x) for x in (parsed.get("visual_observations") or []) if x],
-                differential_possibilities=[str(x) for x in (parsed.get("differential_possibilities") or []) if x],
-                key_findings=parsed.get("key_findings") or "",
-                dosage_instructions=parsed.get("dosage_instructions"),
-                safety_warnings=mcp_data["safety_warnings"] or [default_warning],
-                ayurvedic_interaction_note=mcp_data["ayurvedic_interaction_note"],
+                visual_observations=[_sanitize_clinical_text(str(x)) for x in (parsed.get("visual_observations") or []) if x],
+                differential_possibilities=[_sanitize_clinical_text(str(x)) for x in (parsed.get("differential_possibilities") or []) if x],
+                key_findings=_sanitize_clinical_text(parsed.get("key_findings") or ""),
+                dosage_instructions=_sanitize_clinical_text(parsed.get("dosage_instructions")),
+                safety_warnings=[_sanitize_clinical_text(w) for w in (mcp_data["safety_warnings"] or [default_warning])],
+                ayurvedic_interaction_note=_sanitize_clinical_text(mcp_data["ayurvedic_interaction_note"]),
                 recommended_tier=mcp_data["recommended_tier"],
-                plain_language_summary=parsed.get("plain_language_summary") or parsed.get("key_findings") or "",
-                follow_up_questions=[str(q) for q in (parsed.get("follow_up_questions") or []) if q][:3],
+                plain_language_summary=_sanitize_clinical_text(parsed.get("plain_language_summary") or parsed.get("key_findings") or ""),
+                follow_up_questions=[_sanitize_clinical_text(str(q)) for q in (parsed.get("follow_up_questions") or []) if q][:3],
                 vision_provider=provider_used,
                 mcp_tools_used=mcp_data["mcp_tools_used"],
                 verified_drug_facts=mcp_data["verified_drug_facts"],

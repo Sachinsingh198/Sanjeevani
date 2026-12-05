@@ -5,6 +5,7 @@ import {
 import { speakText, stopAllVoiceAudio } from '../api/voiceClient';
 import { useLanguage } from '../context/LanguageContext';
 import Badge from '../design-system/primitives/Badge';
+import { InlineClinicalText } from './StructuredBotMessage';
 
 /**
  * Universal Botanical and Kitchen Ingredient Dictionary
@@ -295,7 +296,7 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
                     {i + 1}
                   </span>
                   <p className="leading-relaxed font-medium min-w-0 break-words flex-1">
-                    {st}
+                    <InlineClinicalText text={st} />
                   </p>
                 </div>
               ))}
@@ -313,7 +314,7 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
                   {l('सेवन का समय व खुराक:', 'When & How to Take:')}
                 </span>
                 <span className="text-primary font-medium">
-                  {dosageText}
+                  <InlineClinicalText text={dosageText} />
                 </span>
               </div>
             </div>

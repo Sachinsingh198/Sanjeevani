@@ -776,3 +776,22 @@ def test_cross_session_memory_is_strictly_isolated():
     )
     assert r_reused.status_code == 200
     assert r_reused.json()["phase"] == "GREETING"
+
+
+def test_vision_clinical_text_formatting_sanitizes_markdown_and_terms():
+    from app.core.vision_service import _sanitize_clinical_text
+
+    raw_sample = (
+        "प्राथमिक देखभाल के लिए सुझाव (आयुर्वेदिक दृष्टिकोण सहित)\n"
+        "**साफ-सफ़ाई** - तुरंत हल्के गुनगुने पानी में नमक मिलाकर धोएँ ताकि संभावित *अमा* हटेगा।\n\n"
+        "**एंटीसेप्टिक** - आयुर्वेद में *त्रिफला-जलेबी* या *नीम-तेल* भी उपयोगी है।\n"
+        "**ड्रेसिंग** — हल्के कपड़े से ढकें।\n"
+    )
+    cleaned = _sanitize_clinical_text(raw_sample)
+    assert "- **साफ-सफ़ाई:**" in cleaned
+    assert "- **एंटीसेप्टिक:**" in cleaned
+    assert "- **ड्रेसिंग:**" in cleaned
+    assert "*अमा*" not in cleaned
+    assert "अमा" in cleaned
+    assert "त्रिफला-जलेबी" not in cleaned
+    assert "त्रिफला क्वाथ" in cleaned

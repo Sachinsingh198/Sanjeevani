@@ -2496,18 +2496,35 @@ def doctor_consultation_node(state: AgentState) -> AgentState:
         if out.get("voice_mode"):
             out["final_reply_text"] = _limit_to_single_question(out.get("final_reply_text", ""))
 
-    def _clean_unicode_chars(s: str) -> str:
-        return (
+    def _clean_unicode_and_markdown(s: str) -> str:
+        out = (
             s.replace('\u202f', ' ')
             .replace('\xa0', ' ')
             .replace('\u2011', '-')
             .replace('\u2013', '-')
             .replace('\u2014', '-')
+            .replace('\\n', '\n')
         )
+        out = re.sub(r"त्रिफला[\s-]+जलेबी", "त्रिफला क्वाथ (हल्का काढ़ा)", out)
+        out = re.sub(r"\bवर्जिन\b", "शुद्ध", out)
+        # Normalize **Heading** - text to - **Heading:** text while keeping **Section:** untouched
+        formatted_lines = []
+        for raw_ln in out.splitlines():
+            ln = raw_ln.strip()
+            m = re.match(r"^(?:[-*•]\s+)?\*\*([^*]+?)\*\*\s*(?:[:]|[-–—]{1,2})\s*(.+)$", ln)
+            if m:
+                lbl = m.group(1).strip().rstrip(":")
+                body = m.group(2).strip()
+                formatted_lines.append(f"- **{lbl}:** {body}")
+            else:
+                formatted_lines.append(raw_ln)
+        out = "\n".join(formatted_lines)
+        out = re.sub(r"(?<!\*)\*([^\s*][^*\n]*?[^\s*]|[^\s*])\*(?!\*)", r"\1", out)
+        return out
 
     if "final_reply_text" in out and isinstance(out["final_reply_text"], str):
-        out["final_reply_text"] = _clean_unicode_chars(out["final_reply_text"])
+        out["final_reply_text"] = _clean_unicode_and_markdown(out["final_reply_text"])
     if "spoken_reply_text" in out and isinstance(out["spoken_reply_text"], str):
-        out["spoken_reply_text"] = _clean_unicode_chars(out["spoken_reply_text"])
+        out["spoken_reply_text"] = _clean_text_for_speech(_clean_unicode_and_markdown(out["spoken_reply_text"]))
 
     return out

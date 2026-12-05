@@ -15,7 +15,7 @@ import RemedyCard from '../components/RemedyCard';
 import PhaseProgress from '../components/PhaseProgress';
 import CalmLoader from '../components/CalmLoader';
 import SanjeevaniOrb from '../components/SanjeevaniOrb';
-import StructuredBotMessage from '../components/StructuredBotMessage';
+import StructuredBotMessage, { FormattedClinicalText, InlineClinicalText } from '../components/StructuredBotMessage';
 import AudioConsentModal from '../components/AudioConsentModal';
 import ReferralQRModal from '../components/ReferralQRModal';
 import MedicalVisionModal from '../components/MedicalVisionModal';
@@ -2431,7 +2431,7 @@ function MessageBubble({
                       </strong>
                       <ul className="list-disc list-inside space-y-0.5 text-secondary">
                         {va.visual_observations.map((obs, oIdx) => (
-                          <li key={oIdx} className="leading-snug">{obs}</li>
+                          <li key={oIdx} className="leading-snug"><InlineClinicalText text={obs} /></li>
                         ))}
                       </ul>
                     </div>
@@ -2446,7 +2446,7 @@ function MessageBubble({
                       </strong>
                       <ul className="list-disc list-inside space-y-0.5 text-secondary">
                         {va.differential_possibilities.map((diff, dIdx) => (
-                          <li key={dIdx} className="leading-snug">{diff}</li>
+                          <li key={dIdx} className="leading-snug"><InlineClinicalText text={diff} /></li>
                         ))}
                       </ul>
                     </div>
@@ -2459,9 +2459,7 @@ function MessageBubble({
                           ? vl('दवा का विवरण एवं कार्य:', 'Medicine Overview:', 'Dawai ka Vivaran:')
                           : vl('अवलोकन निष्कर्ष:', 'Observation Summary:', 'Avlokan Nishkarsh:')}
                       </strong>
-                      <p className="text-secondary font-medium leading-relaxed">
-                        {va.key_findings}
-                      </p>
+                      <FormattedClinicalText text={va.key_findings} className="text-secondary" />
                     </div>
                   )}
 
@@ -2497,7 +2495,7 @@ function MessageBubble({
                           ? vl('उपयोग एवं खुराक निर्देश:', 'Usage Guidance:', 'Upyog aur Khurak:')
                           : vl('प्राथमिक देखभाल निर्देश:', 'Immediate Care Guidance:', 'Prathmik Dekhbhal:')}
                       </strong>
-                      <span className="leading-relaxed font-medium block">{va.dosage_instructions}</span>
+                      <FormattedClinicalText text={va.dosage_instructions} />
                     </div>
                   )}
 
@@ -2513,7 +2511,7 @@ function MessageBubble({
                       </div>
                       <ul className="list-disc list-inside space-y-0.5 text-xs">
                         {va.safety_warnings.map((warn, wIdx) => (
-                          <li key={wIdx} className="leading-snug">{warn}</li>
+                          <li key={wIdx} className="leading-snug"><InlineClinicalText text={warn} /></li>
                         ))}
                       </ul>
                     </div>
@@ -2529,7 +2527,7 @@ function MessageBubble({
                             : vl('आयुर्वेदिक देखभाल सलाह:', 'Ayurvedic Supportive Care:', 'Ayurvedic Dekhbhal:')}
                         </span>
                       </div>
-                      <span className="leading-relaxed font-medium block">{va.ayurvedic_interaction_note}</span>
+                      <FormattedClinicalText text={va.ayurvedic_interaction_note} />
                     </div>
                   )}
 

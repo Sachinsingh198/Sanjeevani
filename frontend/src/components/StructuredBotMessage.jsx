@@ -17,38 +17,40 @@ import { useLanguage } from '../context/LanguageContext';
 import { getEmergencyTelUri } from '../lib/emergencyConfig';
 
 /**
- * Parses inline formatting like **bold** and *italic* and highlights phone numbers (104, 108)
+ * Parses inline formatting like ***bold italic***, **bold**, *italic*, __bold__,
+ * and highlights phone numbers (104, 108). Also cleans unbalanced partial markers during streaming.
  */
 function renderInlineText(text) {
   if (!text) return null;
 
-  // Pattern matches **bold**, *italic*, and emergency numbers 104/108
+  // Strip stray trailing unmatched '**' while typewriter/SSE is mid-token
+  const normalized = String(text)
+    .replace(/__([^_]+?)__/g, '**$1**')
+    .replace(/\*\*\*([^*]+?)\*\*\*/g, '**$1**');
+
   const parts = [];
-  const regex = /(\*\*(.+?)\*\*|\*(.+?)\*|\b(104|108)\b)/g;
+  const regex = /(\*\*(.+?)\*\*|\*([^*\n]+?)\*|\b(104|108)\b)/g;
   let lastIndex = 0;
   let match;
 
-  while ((match = regex.exec(text)) !== null) {
+  while ((match = regex.exec(normalized)) !== null) {
     if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
+      parts.push(normalized.slice(lastIndex, match.index));
     }
 
     if (match[2] !== undefined) {
-      // **bold**
       parts.push(
-        <strong key={`b-${match.index}`} className="font-semibold text-primary">
+        <strong key={`b-${match.index}`} className="font-bold text-primary">
           {match[2]}
         </strong>
       );
     } else if (match[3] !== undefined) {
-      // *italic*
       parts.push(
-        <em key={`i-${match.index}`} className="italic">
+        <span key={`i-${match.index}`} className="font-semibold text-forest dark:text-sage">
           {match[3]}
-        </em>
+        </span>
       );
     } else if (match[4] !== undefined) {
-      // 104 or 108 phone numbers
       const num = match[4];
       parts.push(
         <a
@@ -66,8 +68,10 @@ function renderInlineText(text) {
     lastIndex = regex.lastIndex;
   }
 
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
+  if (lastIndex < normalized.length) {
+    // Clean any incomplete '**' at end when actively typing
+    const tail = normalized.slice(lastIndex).replace(/\*\*$/g, '');
+    if (tail) parts.push(tail);
   }
 
   return parts;
@@ -173,7 +177,8 @@ function identifySectionType(keyText) {
 function parseMessageBlocks(rawText) {
   if (!rawText) return [];
 
-  const lines = rawText.split('\n');
+  const normalizedRaw = String(rawText).replace(/\\n/g, '\n');
+  const lines = normalizedRaw.split('\n');
   const blocks = [];
   let currentSection = null;
   let currentList = null;
@@ -190,6 +195,18 @@ function parseMessageBlocks(rawText) {
       blocks.push(currentSection);
       currentSection = null;
     }
+  };
+
+  // Helper to match **Label:** Value, **Label**: Value, **Label** - Value, or bullet/numbered prefix
+  const matchLabeledLine = (ln) => {
+    const cleanBullet = ln.replace(/^[-*•]\s+/, '');
+    // Pattern 1: **Label:** Value OR **Label:**
+    let m = cleanBullet.match(/^\*\*([^*]+?):\*\*\s*(.*)$/);
+    if (m) return { label: m[1].trim(), inlineContent: m[2].trim() };
+    // Pattern 2: **Label**: Value OR **Label** - Value / — Value / – Value
+    m = cleanBullet.match(/^\*\*([^*]+?)\*\*\s*(?::|[-–—]{1,2})\s*(.*)$/);
+    if (m) return { label: m[1].trim(), inlineContent: m[2].trim() };
+    return null;
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -224,14 +241,27 @@ function parseMessageBlocks(rawText) {
       continue;
     }
 
-    // 2. Check for key-value sections like **Label:** Value or **Label:**
-    const sectionMatch = line.match(/^\*\*([^*:]+):\*\*\s*(.*)$/);
-    if (sectionMatch) {
+    // 2. Markdown headings: ### or ## OR standalone bold heading **Heading**
+    const headingMatch = line.match(/^(#{1,4})\s*(.+)$/);
+    const boldHeadingMatch = !headingMatch && line.match(/^\*\*([^*:\n]{3,80})\*\*$/);
+    if (headingMatch || boldHeadingMatch) {
+      flushList();
+      flushSection();
+      blocks.push({
+        type: 'heading',
+        level: headingMatch ? headingMatch[1].length : 3,
+        text: (headingMatch ? headingMatch[2] : boldHeadingMatch[1]).trim(),
+      });
+      continue;
+    }
+
+    // 3. Check for labeled sections (**Label:** Value, **Label** - Value, - **Label:** Value)
+    const labeled = matchLabeledLine(line);
+    if (labeled) {
       flushList();
       flushSection();
 
-      const label = sectionMatch[1].trim();
-      const inlineContent = sectionMatch[2].trim();
+      const { label, inlineContent } = labeled;
       const secType = identifySectionType(label);
 
       currentSection = {
@@ -243,7 +273,7 @@ function parseMessageBlocks(rawText) {
       continue;
     }
 
-    // 3. If we are inside an open section and this line continues it
+    // 4. If we are inside an open section and this line continues it
     if (currentSection) {
       // If line is a numbered item or bullet under preparation/steps
       const stepMatch = line.match(/^(\d+)[\.\)]\s*(.+)$/);
@@ -268,7 +298,7 @@ function parseMessageBlocks(rawText) {
       continue;
     }
 
-    // 4. Standalone Referral / Helpline footer line outside sections
+    // 5. Standalone Referral / Helpline footer line outside sections
     if (
       (line.includes('104') && (line.includes('PHC') || line.includes('call') || line.includes('sampark'))) ||
       line.includes('108 emergency ambulance') ||
@@ -283,7 +313,7 @@ function parseMessageBlocks(rawText) {
       continue;
     }
 
-    // 5. Numbered list item: 1. or 1)
+    // 6. Numbered list item: 1. or 1)
     const numMatch = line.match(/^(\d+)[\.\)]\s*(.+)$/);
     if (numMatch) {
       if (!currentList || currentList.listType !== 'ordered') {
@@ -294,7 +324,7 @@ function parseMessageBlocks(rawText) {
       continue;
     }
 
-    // 6. Bullet item: - or * or •
+    // 7. Bullet item: - or * or •
     const bulletMatch = line.match(/^[-*•]\s*(.+)$/);
     if (bulletMatch) {
       if (!currentList || currentList.listType !== 'unordered') {
@@ -305,19 +335,20 @@ function parseMessageBlocks(rawText) {
       continue;
     }
 
-    // 7. Markdown headings: ### or ##
-    const headingMatch = line.match(/^(#{1,4})\s*(.+)$/);
-    if (headingMatch) {
+    // 8. Title/intro line right before a labeled section or list (e.g. "प्राथमिक देखभाल के लिए सुझाव (आयुर्वेदिक दृष्टिकोण सहित)")
+    const nextNonEmpty = lines.slice(i + 1).map((l) => l.trim()).find(Boolean) || '';
+    const nextIsStructured = Boolean(matchLabeledLine(nextNonEmpty)) || /^[-*•\d]/.test(nextNonEmpty);
+    if (nextIsStructured && line.length <= 100 && !/[।.!?]$/.test(line)) {
       flushList();
       blocks.push({
         type: 'heading',
-        level: headingMatch[1].length,
-        text: headingMatch[2],
+        level: 4,
+        text: line.replace(/:$/, ''),
       });
       continue;
     }
 
-    // 8. Regular paragraph line
+    // 9. Regular paragraph line
     flushList();
     blocks.push({
       type: 'paragraph',
@@ -329,6 +360,88 @@ function parseMessageBlocks(rawText) {
   flushSection();
 
   return blocks;
+}
+
+export function InlineClinicalText({ text }) {
+  return <>{renderInlineText(text)}</>;
+}
+
+/**
+ * Reusable compact block formatter for Vision cards and guidance fields so
+ * multi-line markdown (**Heading** - detail, bullets, numbered steps, *terms*) renders cleanly.
+ */
+export function FormattedClinicalText({ text, className = '' }) {
+  if (!text) return null;
+  const blocks = parseMessageBlocks(String(text));
+  if (!blocks || blocks.length === 0) return null;
+
+  return (
+    <div className={`space-y-1.5 ${className}`}>
+      {blocks.map((block, idx) => {
+        if (block.type === 'heading') {
+          return (
+            <div
+              key={idx}
+              className="text-xs font-extrabold text-primary border-b border-border-subtle pb-1 pt-0.5"
+            >
+              {renderInlineText(block.text)}
+            </div>
+          );
+        }
+        if (block.type === 'section') {
+          const bodyItems = block.content || [];
+          return (
+            <div
+              key={idx}
+              className="p-2 rounded-lg bg-surface-secondary/70 border border-border-subtle/80 space-y-0.5"
+            >
+              <div className="flex items-start gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage shrink-0 mt-1.5" />
+                <div className="min-w-0 flex-1 text-xs leading-relaxed text-primary">
+                  <strong className="font-bold text-forest dark:text-sage mr-1.5">
+                    {block.label}:
+                  </strong>
+                  {bodyItems.map((it, i) => (
+                    <span key={i} className={i > 0 ? 'block mt-1' : ''}>
+                      {typeof it === 'object' && it.type === 'step'
+                        ? `${it.num}. ${it.text}`
+                        : renderInlineText(it)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        }
+        if (block.type === 'list') {
+          return (
+            <ul key={idx} className="space-y-1 pl-0.5">
+              {block.items.map((item, li) => (
+                <li key={li} className="flex items-start gap-2 text-xs leading-relaxed text-primary">
+                  {block.listType === 'ordered' ? (
+                    <span className="font-bold text-forest dark:text-sage shrink-0">{item.num}.</span>
+                  ) : (
+                    <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage shrink-0 mt-1.5" />
+                  )}
+                  <span className="flex-1">
+                    {renderInlineText(typeof item === 'object' ? item.text : item)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.type === 'divider') {
+          return <div key={idx} className="my-1 border-t border-border-subtle" />;
+        }
+        return (
+          <p key={idx} className="text-xs leading-relaxed text-primary">
+            {renderInlineText(block.text)}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function StructuredBotMessage({
@@ -870,14 +983,24 @@ export default function StructuredBotMessage({
             );
           }
 
-          // (i) Generic Section Fallback
+          // (i) Generic Labeled Guidance Point (e.g. **साफ-सफ़ाई** - ..., **एंटीसेप्टिक** - ...)
+          const bodyItems = content || [];
           return (
-            <div key={idx} className="p-3 rounded-xl bg-surface-secondary border border-border-subtle space-y-1">
-              <div className="text-xs font-bold text-primary">{label}</div>
-              <div className="text-xs sm:text-sm text-secondary">
-                {content.map((c, ci) => (
-                  <p key={ci}>{typeof c === 'string' ? renderInlineText(c) : c.text}</p>
-                ))}
+            <div key={idx} className="p-2.5 sm:p-3 rounded-xl bg-surface-secondary/75 border border-border-subtle space-y-1">
+              <div className="flex items-start gap-2">
+                <span className="w-2 h-2 rounded-full bg-forest dark:bg-sage shrink-0 mt-1.5" />
+                <div className="min-w-0 flex-1 space-y-1 text-xs sm:text-sm leading-relaxed text-primary">
+                  <div className="font-bold text-forest dark:text-sage">{label}</div>
+                  {bodyItems.map((c, ci) => (
+                    <p key={ci} className="text-secondary leading-relaxed">
+                      {typeof c === 'string'
+                        ? renderInlineText(c)
+                        : c.type === 'step'
+                        ? renderInlineText(`${c.num}. ${c.text}`)
+                        : c.text}
+                    </p>
+                  ))}
+                </div>
               </div>
             </div>
           );
