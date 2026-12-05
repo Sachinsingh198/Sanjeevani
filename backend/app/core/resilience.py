@@ -48,6 +48,10 @@ async def retry_async(
             return await func(*args, **kwargs)
         except retry_exceptions as exc:
             last_exc = exc
+            err_msg = str(exc).lower()
+            if "rate_limit" in err_msg or "tokens per day" in err_msg or "429" in err_msg or "quota" in err_msg:
+                logger.warning(f"[{caller_name}] Non-transient quota/rate limit encountered ({type(exc).__name__}); failing fast.")
+                raise
             if attempt < max_retries:
                 delay = calculate_backoff(attempt, base_delay, max_delay, backoff_factor)
                 logger.warning(
@@ -79,6 +83,10 @@ def retry_sync(
             return func(*args, **kwargs)
         except retry_exceptions as exc:
             last_exc = exc
+            err_msg = str(exc).lower()
+            if "rate_limit" in err_msg or "tokens per day" in err_msg or "429" in err_msg or "quota" in err_msg:
+                logger.warning(f"[{caller_name}] Non-transient quota/rate limit encountered ({type(exc).__name__}); failing fast.")
+                raise
             if attempt < max_retries:
                 delay = calculate_backoff(attempt, base_delay, max_delay, backoff_factor)
                 logger.warning(

@@ -310,16 +310,18 @@ class MedicalVisionService:
             prior_summary = str(patient_context.get("prior_consultation_summary") or "").strip()
 
         prior_block = (
-            f"\nONGOING CONSULTATION CONTEXT (Patient already reported these symptoms in this session BEFORE uploading this requested photo):\n"
-            f"{prior_summary}\n"
-            "IMPORTANT: Do NOT restart the consultation from scratch and do NOT repeat questions they already answered above. "
-            "Directly connect what you visually observe in the photo to what they already told you, and state the confirmed clinical condition clearly!\n"
+            f"\nONGOING CONSULTATION CONTEXT (The patient ALREADY shared these symptoms in earlier messages before uploading this photo):\n"
+            f"\"{prior_summary}\"\n"
+            "CRITICAL CLINICAL SYNTHESIS RULES WHEN CONTINUING AN ONGOING CONSULTATION:\n"
+            "- NEVER ignore the patient's earlier verbal symptoms and NEVER restart the consultation from scratch.\n"
+            "- In `key_findings` and `plain_language_summary`, EXPLICITLY combine BOTH what they told you earlier AND what you visibly see in the image (e.g., connect their reported warmth/pain/pus/itching with visible erythema/pustules/margins).\n"
+            "- In `follow_up_questions`, do NOT repeat questions they already answered above! Ask the NEXT 1-2 missing diagnostic questions needed before finalizing treatment (such as duration, spread, prior creams/medicines applied, triggers, or medical conditions).\n"
             if prior_summary
             else ""
         )
 
         style_instruction = (
-            "6. CONTEXTUAL CONFIRMATION STYLE: Open `plain_language_summary` by referencing the symptoms the patient already shared earlier in this chat (e.g., 'तस्वीर और आपके पहले बताए लक्षणों को देखकर...'), state the confirmed condition clearly, and keep follow-up questions strictly new (not repeated from prior turns)."
+            "6. ONGOING DIAGNOSTIC STEP (DO NOT CONCLUDE TO FINAL REMEDY YET): Synthesize the earlier reported symptoms + photo findings in `plain_language_summary` in {lang_target}, state your preliminary clinical impression, and ask 1-2 targeted diagnostic follow-up questions (`follow_up_questions`) to narrow down diagnosis rather than jumping straight to a final prescription."
             if prior_summary
             else "6. CONVERSATIONAL OBSERVATION STYLE: Share clear visual observations and ask 1-2 short clarifying questions (`follow_up_questions`) naturally rather than acting like a closed final prescription."
         )

@@ -261,7 +261,8 @@ def route_clinical_flow(state: AgentState) -> str:
         has_remedies = bool(state.get("retrieved_remedies"))
         has_vision = bool(state.get("vision_analysis"))
         already_retrieved = bool(state.get("retrieval_attempted"))
-        if not has_remedies and not has_vision and not already_retrieved:
+        was_concluded = (state.get("prev_dialogue_phase") == "CONCLUDED")
+        if not has_remedies and not already_retrieved and (not has_vision or (not was_concluded and bool(state.get("clinical_diagnosis_summary")))):
             return "retriever_node"
         return "doctor_consultation_node"
 
@@ -279,7 +280,8 @@ def route_after_consultation(state: AgentState) -> str:
     remedies = state.get("retrieved_remedies")
     has_vision = bool(state.get("vision_analysis"))
     already_retrieved = bool(state.get("retrieval_attempted"))
-    if phase == "CONCLUDED" and not remedies and not has_vision and not already_retrieved:
+    was_concluded = (state.get("prev_dialogue_phase") == "CONCLUDED")
+    if phase == "CONCLUDED" and not remedies and not already_retrieved and (not has_vision or (not was_concluded and bool(state.get("clinical_diagnosis_summary")))):
         return "retriever_node"
     return END
 

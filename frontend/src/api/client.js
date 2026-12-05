@@ -45,6 +45,16 @@ export const getOrCreateConversationId = () => {
 };
 
 /**
+ * Generates and stores a brand-new conversation ID, ensuring a fresh chat
+ * never inherits prior session memory or checkpoints from sessionStorage.
+ */
+export const createFreshConversationId = () => {
+  const newId = 'sj-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  sessionStorage.setItem('sanjeevani_conv_id', newId);
+  return newId;
+};
+
+/**
  * Resets the conversation — clears the stored session ID so the next call
  * to getOrCreateConversationId() generates a fresh thread.
  */
@@ -385,15 +395,19 @@ export const scanMedicalImage = async (
   file,
   scanType = 'auto',
   languageHint = 'hi',
-  conversationId = 'default_conv',
+  conversationId = null,
   userQuestion = '',
   patientContext = null
 ) => {
+  const effectiveConvId =
+    conversationId && String(conversationId).trim() && String(conversationId).trim() !== 'default_conv'
+      ? String(conversationId).trim()
+      : createFreshConversationId();
   const formData = new FormData();
   formData.append('file', file);
   formData.append('scan_type', scanType || 'auto');
   formData.append('language_hint', languageHint);
-  formData.append('conversation_id', conversationId);
+  formData.append('conversation_id', effectiveConvId);
   if (userQuestion && userQuestion.trim()) {
     formData.append('user_question', userQuestion.trim());
   }

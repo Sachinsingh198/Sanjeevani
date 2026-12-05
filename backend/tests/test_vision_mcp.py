@@ -599,17 +599,180 @@ def test_consultation_scan_preserves_prior_chat_language_and_concludes_with_diag
     assert "mere chehre pe daane" in captured_prompts[0]
     assert "Devanagari" in captured_prompts[0]
 
-    # 2. Response preserves Hindi conversation language, context, AND delivers confirmed diagnosis & care plan!
+    # 2. Image response preserves Hindi conversation language, integrates prior chat info,
+    #    stays in CONSULTATION (NOT jumping straight to RemedyCard!), and asks the next diagnostic question!
     assert sdata["context_preserved"] is True
     assert sdata["detected_language"] == "hindi"
-    assert sdata["phase"] == "CONCLUDED"
-    assert len(sdata["remedies"]) >= 1
-    assert sdata["consultation_summary"] is not None
+    assert sdata["phase"] == "CONSULTATION"
+    assert sdata["remedies"] == []
+    assert sdata["consultation_summary"] is None
+    assert "mere chehre pe daane" in (sdata["reply_text"] or "") or "पहले बताए लक्षणों" in (sdata["reply_text"] or "")
     assert any("\u0900" <= c <= "\u097f" for c in (sdata["reply_text"] or ""))
+    assert "?" in (sdata["reply_text"] or "")
 
-    # 3. Full conversation history retains earlier turns AND vision confirmation turn
+    # 3. Turn 4: Follow-up question about the already-uploaded image stays in context & does NOT re-ask photo
+    r4 = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": conv_id,
+            "message": "ye photo mein daane kyun ho rahe hain?",
+            "language_hint": "en",
+        },
+    )
+    assert r4.status_code == 200, r4.text
+    d4 = r4.json()
+    assert d4["phase"] == "CONSULTATION"
+    assert d4["request_image_upload"] is False
+    assert d4["detected_language"] == "hindi"
+
+    # 4. Turn 5: Patient answers remaining diagnostic questions -> concludes with relevant skin care diagnosis!
+    r5 = client.post(
+        "/chat/message",
+        json={
+            "conversation_id": conv_id,
+            "message": "ye 5 din se hain, koi cream nahi lagayi aur koi allergy ya sugar nahi hai",
+            "language_hint": "en",
+        },
+    )
+    assert r5.status_code == 200, r5.text
+    d5 = r5.json()
+    assert d5["phase"] == "CONCLUDED"
+    assert len(d5["remedies"]) >= 1
+    assert d5["consultation_summary"] is not None
+
+    # 5. Full conversation history retains all turns cleanly
     hist_resp = client.get(f"/chat/history/{conv_id}")
     assert hist_resp.status_code == 200, hist_resp.text
     hist = hist_resp.json()
     assert hist["phase"] == "CONCLUDED"
-    assert len(hist["turns"]) >= 3
+    assert len(hist["turns"]) >= 5
+
+
+def test_post_vision_new_medicine_question_can_ask_for_medicine_photo():
+    import uuid
+    conv_id = f"conv-cross-modal-{uuid.uuid4().hex[:8]}"
+    img_bytes = _sample_jpeg_bytes((200, 125, 120))
+    skin_payload = {
+        "detected_category": "skin_condition",
+        "classification_label": "हल्का फंगल दाद (Tinea)",
+        "title": "त्वचा का अवलोकन",
+        "confidence_level": "high",
+        "confidence_score": 0.88,
+        "body_part_or_form": "बांह की त्वचा",
+        "visual_observations": ["गोल लाल चकत्ता"],
+        "identified_items": ["लाल चकत्ता"],
+        "active_salts": [],
+        "differential_possibilities": ["दाद (Tinea)"],
+        "key_findings": "बांह पर हल्का गोल दाद दिखाई दे रहा है।",
+        "dosage_instructions": "जगह को साफ व सूखा रखें।",
+        "safety_warnings": ["स्टेरॉयड क्रीम न लगाएं।"],
+        "ayurvedic_interaction_note": "नीम के पानी से धोएं।",
+        "recommended_tier": "Green",
+        "follow_up_questions": ["कितने दिन से है?"],
+        "plain_language_summary": "बांह पर गोल लाल दाद दिख रहा है।",
+    }
+    with patch.object(
+        MedicalVisionService,
+        "_run_multimodal_cascade",
+        new=AsyncMock(return_value=(skin_payload, "gemini/gemini-2.5-flash")),
+    ):
+        r_scan = client.post(
+            "/chat/scan-medical-image",
+            files={"file": ("arm.jpg", img_bytes, "image/jpeg")},
+            data={"scan_type": "symptom_skin", "language_hint": "hi", "conversation_id": conv_id},
+        )
+    assert r_scan.status_code == 200
+
+    # Asking about the SAME skin photo must NOT ask to re-upload
+    r_same = client.post(
+        "/chat/message",
+        json={"conversation_id": conv_id, "message": "is photo mein jo daag hai kya wo badh sakta hai?", "language_hint": "hi"},
+    )
+    assert r_same.status_code == 200
+    assert r_same.json()["request_image_upload"] is False
+
+    # Introducing a DIFFERENT item (an unknown medicine strip) DOES offer medicine photo upload!
+    r_new_med = client.post(
+        "/chat/message",
+        json={"conversation_id": conv_id, "message": "मेरे पास यह दवा का पत्ता है, कौन सी दवा है?", "language_hint": "hi"},
+    )
+    assert r_new_med.status_code == 200
+    assert r_new_med.json()["request_image_upload"] is True
+    assert r_new_med.json()["suggested_scan_type"] == "prescription_medicine"
+
+
+def test_cross_session_memory_is_strictly_isolated():
+    import uuid
+    img_bytes = _sample_jpeg_bytes((205, 130, 125))
+    conv_a = f"conv-iso-a-{uuid.uuid4().hex[:8]}"
+    conv_b = f"conv-iso-b-{uuid.uuid4().hex[:8]}"
+
+    # Session A has prior symptom chat
+    r_a1 = client.post(
+        "/chat/message",
+        json={"conversation_id": conv_a, "message": "mere chehre pe laal daane ho rakhe hain", "language_hint": "en"},
+    )
+    assert r_a1.status_code == 200
+
+    # Session B is a brand-new standalone scan (and omitting/default_conv must never share memory!)
+    cut_payload = {
+        "detected_category": "body_part_injury",
+        "classification_label": "Minor Superficial Cut",
+        "title": "Minor Finger Cut Observation",
+        "confidence_level": "high",
+        "confidence_score": 0.90,
+        "body_part_or_form": "Finger",
+        "visual_observations": ["Small superficial cut on finger"],
+        "identified_items": ["Superficial cut"],
+        "active_salts": [],
+        "differential_possibilities": ["Minor laceration"],
+        "key_findings": "Small superficial cut on finger.",
+        "dosage_instructions": "Wash gently and apply clean sterile dressing.",
+        "safety_warnings": ["Consult a doctor if swelling worsens."],
+        "ayurvedic_interaction_note": "Keep dry and clean.",
+        "recommended_tier": "Green",
+        "follow_up_questions": ["How did this cut happen?"],
+        "plain_language_summary": "A small superficial cut on the finger is visible. Keep it clean and dry.",
+    }
+    with patch.object(
+        MedicalVisionService,
+        "_run_multimodal_cascade",
+        new=AsyncMock(return_value=(cut_payload, "gemini/gemini-2.5-flash")),
+    ):
+        r_scan_b = client.post(
+            "/chat/scan-medical-image",
+            files={"file": ("finger.jpg", img_bytes, "image/jpeg")},
+            data={"scan_type": "auto", "language_hint": "en", "conversation_id": conv_b},
+        )
+        r_default_1 = client.post(
+            "/chat/scan-medical-image",
+            files={"file": ("finger2.jpg", img_bytes, "image/jpeg")},
+            data={"scan_type": "auto", "language_hint": "en", "conversation_id": "default_conv"},
+        )
+    assert r_scan_b.status_code == 200
+    b_data = r_scan_b.json()
+    assert b_data["context_preserved"] is False
+    assert "chehre" not in (b_data.get("reply_text") or "").lower()
+    assert "daane" not in (b_data.get("reply_text") or "").lower()
+    assert r_default_1.status_code == 200
+    assert r_default_1.json()["conversation_id"] != "default_conv"
+
+    # Follow-up in Session B must not pull Session A's facial pimples or Hindi context
+    r_b2 = client.post(
+        "/chat/message",
+        json={"conversation_id": conv_b, "message": "I got this small finger cut from paper", "language_hint": "en"},
+    )
+    assert r_b2.status_code == 200
+    b2_text = (r_b2.json().get("reply_text") or "").lower()
+    assert "chehre" not in b2_text and "daane" not in b2_text
+
+    # Deleting Session A clears its checkpointer state too
+    r_del = client.delete(f"/chat/history/{conv_a}")
+    assert r_del.status_code == 200
+    assert client.get(f"/chat/history/{conv_a}").status_code == 404
+    r_reused = client.post(
+        "/chat/message",
+        json={"conversation_id": conv_a, "message": "hello", "language_hint": "en"},
+    )
+    assert r_reused.status_code == 200
+    assert r_reused.json()["phase"] == "GREETING"

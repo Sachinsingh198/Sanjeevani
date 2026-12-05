@@ -231,17 +231,46 @@ def triage_node(state: AgentState) -> AgentState:
         remedy_words = [
             "nuskha", "nushkha", "remedy", "dhanyawad", "thanks", "shukriya",
             "batao", "bataein", "upchar", "kaha", "kahan", "kab", "hindi",
-            "english", "garhwali", "samjhao", "photo", "scan", "rash"
+            "english", "garhwali", "samjhao", "photo", "scan", "rash",
+            "image", "tasveer", "pic", "picture", "kyun", "wajah", "reason",
+            "kaise", "lagana", "cream", "दवा", "नुस्खा", "तस्वीर", "फोटो", "क्यों", "कैसे"
         ]
+        vision_ref_cues = (
+            "photo", "image", "pic", "picture", "tasveer", "scan", "upload",
+            "rash", "skin", "daane", "dane", "pimple", "acne", "cut", "wound",
+            "ghav", "chot", "strip", "tablet", "cream", "ointment", "lagana",
+            "फोटो", "तस्वीर", "दाने", "त्वचा", "घाव", "कट", "क्रीम",
+        )
+        explicit_new_issue = any(
+            w in msg_lower for w in ("naya", "doosra", "dusra", "alag", "different", "another", "new issue", "नया", "दूसरा", "अलग")
+        )
+        references_prior_vision = (
+            bool(state.get("vision_analysis"))
+            and not explicit_new_issue
+            and (not has_new_symptoms or any(k in msg_lower for k in vision_ref_cues))
+        )
 
-        if has_new_symptoms and not any(w in msg_lower for w in remedy_words):
-            # Patient describes a genuine new medical complaint → start new consultation
+        if has_new_symptoms and not references_prior_vision and not any(w in msg_lower for w in remedy_words):
+            # Patient describes a genuine new medical complaint → start new consultation cleanly
+            fresh_tier, fresh_flags = triage_engine.evaluate_with_context(
+                normalized, "", extract_duration_days(normalized)
+            )
+            fresh_flags = [f for f in dict.fromkeys(fresh_flags) if not (len(fresh_flags) > 1 and "GREEN_FLAG" in f)]
+            state["detected_tier"] = fresh_tier.value
+            state["clinical_flags"] = fresh_flags
+            state["escalation_triggered"] = (fresh_tier.value == "Red")
             state["dialogue_phase"] = "CONSULTATION"
             state["dialogue_history"] = []
             state["consultation_notes"] = ""
             state["symptom_profile"] = {}
+            state["structured_symptoms"] = {}
             state["retrieved_remedies"] = []
             state["blocked_remedies"] = []
+            state["vision_analysis"] = None
+            state["clinical_diagnosis_summary"] = None
+            state["consultation_summary"] = None
+            state["request_image_upload"] = False
+            state["suggested_scan_type"] = None
             state["turn_count"] = 1
         else:
             state["dialogue_phase"] = "CONCLUDED"

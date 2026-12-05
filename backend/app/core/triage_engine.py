@@ -141,16 +141,45 @@ class ClinicalTriageEngine:
             return tier_cur, flags_cur
 
         # Extract only patient statements from accumulated_notes to ignore doctor's screening questions
+        # and structured Vision inspection summaries/safety warnings (which can otherwise look like Red alerts).
+        vision_block_prefixes = (
+            "Doctor (Vision",
+            "Title:",
+            "Classification:",
+            "Observations:",
+            "Key Findings:",
+            "Guidance:",
+            "Dosage / Instructions:",
+            "Ayurvedic Advice:",
+            "Ayurvedic Note:",
+            "Safety Warnings:",
+            "Summary:",
+        )
         patient_notes_lines = []
+        in_non_patient_block = False
+        saw_structured_markers = False
         for line in accumulated_notes.splitlines():
             line_str = line.strip()
-            if line_str.startswith("Doctor:") or line_str.startswith("Assistant:"):
-                continue
             if line_str.startswith("Patient:"):
+                saw_structured_markers = True
+                in_non_patient_block = False
                 line_str = line_str[len("Patient:"):].strip()
+                if line_str:
+                    patient_notes_lines.append(line_str)
+                continue
+            if line_str.startswith(("Doctor:", "Doctor (", "Assistant:")) or line_str.startswith(vision_block_prefixes):
+                saw_structured_markers = True
+                in_non_patient_block = True
+                continue
+            if in_non_patient_block:
+                continue
             if line_str:
                 patient_notes_lines.append(line_str)
-        patient_notes = " ".join(patient_notes_lines) if patient_notes_lines else accumulated_notes
+        patient_notes = (
+            " ".join(patient_notes_lines)
+            if (patient_notes_lines or saw_structured_markers)
+            else accumulated_notes
+        )
 
         # Check combined symptom + duration triggers (>=3 days)
         dur_match = re.search(r"\b(?:[3-9]|\d{2,}|तीन|चार|पांच|पाँच)\s*(?:din|days|दिन)\b", current_text, re.IGNORECASE)

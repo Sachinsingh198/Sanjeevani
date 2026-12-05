@@ -34,7 +34,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { ConsultationReminderBar } from '../components/NotificationCenter';
 import { useEmergency } from '../context/EmergencyContext';
 import {
-  sendChatMessage, streamChatMessage, getOrCreateConversationId, resetConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
+  sendChatMessage, streamChatMessage, createFreshConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
 } from '../api/client';
 import {
   speakText,
@@ -147,6 +147,13 @@ const getInitialBotMessage = (lang) => {
   };
 };
 
+const CHRONIC_SAFEGUARD_KEYS = new Set([
+  'hypertension',
+  'hyperacidity/pepticulcer',
+  'pregnancy',
+  'diabetes',
+]);
+
 /* ══════════════════════════════════════════════════════════════════════
    Main Chat Component
    ══════════════════════════════════════════════════════════════════ */
@@ -157,9 +164,12 @@ export default function Chat() {
   const [searchParams] = useSearchParams();
   const convQueryParam = searchParams.get('conv');
   const followupQueryParam = searchParams.get('followup');
-  const conversationIdRef = useRef(getOrCreateConversationId());
 
   /* State */
+  const conversationIdRef = useRef(null);
+  if (!conversationIdRef.current) {
+    conversationIdRef.current = convQueryParam || createFreshConversationId();
+  }
   const [messages, setMessages] = useState(() => [getInitialBotMessage(lang)]);
   const [inputText, setInputText] = useState(() =>
     followupQueryParam ? `Follow-up regarding "${followupQueryParam}": ` : ''
@@ -174,7 +184,10 @@ export default function Chat() {
   const [knownConditions, setKnownConditions] = useState(() => {
     try {
       const saved = localStorage.getItem('sanjeevani_conditions') || localStorage.getItem('sanjeevani_known_conditions');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
+      }
     } catch { }
     return [];
   });
@@ -198,11 +211,12 @@ export default function Chat() {
   const [showVoiceStudioModal, setShowVoiceStudioModal] = useState(false);
   const [voiceConfig, setVoiceConfig] = useState(() => getCachedVoiceConfig());
 
-  /* Persist known conditions to both storage keys */
+  /* Persist only canonical chronic health safeguards across sessions (never transient acute symptoms) */
   useEffect(() => {
     try {
-      localStorage.setItem('sanjeevani_conditions', JSON.stringify(knownConditions));
-      localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(knownConditions));
+      const persistent = (knownConditions || []).filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
+      localStorage.setItem('sanjeevani_conditions', JSON.stringify(persistent));
+      localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(persistent));
     } catch { }
   }, [knownConditions]);
 
@@ -341,6 +355,19 @@ export default function Chat() {
 
   /* Load session history scoped per user */
   const { user } = useAuth();
+  const prevUserIdRef = useRef(user?.id);
+  useEffect(() => {
+    const prevUid = prevUserIdRef.current;
+    prevUserIdRef.current = user?.id;
+    if (prevUid !== undefined && prevUid !== user?.id && !convQueryParam) {
+      conversationIdRef.current = createFreshConversationId();
+      setMessages([getInitialBotMessage(lang)]);
+      setCurrentPhase('GREETING');
+      setVisionModalScanType('auto');
+      setDetectedLanguage(lang === 'en' ? 'english' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hindi');
+      setError(null);
+    }
+  }, [user?.id, convQueryParam, lang]);
   const refreshSessions = useCallback(() => {
     fetchServerSessions(user?.id).then(res => {
       if (Array.isArray(res)) setSessions(res);
@@ -396,6 +423,7 @@ export default function Chat() {
 
     const botMsg = {
       sender: 'bot',
+      conversation_id: conversationIdRef.current,
       text: scanResult.reply_text || scanResult.plain_language_summary || scanResult.key_findings || '',
       tier: resolvedTier,
       phase: resolvedPhase,
@@ -448,6 +476,7 @@ export default function Chat() {
     try {
       setStoredConversationId(session.conversationId);
       conversationIdRef.current = session.conversationId;
+      setVisionModalScanType('auto');
       setError(null);
 
       // 1. Immediately check and render local cached conversation history
@@ -463,6 +492,8 @@ export default function Chat() {
       const detail = await getConversationDetails(session.conversationId).catch(() => null);
 
       if (detail && Array.isArray(detail.turns) && detail.turns.length > 0) {
+        const latestLang = detail.turns[detail.turns.length - 1]?.detected_language;
+        if (latestLang) setDetectedLanguage(latestLang);
         const restored = [getInitialBotMessage(lang)];
 
         detail.turns.forEach((turn) => {
@@ -568,18 +599,29 @@ export default function Chat() {
     }
   }, [lang, isEnglish, isHindi, l, user]);
 
-  /* Restore session from URL query param if present */
+  /* Restore session from URL query param, or start clean isolated session when leaving ?conv= */
+  const prevConvParamRef = useRef(convQueryParam);
   useEffect(() => {
+    const prevConv = prevConvParamRef.current;
+    prevConvParamRef.current = convQueryParam;
     if (convQueryParam) {
       handleSelectSession({ conversationId: convQueryParam });
+    } else if (prevConv) {
+      conversationIdRef.current = createFreshConversationId();
+      setMessages([getInitialBotMessage(lang)]);
+      setCurrentPhase('GREETING');
+      setVisionModalScanType('auto');
+      setDetectedLanguage(lang === 'en' ? 'english' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hindi');
+      setError(null);
     }
-  }, [convQueryParam, handleSelectSession]);
+  }, [convQueryParam, handleSelectSession, lang]);
 
   const handleNewSession = useCallback(() => {
-    resetConversationId();
-    conversationIdRef.current = getOrCreateConversationId();
+    conversationIdRef.current = createFreshConversationId();
     setMessages([getInitialBotMessage(lang)]);
     setCurrentPhase('GREETING');
+    setVisionModalScanType('auto');
+    setDetectedLanguage(lang === 'en' ? 'english' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hindi');
     setKnownConditions([]);
     setError(null);
     inputRef.current?.focus();
@@ -971,13 +1013,14 @@ export default function Chat() {
       if (Array.isArray(res.detected_conditions) && res.detected_conditions.length > 0) {
         setKnownConditions(prev => {
           const updated = Array.from(new Set([...prev, ...res.detected_conditions]));
+          const persistent = updated.filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
           try {
-            localStorage.setItem('sanjeevani_conditions', JSON.stringify(updated));
-            localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(updated));
+            localStorage.setItem('sanjeevani_conditions', JSON.stringify(persistent));
+            localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(persistent));
           } catch { }
-          if (user?.id && localStorage.getItem('sanjeevani_token')) {
+          if (user?.id && localStorage.getItem('sanjeevani_token') && persistent.length > 0) {
             import('../api/authClient').then(({ updateUserProfile }) => {
-              updateUserProfile({ comorbidities: updated.join(', ') }).catch(() => {});
+              updateUserProfile({ comorbidities: persistent.join(', ') }).catch(() => {});
             }).catch(() => {});
           }
           return updated;
@@ -986,6 +1029,7 @@ export default function Chat() {
 
       const finalBotMsg = {
         sender: 'bot',
+        conversation_id: conversationIdRef.current,
         text: res.reply_text,
         spoken_text: res.spoken_reply_text || res.reply_text,
         tier: res.tier,
@@ -2711,7 +2755,7 @@ function MessageBubble({
 
             <RemedyCard remedies={msg.remedies} />
             <ConsultationReminderBar
-              conversationId={msg.conversation_id || getOrCreateConversationId()}
+              conversationId={msg.conversation_id || conversationId}
               condition={msg.consultation_summary?.condition || msg.remedies[0]?.remedy_name || 'Health Recovery'}
               remedies={msg.remedies}
               queryText={msg.consultation_summary?.chief_complaint || msg.consultation_summary?.condition || ''}

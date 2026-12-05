@@ -29,6 +29,98 @@ class ChatFeedbackRequest(BaseModel):
     note: Optional[str] = None
 
 
+def _resolve_isolated_conversation_id(raw_id: Optional[str], prefix: str = "sj") -> str:
+    """Prevent shared/placeholder IDs like 'default_conv' from leaking memory across sessions."""
+    import uuid
+    cleaned = str(raw_id or "").strip()
+    if not cleaned or cleaned.lower() in ("default_conv", "default", "undefined", "null", "none"):
+        return f"{prefix}-{uuid.uuid4().hex[:12]}"
+    return cleaned
+
+
+def _get_thread_owner_user_id(conversation_id: str) -> Optional[int]:
+    """Return owning user_id for a conversation thread if bound in DB."""
+    try:
+        from app.db import get_db_connection, conversation_index_table, consultations_table
+        from sqlalchemy import select
+        with get_db_connection() as conn:
+            row = conn.execute(
+                select(conversation_index_table.c.user_id)
+                .where(conversation_index_table.c.conversation_id == conversation_id)
+                .limit(1)
+            ).fetchone()
+            if row and row[0] is not None:
+                return row[0]
+            c_row = conn.execute(
+                select(consultations_table.c.user_id)
+                .where(
+                    consultations_table.c.conversation_id == conversation_id,
+                    consultations_table.c.user_id.is_not(None),
+                )
+                .limit(1)
+            ).fetchone()
+            if c_row and c_row[0] is not None:
+                return c_row[0]
+    except Exception:
+        pass
+    return None
+
+
+def _delete_thread_checkpoints(conversation_ids: List[str]) -> None:
+    """Delete LangGraph checkpoints across SQLite and Postgres savers for deleted threads."""
+    clean_ids = [cid for cid in conversation_ids if cid]
+    if not clean_ids:
+        return
+    temp_sqlite = None
+    try:
+        from app.agents.graph import checkpointer, get_sqlite_saver
+        savers = []
+        for attr in ("fallback", "primary"):
+            s = getattr(checkpointer, attr, None)
+            if s and s not in savers:
+                savers.append(s)
+        if not savers:
+            temp_sqlite = get_sqlite_saver()
+            if temp_sqlite:
+                savers.append(temp_sqlite)
+
+        for saver in savers:
+            for cid in clean_ids:
+                try:
+                    if hasattr(saver, "delete_thread"):
+                        saver.delete_thread(cid)
+                        continue
+                except Exception:
+                    pass
+                conn_raw = getattr(saver, "conn", None)
+                if conn_raw and hasattr(conn_raw, "connection"):
+                    try:
+                        with conn_raw.connection() as pg_conn:
+                            pg_conn.execute("DELETE FROM checkpoints WHERE thread_id = %s", (cid,))
+                            pg_conn.execute("DELETE FROM checkpoint_blobs WHERE thread_id = %s", (cid,))
+                            pg_conn.execute("DELETE FROM checkpoint_writes WHERE thread_id = %s", (cid,))
+                    except Exception:
+                        pass
+                elif conn_raw:
+                    try:
+                        conn_raw.execute("DELETE FROM checkpoints WHERE thread_id = ?", (cid,))
+                        conn_raw.execute("DELETE FROM checkpoint_blobs WHERE thread_id = ?", (cid,))
+                        conn_raw.execute("DELETE FROM checkpoint_writes WHERE thread_id = ?", (cid,))
+                        conn_raw.commit()
+                    except Exception:
+                        pass
+    except Exception as cp_err:
+        logger.debug(f"[Chat] Non-critical checkpointer cleanup notice: {cp_err}")
+    finally:
+        if temp_sqlite is not None:
+            conn_tmp = getattr(temp_sqlite, "conn", None)
+            if conn_tmp:
+                try:
+                    conn_tmp.close()
+                except Exception:
+                    pass
+
+
 async def _execute_chat_pipeline(
     req: ChatRequest,
     user: Optional[Dict[str, Any]] = None,
@@ -40,10 +132,20 @@ async def _execute_chat_pipeline(
     and returns a fully structured ChatResponse.
     """
     try:
+        effective_conv_id = _resolve_isolated_conversation_id(req.conversation_id, prefix="chat")
+        req.conversation_id = effective_conv_id
+
+        # Prevent cross-user memory import if an authenticated user collides with another user's thread ID
+        if user and user.get("id") is not None:
+            owner_id = _get_thread_owner_user_id(effective_conv_id)
+            if owner_id is not None and owner_id != user["id"]:
+                effective_conv_id = _resolve_isolated_conversation_id(None, prefix="chat")
+                req.conversation_id = effective_conv_id
+
         # All required AND optional AgentState fields must be initialized here.
         initial_state = {
             # --- Required output fields (overwritten by nodes on every run) ---
-            "conversation_id": req.conversation_id,
+            "conversation_id": effective_conv_id,
             "raw_user_message": req.message,
             "detected_tier": "Green",
             "clinical_flags": [],
@@ -116,13 +218,15 @@ async def _execute_chat_pipeline(
                         last_remedies = []
                         has_vision_in_db = False
                         for pt in past_turns:
+                            raw_low = (pt.raw_user_message or "").lower()
+                            rep_txt = pt.final_reply_text or ""
                             if pt.raw_user_message:
                                 notes_list.append(f"Patient: {pt.raw_user_message}")
-                                if "medical scan" in pt.raw_user_message.lower():
+                                if any(tok in raw_low for tok in ("medical scan", "uploaded skin/medical photo", "uploaded medical scan", "uploaded photo")):
                                     has_vision_in_db = True
                             if pt.final_reply_text:
                                 notes_list.append(f"Doctor: {pt.final_reply_text}")
-                                if "Visual Skin" in pt.final_reply_text or "Vision" in pt.final_reply_text:
+                                if "Visual Skin" in rep_txt or "Vision" in rep_txt or "तस्वीर के अवलोकन" in rep_txt:
                                     has_vision_in_db = True
                             if pt.dialogue_phase:
                                 last_phase = pt.dialogue_phase
@@ -203,7 +307,10 @@ async def _execute_chat_pipeline(
                         "versions_seen": {},
                         "updated_channels": list(curr_state.keys()),
                     }
-                    sqlite_saver.put(config, checkpoint, {}, {})
+                    prev_meta = prior_cp.metadata if (prior_cp and prior_cp.metadata) else {}
+                    next_step = int(prev_meta.get("step", -1)) + 1
+                    cp_meta = {"source": "loop", "step": next_step, "writes": {}}
+                    sqlite_saver.put(config, checkpoint, cp_meta, {})
                 except Exception as save_err:
                     logger.debug(f"[Chat] Fallback save note: {save_err}")
 
@@ -597,20 +704,13 @@ async def list_consultations(
         if not user:
             return []
 
-        # Query consultations from consultations_table
-        if user.get("role") in ("admin", "asha"):
-            stmt = (
-                select(consultations_table)
-                .order_by(consultations_table.c.id.desc())
-                .limit(limit * 3)
-            )
-        else:
-            stmt = (
-                select(consultations_table)
-                .where(consultations_table.c.user_id == user["id"])
-                .order_by(consultations_table.c.id.desc())
-                .limit(limit * 3)
-            )
+        # Query consultations scoped strictly to the authenticated user's own sessions
+        stmt = (
+            select(consultations_table)
+            .where(consultations_table.c.user_id == user["id"])
+            .order_by(consultations_table.c.id.desc())
+            .limit(limit * 3)
+        )
         rows = conn.execute(stmt).fetchall()
 
         seen = set()
@@ -717,9 +817,11 @@ async def get_consultation_history_detail(
         else:
             d["remedies_served"] = []
 
-        if "medical scan" in (d.get("raw_user_message") or "").lower():
+        raw_d_low = (d.get("raw_user_message") or "").lower()
+        rep_d_txt = d.get("final_reply_text") or ""
+        if any(tok in raw_d_low for tok in ("medical scan", "uploaded skin/medical photo", "uploaded medical scan", "uploaded photo")):
             has_vision = True
-        if "Visual Skin" in (d.get("final_reply_text") or ""):
+        if "Visual Skin" in rep_d_txt or "Vision" in rep_d_txt or "तस्वीर के अवलोकन" in rep_d_txt:
             has_vision = True
 
         turns.append(d)
@@ -829,16 +931,7 @@ async def delete_single_consultation(
         conn.commit()
 
     # Also clean up checkpointer thread state if available
-    try:
-        from app.agents.graph import checkpointer
-        conn_raw = getattr(checkpointer, "conn", None)
-        if conn_raw:
-            conn_raw.execute("DELETE FROM checkpoints WHERE thread_id = ?", (conversation_id,))
-            conn_raw.execute("DELETE FROM checkpoint_blobs WHERE thread_id = ?", (conversation_id,))
-            conn_raw.execute("DELETE FROM checkpoint_writes WHERE thread_id = ?", (conversation_id,))
-            conn_raw.commit()
-    except Exception as cp_err:
-        logger.debug(f"[Chat] Non-critical checkpointer cleanup notice: {cp_err}")
+    _delete_thread_checkpoints([conversation_id])
 
     # Log audit
     log_access(
@@ -869,17 +962,27 @@ async def clear_consultation_history(
 
     client_ip = request.client.host if request and request.client else None
 
+    deleted_conv_ids: List[str] = []
     with get_db_connection() as conn:
+        from sqlalchemy import select
         if user:
             u_id = user["id"]
+            cids = conn.execute(select(consultations_table.c.conversation_id).where(consultations_table.c.user_id == u_id)).fetchall()
+            icids = conn.execute(select(conversation_index_table.c.conversation_id).where(conversation_index_table.c.user_id == u_id)).fetchall()
+            deleted_conv_ids = list({r[0] for r in (*cids, *icids) if r and r[0]})
             conn.execute(consultations_table.delete().where(consultations_table.c.user_id == u_id))
             conn.execute(conversation_index_table.delete().where(conversation_index_table.c.user_id == u_id))
             conn.execute(consultation_feedback_table.delete().where(consultation_feedback_table.c.user_id == u_id))
         else:
+            cids = conn.execute(select(consultations_table.c.conversation_id).where(consultations_table.c.user_id.is_(None))).fetchall()
+            icids = conn.execute(select(conversation_index_table.c.conversation_id).where(conversation_index_table.c.user_id.is_(None))).fetchall()
+            deleted_conv_ids = list({r[0] for r in (*cids, *icids) if r and r[0]})
             conn.execute(consultations_table.delete().where(consultations_table.c.user_id.is_(None)))
             conn.execute(conversation_index_table.delete().where(conversation_index_table.c.user_id.is_(None)))
             conn.execute(consultation_feedback_table.delete().where(consultation_feedback_table.c.user_id.is_(None)))
         conn.commit()
+
+    _delete_thread_checkpoints(deleted_conv_ids)
 
     log_access(
         resource_type="chat_history",
@@ -1241,6 +1344,100 @@ def _build_vision_confirmed_diagnosis_response(
     return reply_txt, [remedy_item], summary_dict
 
 
+def _build_contextual_vision_continuation(
+    res: MedicalVisionResponse,
+    prior_patient_lines: List[str],
+    prior_notes: str,
+    vision_lang: str,
+) -> tuple[str, List[str]]:
+    """
+    Combines previously reported patient symptoms in the same session with the
+    new visual findings and asks the next missing diagnostic question—keeping
+    the consultation in CONSULTATION instead of jumping directly to a RemedyCard.
+    """
+    notes_low = f"{prior_notes or ''} {' '.join(prior_patient_lines)}".lower()
+    has_duration = bool(
+        re.search(r"\b(\d+\s*(?:din|days?|hafte|weeks?|mahine|hours?|दिन|हफ्ते|महीने)|kal\s*se|aaj\s*se|parso\s*se|कल\s*से|आज\s*से)\b", notes_low)
+    )
+    has_prior_tx = any(
+        w in notes_low
+        for w in ("cream", "lotion", "ointment", "tablet", "dawai", "dawa", "lagaya", "lagayi", "applied", "tried", "क्रीम", "दवा", "इलाज", "लगाया", "लगाई")
+    )
+    has_comorb = any(
+        w in notes_low
+        for w in ("sugar", "diabetes", "allergy", "bp", "pregnant", "pcod", "thyroid", "koi bimari nahi", "शुगर", "एलर्जी", "थायराइड", "गर्भ")
+    )
+
+    confirmed_diag = res.classification_label or res.title
+    prior_summary_clean = " • ".join(prior_patient_lines[-3:])
+
+    if vision_lang == "hi":
+        if not has_duration and not has_prior_tx:
+            next_q = "ये लक्षण/दाने कितने दिन से हैं और क्या आपने अभी तक इन पर कोई क्रीम या दवा इस्तेमाल की है?"
+        elif not has_duration:
+            next_q = "ये परेशानी कितने दिनों से शुरू हुई है और क्या यह लगातार बढ़ रही है?"
+        elif not has_prior_tx:
+            next_q = "क्या आपने इस हिस्से पर अभी तक कोई क्रीम, तेल या दवा लगाई है?"
+        elif not has_comorb:
+            next_q = "क्या आपको किसी चीज़ से एलर्जी, डायबिटीज़ या कोई अन्य स्वास्थ्य समस्या पहले से है?"
+        else:
+            next_q = "क्या इसके साथ बुखार, तेज दर्द या शरीर के किसी दूसरे हिस्से में भी ऐसे ही लक्षण हैं?"
+        combined_finding = (
+            f"आपके पहले बताए लक्षणों ({prior_summary_clean}) और तस्वीर के अवलोकन (**{confirmed_diag}**) को मिलाकर देखने पर: "
+            f"{res.key_findings}"
+        )
+        reply = (
+            f"{combined_finding}\n\n"
+            f"पूरी तरह सटीक निदान पक्का करने और सुरक्षित सलाह देने से पहले कृपया बताएं: **{next_q}**"
+        )
+        qs = [next_q] + [q for q in (res.follow_up_questions or []) if q and q != next_q]
+    elif vision_lang == "hinglish":
+        if not has_duration and not has_prior_tx:
+            next_q = "Yeh takleef kitne din se hai aur kya aapne ab tak is par koi cream ya dawai lagayi hai?"
+        elif not has_duration:
+            next_q = "Yeh samasya kitne din se shuru hui hai aur kya yeh badh rahi hai?"
+        elif not has_prior_tx:
+            next_q = "Kya aapne is par pehle koi cream, oil ya dawai use ki hai?"
+        else:
+            next_q = "Kya aapko koi allergy, sugar ya koi aur purani health condition hai?"
+        combined_finding = (
+            f"Aapke pehle bataye lakshano ({prior_summary_clean}) aur uploaded photo (**{confirmed_diag}**) ko saath dekhne par: "
+            f"{res.key_findings}"
+        )
+        reply = (
+            f"{combined_finding}\n\n"
+            f"Sahi nidan aur sabse surakshit ilaj tay karne ke liye kripya batayein: **{next_q}**"
+        )
+        qs = [next_q] + [q for q in (res.follow_up_questions or []) if q and q != next_q]
+    elif vision_lang == "garhwali":
+        next_q = "यै तकलीफ कतगा दिन बटि छ और क्या पैली कोई क्रीम या दवाई लगाई?"
+        combined_finding = (
+            f"तुमरी पैली की बात ({prior_summary_clean}) और फोटो (**{confirmed_diag}**) थैं मिलाई देखी: {res.key_findings}"
+        )
+        reply = f"{combined_finding}\n\nपक्की जांच खातिर बतावा: **{next_q}**"
+        qs = [next_q] + [q for q in (res.follow_up_questions or []) if q and q != next_q]
+    else:
+        if not has_duration and not has_prior_tx:
+            next_q = "How many days have you had these symptoms, and have you already tried any creams or medicines on the area?"
+        elif not has_duration:
+            next_q = "How long has this been present, and is it spreading?"
+        elif not has_prior_tx:
+            next_q = "Have you applied any creams, oils, or medications so far?"
+        else:
+            next_q = "Do you have any known allergies, diabetes, or ongoing medical conditions?"
+        combined_finding = (
+            f"Combining your earlier symptoms ({prior_summary_clean}) with the uploaded photo (**{confirmed_diag}**): "
+            f"{res.key_findings}"
+        )
+        reply = (
+            f"{combined_finding}\n\n"
+            f"Before finalizing your diagnosis and care plan, please let me know: **{next_q}**"
+        )
+        qs = [next_q] + [q for q in (res.follow_up_questions or []) if q and q != next_q]
+
+    return reply, qs[:3]
+
+
 @router.post("/scan-medical-image", response_model=MedicalVisionResponse)
 async def scan_medical_image(
     file: UploadFile = File(...),
@@ -1254,8 +1451,9 @@ async def scan_medical_image(
     """
     Multimodal clinical vision classification for medicine strips, prescriptions,
     skin lesions, or body-part injuries with Medical Vision MCP verification.
-    Preserves prior consultation context & active conversation language, and when
-    uploaded to confirm an ongoing consultation, delivers a confirmed diagnosis & care plan.
+    Preserves prior consultation context & active conversation language, blends
+    prior verbal symptoms with visual findings, and keeps consultation open
+    for further diagnostic questioning (without jumping straight to RemedyCard).
     """
     try:
         from app.core.bhashini_engine import BhashiniVoiceEngine
@@ -1264,6 +1462,13 @@ async def scan_medical_image(
         content = await file.read()
         if not content or len(content) < 100:
             raise HTTPException(status_code=400, detail="Invalid or empty image file uploaded")
+
+        # Never share the legacy 'default_conv' thread across standalone image scans or users
+        conversation_id = _resolve_isolated_conversation_id(conversation_id, prefix="scan")
+        if current_user and current_user.get("id") is not None:
+            owner_id = _get_thread_owner_user_id(conversation_id)
+            if owner_id is not None and owner_id != current_user["id"]:
+                conversation_id = _resolve_isolated_conversation_id(None, prefix="scan")
 
         patient_ctx: Dict[str, Any] = {}
         if patient_context_json:
@@ -1316,6 +1521,7 @@ async def scan_medical_image(
             if ln.strip().lower().startswith("patient:")
             and "uploaded medical scan" not in ln.lower()
             and "uploaded photo" not in ln.lower()
+            and "uploaded skin/medical photo" not in ln.lower()
         ]
         if prior_patient_lines:
             patient_ctx["prior_consultation_summary"] = " | ".join(prior_patient_lines[-5:])
@@ -1330,11 +1536,10 @@ async def scan_medical_image(
             patient_context=patient_ctx,
         )
 
-        # Distinguish standalone quick image screening vs photo confirming an active symptom consultation
+        # Keep consultation open in CONSULTATION phase (do NOT auto-conclude to a RemedyCard right on image upload!)
         has_active_consultation = bool(
             prior_patient_lines
             and (prior_turn_count >= 1 or prior_phase in ("CONSULTATION", "YELLOW"))
-            and prior_phase != "CONCLUDED"
         )
 
         patient_photo_line = (
@@ -1355,81 +1560,48 @@ async def scan_medical_image(
             scan_phase = "EMERGENCY"
             final_reply = res.plain_language_summary or res.key_findings
         elif has_active_consultation and res.detected_category != "unclear":
-            # Active consultation had patient symptoms and asked/received photo confirmation -> deliver confirmed diagnosis & care plan!
-            scan_phase = "CONCLUDED"
-            is_med = res.scan_type == "prescription_medicine" or res.detected_category in ("medicine_strip", "prescription")
-            skin_synonyms = ""
-            if not is_med:
-                low_cls = f"{confirmed_diag} {res.key_findings}".lower()
-                if any(k in low_cls for k in ("acne", "pimple", "papule", "pustule", "folliculitis", "एक्ने", "पिंपल", "मुंहासे")):
-                    skin_synonyms = "skin acne pimple keel muhase yuvanapidika neem kumari raktashodhak"
-                elif any(k in low_cls for k in ("ringworm", "tinea", "fungal", "dadru", "दाद", "फंगल")):
-                    skin_synonyms = "ringworm fungal dadru tinea neem haridra"
-                elif any(k in low_cls for k in ("cut", "wound", "laceration", "abrasion", "कट", "घाव", "खरोंच")):
-                    skin_synonyms = "wound vrana minor cut skin healing"
-                else:
-                    skin_synonyms = "skin rash dermatitis twacha neem kumari"
-
-            confirm_state: Dict[str, Any] = {
-                "conversation_id": conversation_id,
-                "raw_user_message": user_question or patient_photo_line,
-                "normalized_message": user_question or confirmed_diag,
-                "patient_conditions": merged_conditions,
-                "patient_age": patient_ctx.get("age"),
-                "patient_gender": patient_ctx.get("gender"),
-                "patient_pregnancy": patient_ctx.get("pregnancy"),
-                "detected_tier": "Yellow" if res.recommended_tier == "Amber" else "Green",
-                "clinical_flags": res.safety_warnings,
-                "detected_language": backend_lang,
-                "consultation_notes": f"{prior_notes}\nPatient: {patient_photo_line}\nDoctor (Vision Confirmation): {confirmed_diag} — {res.key_findings}".strip(),
-                "dialogue_history": merged_history,
-                "dialogue_phase": "CONCLUDED",
-                "prev_dialogue_phase": "CONSULTATION",
-                "turn_count": prior_turn_count + 1,
-                "clinical_diagnosis_summary": confirmed_diag,
-                "custom_search_query": f"{confirmed_diag} {skin_synonyms}".strip() if not is_med else "",
-                "symptom_profile": {
-                    **(prior.get("symptom_profile") or {}),
-                    "clinical_impression": confirmed_diag,
-                },
-                "structured_symptoms": prior.get("structured_symptoms") or {},
-                "vision_analysis": res.model_dump() if hasattr(res, "model_dump") else res.dict(),
-            }
-            if not is_med and skin_synonyms:
-                try:
-                    from app.agents.nodes.retriever_node import retriever_node_sync
-                    confirm_state = await asyncio.to_thread(retriever_node_sync, confirm_state)
-                except Exception as ret_err:
-                    logger.debug(f"[ScanMedicalImage] Retriever optional note: {ret_err}")
-
-            final_reply, remedies_data, summary_dict = await asyncio.to_thread(
-                _build_vision_confirmed_diagnosis_response,
-                res,
-                prior_notes,
-                backend_lang,
-                eff_vision_lang,
-                merged_conditions,
-                confirm_state,
+            # Blend prior patient symptoms + visual observations seamlessly and ask the next diagnostic question!
+            scan_phase = "CONSULTATION"
+            final_reply, next_qs = _build_contextual_vision_continuation(
+                res=res,
+                prior_patient_lines=prior_patient_lines,
+                prior_notes=prior_notes,
+                vision_lang=eff_vision_lang,
             )
-            # Only trust retrieved Qdrant remedies when skin/acne/dermatology relevance makes sense;
-            # notice if Qdrant returned cough/fever unrelated remedies, _build_vision_confirmed_diagnosis_response fallback is cleaner!
+            res.follow_up_questions = next_qs
+            # Also reflect prior symptom integration cleanly inside key_findings / plain_language_summary if missing
+            prior_snippet = " • ".join(prior_patient_lines[-2:])
+            if prior_snippet and prior_patient_lines[-1].lower() not in (res.key_findings or "").lower():
+                prefix = {
+                    "hi": f"आपके पहले बताए लक्षण ({prior_snippet}) और तस्वीर के आधार पर: ",
+                    "hinglish": f"Aapke pehle bataye lakshan ({prior_snippet}) aur photo ke mutabik: ",
+                    "garhwali": f"तुमरी पैली की बात ({prior_snippet}) और फोटो से: ",
+                }.get(eff_vision_lang, f"Combining your earlier symptoms ({prior_snippet}) with the photo: ")
+                res.key_findings = f"{prefix}{res.key_findings}".strip()
+            res.plain_language_summary = final_reply
         else:
-            # Standalone screening or unclear retake -> conversational visual observation ONLY (no forced Remedy Card)
+            # Standalone screening or unclear retake -> conversational visual observation ONLY
             scan_phase = "CONSULTATION"
             final_reply = res.plain_language_summary or res.key_findings
 
         remedies_json = json.dumps(remedies_data, ensure_ascii=False)
+        compact_photo_line = " ".join(str(patient_photo_line or "").split())
+        compact_obs = " ".join(str(obs_text or "").split())
+        compact_findings = " ".join(str(res.key_findings or "").split())
+        compact_guidance = " ".join(str(res.dosage_instructions or "N/A").split())
+        compact_ayurvedic = " ".join(str(res.ayurvedic_interaction_note or "N/A").split())
+        compact_warnings = " ".join((", ".join(res.safety_warnings) if res.safety_warnings else "None").split())
+        compact_reply = " ".join(str(final_reply or "").split())
         vision_notes_entry = (
-            f"Patient: {patient_photo_line}\n"
-            f"Doctor (Vision Inspection):\n"
-            f"Title: {res.title}\n"
-            f"Classification: {confirmed_diag}\n"
-            f"Observations: {obs_text}\n"
-            f"Key Findings: {res.key_findings}\n"
-            f"Guidance: {res.dosage_instructions or 'N/A'}\n"
-            f"Ayurvedic Advice: {res.ayurvedic_interaction_note or 'N/A'}\n"
-            f"Safety Warnings: {', '.join(res.safety_warnings) if res.safety_warnings else 'None'}\n"
-            f"Summary: {final_reply}"
+            f"Patient: {compact_photo_line}\n"
+            f"Doctor: Doctor (Vision Inspection) | Title: {res.title}\n"
+            f"Doctor: Classification: {confirmed_diag}\n"
+            f"Doctor: Observations: {compact_obs}\n"
+            f"Doctor: Key Findings: {compact_findings}\n"
+            f"Doctor: Guidance: {compact_guidance}\n"
+            f"Doctor: Ayurvedic Advice: {compact_ayurvedic}\n"
+            f"Doctor: Safety Warnings: {compact_warnings}\n"
+            f"Doctor: Summary: {compact_reply}"
         )
         merged_notes = f"{prior_notes}\n{vision_notes_entry}".strip() if prior_notes else vision_notes_entry
         merged_history.append({"role": "assistant", "content": final_reply})
@@ -1544,9 +1716,18 @@ async def scan_medical_image(
             }
 
             sqlite_saver = get_sqlite_saver()
-            sqlite_saver.put(config, checkpoint, {}, {})
-            if checkpointer:
-                checkpointer.put(config, checkpoint, {}, {})
+            prev_cp = sqlite_saver.get_tuple(config)
+            prev_meta = prev_cp.metadata if (prev_cp and prev_cp.metadata) else {}
+            next_step = int(prev_meta.get("step", -1)) + 1
+            cp_meta = {"source": "loop", "step": next_step, "writes": {}}
+
+            try:
+                sanjeevani_workflow.update_state({"configurable": {"thread_id": conversation_id}}, checkpoint_state)
+            except Exception as upd_err:
+                logger.debug(f"[ScanMedicalImage] update_state fallback notice: {upd_err}")
+                sqlite_saver.put(config, checkpoint, cp_meta, {})
+                if checkpointer:
+                    checkpointer.put(config, checkpoint, cp_meta, {})
         except Exception as cp_err:
             logger.warning(f"[ScanMedicalImage] Checkpointer update notice: {cp_err}")
 
