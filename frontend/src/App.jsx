@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import { PhoneCall } from 'lucide-react';
@@ -59,6 +59,41 @@ function AppContent() {
   const { reducedMotion } = useTheme();
   const isChatPage = location.pathname.includes('/chat');
   const isMitraHome = location.pathname === '/mitra' || location.pathname === '/mitra/';
+  const [chatViewportBox, setChatViewportBox] = useState(null);
+
+  useEffect(() => {
+    if (!isChatPage || typeof window === 'undefined') {
+      setChatViewportBox(null);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      const nextHeight = Math.round(vv ? vv.height : window.innerHeight);
+      const nextTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+      if (nextHeight > 180) {
+        setChatViewportBox({ height: nextHeight, top: nextTop });
+      }
+      if (window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+    };
+
+    syncViewport();
+    if (vv) {
+      vv.addEventListener('resize', syncViewport);
+      vv.addEventListener('scroll', syncViewport);
+    }
+    window.addEventListener('resize', syncViewport);
+
+    return () => {
+      if (vv) {
+        vv.removeEventListener('resize', syncViewport);
+        vv.removeEventListener('scroll', syncViewport);
+      }
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, [isChatPage]);
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
@@ -68,9 +103,19 @@ function AppContent() {
       >
         मुख्य सामग्री पर जाएं (Skip to main content)
       </a>
-      <div className={`flex flex-col bg-mist text-primary transition-colors duration-300 ${
-        isChatPage ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
-      }`}>
+      <div
+        className={`flex flex-col bg-mist text-primary transition-colors duration-300 ${
+          isChatPage ? 'fixed inset-x-0 overflow-hidden' : 'min-h-screen'
+        }`}
+        style={
+          isChatPage
+            ? {
+                height: chatViewportBox ? `${chatViewportBox.height}px` : '100dvh',
+                top: chatViewportBox ? `${chatViewportBox.top}px` : '0px',
+              }
+            : undefined
+        }
+      >
         <OfflineBanner />
         <Navbar />
         <LiveNotificationBanner />
@@ -200,7 +245,7 @@ function AppContent() {
       </motion.div>
     </AnimatePresence>
   </main>
-      <MobileBottomNav />
+      {!isChatPage && <MobileBottomNav />}
       <PwaInstallPrompt />
 
       {isAuthenticated ? (

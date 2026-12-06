@@ -291,14 +291,10 @@ export function WellnessReminderStrip({ category = 'yoga', defaultTitle, default
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border ${
-        dark
-          ? 'bg-[#111A24] border-[#1E2E40] text-gray-200'
-          : 'bg-surface border-border-subtle text-primary shadow-xs'
-      }`}
+      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border bg-surface border-border-subtle text-primary shadow-xs"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <BellRing className={`w-4 h-4 shrink-0 ${dark ? 'text-emerald-400' : 'text-forest dark:text-sage'}`} />
+        <BellRing className="w-4 h-4 shrink-0 text-forest dark:text-sage" />
         <div className="min-w-0">
           <p className="text-xs font-bold truncate">
             {existing
@@ -317,11 +313,7 @@ export function WellnessReminderStrip({ category = 'yoga', defaultTitle, default
           value={timeVal}
           onChange={(e) => setTimeVal(e.target.value)}
           aria-label={`Daily ${category} reminder time`}
-          className={`px-2 py-1 rounded-lg border text-xs font-semibold ${
-            dark
-              ? 'bg-[#182332] border-[#26374a] text-white'
-              : 'bg-surface-secondary border-border-subtle text-primary'
-          }`}
+          className="px-2 py-1 rounded-lg border text-xs font-semibold bg-surface-secondary border-border-subtle text-primary"
         />
         <button
           type="button"
@@ -334,11 +326,7 @@ export function WellnessReminderStrip({ category = 'yoga', defaultTitle, default
         <button
           type="button"
           onClick={openDrawer}
-          className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-            dark
-              ? 'bg-[#182332] border-[#26374a] text-gray-300'
-              : 'bg-surface-secondary border-border-subtle text-secondary'
-          }`}
+          className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer bg-surface-secondary border-border-subtle text-secondary hover:text-primary"
         >
           {l('सभी', 'All')}
         </button>

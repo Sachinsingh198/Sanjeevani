@@ -138,8 +138,8 @@ export default function MedicalVisionModal({
                   onClick={() => setScanType('auto')}
                   className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
                     scanType === 'auto'
-                      ? 'border-forest bg-forest/10 text-forest dark:text-sage shadow-xs'
-                      : 'border-border-subtle text-secondary hover:border-forest/40'
+                      ? 'border-forest bg-forest/10 dark:border-sage/50 dark:bg-sage-wash text-forest dark:text-sage shadow-xs'
+                      : 'border-border-subtle text-secondary hover:border-forest/40 dark:hover:border-sage/40'
                   }`}
                 >
                   <Wand2 className="w-4 h-4 shrink-0" />
@@ -151,8 +151,8 @@ export default function MedicalVisionModal({
                   onClick={() => setScanType('prescription_medicine')}
                   className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
                     scanType === 'prescription_medicine'
-                      ? 'border-forest bg-forest/10 text-forest dark:text-sage shadow-xs'
-                      : 'border-border-subtle text-secondary hover:border-forest/40'
+                      ? 'border-forest bg-forest/10 dark:border-sage/50 dark:bg-sage-wash text-forest dark:text-sage shadow-xs'
+                      : 'border-border-subtle text-secondary hover:border-forest/40 dark:hover:border-sage/40'
                   }`}
                 >
                   <Pill className="w-4 h-4 shrink-0" />
@@ -164,8 +164,8 @@ export default function MedicalVisionModal({
                   onClick={() => setScanType('symptom_skin')}
                   className={`flex flex-col items-center justify-center gap-1 p-2.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer text-center ${
                     scanType === 'symptom_skin'
-                      ? 'border-forest bg-forest/10 text-forest dark:text-sage shadow-xs'
-                      : 'border-border-subtle text-secondary hover:border-forest/40'
+                      ? 'border-forest bg-forest/10 dark:border-sage/50 dark:bg-sage-wash text-forest dark:text-sage shadow-xs'
+                      : 'border-border-subtle text-secondary hover:border-forest/40 dark:hover:border-sage/40'
                   }`}
                 >
                   <Stethoscope className="w-4 h-4 shrink-0" />

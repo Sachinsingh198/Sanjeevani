@@ -90,10 +90,11 @@ export default function Navbar() {
     : '';
 
   const navLang = lang === 'en' ? 'en' : 'hi';
+  const isChatPage = location.pathname.includes('/chat');
 
   return (
-    <header className="sticky top-0 z-40 glass-header transition-colors duration-200">
-      <div className="max-w-[1380px] mx-auto px-2.5 sm:px-5 lg:px-6 h-16 flex items-center justify-between gap-1.5 sm:gap-2">
+    <header className="sticky top-0 z-40 glass-header transition-colors duration-200 shrink-0">
+      <div className={`max-w-[1380px] mx-auto px-2.5 sm:px-5 lg:px-6 ${isChatPage ? 'h-12 sm:h-16' : 'h-16'} flex items-center justify-between gap-1.5 sm:gap-2`}>
         {/* ── Brand Wordmark ── */}
         <Link
           to={homeRoute}

@@ -64,6 +64,7 @@ class MedicalVisionResponse(BaseModel):
     remedies: List[RemedyItem] = Field(default_factory=list)
     consultation_summary: Optional[ConsultationSummary] = None
     context_preserved: bool = False
+    quick_replies: List[str] = Field(default_factory=list)
 
 class ChatResponse(BaseModel):
     conversation_id: str
@@ -86,6 +87,7 @@ class ChatResponse(BaseModel):
     symptom_profile: Optional[dict] = None
     request_image_upload: bool = False
     suggested_scan_type: Optional[str] = None
+    quick_replies: List[str] = Field(default_factory=list)
 
 class TTSRequest(BaseModel):
     text: str

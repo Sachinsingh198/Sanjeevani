@@ -453,6 +453,7 @@ export default function StructuredBotMessage({
   isConcluded = false,
   remedies = [],
   onFeedback,
+  hideFeedback = false,
   onReadAloud = null,
   isSpeaking = false,
   onStopSpeaking = null,
@@ -492,7 +493,7 @@ export default function StructuredBotMessage({
   };
 
   const renderFeedbackWidget = () => {
-    if (!isRemedyConclusion || (isConcluded && remedies && remedies.length > 0)) return null;
+    if (hideFeedback || !isRemedyConclusion || (isConcluded && remedies && remedies.length > 0)) return null;
     return (
       <div className="mt-3 pt-2.5 border-t border-sage/15 dark:border-gray-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fadeIn">
         <div className="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -535,24 +536,24 @@ export default function StructuredBotMessage({
   const renderSummaryFallback = () => (
     <div className="space-y-3 text-xs sm:text-sm leading-relaxed">
       {summary.condition && (
-        <div className="p-2.5 sm:p-3 rounded-xl bg-mist dark:bg-[#131D2A] border border-sage/15 dark:border-gray-700/60">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">
-            <span className="w-2 h-2 rounded-full bg-sage" />
+        <div className="p-2.5 sm:p-3 rounded-xl bg-surface-secondary border border-border-subtle">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-muted uppercase tracking-wider mb-1">
+            <span className="w-2 h-2 rounded-full bg-forest dark:bg-sage" />
             Aapki Takleef (Reported Symptoms)
           </div>
-          <p className="text-xs sm:text-sm font-medium text-primary dark:text-[#E2E8F0]">
+          <p className="text-xs sm:text-sm font-medium text-primary">
             {renderInlineText(summary.condition)}
           </p>
         </div>
       )}
 
       {summary.possible_cause && (
-        <div className="p-2.5 sm:p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/50">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wider mb-1">
-            <Stethoscope className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+        <div className="p-2.5 sm:p-3 rounded-xl bg-info-bg border border-info-border">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-info-text uppercase tracking-wider mb-1">
+            <Stethoscope className="w-3.5 h-3.5 text-info-text" />
             Sambhavit Karan (Possible Reason)
           </div>
-          <p className="text-xs sm:text-sm font-semibold text-primary dark:text-[#E2E8F0]">
+          <p className="text-xs sm:text-sm font-semibold text-primary">
             {renderInlineText(summary.possible_cause)}
           </p>
         </div>
@@ -562,19 +563,19 @@ export default function StructuredBotMessage({
         <div className="space-y-1.5">
           {/* Voice accessibility control banner */}
           {isSpeaking ? (
-            <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200">
+            <div className="flex items-center justify-between p-2 rounded-xl bg-tier-yellow-bg border border-tier-yellow-border text-tier-yellow-text">
               <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                <span className="w-2 h-2 rounded-full bg-amber-gold animate-ping" />
                 <span>नुस्खा आवाज़ में सुनाया जा रहा है...</span>
               </div>
               {onStopSpeaking && (
                 <button
                   type="button"
                   onClick={onStopSpeaking}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-surface border border-tier-yellow-border text-tier-yellow-text font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
                   title="Awaaz rokein aur screen par padhein"
                 >
-                  <VolumeX className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <VolumeX className="w-3.5 h-3.5" />
                   <span>पढ़ना चाहते हैं? आवाज़ रोकें</span>
                 </button>
               )}
@@ -584,7 +585,7 @@ export default function StructuredBotMessage({
               <button
                 type="button"
                 onClick={onReadAloud}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sage/10 hover:bg-sage/20 text-sage dark:text-booti-glow text-xs font-semibold border border-sage/20 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sage-wash hover:opacity-90 text-forest dark:text-sage text-xs font-semibold border border-forest/20 dark:border-sage/30 transition-all cursor-pointer"
                 title="Pura nuskha aawaaz me sunein"
               >
                 <Volume2 className="w-3.5 h-3.5" />
@@ -592,15 +593,15 @@ export default function StructuredBotMessage({
               </button>
             </div>
           )}
-          <div className="p-3 rounded-xl bg-gold-warm/10 dark:bg-gold-warm/15 border border-gold-warm/30 flex items-start gap-2.5">
+          <div className="p-3 rounded-xl bg-gold-light border border-gold-warm/30 flex items-start gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gold-warm text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
               <Leaf className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-gold-warm dark:text-gold-warm">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-gold-warm">
                 Nuskha (Verified Remedy)
               </div>
-              <div className="text-sm font-bold text-primary dark:text-[#F4F6F0]">
+              <div className="text-sm font-bold text-primary">
                 {summary.remedy_name}
               </div>
             </div>
@@ -625,8 +626,8 @@ export default function StructuredBotMessage({
         if (steps.length === 0) return null;
         let stepCount = 0;
         return (
-          <div className="p-3 rounded-xl bg-white dark:bg-[#15202E] border border-gray-200 dark:border-gray-700/80 shadow-xs space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-primary dark:text-[#E2E8F0]">
+          <div className="p-3 rounded-xl bg-surface border border-border-subtle shadow-xs space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
               <Sparkles className="w-3.5 h-3.5 text-gold-warm" />
               <span>{l('बनाने की विधि', 'How to Prepare')}</span>
             </div>
@@ -635,7 +636,7 @@ export default function StructuredBotMessage({
                 const isSubheading = /^\*\*[^*:]+(?::\*\*|\*\*[:]?)$/.test(st.trim());
                 if (isSubheading) {
                   return (
-                    <div key={i} className="pt-2 pb-0.5 text-xs font-bold text-primary dark:text-[#E2E8F0] flex items-center gap-1.5">
+                    <div key={i} className="pt-2 pb-0.5 text-xs font-bold text-primary flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-gold-warm" />
                       <span>{renderInlineText(st)}</span>
                     </div>
@@ -647,10 +648,10 @@ export default function StructuredBotMessage({
                 stepCount += 1;
                 return (
                   <div key={i} className="flex items-start gap-2 text-xs sm:text-sm">
-                    <span className="w-5 h-5 rounded-full bg-sage/15 dark:bg-sage/30 text-sage dark:text-booti-glow text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-sage-wash text-forest dark:text-sage text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
                       {stepCount}
                     </span>
-                    <span className="text-gray-800 dark:text-gray-200 flex-1 leading-snug">{renderInlineText(st)}</span>
+                    <span className="text-secondary flex-1 leading-snug">{renderInlineText(st)}</span>
                   </div>
                 );
               })}
@@ -660,16 +661,16 @@ export default function StructuredBotMessage({
       })()}
 
       {summary.dosage && summary.dosage.length > 0 && (
-        <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider">
-            <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+        <div className="p-3 rounded-xl bg-tier-green-bg border border-tier-green-border space-y-1.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-tier-green-text uppercase tracking-wider">
+            <Clock className="w-3.5 h-3.5 text-tier-green-text" />
             <span>{l('खुराक व समय', 'Dosage & Timing')}</span>
           </div>
           <div className="space-y-1 pl-1">
             {summary.dosage.map((d, i) => (
               <div key={i} className="flex items-start gap-2 text-xs sm:text-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400 shrink-0 mt-1.5" />
-                <span className="text-emerald-950 dark:text-emerald-100 font-medium">{renderInlineText(d)}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-tier-green-text shrink-0 mt-1.5" />
+                <span className="text-primary font-medium">{renderInlineText(d)}</span>
               </div>
             ))}
           </div>
@@ -677,18 +678,18 @@ export default function StructuredBotMessage({
       )}
 
       {summary.precautions && summary.precautions.length > 0 && (
-        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs sm:text-sm space-y-2">
+        <div className="p-3 rounded-xl bg-tier-yellow-bg border border-tier-yellow-border text-tier-yellow-text text-xs sm:text-sm space-y-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-tier-yellow-text" />
+            <div className="text-xs font-bold uppercase tracking-wider text-tier-yellow-text">
               {l('सावधानियां व परहेज', 'Precautions')}
             </div>
           </div>
           <div className="space-y-1.5 pl-1">
             {summary.precautions.map((p, i) => (
               <div key={i} className="flex items-start gap-2 text-xs sm:text-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0 mt-1.5" />
-                <span className="leading-relaxed text-amber-950 dark:text-amber-100">{renderInlineText(p)}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-tier-yellow-text shrink-0 mt-1.5" />
+                <span className="leading-relaxed text-primary">{renderInlineText(p)}</span>
               </div>
             ))}
           </div>
@@ -711,11 +712,11 @@ export default function StructuredBotMessage({
           return (
             <div
               key={idx}
-              className="p-3 sm:p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-start gap-2.5 text-red-800 dark:text-red-200 shadow-xs"
+              className="p-3 sm:p-3.5 rounded-xl bg-tier-red-bg border border-tier-red-border flex items-start gap-2.5 text-tier-red-text shadow-xs"
             >
-              <ShieldAlert className="w-5 h-5 shrink-0 text-red-600 dark:text-red-400 mt-0.5 animate-pulse" />
+              <ShieldAlert className="w-5 h-5 shrink-0 text-tier-red-text mt-0.5 animate-pulse" />
               <div className="space-y-1">
-                <div className="text-xs sm:text-xs font-extrabold uppercase tracking-wide text-red-700 dark:text-red-300">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-tier-red-text">
                   {l('तत्काल चेतावनी', 'Emergency Alert')}
                 </div>
                 <div className="text-xs sm:text-sm font-medium">{renderInlineText(block.text)}</div>
@@ -1110,7 +1111,7 @@ export default function StructuredBotMessage({
   if (text) {
     return (
       <div className="space-y-3 text-sm sm:text-base leading-relaxed">
-        <p className="leading-relaxed text-gray-800 dark:text-gray-200">
+        <p className="leading-relaxed text-primary">
           {renderInlineText(text)}
         </p>
         {renderFeedbackWidget()}

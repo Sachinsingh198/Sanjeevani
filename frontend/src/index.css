@@ -134,55 +134,55 @@
   --shadow-elevated: 0 16px 36px -8px rgba(18, 59, 50, 0.14), 0 4px 12px rgba(18, 59, 50, 0.05);
 }
 
-/* ─── DARK MODE: NIGHT SANCTUARY ─────────────────────────────────────────── */
+/* ─── DARK MODE: HIMALAYAN STARLIT OBSIDIAN & JADE ───────────────────────── */
 .dark {
   color-scheme: dark;
-  --mist: #0B1412;
-  --surface: #12201C;
-  --surface-secondary: #192B26;
-  --surface-elevated: #1E342E;
+  --mist: #070C0B;
+  --surface: #0F1715;
+  --surface-secondary: #16221F;
+  --surface-elevated: #1C2B27;
 
-  --forest: #1C5A49;
-  --forest-hover: #24705B;
-  --forest-deep: #0E2922;
-  --sage: #6FD0A3;
-  --sage-bright: #7EE0B2;
-  --sage-wash: rgba(111, 208, 163, 0.14);
+  --forest: #196B52;
+  --forest-hover: #218466;
+  --forest-deep: #0B1915;
+  --sage: #4EE3A8;
+  --sage-bright: #78F4C3;
+  --sage-wash: rgba(78, 227, 168, 0.11);
 
-  --terracotta: #D9855F;
-  --terracotta-soft: #E59B78;
-  --amber-gold: #E4A653;
-  --amber-gold-bg: rgba(228, 166, 83, 0.15);
+  --terracotta: #EA926C;
+  --terracotta-soft: #F2A988;
+  --amber-gold: #F3BC66;
+  --amber-gold-bg: rgba(243, 188, 102, 0.14);
 
-  --text-primary: #EEF3F0;
-  --text-secondary: #C2D3CB;
-  --text-muted: #93ABA1;
+  --text-primary: #F2F6F4;
+  --text-secondary: #B7C7C1;
+  --text-muted: #819890;
 
-  --border-subtle: rgba(232, 239, 232, 0.14);
-  --border-strong: rgba(232, 239, 232, 0.28);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(120, 244, 195, 0.22);
 
-  --tier-red-accent: #EF5350;
-  --tier-red-bg: rgba(180, 40, 36, 0.22);
+  --tier-red-accent: #F87171;
+  --tier-red-bg: rgba(220, 38, 38, 0.16);
   --tier-red-text: #FCA5A5;
-  --tier-red-border: rgba(239, 83, 80, 0.45);
+  --tier-red-border: rgba(248, 113, 113, 0.36);
 
-  --tier-yellow-accent: #F0B454;
-  --tier-yellow-bg: rgba(201, 122, 36, 0.22);
-  --tier-yellow-text: #FCD38D;
-  --tier-yellow-border: rgba(240, 180, 84, 0.45);
+  --tier-yellow-accent: #FBBF24;
+  --tier-yellow-bg: rgba(217, 119, 6, 0.16);
+  --tier-yellow-text: #FDE68A;
+  --tier-yellow-border: rgba(251, 191, 36, 0.36);
 
-  --tier-green-accent: #4ADE80;
-  --tier-green-bg: rgba(30, 107, 71, 0.24);
-  --tier-green-text: #86EFAC;
-  --tier-green-border: rgba(74, 222, 128, 0.42);
+  --tier-green-accent: #34D399;
+  --tier-green-bg: rgba(16, 185, 129, 0.16);
+  --tier-green-text: #6EE7B7;
+  --tier-green-border: rgba(52, 211, 153, 0.35);
 
-  --info-accent: #63B3ED;
-  --info-bg: rgba(34, 94, 124, 0.24);
-  --info-text: #BAE6FD;
-  --info-border: rgba(99, 179, 237, 0.42);
+  --info-accent: #60A5FA;
+  --info-bg: rgba(37, 99, 235, 0.15);
+  --info-text: #BFDBFE;
+  --info-border: rgba(96, 165, 250, 0.34);
 
-  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.35);
-  --shadow-elevated: 0 18px 40px rgba(0, 0, 0, 0.52);
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-elevated: 0 20px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 /* ─── HIGH CONTRAST: DHOOP SUNLIGHT MODE ─────────────────────────────────── */
@@ -264,6 +264,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.dark body {
+  background-image:
+    radial-gradient(ellipse 85% 45% at 50% -10%, rgba(44, 155, 118, 0.14), transparent 72%),
+    radial-gradient(ellipse 50% 35% at 90% 100%, rgba(234, 146, 108, 0.06), transparent 70%);
+  background-attachment: fixed;
+}
+
 /* Accessibility Text Scaling Controls */
 html.text-scale-lg {
   font-size: 18px;
@@ -340,9 +347,33 @@ html.text-scale-xl {
 
 .glass-header {
   background-color: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.dark .glass-header {
+  background-color: color-mix(in srgb, var(--surface) 84%, transparent);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.32);
+}
+
+/* Harmonize legacy dark utility cards across Wellness & Admin views onto unified obsidian surfaces */
+.dark .dark\:bg-warm-indigo,
+.dark .dark\:bg-\[\#131E2B\],
+.dark .dark\:bg-\[\#15202E\] {
+  background-color: var(--surface) !important;
+  box-shadow: var(--shadow-card);
+}
+
+.dark .dark\:bg-\[\#131D2A\] {
+  background-color: var(--surface-secondary) !important;
+}
+
+.dark .dark\:border-gray-800,
+.dark .dark\:border-gray-700,
+.dark .dark\:border-gray-700\/80 {
+  border-color: var(--border-subtle) !important;
 }
 
 .high-contrast .glass-header {
@@ -358,7 +389,7 @@ html.text-scale-xl {
 }
 
 .dark .bg-topo-pattern {
-  background-image: url("data:image/svg+xml,%3Csvg width='320' height='220' viewBox='0 0 320 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M-20 180 Q 60 120 150 160 T 340 130 M-20 140 Q 80 80 180 125 T 340 90 M-20 95 Q 95 45 200 85 T 340 50' fill='none' stroke='%236FD0A3' stroke-opacity='0.06' stroke-width='1.2'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg width='320' height='220' viewBox='0 0 320 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M-20 180 Q 60 120 150 160 T 340 130 M-20 140 Q 80 80 180 125 T 340 90 M-20 95 Q 95 45 200 85 T 340 50' fill='none' stroke='%234EE3A8' stroke-opacity='0.045' stroke-width='1.1'/%3E%3C/svg%3E");
 }
 
 .high-contrast .bg-topo-pattern {
@@ -390,6 +421,17 @@ html.text-scale-xl {
 .btn-primary:hover:not(:disabled) {
   background-color: var(--forest-hover);
   box-shadow: 0 4px 12px rgba(18, 59, 50, 0.22);
+}
+
+.dark .btn-primary {
+  background: linear-gradient(180deg, #1E7A5E 0%, #155A44 100%);
+  border: 1px solid rgba(120, 244, 195, 0.22);
+  box-shadow: 0 3px 14px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.dark .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #248D6D 0%, #1A6C52 100%);
+  box-shadow: 0 6px 20px rgba(78, 227, 168, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -426,6 +468,12 @@ html.text-scale-xl {
 
 .btn-accent:hover:not(:disabled) {
   background-color: #823415;
+}
+
+.dark .btn-accent {
+  background: linear-gradient(180deg, #C76238 0%, #9E411C 100%);
+  border: 1px solid rgba(242, 169, 136, 0.25);
+  box-shadow: 0 3px 14px rgba(234, 146, 108, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .btn-emergency {

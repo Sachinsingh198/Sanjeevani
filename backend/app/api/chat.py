@@ -506,6 +506,7 @@ async def _execute_chat_pipeline(
             symptom_profile=result.get("symptom_profile"),
             request_image_upload=bool(result.get("request_image_upload", False)),
             suggested_scan_type=result.get("suggested_scan_type"),
+            quick_replies=list(result.get("quick_replies") or []),
         )
 
     except Exception as e:
@@ -1606,12 +1607,24 @@ async def scan_medical_image(
         merged_notes = f"{prior_notes}\n{vision_notes_entry}".strip() if prior_notes else vision_notes_entry
         merged_history.append({"role": "assistant", "content": final_reply})
 
+        from app.agents.nodes.responder_node import generate_question_quick_replies
+
         res.phase = scan_phase
         res.detected_language = backend_lang
         res.reply_text = final_reply
         res.remedies = [RemedyItem(**r) for r in remedies_data]
         res.consultation_summary = ConsultationSummary(**summary_dict) if summary_dict else None
         res.context_preserved = bool(prior_notes)
+        if scan_phase == "CONSULTATION":
+            qr_seed_text = (res.follow_up_questions[0] if res.follow_up_questions else "") or final_reply
+            res.quick_replies = generate_question_quick_replies(
+                qr_seed_text,
+                lang=backend_lang,
+                is_devanagari=bool(re.search(r"[\u0900-\u097F]", str(final_reply or qr_seed_text or ""))),
+                phase=scan_phase,
+            )
+        else:
+            res.quick_replies = []
 
         # 1. Persist vision consultation turn to database
         try:

@@ -795,3 +795,79 @@ def test_vision_clinical_text_formatting_sanitizes_markdown_and_terms():
     assert "अमा" in cleaned
     assert "त्रिफला-जलेबी" not in cleaned
     assert "त्रिफला क्वाथ" in cleaned
+
+
+def test_question_aware_quick_replies_and_api_contract():
+    import uuid
+    from app.agents.nodes.responder_node import (
+        parse_quick_replies_tag,
+        generate_question_quick_replies,
+        doctor_consultation_node,
+    )
+
+    # 1. Explicit ##QUICK_REPLIES## tag parsing
+    raw_llm = (
+        "क्या ये दाने लाल-गर्म, पुस-भरे हैं या खुरदुरे-खुजली वाले?\n"
+        "##QUICK_REPLIES: लाल-गर्म, पस-भरे हैं | खुरदुरे व खुजली वाले | दोनों तरह के##"
+    )
+    parsed = parse_quick_replies_tag(raw_llm)
+    assert len(parsed) == 3
+    assert parsed[0] == "लाल-गर्म, पस-भरे हैं"
+    assert parsed[1] == "खुरदुरे व खुजली वाले"
+
+    # 2. Hindi Devanagari A-or-B question falls back dynamically (NOT English Yes/No/Mild)
+    q_acne = "बहुत अच्छा, आपने बताया कि चेहरे पर दाने हैं। क्या ये दाने लाल-गर्म, पुस-भरे (पिंपल/एक्ने) हैं या फिर खुरदुरे-खुजली वाले, सफ़ेद-धब्बेदार (एलर्जी/डर्मेटाइटिस) हैं?"
+    qr_acne = generate_question_quick_replies(q_acne, lang="hindi", is_devanagari=True, phase="CONSULTATION")
+    assert len(qr_acne) >= 2
+    assert any("लाल-गर्म" in opt for opt in qr_acne)
+    assert any("खुरदुरे" in opt for opt in qr_acne)
+    assert all("Mild" not in opt and "Yes" not in opt for opt in qr_acne)
+
+    # 3. Parenthetical example list extraction ("जैसे टी-जोन, ठुड्डी या गाल")
+    q_loc = "ये दाने चेहरे के किन हिस्सों में ज़्यादा दिख रहे हैं (जैसे टी-जोन, ठुड्डी या गाल)?"
+    qr_loc = generate_question_quick_replies(q_loc, lang="hindi", is_devanagari=True, phase="CONSULTATION")
+    assert "टी-जोन" in qr_loc
+    assert "ठुड्डी" in qr_loc
+    assert "गाल" in qr_loc
+
+    # 4. Hindi Devanagari duration question produces Hindi duration options
+    q_dur = "आपको यह तकलीफ़ कितने दिनों से हो रही है?"
+    qr_dur = generate_question_quick_replies(q_dur, lang="hindi", is_devanagari=True, phase="CONSULTATION")
+    assert any("दिन" in opt or "सुबह" in opt or "हफ़्ते" in opt for opt in qr_dur)
+
+    # 5. Concluded phase clears quick replies
+    assert generate_question_quick_replies(q_dur, phase="CONCLUDED") == []
+
+    # 6. Full /chat/message endpoint exposes quick_replies and never leaks ##QUICK_REPLIES## tag
+    conv_qr = f"conv-qr-{uuid.uuid4().hex[:8]}"
+    r = client.post(
+        "/chat/message",
+        json={"conversation_id": conv_qr, "message": "मुझे सूखी खांसी हो रही है", "language_hint": "hi"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert "##QUICK_REPLIES" not in (body.get("reply_text") or "")
+    if body.get("phase") == "CONSULTATION":
+        assert isinstance(body.get("quick_replies"), list)
+        assert len(body["quick_replies"]) >= 2
+        assert all("##" not in q for q in body["quick_replies"])
+
+    # 7. Strip ##QUICK_REPLIES## in doctor_consultation_node outer cleaner
+    out_state = doctor_consultation_node({
+        "conversation_id": "conv-node-qr",
+        "raw_user_message": "मुझे गले में दर्द है",
+        "normalized_message": "gale me dard",
+        "detected_language": "hindi",
+        "detected_tier": "Green",
+        "clinical_flags": [],
+        "retrieved_remedies": [],
+        "final_reply_text": "",
+        "spoken_reply_text": "",
+        "escalation_triggered": False,
+        "dialogue_phase": "GREETING",
+        "turn_count": 0,
+    })
+    assert "##QUICK_REPLIES" not in out_state.get("final_reply_text", "")
+    assert isinstance(out_state.get("quick_replies"), list)
+    if out_state.get("dialogue_phase") == "CONSULTATION":
+        assert len(out_state["quick_replies"]) >= 2

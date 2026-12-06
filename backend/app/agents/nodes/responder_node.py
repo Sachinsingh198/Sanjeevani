@@ -49,7 +49,261 @@ Do NOT ask the same generic, robotic checklist of questions for every illness. L
   1. `##CONCLUDE##`
   2. `##DIAGNOSIS_SUMMARY: <1-2 sentence clinical & Ayurvedic Dosha/disease impression, e.g., "Pittaja Amlapitta (Acid Reflux / Gastritis) triggered by spicy food and Pitta aggravation">##`
   3. `##SEARCH_QUERY: <precise English + Ayurvedic clinical keywords for hybrid RAG retrieval, e.g., "hyperacidity heartburn acid reflux amlapitta gastric ulcer cooling">##`
+- Otherwise (whenever you are asking the patient a question and NOT concluding), ALSO append at the very end:
+  `##QUICK_REPLIES: <option 1> | <option 2> | <option 3>##`
+  with 2 to 4 short (2–6 words each) clickable answer choices **specifically tailored to the exact question you just asked**, written strictly in the same language and script as your reply (never generic Yes/No/Mild when the question asks about specific locations, types, duration, or causes).
 """
+
+
+def _detect_reply_script_lang(text: str, fallback_lang: str = "hindi", fallback_devanagari: bool = True) -> tuple[str, bool]:
+    """Infer output language and Devanagari usage directly from the doctor's actual question."""
+    sample = str(text or "")
+    has_deva = bool(re.search(r"[\u0900-\u097F]", sample))
+    if has_deva:
+        return ("garhwali" if fallback_lang == "garhwali" else "hindi"), True
+    low = sample.lower()
+    if any(w in low for w in ("kya ", "aap", "kitne", "kab se", "takleef", "lakshan", "bukhar", "dard", "dawai", "khansi", "nahi", "haan")):
+        return ("garhwali" if fallback_lang == "garhwali" else "hinglish"), False
+    if fallback_lang in ("hindi", "hinglish", "garhwali", "english"):
+        return fallback_lang, (fallback_devanagari if fallback_lang != "english" else False)
+    return "english", False
+
+
+def _pick_qr_locale(lang_key: str, is_deva: bool, hi: List[str], hing: List[str], en: List[str]) -> List[str]:
+    if lang_key == "english":
+        return list(en)
+    if is_deva or lang_key == "hindi":
+        return list(hi)
+    return list(hing)
+
+
+def _clean_quick_reply_option(raw: str) -> str:
+    txt = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", str(raw or ""))
+    txt = re.sub(r"[\*`\"'“”‘’]", "", txt).strip()
+    txt = re.sub(r"^[\-\•\d\.\)\:]+\s*", "", txt).strip()
+    txt = re.sub(r"\s+", " ", txt).strip(" .?!।,;|")
+    if len(txt) > 44:
+        cut = txt[:42].rsplit(" ", 1)[0].strip(",;:-")
+        txt = cut or txt[:42].strip()
+    return txt
+
+
+def parse_quick_replies_tag(raw_reply: str) -> List[str]:
+    """Extract ##QUICK_REPLIES: a | b | c## options if present."""
+    if not raw_reply:
+        return []
+    m = re.search(r"##QUICK_REPLIES:\s*([^#]+)##", raw_reply, flags=re.IGNORECASE)
+    if not m:
+        return []
+    raw_items = re.split(r"\s*\|\s*|\n+", m.group(1).strip())
+    if len(raw_items) <= 1 and ";" in m.group(1):
+        raw_items = [p.strip() for p in m.group(1).split(";")]
+    seen = set()
+    cleaned: List[str] = []
+    for item in raw_items:
+        opt = _clean_quick_reply_option(item)
+        if not opt or len(opt) < 2:
+            continue
+        low = opt.lower()
+        if low not in seen:
+            seen.add(low)
+            cleaned.append(opt)
+        if len(cleaned) >= 4:
+            break
+    return cleaned if len(cleaned) >= 2 else []
+
+
+def _extract_choice_options_from_question(q_text: str, lang_key: str, is_deva: bool) -> List[str]:
+    """Extract specific X-or-Y options or parenthetical examples directly from the doctor's question."""
+    q_clean = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", str(q_text or ""))
+    q_clean = re.sub(r"\*\*([^*]+)\*\*", r"\1", q_clean).strip()
+    if not q_clean:
+        return []
+
+    # 1. Parenthetical list examples: (जैसे टी-जोन, ठुड्डी या गाल) or (e.g., forehead, cheeks, or chin)
+    paren_m = re.search(
+        r"\((?:जैसे|उदा\.?|उदाहरण|e\.g\.|such as|like|jaise)\s*[:\-]?\s*([^)]+)\)",
+        q_clean,
+        flags=re.IGNORECASE,
+    )
+    if paren_m:
+        parts = re.split(r"\s*(?:,|/|या फिर|या|अथवा|और|or|and)\s*", paren_m.group(1).strip())
+        opts = [_clean_quick_reply_option(p) for p in parts]
+        opts = [o for o in opts if 2 <= len(o) <= 32]
+        if len(opts) >= 2:
+            return opts[:4]
+
+    # 2. Explicit binary comparison clause ("क्या ये <A> हैं या (फिर) <B> हैं?")
+    comp_m = re.search(
+        r"(?:क्या\s+(?:यह|ये|वह|आपको|इसमें|दर्द|खांसी|दाने)\s+|kya\s+(?:yeh|ye|aapko|dard|khansi|daane)\s+|is\s+(?:it|this|the\s+\w+)\s+|are\s+(?:they|these|the\s+\w+)\s+)?(.{4,75}?)\s+(?:हैं|है|होती\s*है|होता\s*है|hai|hain|hota\s*hai|hoti\s*hai)?\s+(?:या फिर|या|अथवा|or)\s+(.{4,75}?)(?:\s*(?:हैं|है|होती\s*है|होता\s*है|hai|hain|[?।]|$))",
+        q_clean,
+        flags=re.IGNORECASE,
+    )
+    if comp_m:
+        left_raw = re.sub(r"\([^)]*\)", "", comp_m.group(1)).strip()
+        right_raw = re.sub(r"\([^)]*\)", "", comp_m.group(2)).strip()
+        left_raw = re.sub(
+            r"^(?:(?:क्या|kya)\s+)?(?:यह|ये|वह|क्या|आपको|इनमें|इसमें|पहले|yeh|ye|aapko|is it|are they|do you have|are there)\s+",
+            "",
+            left_raw,
+            flags=re.IGNORECASE,
+        ).strip()
+        left_raw = re.sub(
+            r"^(?:यह|ये|दाने|लक्षण|तकलीफ|दर्द|खांसी|बुखार|चकत्ते|daane|lakshan|takleef)\s+",
+            "",
+            left_raw,
+            flags=re.IGNORECASE,
+        ).strip()
+        right_raw = re.sub(
+            r"^(?:फिर|कोई\s+अन्य|अन्य|yeh|ye|kya|does it)\s+",
+            "",
+            right_raw,
+            flags=re.IGNORECASE,
+        ).strip()
+        left_opt = _clean_quick_reply_option(left_raw)
+        right_opt = _clean_quick_reply_option(right_raw)
+        bad_fragments = {"कोई", "अन्य", "नहीं", "other", "none", "something else", "nothing"}
+        if (
+            left_opt
+            and right_opt
+            and left_opt.lower() != right_opt.lower()
+            and left_opt.lower() not in bad_fragments
+            and right_opt.lower() not in bad_fragments
+            and len(left_opt.split()) <= 7
+            and len(right_opt.split()) <= 7
+        ):
+            mixed = "दोनों / हल्का लक्षण" if is_deva else ("Both / A little" if lang_key == "english" else "Dono / thoda mix")
+            return [left_opt, right_opt, mixed]
+    return []
+
+
+def generate_question_quick_replies(
+    question_text: str,
+    lang: str = "hindi",
+    is_devanagari: bool = True,
+    phase: str = "CONSULTATION",
+    suggested_scan: Optional[str] = None,
+) -> List[str]:
+    """Generate concise, question-specific quick-reply chips matching the chatbot's language & prompt."""
+    if phase != "CONSULTATION" or not question_text or not question_text.strip():
+        return []
+
+    lang_key, is_deva = _detect_reply_script_lang(question_text, lang, is_devanagari)
+
+    # Isolate the actual question clause (especially when preceded by observation/acknowledgment text)
+    sentences = [s.strip() for s in re.split(r"(?<=[?।.!])\s+|\n+", question_text) if s.strip()]
+    q_candidates = [s for s in sentences if "?" in s or re.search(r"\b(what|when|where|which|how|do you|are you|is there|have you|क्या|कहाँ|कब|कितने|किन|किस|कैसे|कतगा)\b", s, flags=re.IGNORECASE)]
+    focus_q = q_candidates[-1] if q_candidates else (sentences[-1] if sentences else question_text)
+    low = focus_q.lower()
+    full_low = question_text.lower()
+
+    # 1. Explicit choices / parenthetical options inside the question itself
+    extracted = _extract_choice_options_from_question(focus_q, lang_key, is_deva)
+    if len(extracted) >= 2:
+        return extracted
+
+    # 2. Semantic clinical question intents (Hindi Devanagari + Hinglish + Garhwali + English)
+    if any(k in low for k in ("कितने दिन", "कब से", "कितना समय", "कितनी देर", "कतगा दिन", "kitne din", "kab se", "katga", "how many days", "how long", "since when", "duration")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["आज सुबह से", "2–3 दिन से", "1 हफ़्ते से ज़्यादा"],
+            hing=["Aaj subah se", "2-3 din se", "1 hafte se zyada"],
+            en=["Since today", "2–3 days", "Over a week"],
+        )
+
+    if any(k in low for k in ("क्रीम", "दवाई लगाई", "कोई दवा", "दवा ली", "तेल", "इलाज", "मलहम", "cream", "ointment", "medicine", "medication", "applied", "tried any", "taken anything")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["कोई दवा/क्रीम नहीं लगाई", "घरेलू उपाय किया है", "हाँ, दवा/क्रीम ली है"],
+            hing=["Koi dawa/cream nahi lagayi", "Gharelu upay kiya hai", "Haan, dawa/cream li hai"],
+            en=["No medicine/cream yet", "Tried home remedy", "Used cream/medicine"],
+        )
+
+    if any(k in low for k in ("एलर्जी", "शुगर", "डायबिटी", "मधुमेह", "बीपी", "रक्तचाप", "गर्भवती", "गर्भ", "पुरानी बीमारी", "bp", "sugar", "diabetes", "allergy", "allergies", "pregnan", "medical condition", "comorbid")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["कोई पुरानी बीमारी नहीं", "हाँ, एलर्जी / एसिडिटी है", "हाँ, BP या शुगर है"],
+            hing=["Koi purani bimari nahi", "Haan, allergy / acidity hai", "Haan, BP ya sugar hai"],
+            en=["No chronic conditions", "Yes, allergy / acidity", "Yes, High BP or Diabetes"],
+        )
+
+    if any(k in low for k in ("किन हिस्सों", "किस हिस्से", "कहाँ", "किस जगह", "किस तरफ", "टी-जोन", "गाल", "ठुड्डी", "where", "which area", "which part", "location", "t-zone")):
+        if any(k in full_low for k in ("चेहरे", "चेहरा", "face", "facial", "दाने", "पिंपल", "acne")):
+            return _pick_qr_locale(
+                lang_key, is_deva,
+                hi=["टी-जोन (माथा व नाक)", "गालों पर ज़्यादा", "ठुड्डी व पूरे चेहरे पर"],
+                hing=["T-zone (maatha/naak)", "Gaalo par zyada", "Thuddi / poore chehre par"],
+                en=["T-zone (forehead/nose)", "Mainly on cheeks", "Chin & full face"],
+            )
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["एक ही जगह सीमित है", "थोड़ा फैल रहा है", "दोनों तरफ महसूस होता है"],
+            hing=["Ek hi jagah par hai", "Thoda fail raha hai", "Dono taraf hai"],
+            en=["Localized to one spot", "Spreading slightly", "On both sides"],
+        )
+
+    if any(k in low for k in ("कट", "घाव", "चोट", "खून", "गहरा", "रक्त", "कैसे लगा", "साफ़", "जंग", "cut", "wound", "injury", "bleed", "deep", "rusty")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["हल्का ऊपरी कट है", "खून रुक गया है", "थोड़ा गहरा व दर्द है", "साफ़ वस्तु से कटा"],
+            hing=["Halka upari cut hai", "Khoon ruk gaya hai", "Thoda gehra aur dard hai", "Saaf cheez se kata"],
+            en=["Minor surface cut", "Bleeding has stopped", "Slightly deep & sore", "Clean object cut"],
+        )
+
+    if any(k in low for k in ("सूखी", "बलगम", "कफ", "खराश", "खांसी", "गले", "khansi", "cough", "phlegm", "sputum", "throat")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["सूखी खांसी है", "बलगम वाली खांसी", "गले में खराश/जलन", "रात में ज़्यादा खांसी"],
+            hing=["Sookhi khansi hai", "Balgam wali khansi", "Gale me kharash hai", "Raat me zyada"],
+            en=["Dry cough", "Productive with phlegm", "Scratchy/sore throat", "Worse at night"],
+        )
+
+    if any(k in low for k in ("दाने", "पिंपल", "मुंहासे", "खुजली", "जलन", "पस", "चकत्ते", "बढ़", "फैल", "acne", "pimple", "rash", "itch", "spreading")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["खुजली और जलन है", "छूने पर दर्द होता है", "धीरे-धीरे बढ़ रहे हैं", "दर्द/खुजली नहीं है"],
+            hing=["Khujli aur jalan hai", "Chhoone par dard hai", "Dheere-dheere badh rahe", "Dard/khujli nahi hai"],
+            en=["Itchy and irritated", "Painful to touch", "Slowly increasing", "No pain or itching"],
+        )
+
+    if any(k in low for k in ("पेट", "एसिडिटी", "खट्टी डकार", "गैस", "खाने", "भोजन", "दस्त", "मल", "stomach", "acidity", "gas", "bloating", "meal", "stool", "diarrhea")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["खाने के बाद जलन/गैस", "खाली पेट ज़्यादा दर्द", "खट्टी डकार व भारीपन", "पतले दस्त / मरोड़"],
+            hing=["Khane ke baad jalan", "Khali pet zyada dard", "Khatti dakar / bharipan", "Loose motion / marod"],
+            en=["Burning after meals", "Worse on empty stomach", "Sour belching / bloating", "Loose stools / cramps"],
+        )
+
+    if any(k in low for k in ("बुखार", "ठंड", "कंपकंपी", "कमज़ोरी", "उल्टी", "चक्कर", "associated", "bukhar", "fever", "chills", "weakness", "nausea", "vomit")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["हल्का बुखार व थकान", "ठंड लगकर बुखार", "बदन दर्द / कमज़ोरी", "नहीं, अन्य लक्षण नहीं"],
+            hing=["Halka bukhar / thakan", "Thand lagkar bukhar", "Badan dard / kamzori", "Nahi, aur lakshan nahi"],
+            en=["Mild fever & fatigue", "Fever with chills", "Body ache / weakness", "No other symptoms"],
+        )
+
+    if any(k in low for k in ("दर्द", "लगातार", "तेज़", "हल्का", "रुक-रुक", "सुबह", "अकड़न", "pain", "continuous", "severity", "stiff", "throbbing")):
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["हल्का व कभी-कभी", "मध्यम, रोज़ाना", "लगातार व तेज़ दर्द"],
+            hing=["Halka aur kabhi-kabhi", "Madhyam, rozana", "Lagatar aur tez dard"],
+            en=["Mild & intermittent", "Moderate pain", "Continuous / strong pain"],
+        )
+
+    if suggested_scan == "prescription_medicine":
+        return _pick_qr_locale(
+            lang_key, is_deva,
+            hi=["सुबह-शाम ले रहे हैं", "खाने के बाद ली है", "नई दवा शुरू की है"],
+            hing=["Subah-shaam le rahe hain", "Khane ke baad li hai", "Nayi dawai shuru ki hai"],
+            en=["Taking twice daily", "Taken after meals", "Newly started medicine"],
+        )
+
+    return _pick_qr_locale(
+        lang_key, is_deva,
+        hi=["हाँ, ऐसा है", "नहीं, ऐसा नहीं है", "थोड़ा बहुत / साफ़ नहीं"],
+        hing=["Haan, aisa hai", "Nahi, aisa nahi hai", "Thoda bahut / confirm nahi"],
+        en=["Yes, that applies", "No, not really", "Mild / Not sure"],
+    )
 
 
 def apply_garhwali_adaptation(hindi_text: str, is_devanagari: bool = False) -> str:
@@ -2274,7 +2528,8 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                 "##CONCLUDE##\n"
                 "##DIAGNOSIS_SUMMARY: <1-2 sentence clinical & Ayurvedic Dosha assessment, e.g. 'Yuvanapidika (Inflammatory Facial Acne) with Pitta-Rakta aggravation'>##\n"
                 "##SEARCH_QUERY: <precise English + Ayurvedic keywords for RAG search, e.g. 'inflammatory acne pimples yuvanapidika neem kumari'>##\n"
-                "Otherwise, acknowledge what the patient shared (and answer any question about their uploaded photo if present) before asking AT MOST ONE disease-specific differentiating question (Vyadhi-Vishesha Prashna) or relevant safety comorbidity check."
+                "Otherwise, acknowledge what the patient shared (and answer any question about their uploaded photo if present) before asking AT MOST ONE disease-specific differentiating question (Vyadhi-Vishesha Prashna) or relevant safety comorbidity check, AND append at the end:\n"
+                "##QUICK_REPLIES: <option 1> | <option 2> | <option 3>## (2–4 short clickable answer options matching the exact question you asked, in the exact language & script of your reply)."
             )
             reply = _try_llm(llm, [
                 SystemMessage(content=canonical_consultation_prompt),
@@ -2282,6 +2537,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
             ])
 
             if reply:
+                llm_quick_replies = parse_quick_replies_tag(reply)
                 search_query_match = re.search(r"##SEARCH_QUERY:\s*([^#]+)##", reply, flags=re.IGNORECASE)
                 if search_query_match:
                     custom_search_query = search_query_match.group(1).strip()
@@ -2339,12 +2595,14 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     clean_reply = re.sub(r"^\{.*\"reply\":\s*\"([^\"]+)\".*\}$", r"\1", reply_content).strip()
                     clean_reply = re.sub(r"##DIAGNOSIS_SUMMARY:[^#]*##", "", clean_reply, flags=re.IGNORECASE)
                     clean_reply = re.sub(r"##SEARCH_QUERY:[^#]*##", "", clean_reply, flags=re.IGNORECASE)
+                    clean_reply = re.sub(r"##QUICK_REPLIES:[^#]*##", "", clean_reply, flags=re.IGNORECASE)
                     clean_reply = re.sub(r"##[A-Z0-9_]+(?::[^#]*)?##", "", clean_reply, flags=re.IGNORECASE)
                     clean_reply = clean_reply.replace("##CONCLUDE##", "").strip()
                     if not clean_reply:
                         clean_reply = "Aapko yeh takleef kab se hai?"
                     if lang == "english":
                         translated_reply = sarvam_translate_client.translate_text_sync(clean_reply, "hi-IN", "en-IN")
+                        llm_quick_replies = []
                     elif lang == "garhwali":
                         translated_reply = clean_reply
                     elif lang == "hindi":
@@ -2358,6 +2616,13 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                         if not _has_photo_invite(translated_reply):
                             translated_reply = f"{translated_reply} {_photo_request_sentence(suggested_scan, lang, is_devanagari)}"
 
+                    state["quick_replies"] = llm_quick_replies or generate_question_quick_replies(
+                        translated_reply,
+                        lang=lang,
+                        is_devanagari=is_devanagari,
+                        phase="CONSULTATION",
+                        suggested_scan=suggested_scan,
+                    )
                     state["consultation_notes"] = f"{updated_notes}\nDoctor: {translated_reply}"
                     state["final_reply_text"] = translated_reply
                     return state
@@ -2454,6 +2719,13 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     if not _has_photo_invite(reply):
                         reply = f"{reply} {_photo_request_sentence(suggested_scan, lang, is_devanagari)}"
 
+                state["quick_replies"] = generate_question_quick_replies(
+                    reply,
+                    lang=lang,
+                    is_devanagari=is_devanagari,
+                    phase="CONSULTATION",
+                    suggested_scan=suggested_scan,
+                )
                 state["consultation_notes"] = f"{updated_notes}\nDoctor: {reply}"
                 state["final_reply_text"] = reply
                 return state
@@ -2481,12 +2753,24 @@ def doctor_consultation_node(state: AgentState) -> AgentState:
     if final_reply:
         final_reply = re.sub(r"##DIAGNOSIS_SUMMARY:[^#]*##", "", final_reply, flags=re.IGNORECASE)
         final_reply = re.sub(r"##SEARCH_QUERY:[^#]*##", "", final_reply, flags=re.IGNORECASE)
+        final_reply = re.sub(r"##QUICK_REPLIES:[^#]*##", "", final_reply, flags=re.IGNORECASE)
         final_reply = final_reply.replace("##CONCLUDE##", "").strip()
         out["final_reply_text"] = final_reply
         if "dialogue_history" not in out or out["dialogue_history"] is None:
             out["dialogue_history"] = []
         if not out["dialogue_history"] or out["dialogue_history"][-1].get("role") != "assistant":
             out["dialogue_history"].append({"role": "assistant", "content": final_reply})
+
+    if phase != "CONSULTATION":
+        out["quick_replies"] = []
+    elif not out.get("quick_replies") and final_reply:
+        out["quick_replies"] = generate_question_quick_replies(
+            final_reply,
+            lang=out.get("detected_language", "hindi"),
+            is_devanagari=bool(re.search(r"[\u0900-\u097F]", final_reply)),
+            phase=phase,
+            suggested_scan=out.get("suggested_scan_type"),
+        )
 
     if not out.get("spoken_reply_text"):
         out["spoken_reply_text"] = _clean_text_for_speech(out.get("final_reply_text", ""))

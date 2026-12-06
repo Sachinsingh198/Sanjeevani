@@ -84,5 +84,8 @@ class AgentState(_AgentStateRequired, total=False):
     request_image_upload: Optional[bool]
     suggested_scan_type: Optional[str]
 
+    # Dynamic quick-reply chips tailored to the chatbot's current question
+    quick_replies: List[str]
+
     # Retrieval guardrail flag to prevent cycle between retriever_node and doctor_consultation_node
     retrieval_attempted: Optional[bool]

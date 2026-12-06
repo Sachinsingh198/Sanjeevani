@@ -58,7 +58,7 @@ export const ThemeProvider = ({ children }) => {
       if (highContrast) {
         metaThemeColor.setAttribute('content', '#FFFFFF');
       } else if (theme === 'dark') {
-        metaThemeColor.setAttribute('content', '#0B1412');
+        metaThemeColor.setAttribute('content', '#070C0B');
       } else {
         metaThemeColor.setAttribute('content', '#F7F4EC');
       }
