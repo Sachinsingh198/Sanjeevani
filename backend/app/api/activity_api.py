@@ -5,12 +5,13 @@ Provides role-tiered activity access:
 - ASHA Worker: Field operations, village encounters, offline syncs, and emergency SOS alerts.
 - Admin: Full-fidelity system-wide audit trail with multi-filter query capabilities.
 """
+import json
 import re
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timezone, timedelta
+from typing import Dict, Any, List, Optional, Set, Tuple
+from datetime import date, datetime, timezone, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func, or_, and_, desc
+from sqlalchemy import select, func, or_, and_, desc, update
 
 from app.config import settings
 from app.schemas.auth_schemas import ActivityLogResponse, ClientActivityRequest
@@ -18,7 +19,7 @@ from app.core.auth import get_current_user, get_optional_current_user, require_r
 from app.core.alerts_service import record_emergency_alert
 from app.core.notification_service import send_emergency_dispatch_alerts
 from app.core.emergency_call_service import has_automated_call_provider, trigger_automated_emergency_calls
-from app.db import get_db_connection, activity_logs_table, rows_to_dicts
+from app.db import get_db_connection, activity_logs_table, users_table, rows_to_dicts
 from app.core.activity_logger import log_activity
 
 router = APIRouter(prefix="/activity", tags=["Activity Audit Trail"])
@@ -375,3 +376,338 @@ async def dispatch_free_emergency_sos(
         "free_notification_channels": notif_res.get("channels", []),
         "automated_call": automation_res,
     }
+
+
+_IST_TZ = timezone(timedelta(hours=5, minutes=30))
+_DAY_NAMES_EN = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_DAY_NAMES_HI = ("सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि", "रवि")
+
+
+class DailyCheckinRequest(BaseModel):
+    client_date: Optional[str] = Field(None, max_length=20)
+    event_type: str = Field("wellness", max_length=40)
+    delta_minutes: int = Field(0, ge=0, le=240)
+    delta_asanas: int = Field(0, ge=0, le=50)
+    delta_breaths: int = Field(0, ge=0, le=500)
+    delta_sessions: int = Field(0, ge=0, le=50)
+    water_glasses: Optional[int] = Field(None, ge=0, le=16)
+    mood: Optional[str] = Field(None, max_length=30)
+    remedy_id: Optional[str] = Field(None, max_length=80)
+    remedy_completed: Optional[bool] = None
+    log_event: bool = False
+    note: Optional[str] = Field(None, max_length=160)
+
+
+def _resolve_local_date(client_date: Optional[str]) -> date:
+    if client_date:
+        cleaned = str(client_date).strip()[:10]
+        try:
+            return date.fromisoformat(cleaned)
+        except ValueError:
+            pass
+    return datetime.now(_IST_TZ).date()
+
+
+def _parse_settings_blob(raw_json: Optional[str]) -> Dict[str, Any]:
+    if not raw_json:
+        return {}
+    try:
+        parsed = json.loads(raw_json)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _compute_streak(active_dates: Set[str], today: date) -> int:
+    """Count consecutive days up to today (or yesterday if today not logged yet)."""
+    today_str = today.isoformat()
+    yesterday_str = (today - timedelta(days=1)).isoformat()
+    if today_str in active_dates:
+        cursor = today
+    elif yesterday_str in active_dates:
+        cursor = today - timedelta(days=1)
+    else:
+        return 0
+
+    streak = 0
+    while cursor.isoformat() in active_dates:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
+
+
+def _build_last7_days(daily_history: Dict[str, Any], active_dates: Set[str], today: date) -> List[Dict[str, Any]]:
+    days: List[Dict[str, Any]] = []
+    for offset in range(6, -1, -1):
+        d = today - timedelta(days=offset)
+        d_str = d.isoformat()
+        rec = daily_history.get(d_str) if isinstance(daily_history.get(d_str), dict) else {}
+        wd = d.weekday()
+        days.append({
+            "date": d_str,
+            "dayShortEn": _DAY_NAMES_EN[wd],
+            "dayShortHi": _DAY_NAMES_HI[wd],
+            "isToday": offset == 0,
+            "active": d_str in active_dates,
+            "minutes": int(rec.get("minutes", 0) or 0),
+            "breathCycles": int(rec.get("breathCycles", 0) or 0),
+            "asanas": int(rec.get("asanas", 0) or 0),
+            "waterGlasses": int(rec.get("waterGlasses", 0) or 0),
+            "sessions": int(rec.get("sessions", 0) or 0),
+            "remediesDone": int(rec.get("remediesDone", 0) or 0),
+        })
+    return days
+
+
+def _normalize_daily_state(
+    settings_json_raw: Optional[str],
+    today: date,
+    extra_active_dates: Optional[Set[str]] = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Roll over daily counters at midnight and compute live streak from persisted activeDates."""
+    today_str = today.isoformat()
+    settings_blob = _parse_settings_blob(settings_json_raw)
+    raw_tracker = settings_blob.get("wellness_tracker")
+    tracker = dict(raw_tracker) if isinstance(raw_tracker, dict) else {}
+
+    cutoff_str = (today - timedelta(days=90)).isoformat()
+    raw_history = tracker.get("dailyHistory") if isinstance(tracker.get("dailyHistory"), dict) else {}
+    daily_history: Dict[str, Dict[str, Any]] = {}
+    for k, v in raw_history.items():
+        if isinstance(k, str) and len(k) == 10 and k >= cutoff_str and isinstance(v, dict):
+            daily_history[k] = dict(v)
+
+    active_dates: Set[str] = {
+        str(d)
+        for d in (tracker.get("activeDates") or [])
+        if isinstance(d, str) and len(d) == 10 and d >= cutoff_str
+    }
+    if extra_active_dates:
+        active_dates.update(d for d in extra_active_dates if d >= cutoff_str)
+
+    # Ensure today's daily history entry matches stored day or resets cleanly for a new day
+    is_same_day = tracker.get("date") == today_str
+    today_rec = dict(daily_history.get(today_str) or {})
+
+    mindful_today = int(tracker.get("mindfulMinutesToday", 0) or 0) if is_same_day else int(today_rec.get("minutes", 0) or 0)
+    asanas_today = int(tracker.get("asanasCompletedToday", 0) or 0) if is_same_day else int(today_rec.get("asanas", 0) or 0)
+    breaths_today = int(tracker.get("breathCyclesToday", 0) or 0) if is_same_day else int(today_rec.get("breathCycles", 0) or 0)
+    water_today = int(tracker.get("waterGlassesToday", 0) or 0) if is_same_day else int(today_rec.get("waterGlasses", 0) or 0)
+
+    # Normalize daily_remedies for today so yesterday's checkmarks reset cleanly at midnight
+    raw_remedies = settings_blob.get("daily_remedies")
+    normalized_remedies: List[Dict[str, Any]] = []
+    remedies_done_today = 0
+    if isinstance(raw_remedies, list):
+        for rem in raw_remedies:
+            if not isinstance(rem, dict):
+                continue
+            item = dict(rem)
+            done_today = bool(item.get("completed") and item.get("completedDate") == today_str)
+            item["completed"] = done_today
+            if done_today:
+                remedies_done_today += 1
+            normalized_remedies.append(item)
+
+    today_rec.update({
+        "minutes": mindful_today,
+        "asanas": asanas_today,
+        "breathCycles": breaths_today,
+        "waterGlasses": water_today,
+        "remediesDone": max(int(today_rec.get("remediesDone", 0) or 0), remedies_done_today),
+    })
+    if any(today_rec.get(f, 0) > 0 for f in ("minutes", "asanas", "breathCycles", "sessions", "remediesDone")) or water_today > 0:
+        daily_history[today_str] = today_rec
+
+    mood_logs = dict(settings_blob.get("mood_logs") or {}) if isinstance(settings_blob.get("mood_logs"), dict) else {}
+    mood_logs = {k: v for k, v in mood_logs.items() if isinstance(k, str) and len(k) == 10 and k >= cutoff_str}
+    today_mood = mood_logs.get(today_str)
+
+    streak_days = _compute_streak(active_dates, today)
+    total_sessions = int(tracker.get("totalSessions", 0) or 0)
+    last_7_days = _build_last7_days(daily_history, active_dates, today)
+
+    normalized_tracker = {
+        "version": 2,
+        "date": today_str,
+        "mindfulMinutesToday": mindful_today,
+        "asanasCompletedToday": asanas_today,
+        "breathCyclesToday": breaths_today,
+        "waterGlassesToday": water_today,
+        "totalSessions": total_sessions,
+        "streakDays": streak_days,
+        "activeDates": sorted(active_dates),
+        "dailyHistory": daily_history,
+        "updatedAt": tracker.get("updatedAt"),
+    }
+
+    settings_blob["wellness_tracker"] = normalized_tracker
+    settings_blob["mood_logs"] = mood_logs
+    if isinstance(raw_remedies, list):
+        settings_blob["daily_remedies"] = normalized_remedies
+
+    public_state = {
+        **normalized_tracker,
+        "last7Days": last_7_days,
+        "todayMood": today_mood,
+        "dailyRemedies": normalized_remedies if isinstance(raw_remedies, list) else None,
+        "remediesDoneToday": remedies_done_today,
+    }
+    return public_state, settings_blob
+
+
+@router.get("/daily-state")
+async def get_daily_wellness_state(
+    client_date: Optional[str] = Query(None, description="Client local calendar date YYYY-MM-DD"),
+    user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Returns user's date-normalized daily wellness progress, streak days, 7-day consistency,
+    today's mood check-in, and date-aware remedy checklist status from PostgreSQL/SQLite.
+    """
+    today = _resolve_local_date(client_date)
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(days=90)
+
+    with get_db_connection() as conn:
+        user_row = conn.execute(
+            select(users_table.c.settings_json).where(users_table.c.id == user["id"])
+        ).fetchone()
+        raw_settings = user_row[0] if user_row else user.get("settings_json")
+
+        # Include genuine active dates from recorded wellness/consultation/screening timeline
+        act_rows = conn.execute(
+            select(activity_logs_table.c.created_at)
+            .where(
+                and_(
+                    activity_logs_table.c.user_id == user["id"],
+                    activity_logs_table.c.action.in_(["WELLNESS", "CONSULTATION", "SCREENING"]),
+                    activity_logs_table.c.created_at >= cutoff_dt,
+                )
+            )
+            .limit(300)
+        ).fetchall()
+
+    extra_dates: Set[str] = set()
+    for row in act_rows:
+        dt = row[0]
+        if isinstance(dt, datetime):
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            extra_dates.add(dt.astimezone(_IST_TZ).date().isoformat())
+
+    public_state, _ = _normalize_daily_state(raw_settings, today, extra_active_dates=extra_dates)
+    return public_state
+
+
+@router.post("/daily-checkin")
+async def record_daily_wellness_checkin(
+    request: Request,
+    req: DailyCheckinRequest,
+    user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Atomically persists a daily wellness practice, hydration log, remedy check-in, or mood check-in
+    in PostgreSQL/SQLite, recalculating consecutive daily streak cleanly.
+    """
+    today = _resolve_local_date(req.client_date)
+    today_str = today.isoformat()
+
+    with get_db_connection() as conn:
+        user_row = conn.execute(
+            select(users_table.c.settings_json).where(users_table.c.id == user["id"])
+        ).fetchone()
+        raw_settings = user_row[0] if user_row else user.get("settings_json")
+
+        state, settings_blob = _normalize_daily_state(raw_settings, today)
+        tracker = settings_blob["wellness_tracker"]
+        daily_history = tracker["dailyHistory"]
+        today_rec = dict(daily_history.get(today_str) or {})
+        active_dates = set(tracker.get("activeDates") or [])
+
+        changed_activity = False
+        if req.delta_minutes > 0:
+            tracker["mindfulMinutesToday"] += req.delta_minutes
+            today_rec["minutes"] = tracker["mindfulMinutesToday"]
+            changed_activity = True
+        if req.delta_asanas > 0:
+            tracker["asanasCompletedToday"] += req.delta_asanas
+            today_rec["asanas"] = tracker["asanasCompletedToday"]
+            changed_activity = True
+        if req.delta_breaths > 0:
+            tracker["breathCyclesToday"] += req.delta_breaths
+            today_rec["breathCycles"] = tracker["breathCyclesToday"]
+            changed_activity = True
+        if req.delta_sessions > 0:
+            tracker["totalSessions"] += req.delta_sessions
+            today_rec["sessions"] = int(today_rec.get("sessions", 0) or 0) + req.delta_sessions
+            changed_activity = True
+
+        if req.water_glasses is not None:
+            prev_water = tracker["waterGlassesToday"]
+            tracker["waterGlassesToday"] = req.water_glasses
+            today_rec["waterGlasses"] = req.water_glasses
+            if req.water_glasses > prev_water:
+                changed_activity = True
+
+        if req.mood is not None and req.mood.strip():
+            mood_val = req.mood.strip().lower()
+            settings_blob["mood_logs"][today_str] = mood_val
+            changed_activity = True
+
+        if req.remedy_id:
+            if isinstance(settings_blob.get("daily_remedies"), list):
+                matched_remedy = False
+                for rem in settings_blob["daily_remedies"]:
+                    if isinstance(rem, dict) and rem.get("id") == req.remedy_id:
+                        matched_remedy = True
+                        completed_val = bool(req.remedy_completed) if req.remedy_completed is not None else (not bool(rem.get("completed")))
+                        rem["completed"] = completed_val
+                        rem["completedDate"] = today_str if completed_val else None
+                        if completed_val:
+                            changed_activity = True
+                done_count = sum(1 for r in settings_blob["daily_remedies"] if isinstance(r, dict) and r.get("completed") and r.get("completedDate") == today_str)
+                today_rec["remediesDone"] = done_count
+                if not matched_remedy and req.remedy_completed:
+                    today_rec["remediesDone"] = int(today_rec.get("remediesDone", 0) or 0) + 1
+                    changed_activity = True
+            elif req.remedy_completed:
+                today_rec["remediesDone"] = int(today_rec.get("remediesDone", 0) or 0) + 1
+                changed_activity = True
+
+        has_today_metrics = any(
+            int(today_rec.get(k, 0) or 0) > 0
+            for k in ("minutes", "asanas", "breathCycles", "waterGlasses", "sessions", "remediesDone")
+        ) or bool(settings_blob.get("mood_logs", {}).get(today_str))
+
+        if changed_activity or has_today_metrics:
+            active_dates.add(today_str)
+        elif req.water_glasses == 0:
+            active_dates.discard(today_str)
+
+        daily_history[today_str] = today_rec
+        tracker["activeDates"] = sorted(active_dates)
+        tracker["streakDays"] = _compute_streak(active_dates, today)
+        tracker["updatedAt"] = datetime.now(timezone.utc).isoformat()
+        settings_blob["wellness_tracker"] = tracker
+
+        conn.execute(
+            update(users_table)
+            .where(users_table.c.id == user["id"])
+            .values(settings_json=json.dumps(settings_blob, ensure_ascii=False))
+        )
+
+    if req.log_event:
+        client_ip = request.client.host if request and request.client else None
+        log_activity(
+            action="WELLNESS",
+            user_id=user["id"],
+            user_name=user["name"],
+            user_role=user["role"],
+            description=req.note or f"Daily {req.event_type} wellness check-in",
+            village=user.get("village", ""),
+            ip_address=client_ip,
+            metadata={"event_type": req.event_type, "date": today_str},
+        )
+
+    final_state, _ = _normalize_daily_state(json.dumps(settings_blob, ensure_ascii=False), today)
+    return final_state

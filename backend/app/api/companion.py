@@ -1,6 +1,7 @@
+from datetime import date, datetime, timezone, timedelta
 from typing import List, Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from app.agents.nodes.responder_node import get_llm, _try_llm
 from langchain_core.messages import SystemMessage, HumanMessage
 from app.core.limiter import limiter
@@ -114,23 +115,96 @@ HIMALAYAN_FOLK_STORIES = [
 ]
 
 
-DAILY_BLESSINGS = [
-    {
-        "quote": "Aap akele bilkul nahi hain — pahaadon ki shanti, pawan ki sarsrahat aur hamara saath hamesha aapke sath hai.",
-        "author": "Sanjeevani Saathi",
-        "action": "Aaj thodi der dhoop me baithkar ek pyali gunguni chai ka anand lein."
-    },
-    {
-        "quote": "Man jab shant hota hai, toh har ek pal me eeshwar ka aashirwaad mehsus hota hai.",
-        "author": "Himalayan Wisdom",
-        "action": "Aaj kisi purane dost ya padosi ko 'Namaste' kehkar unka haal poochhein."
-    },
-    {
-        "quote": "Zindagi ek behti hui pahadi nadi hai — har naya din naya umeed aur nayi aawaz leke aata hai.",
-        "author": "Uttarakhandi Lok Vani",
-        "action": "3 gehri lambi saansein lein aur muskura kar kahein: 'Main theek hoon aur surakshit hoon.'"
-    }
-]
+DAILY_BLESSINGS_BY_SLOT = {
+    "morning": [
+        {
+            "quote": "Har subah pahaadon par nayi kiran ke saath nayi shakti aur aasha laati hai.",
+            "author": "Sanjeevani Saathi • Morning",
+            "action": "Aaj 5 minute khuli subah ki hawa me gehri saans lein aur ek gilaas gunguna paani piyein.",
+        },
+        {
+            "quote": "Shant man aur surya ki pehli dhoop se din ki shuruat sabse badi aushadhi hai.",
+            "author": "Himalayan Dinacharya",
+            "action": "Subah thodi der dhoop me baithkar apne pasandeeda gunguni chai ya kadhe ka anand lein.",
+        },
+        {
+            "quote": "Zindagi ek behti hui pahadi nadi hai — har naya din nayi umeed leke aata hai.",
+            "author": "Uttarakhandi Lok Vani",
+            "action": "3 lambi saansein lein aur muskura kar kahein: 'Aaj ka din shubh aur surakshit hai.'",
+        },
+    ],
+    "afternoon": [
+        {
+            "quote": "Aap akele bilkul nahi hain — pahaadon ki shanti aur hamara sneh hamesha aapke saath hai.",
+            "author": "Sanjeevani Saathi • Afternoon",
+            "action": "Dopahar ke bhojan ke baad 10 minute aaram karein aur thoda paani zaroor piyein.",
+        },
+        {
+            "quote": "Din ke madhya me thoda rukkar saans lena man aur sharir dono ko taro-taaza karta hai.",
+            "author": "Himalayan Wisdom",
+            "action": "Aaj kisi purane dost ya parivar ke sadasya ko 'Namaste' kehkar unka haal poochhein.",
+        },
+        {
+            "quote": "Chhote-chhote muskurate pal hi jeevan ki sabse meethi poonji hote hain.",
+            "author": "Garhwali Jeevan Darshan",
+            "action": "Thodi der khidki ya aangan me baithkar aaspaas ki hariyali aur chidiyon ko dekhein.",
+        },
+    ],
+    "evening": [
+        {
+            "quote": "Man jab shaant hota hai, toh dhalti shaam ke har pal me eeshwar ka aashirwaad mehsus hota hai.",
+            "author": "Sanjeevani Saathi • Evening",
+            "action": "Shaam ko 3 minute Bhramari ya Anulom-Vilom karke din bhar ki thakan door karein.",
+        },
+        {
+            "quote": "Jaise Mandakini dhire-dhire apni dhara me behti hai, aap bhi din ki chintayein shaam ki hawa me chhod dein.",
+            "author": "Mandakini Sandhya Vani",
+            "action": "Ek cup adrak-tulsi chai ya halki sangeet ke saath shaam ka shant samay bitayein.",
+        },
+        {
+            "quote": "Aapke anubhav aur aapka sneh ghar aur gaon ki sabse badi roshni hain.",
+            "author": "Uttarakhandi Lok Vani",
+            "action": "Apne manpasand lok-geet ya purani meethi yaad ko yaad karke muskuraayein.",
+        },
+    ],
+    "night": [
+        {
+            "quote": "Raat ka aasmaan aur pahaadi hawa aapko gehri, sukhad aur surakshit neend dene ke liye hai.",
+            "author": "Sanjeevani Saathi • Night",
+            "action": "Sone se pehle halka gunguna paani ya haldi doodh lein aur mobile door rakhkar vishram karein.",
+        },
+        {
+            "quote": "Aaj jo bhi aapne kiya woh kaafi hai — ab man ko vishram aur aabhar ka uphar dein.",
+            "author": "Himalayan Night Sanctuary",
+            "action": "Aankhein band karke 4-7-8 shaant shwas lein: sab theek hai, aap surakshit hain.",
+        },
+        {
+            "quote": "Subah fir naya suraj ugega — ab shanti aur sukoon ke saath aaram karein.",
+            "author": "Sanjeevani Saathi",
+            "action": "Aaj ki kisi ek achhi baat ke liye dil se dhanyawad kahein aur gehri neend lein.",
+        },
+    ],
+}
+
+
+def _resolve_companion_date_and_slot(client_date: Optional[str], client_hour: Optional[int]) -> tuple[date, str]:
+    ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    resolved_date = ist_now.date()
+    if client_date:
+        try:
+            resolved_date = date.fromisoformat(str(client_date).strip()[:10])
+        except ValueError:
+            pass
+    hour = ist_now.hour if client_hour is None else int(client_hour)
+    if 5 <= hour < 12:
+        slot = "morning"
+    elif 12 <= hour < 17:
+        slot = "afternoon"
+    elif 17 <= hour < 21:
+        slot = "evening"
+    else:
+        slot = "night"
+    return resolved_date, slot
 
 
 @router.post("/chat", response_model=CompanionMessageResponse)
@@ -203,8 +277,12 @@ async def get_stories():
 
 
 @router.get("/daily-thought")
-async def get_daily_thought():
-    """Returns an uplifting daily blessing and wellness affirmation."""
-    import random
-    thought = random.choice(DAILY_BLESSINGS)
-    return {"thought": thought}
+async def get_daily_thought(
+    client_date: Optional[str] = Query(None, description="Local calendar date YYYY-MM-DD"),
+    client_hour: Optional[int] = Query(None, ge=0, le=23, description="Local hour 0-23"),
+):
+    """Returns a date- and time-of-day-seeded blessing and daily suggestion."""
+    today_date, slot = _resolve_companion_date_and_slot(client_date, client_hour)
+    pool = DAILY_BLESSINGS_BY_SLOT.get(slot, DAILY_BLESSINGS_BY_SLOT["morning"])
+    thought = pool[today_date.toordinal() % len(pool)]
+    return {"thought": thought, "date": today_date.isoformat(), "time_slot": slot}

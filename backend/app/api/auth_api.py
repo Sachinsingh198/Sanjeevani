@@ -3,6 +3,7 @@ Authentication API routes: registration, login, current-user fetch, and username
 Migrated to SQLAlchemy Core abstraction layer.
 """
 import hmac
+import json
 import re
 import random
 import secrets
@@ -537,7 +538,22 @@ async def update_profile(
         if req.avatar_url is not None:
             update_vals["avatar_url"] = req.avatar_url.strip()
         if req.settings_json is not None:
-            update_vals["settings_json"] = req.settings_json.strip()
+            incoming_raw = req.settings_json.strip()
+            merged_raw = incoming_raw
+            try:
+                incoming_obj = json.loads(incoming_raw)
+                if isinstance(incoming_obj, dict):
+                    row_s = conn.execute(
+                        select(users_table.c.settings_json).where(users_table.c.id == user["id"])
+                    ).fetchone()
+                    existing_raw = row_s[0] if row_s else None
+                    existing_obj = json.loads(existing_raw) if existing_raw else {}
+                    if isinstance(existing_obj, dict):
+                        existing_obj.update(incoming_obj)
+                        merged_raw = json.dumps(existing_obj, ensure_ascii=False)
+            except (TypeError, ValueError):
+                pass
+            update_vals["settings_json"] = merged_raw
 
         if update_vals:
             conn.execute(

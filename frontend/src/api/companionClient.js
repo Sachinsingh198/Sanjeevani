@@ -18,8 +18,21 @@ export const getStories = async () => {
   return res.data;
 };
 
-export const getDailyThought = async () => {
-  const res = await companionApi.get('/companion/daily-thought');
+const formatLocalDateParam = (now = new Date()) => {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const getDailyThought = async (clientDate = null, clientHour = null) => {
+  const now = new Date();
+  const res = await companionApi.get('/companion/daily-thought', {
+    params: {
+      client_date: clientDate || formatLocalDateParam(now),
+      client_hour: typeof clientHour === 'number' ? clientHour : now.getHours(),
+    },
+  });
   return res.data;
 };
 

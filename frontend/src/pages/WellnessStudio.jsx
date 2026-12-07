@@ -16,6 +16,16 @@ import {
   ambientSoundscape, speakCue, stopCue
 } from '../lib/audioSynthesizer';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
+import {
+  getLocalDateKey,
+  getTimeSlotInfo,
+  loadDailyWellnessState,
+  rolloverDailyState,
+  syncDailyStateFromServer,
+  recordDailyWellnessAction,
+  WELLNESS_UPDATED_EVENT,
+} from '../lib/dailyWellnessStore';
 import MountainRidge from '../components/MountainRidge';
 import { WellnessReminderStrip } from '../components/NotificationCenter';
 import PageVoiceGuide from '../components/PageVoiceGuide';
@@ -575,37 +585,81 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
     touchStartY.current = null;
   };
 
-  // ── UNIFIED WELLNESS STATS & HYDRATION ─────────────────────────────────────
-  const [wellnessStats, setWellnessStats] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sanjeevani_wellness_stats');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {
-      mindfulMinutesToday: 8,
-      asanasCompletedToday: 2,
-      breathCyclesToday: 24,
-      streakDays: 4,
-      waterGlassesToday: 3,
-    };
-  });
+  // ── UNIFIED WELLNESS STATS & HYDRATION (REAL DAILY + DB PERSISTED) ──────────
+  const { user } = useAuth();
+  const userId = user?.id || null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
 
-  const saveStats = (updated) => {
-    setWellnessStats((prev) => {
-      const next = typeof updated === 'function' ? updated(prev) : updated;
-      try {
-        localStorage.setItem('sanjeevani_wellness_stats', JSON.stringify(next));
-      } catch {}
-      return next;
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const timeSlotInfo = getTimeSlotInfo(clockNow);
+
+  const [wellnessStats, setWellnessStats] = useState(() => loadDailyWellnessState(userId));
+  const wellnessStatsRef = useRef(wellnessStats);
+  wellnessStatsRef.current = wellnessStats;
+
+  useEffect(() => {
+    let cancelled = false;
+    setWellnessStats(loadDailyWellnessState(userId));
+    if (userId) {
+      syncDailyStateFromServer(userId).then((serverState) => {
+        if (!cancelled && serverState) {
+          setWellnessStats(serverState);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    const onExternalUpdate = (e) => {
+      if (e?.detail && typeof e.detail === 'object') {
+        setWellnessStats(rolloverDailyState(e.detail, getLocalDateKey()));
+      } else {
+        setWellnessStats(loadDailyWellnessState(userIdRef.current));
+      }
+    };
+    window.addEventListener(WELLNESS_UPDATED_EVENT, onExternalUpdate);
+
+    const clockTicker = setInterval(() => {
+      const now = new Date();
+      setClockNow(now);
+      const todayKey = getLocalDateKey(now);
+      if (wellnessStatsRef.current?.date && wellnessStatsRef.current.date !== todayKey) {
+        const rolled = rolloverDailyState(wellnessStatsRef.current, todayKey);
+        setWellnessStats(rolled);
+        if (userIdRef.current) {
+          syncDailyStateFromServer(userIdRef.current, now).then((synced) => {
+            if (synced) setWellnessStats(synced);
+          });
+        }
+      }
+    }, 60000);
+
+    return () => {
+      window.removeEventListener(WELLNESS_UPDATED_EVENT, onExternalUpdate);
+      clearInterval(clockTicker);
+    };
+  }, []);
+
+  const recordWellnessAction = (actionPayload) => {
+    recordDailyWellnessAction(userIdRef.current, actionPayload).then((nextState) => {
+      if (nextState) setWellnessStats(nextState);
     });
   };
 
   const handleDrinkWater = (glassIndex) => {
     playWaterDrop();
-    const current = wellnessStats.waterGlassesToday;
+    const current = wellnessStatsRef.current?.waterGlassesToday || 0;
     const nextCount = glassIndex < current ? glassIndex : Math.min(8, glassIndex + 1);
-    const updated = { ...wellnessStats, waterGlassesToday: nextCount };
-    saveStats(updated);
+    recordWellnessAction({
+      event_type: 'hydration',
+      water_glasses: nextCount,
+      log_event: nextCount > current,
+      note: `${nextCount}/8 mountain water glasses`,
+    });
     if (nextCount === 8) {
       toast.success('शानदार! आज का 2 लीटर हिमालयी जल लक्ष्य पूरा हुआ!', { icon: '💧' });
       playTempleBell(980, 3);
@@ -761,13 +815,16 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
       setBreathPhase(sequence[0].phase);
       setPhaseSecondsLeft(sequence[0].dur);
       phaseDurationRef.current = sequence[0].dur * 1000;
-      phaseStartTimeRef.current = performance.now();
+      phaseStartTimeRef.current = 0;
       playMeditationChime(sequence[0].phase);
       triggerPhaseHaptic(sequence[0].phase);
 
       // Smooth requestAnimationFrame ticker for fluid 60fps circle expansion
-      const tickRaf = () => {
-        const elapsed = performance.now() - phaseStartTimeRef.current;
+      const tickRaf = (now) => {
+        if (!phaseStartTimeRef.current) {
+          phaseStartTimeRef.current = now;
+        }
+        const elapsed = now - phaseStartTimeRef.current;
         const progress = Math.min(1, Math.max(0, elapsed / Math.max(1, phaseDurationRef.current)));
         setSmoothProgress(progress);
         breathRafRef.current = requestAnimationFrame(tickRaf);
@@ -809,11 +866,15 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 }
                 return nextC;
               });
-              saveStats((prev) => ({
-                ...prev,
-                breathCyclesToday: prev.breathCyclesToday + 1,
-                mindfulMinutesToday: prev.mindfulMinutesToday + 1,
-              }));
+              const nextBreaths = (wellnessStatsRef.current?.breathCyclesToday || 0) + 1;
+              recordWellnessAction({
+                event_type: 'pranayama',
+                delta_breaths: 1,
+                delta_minutes: nextBreaths % 4 === 0 ? 1 : 0,
+                delta_sessions: nextBreaths % 5 === 1 ? 1 : 0,
+                log_event: nextBreaths % 5 === 1,
+                note: 'Pranayama breathing round',
+              });
             }
             return nextStep.dur;
           }
@@ -944,10 +1005,13 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             setMarmaPressing(false);
             playTempleBell(852, 4);
             toast.success(`${selectedMarma.name} मर्म उद्दीपन सफल रहा!`, { icon: '✨' });
-            saveStats((prevStats) => ({
-              ...prevStats,
-              mindfulMinutesToday: prevStats.mindfulMinutesToday + 1,
-            }));
+            recordWellnessAction({
+              event_type: 'marma',
+              delta_minutes: 1,
+              delta_sessions: 1,
+              log_event: true,
+              note: 'Marma acupressure hold',
+            });
             return selectedMarma.idealHoldSec;
           }
           if (prev % 5 === 0) playHapticPulse();
@@ -980,6 +1044,12 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             clearInterval(teaTimer);
             setTeaBrewing(false);
             playTempleBell(740, 4);
+            recordWellnessAction({
+              event_type: 'tea',
+              delta_sessions: 1,
+              log_event: true,
+              note: `${selectedTea.title} herbal decoction brewed`,
+            });
             toast.success(`आपकी ${selectedTea.title} पककर तैयार है! आनंद लें।`, { icon: '☕' });
             return selectedTea.steepSeconds;
           }
@@ -1172,11 +1242,14 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             setIsHoldingPose(false);
             playMeditationChime('start');
             setShowCompletionModal(true);
-            saveStats((prevStats) => ({
-              ...prevStats,
-              mindfulMinutesToday: prevStats.mindfulMinutesToday + Math.round(selectedAsana.targetHoldsSec / 60),
-              asanasCompletedToday: prevStats.asanasCompletedToday + 1,
-            }));
+            recordWellnessAction({
+              event_type: 'yoga',
+              delta_minutes: Math.max(1, Math.round(selectedAsana.targetHoldsSec / 60)),
+              delta_asanas: 1,
+              delta_sessions: 1,
+              log_event: true,
+              note: `${selectedAsana.name} posture hold`,
+            });
             return 0;
           }
           return prev - 1;
@@ -1299,7 +1372,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     <div>
                       <span className="text-[11px] text-muted uppercase font-bold block leading-none">{l('साधना क्रम', 'Streak')}</span>
                       <span className="text-xs sm:text-sm font-bold text-primary font-mono">
-                        {wellnessStats.streakDays} {l('दिन 🔥', 'Days 🔥')}
+                        {wellnessStats.streakDays} {l('दिन', wellnessStats.streakDays === 1 ? 'Day' : 'Days')}
                       </span>
                     </div>
                   </div>
@@ -1341,8 +1414,12 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   <button
                     type="button"
                     onClick={() => {
-                      saveStats({ ...wellnessStats, waterGlassesToday: 0 });
-                      toast(l('जल गणना रीसेट की गई', 'Hydration reset for new day'), { icon: '💧' });
+                      recordWellnessAction({
+                        event_type: 'hydration',
+                        water_glasses: 0,
+                        log_event: false,
+                      });
+                      toast(l('जल गणना रीसेट की गई', 'Hydration reset for today'), { icon: '💧' });
                     }}
                     className="text-xs text-muted hover:text-primary px-1 py-1 rounded-md cursor-pointer"
                     aria-label={l('जल ट्रैकर रीसेट करें', 'Reset water log')}
@@ -1350,6 +1427,42 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   >
                     <RotateCcw className="w-3 h-3" />
                   </button>
+                </div>
+              </div>
+
+              {/* Real 7-Day Consistency & Active Time Slot Strip */}
+              <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sage/15 text-sage dark:text-booti-glow">
+                    {isHindi ? timeSlotInfo.badgeHi : timeSlotInfo.badgeEn}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {l('पिछले 7 दिनों की निरंतरता', '7-Day Practice Log')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {(wellnessStats.last7Days || []).map((dayItem) => (
+                    <div
+                      key={dayItem.date}
+                      title={`${dayItem.date}: ${dayItem.minutes}m • ${dayItem.breathCycles} breaths • ${dayItem.waterGlasses} glasses`}
+                      className={`px-2 py-1 rounded-lg border text-center min-w-[36px] transition-all ${
+                        dayItem.isToday
+                          ? 'border-sage bg-sage/12 text-primary font-bold'
+                          : dayItem.active
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : 'border-border-subtle bg-surface-secondary/70 text-muted'
+                      }`}
+                    >
+                      <span className="block text-[10px] leading-tight">
+                        {isHindi ? dayItem.dayShortHi : dayItem.dayShortEn}
+                      </span>
+                      <span
+                        className={`mt-1 mx-auto block w-2 h-2 rounded-full ${
+                          dayItem.active ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'
+                        }`}
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -2712,19 +2825,39 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         {activeTab === 'flow' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {WELLNESS_JOURNEYS.map((journey) => {
-                const Icon = journey.icon;
-                return (
+              {[...WELLNESS_JOURNEYS]
+                .sort((a, b) =>
+                  a.id === timeSlotInfo.recommendedJourneyId
+                    ? -1
+                    : b.id === timeSlotInfo.recommendedJourneyId
+                      ? 1
+                      : 0,
+                )
+                .map((journey) => {
+                  const Icon = journey.icon;
+                  const isRecommendedNow = journey.id === timeSlotInfo.recommendedJourneyId;
+                  return (
                   <div
                     key={journey.id}
-                    className="bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-800 rounded-3xl p-5 flex flex-col justify-between shadow-xs hover:border-sage transition-all"
+                    className={`bg-white dark:bg-warm-indigo rounded-3xl p-5 flex flex-col justify-between shadow-xs transition-all ${
+                      isRecommendedNow
+                        ? 'border-2 border-sage ring-2 ring-sage/20'
+                        : 'border border-gray-200 dark:border-gray-800 hover:border-sage'
+                    }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-bold uppercase tracking-wider bg-sage/15 text-sage dark:text-booti-glow px-2.5 py-1 rounded-full">
-                          {isHindi ? journey.badgeHi : journey.badge}
-                        </span>
-                        <span className="text-xs font-bold text-gray-500 flex items-center gap-1">
+                      <div className="flex items-center justify-between mb-3 gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold uppercase tracking-wider bg-sage/15 text-sage dark:text-booti-glow px-2.5 py-1 rounded-full">
+                            {isHindi ? journey.badgeHi : journey.badge}
+                          </span>
+                          {isRecommendedNow && (
+                            <span className="text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                              {l('अभी उपयुक्त', 'Recommended Now')}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-bold text-gray-500 flex items-center gap-1 shrink-0">
                           <Clock className="w-3.5 h-3.5" /> {journey.duration}
                         </span>
                       </div>

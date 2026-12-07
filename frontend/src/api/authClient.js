@@ -406,6 +406,34 @@ export const logClientActivity = async (action, description = '', metadata = nul
   }
 };
 
+export const fetchDailyWellnessState = async (clientDate = null) => {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem('sanjeevani_token')) {
+    return null;
+  }
+  try {
+    const res = await authApi.get('/activity/daily-state', {
+      params: clientDate ? { client_date: clientDate } : undefined,
+    });
+    return res.data;
+  } catch (e) {
+    console.debug('Failed to fetch daily wellness state', e);
+    return null;
+  }
+};
+
+export const postDailyWellnessCheckin = async (payload = {}) => {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem('sanjeevani_token')) {
+    return null;
+  }
+  try {
+    const res = await authApi.post('/activity/daily-checkin', payload);
+    return res.data;
+  } catch (e) {
+    console.debug('Failed to sync daily wellness checkin', e);
+    return null;
+  }
+};
+
 // ── Admin Endpoints ─────────────────────────────────────────────────────
 
 export const fetchAllUsers = async () => {

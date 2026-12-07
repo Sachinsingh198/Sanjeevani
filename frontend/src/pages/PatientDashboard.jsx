@@ -18,6 +18,17 @@ import { downloadConsultationReport } from '../api/reportsClient';
 import { fetchCurrentBroadcast, updateUserProfile } from '../api/authClient';
 import { getActiveFamilyMember } from '../lib/familyStore';
 import { speakCue, stopCue } from '../lib/audioSynthesizer';
+import {
+  getLocalDateKey,
+  getTimeSlotInfo,
+  loadDailyWellnessState,
+  rolloverDailyState,
+  syncDailyStateFromServer,
+  recordDailyWellnessAction,
+  normalizeRemediesForToday,
+  remedyMatchesCurrentSlot,
+  WELLNESS_UPDATED_EVENT,
+} from '../lib/dailyWellnessStore';
 
 import LiveVoiceRoom from '../components/LiveVoiceRoom';
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder';
@@ -99,11 +110,12 @@ export default function PatientDashboard() {
     }
   });
 
-  // Daily Remedies Checklist
+  // Daily Remedies Checklist (automatically resets completed checkmarks on new calendar day)
   const [remedies, setRemedies] = useState(() => {
     try {
       const saved = localStorage.getItem(REMEDIES_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      return normalizeRemediesForToday(JSON.parse(saved), getLocalDateKey()) || [];
     } catch {
       return [];
     }
@@ -123,15 +135,85 @@ export default function PatientDashboard() {
     }
   });
 
-  // Wellness & Screening real local stats (zero fake numbers)
-  const wellnessSummary = useMemo(() => {
-    try {
-      const raw = localStorage.getItem('sanjeevani_wellness_stats');
-      return raw ? JSON.parse(raw) : { streakDays: 0, totalSessions: 0 };
-    } catch {
-      return { streakDays: 0, totalSessions: 0 };
+  // Real live clock + DB-synced daily wellness summary (midnight rollover, real streak & 7-day history)
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const [dailyWellness, setDailyWellness] = useState(() => loadDailyWellnessState(user?.id));
+  const timeSlotInfo = getTimeSlotInfo(clockNow);
+  const wellnessSummary = useMemo(
+    () => ({
+      streakDays: dailyWellness?.streakDays || 0,
+      totalSessions: dailyWellness?.totalSessions || 0,
+      last7Days: dailyWellness?.last7Days || [],
+      todayMood: dailyWellness?.todayMood || null,
+      waterGlassesToday: dailyWellness?.waterGlassesToday || 0,
+      mindfulMinutesToday: dailyWellness?.mindfulMinutesToday || 0,
+    }),
+    [dailyWellness],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const todayKey = getLocalDateKey();
+    setDailyWellness(loadDailyWellnessState(user?.id));
+    setRemedies((prev) => {
+      const normalized = normalizeRemediesForToday(prev, todayKey);
+      return normalized || prev;
+    });
+
+    if (user?.id) {
+      syncDailyStateFromServer(user.id).then((serverState) => {
+        if (cancelled || !serverState) return;
+        setDailyWellness(serverState);
+        if (Array.isArray(serverState.dailyRemedies) && serverState.dailyRemedies.length > 0) {
+          const normalized = normalizeRemediesForToday(serverState.dailyRemedies, getLocalDateKey());
+          setRemedies(normalized);
+          try {
+            localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(normalized));
+          } catch {}
+        }
+      });
     }
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const onWellnessUpdated = (e) => {
+      if (e?.detail && typeof e.detail === 'object') {
+        setDailyWellness(rolloverDailyState(e.detail, getLocalDateKey()));
+      } else {
+        setDailyWellness(loadDailyWellnessState(user?.id));
+      }
+    };
+    window.addEventListener(WELLNESS_UPDATED_EVENT, onWellnessUpdated);
+
+    const ticker = setInterval(() => {
+      const now = new Date();
+      setClockNow(now);
+      const todayKey = getLocalDateKey(now);
+      setDailyWellness((prev) => {
+        if (prev?.date && prev.date !== todayKey) {
+          return rolloverDailyState(prev, todayKey);
+        }
+        return prev;
+      });
+      setRemedies((prev) => {
+        const hasStale = prev.some((r) => r?.completed && r?.completedDate !== todayKey);
+        if (!hasStale) return prev;
+        const normalized = normalizeRemediesForToday(prev, todayKey);
+        try {
+          localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(normalized));
+        } catch {}
+        return normalized;
+      });
+    }, 60000);
+
+    return () => {
+      window.removeEventListener(WELLNESS_UPDATED_EVENT, onWellnessUpdated);
+      clearInterval(ticker);
+    };
+  }, [user?.id]);
 
   // Delete Confirm Modal
   const [deleteModalConfig, setDeleteModalConfig] = useState({
@@ -187,8 +269,9 @@ export default function PatientDashboard() {
       try {
         const parsed = JSON.parse(user.settings_json);
         if (Array.isArray(parsed?.daily_remedies) && parsed.daily_remedies.length > 0) {
-          setRemedies(parsed.daily_remedies);
-          localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(parsed.daily_remedies));
+          const normalized = normalizeRemediesForToday(parsed.daily_remedies, getLocalDateKey());
+          setRemedies(normalized);
+          localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(normalized));
         }
       } catch {}
     }
@@ -201,11 +284,8 @@ export default function PatientDashboard() {
       payload.comorbidities = nextConditions.join(', ');
     }
     if (nextRemedies !== null) {
-      let baseSettings = {};
-      try {
-        baseSettings = user.settings_json ? JSON.parse(user.settings_json) : {};
-      } catch {}
-      payload.settings_json = JSON.stringify({ ...baseSettings, daily_remedies: nextRemedies });
+      // Send only daily_remedies; backend merges cleanly into settings_json without overwriting wellness_tracker
+      payload.settings_json = JSON.stringify({ daily_remedies: nextRemedies });
     }
     if (Object.keys(payload).length > 0) {
       updateUserProfile(payload).then((updated) => updated && updateUser(updated)).catch(() => {});
@@ -225,21 +305,45 @@ export default function PatientDashboard() {
   };
 
   const handleLoadSampleRemedies = () => {
-    setRemedies(DEFAULT_REMEDIES);
+    const starter = DEFAULT_REMEDIES.map((r) => ({ ...r, completed: false, completedDate: null }));
+    setRemedies(starter);
     try {
-      localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(DEFAULT_REMEDIES));
+      localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(starter));
     } catch {}
-    syncDashboardDataToServer(null, DEFAULT_REMEDIES);
+    syncDashboardDataToServer(null, starter);
     toast.success(l('उदाहरण आयुष दिनचर्या जोड़ी गई!', 'Sample remedy schedule added!'));
   };
 
   const handleToggleRemedy = (id) => {
+    const todayKey = getLocalDateKey();
+    let toggledItem = null;
+    let nextCompleted = false;
+
     setRemedies((prev) => {
-      const updated = prev.map((r) => (r.id === id ? { ...r, completed: !r.completed } : r));
+      const updated = prev.map((r) => {
+        if (r.id !== id) return r;
+        const wasDoneToday = Boolean(r.completed) && (!r.completedDate || r.completedDate === todayKey);
+        nextCompleted = !wasDoneToday;
+        toggledItem = {
+          ...r,
+          completed: nextCompleted,
+          completedDate: nextCompleted ? todayKey : null,
+        };
+        return toggledItem;
+      });
       try {
         localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
       } catch {}
-      syncDashboardDataToServer(null, updated);
+      recordDailyWellnessAction(user?.id || null, {
+        event_type: 'remedy',
+        remedy_id: id,
+        remedy_completed: nextCompleted,
+        daily_remedies: updated,
+        log_event: nextCompleted,
+        note: toggledItem ? `Remedy check-in: ${toggledItem.name}` : 'Daily remedy check-in',
+      }).then((nextState) => {
+        if (nextState) setDailyWellness(nextState);
+      });
       return updated;
     });
     toast.success(l('खुराक स्थिति अपडेट हुई!', 'Remedy check-in updated!'));
@@ -326,7 +430,10 @@ export default function PatientDashboard() {
     });
   };
 
-  const completedRemedyCount = remedies.filter((r) => r.completed).length;
+  const todayDateKey = getLocalDateKey(clockNow);
+  const completedRemedyCount = remedies.filter(
+    (r) => Boolean(r.completed) && (!r.completedDate || r.completedDate === todayDateKey),
+  ).length;
 
   const firstAidGuides = [
     {
@@ -359,7 +466,7 @@ export default function PatientDashboard() {
     },
   ];
 
-  const greetingHour = new Date().getHours();
+  const greetingHour = clockNow.getHours();
   const greetingText =
     greetingHour < 12
       ? l('सुप्रभात', 'Good morning')
@@ -592,6 +699,59 @@ export default function PatientDashboard() {
             meta={knownConditions.length > 0 ? l('परामर्श में स्वतः सुरक्षित', 'Applied in consults') : l('कोई शर्त चिह्नित नहीं', 'Tap below to set')}
             tone="info"
           />
+        </section>
+
+        {/* ── REAL 7-DAY CONSISTENCY & LIVE TIME-OF-DAY TRACKER ── */}
+        <section className="clean-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-forest/10 text-forest dark:bg-sage/20 dark:text-sage">
+                {lang === 'hi' ? timeSlotInfo.badgeHi : timeSlotInfo.badgeEn}
+              </span>
+              {wellnessSummary.todayMood && (
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary capitalize">
+                  {l('आज का भाव:', "Today's Mood:")} {wellnessSummary.todayMood}
+                </span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm font-semibold text-primary">
+              {wellnessSummary.streakDays > 0
+                ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिनों की निरंतर साधना', wellnessSummary.streakDays === 1 ? 'Day Active Streak' : 'Days Active Streak')}`
+                : l('आज पहला स्वास्थ्य कदम दर्ज करें (जल, प्राणायाम, या नुस्खा)', 'Log your first daily check-in today (hydration, pranayama, or remedy)')}
+            </p>
+            <p className="text-xs text-muted">
+              {l(
+                `आज: ${toEnglishDigits(wellnessSummary.mindfulMinutesToday)} मि. साधना • ${toEnglishDigits(wellnessSummary.waterGlassesToday)}/8 गिलास जल`,
+                `Today: ${wellnessSummary.mindfulMinutesToday}m mindful practice • ${wellnessSummary.waterGlassesToday}/8 glasses hydration`,
+              )}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+            {(wellnessSummary.last7Days || []).map((dayItem) => (
+              <div
+                key={dayItem.date}
+                title={`${dayItem.date}: ${dayItem.minutes}m • ${dayItem.remediesDone || 0} remedies • ${dayItem.waterGlasses} water`}
+                className={`px-2.5 py-1.5 rounded-xl border text-center min-w-[44px] transition-all ${
+                  dayItem.isToday
+                    ? 'border-forest dark:border-sage bg-forest/10 dark:bg-sage/15 text-primary font-bold'
+                    : dayItem.active
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-border-subtle bg-surface-secondary/60 text-muted'
+                }`}
+              >
+                <span className="block text-[10px] leading-tight">
+                  {lang === 'hi' ? dayItem.dayShortHi : dayItem.dayShortEn}
+                </span>
+                <span className="block text-[10px] font-mono opacity-80">{dayItem.dayNum}</span>
+                <span
+                  className={`mt-1 mx-auto block w-2 h-2 rounded-full ${
+                    dayItem.active ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'
+                  }`}
+                />
+              </div>
+            ))}
+          </div>
         </section>
 
         {/* ── WORKSPACE TABS ── */}
@@ -933,13 +1093,16 @@ export default function PatientDashboard() {
                 {remedies.map((rem) => {
                   const activeAlert = schedules.find((s) => s.client_uid === `med-${rem.id}` && s.status === 'active');
                   const alertTime = activeAlert?.time_of_day || rem.alertTime || '';
+                  const isDueNow = !rem.completed && remedyMatchesCurrentSlot(rem.timing, clockNow.getHours());
                   return (
                     <div
                       key={rem.id}
                       className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 transition-colors ${
                         rem.completed
                           ? 'bg-tier-green-bg/60 border-tier-green-border'
-                          : 'bg-surface-secondary/50 border-border-subtle'
+                          : isDueNow
+                            ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800/60'
+                            : 'bg-surface-secondary/50 border-border-subtle'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -950,6 +1113,11 @@ export default function PatientDashboard() {
                           <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-secondary">
                             {rem.timing}
                           </span>
+                          {isDueNow && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                              {l('अभी का समय', 'Due Now')}
+                            </span>
+                          )}
                           {alertTime && (
                             <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                               🔔 {alertTime}

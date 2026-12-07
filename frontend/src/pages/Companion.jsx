@@ -22,6 +22,15 @@ import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import { getStories, getDailyThought, sendCompanionMessage } from '../api/companionClient';
 import { getEmergencyTelUri, DEMO_EMERGENCY_PHONE } from '../lib/emergencyConfig';
+import {
+  getLocalDateKey,
+  getTimeSlotInfo,
+  getDailyThoughtFallback,
+  loadDailyWellnessState,
+  syncDailyStateFromServer,
+  recordDailyWellnessAction,
+  WELLNESS_UPDATED_EVENT,
+} from '../lib/dailyWellnessStore';
 
 /* ── Mood options (6 Concept Collages: Happy, Calm, Anxious, Sad, Stressed, Lonely) ── */
 const MOOD_OPTIONS = [
@@ -164,15 +173,67 @@ export default function Companion() {
     }
   };
 
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const clockSlotRef = useRef(getTimeSlotInfo(new Date()).slot);
+  const clockDateRef = useRef(getLocalDateKey());
+  const timeSlotInfo = getTimeSlotInfo(clockNow);
+
   const [messages, setMessages]       = useState(INITIAL_MESSAGES);
   const [inputText, setInputText]     = useState('');
-  const [selectedMood, setSelectedMood] = useState(null);
+  const [selectedMood, setSelectedMood] = useState(() => loadDailyWellnessState(user?.id).todayMood || null);
   const [isListening, setIsListening] = useState(false);
   const [isReplying, setIsReplying]   = useState(false);
   const [stories, setStories]         = useState([]);
   const [dailyThought, setDailyThought] = useState(null);
   const [autoSpeak, setAutoSpeak]     = useState(true);
   const [playingStoryId, setPlayingStoryId] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const localState = loadDailyWellnessState(user?.id);
+    setSelectedMood(localState.todayMood || null);
+    if (user?.id) {
+      syncDailyStateFromServer(user.id).then((serverState) => {
+        if (!cancelled && serverState) {
+          setSelectedMood(serverState.todayMood || null);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const onWellnessUpdated = (e) => {
+      const todayMood = e?.detail?.todayMood ?? loadDailyWellnessState(user?.id).todayMood ?? null;
+      setSelectedMood(todayMood);
+    };
+    window.addEventListener(WELLNESS_UPDATED_EVENT, onWellnessUpdated);
+
+    const ticker = setInterval(() => {
+      const now = new Date();
+      setClockNow(now);
+      const nextDate = getLocalDateKey(now);
+      const nextSlot = getTimeSlotInfo(now).slot;
+
+      if (nextDate !== clockDateRef.current || nextSlot !== clockSlotRef.current) {
+        clockDateRef.current = nextDate;
+        clockSlotRef.current = nextSlot;
+        setSelectedMood(loadDailyWellnessState(user?.id, now).todayMood || null);
+        getDailyThought(nextDate, now.getHours())
+          .then((data) => {
+            setDailyThought(data?.thought || getDailyThoughtFallback(now).thought);
+          })
+          .catch(() => setDailyThought(getDailyThoughtFallback(now).thought));
+      }
+    }, 60000);
+
+    return () => {
+      window.removeEventListener(WELLNESS_UPDATED_EVENT, onWellnessUpdated);
+      clearInterval(ticker);
+    };
+  }, [user?.id]);
 
   const handlePlayStoryAudio = (story) => {
     if (playingStoryId === story.id) {
@@ -240,13 +301,12 @@ export default function Companion() {
         },
       ]));
 
-    getDailyThought()
-      .then((data) => { if (data?.thought) setDailyThought(data.thought); })
-      .catch(() => setDailyThought({
-        quote: 'Aap akele bilkul nahi hain — pahaadon ki shanti aur hamara sneh hamesha aapke sath hai.',
-        author: 'Sanjeevani Saathi',
-        action: 'Aaj thodi der dhoop me baithkar ek gunguni chai ka anand lein.',
-      }));
+    getDailyThought(getLocalDateKey(), new Date().getHours())
+      .then((data) => {
+        if (data?.thought) setDailyThought(data.thought);
+        else setDailyThought(getDailyThoughtFallback().thought);
+      })
+      .catch(() => setDailyThought(getDailyThoughtFallback().thought));
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR && !isMobileAudioDevice()) {
@@ -358,6 +418,12 @@ export default function Companion() {
 
   const handleSelectMood = (mood) => {
     setSelectedMood(mood.id);
+    recordDailyWellnessAction(user?.id || null, {
+      event_type: 'mood',
+      mood: mood.id,
+      log_event: true,
+      note: `Daily companion mood check-in: ${mood.label}`,
+    });
     handleSendMessage(`Maine abhi mehsoos kiya ki main thoda "${mood.label}" hoon.`, mood.id);
     navigate(`${basePath}/chat`);
   };
@@ -613,7 +679,12 @@ export default function Companion() {
                     ✨
                   </div>
                   <div>
-                    <p className="text-xs font-bold uppercase text-sage tracking-wider mb-0.5">{l('आज का विचार', 'Today\'s Reflection')}</p>
+                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                      <p className="text-xs font-bold uppercase text-sage tracking-wider">{l('आज का विचार', 'Today\'s Reflection')}</p>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sage/12 text-sage">
+                        {l(timeSlotInfo.labelHi, timeSlotInfo.labelEn)}
+                      </span>
+                    </div>
                     <p className="font-serif italic text-xs sm:text-sm text-primary leading-relaxed">
                       "{dailyThought.quote}"
                     </p>
@@ -672,6 +743,11 @@ export default function Companion() {
                       <span className="text-xs sm:text-sm font-bold text-center leading-tight">
                         {l(mood.subHi, mood.label)}
                       </span>
+                      {isSel && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/20 text-sage">
+                          {l('आज ✓', 'Today ✓')}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
