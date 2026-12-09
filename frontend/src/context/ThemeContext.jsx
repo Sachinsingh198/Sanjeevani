@@ -71,6 +71,16 @@ export const ThemeProvider = ({ children }) => {
     localStorage.setItem('sanjeevani_reduced_motion', String(reducedMotion));
   }, [reducedMotion]);
 
+  const [easyMode, setEasyMode] = useState(() => {
+    return localStorage.getItem('sanjeevani_easy_mode') === 'true';
+  });
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    root.classList.toggle('easy-mode', Boolean(easyMode));
+    localStorage.setItem('sanjeevani_easy_mode', String(easyMode));
+  }, [easyMode]);
+
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
@@ -83,6 +93,10 @@ export const ThemeProvider = ({ children }) => {
     setReducedMotion((prev) => !prev);
   };
 
+  const toggleEasyMode = () => {
+    setEasyMode((prev) => !prev);
+  };
+
   return (
     <ThemeContext.Provider value={{
       theme,
@@ -91,7 +105,10 @@ export const ThemeProvider = ({ children }) => {
       toggleHighContrast,
       reducedMotion,
       setReducedMotion,
-      toggleReducedMotion
+      toggleReducedMotion,
+      easyMode,
+      setEasyMode,
+      toggleEasyMode
     }}>
       {children}
     </ThemeContext.Provider>

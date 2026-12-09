@@ -78,24 +78,38 @@ export default defineConfig(({ mode }) => {
     );
   }
 
+  const spaBackendProxy = () => ({
+    target: 'http://localhost:8000',
+    bypass(req) {
+      if (req.headers.accept && req.headers.accept.includes('text/html')) {
+        return '/index.html';
+      }
+    },
+  });
+
+  const proxyConfig = {
+    '/companion': spaBackendProxy(),
+    '/screen': spaBackendProxy(),
+    '/auth': spaBackendProxy(),
+    '/chat': spaBackendProxy(),
+    '/admin': spaBackendProxy(),
+    '/reports': spaBackendProxy(),
+    '/voice': spaBackendProxy(),
+    '/notifications': spaBackendProxy(),
+    '/activity': spaBackendProxy(),
+    '/api': {
+      target: 'http://localhost:8000',
+      rewrite: (path) => path.replace(/^\/api/, ''),
+    },
+  };
+
   return {
     plugins,
     server: {
-      proxy: {
-        '/companion': 'http://localhost:8000',
-        '/screen': 'http://localhost:8000',
-        '/auth': 'http://localhost:8000',
-        '/chat': 'http://localhost:8000',
-        '/admin': 'http://localhost:8000',
-        '/reports': 'http://localhost:8000',
-        '/voice': 'http://localhost:8000',
-        '/notifications': 'http://localhost:8000',
-        '/activity': 'http://localhost:8000',
-        '/api': {
-          target: 'http://localhost:8000',
-          rewrite: (path) => path.replace(/^\/api/, ''),
-        },
-      },
+      proxy: proxyConfig,
+    },
+    preview: {
+      proxy: proxyConfig,
     },
   };
 });

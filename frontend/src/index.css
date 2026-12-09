@@ -268,7 +268,26 @@ body {
   background-image:
     radial-gradient(ellipse 85% 45% at 50% -10%, rgba(44, 155, 118, 0.14), transparent 72%),
     radial-gradient(ellipse 50% 35% at 90% 100%, rgba(234, 146, 108, 0.06), transparent 70%);
-  background-attachment: fixed;
+}
+
+/* Easy Mode for Older / Low-Literacy Users */
+html.easy-mode body {
+  font-size: 1.075rem;
+  line-height: 1.72;
+}
+
+html.easy-mode :where(button, a, [role="button"], input, select, textarea) {
+  min-height: 48px;
+}
+
+html.easy-mode .clean-card,
+html.easy-mode .clinical-card {
+  border-width: 1.5px;
+  border-color: var(--border-strong);
+}
+
+html.easy-mode .easy-hide {
+  display: none !important;
 }
 
 /* Accessibility Text Scaling Controls */
@@ -289,8 +308,14 @@ html.text-scale-xl {
 }
 
 /* Focus-visible universal accessibility ring */
-:where(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--sage);
+:where(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+  outline: 2.5px solid var(--sage);
+  outline-offset: 2px;
+}
+
+.high-contrast :where(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible,
+html.easy-mode :where(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+  outline: 3px solid var(--forest);
   outline-offset: 2px;
 }
 
@@ -603,7 +628,7 @@ html.text-scale-xl {
   padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .safe-bottom-nav {
     padding-bottom: 1.5rem;
   }
