@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { evaluateLocalRedFlags } from '../lib/localTriageFallback.js';
 import { processOfflineConsultation } from '../lib/offlineTriageEngine.js';
+import { runClientDiagnosticScreening } from '../lib/offlineScreeningEngine.js';
 import { queueOfflineChat } from '../lib/offlineSyncManager.js';
 import { attachAuthRefreshInterceptor, isJwtExpiredOrMalformed, refreshAccessToken } from './authClient.js';
 
@@ -205,6 +206,8 @@ export const streamChatMessage = async (
   let onComplete = callbacks?.onComplete || (() => {});
   let onError = callbacks?.onError || (() => {});
 
+  let signal = callbacks?.signal;
+
   if (typeof arg1 === 'object' && arg1 !== null) {
     conversationId = arg1.conversation_id || arg1.conversationId;
     message = arg1.message || arg1.text || '';
@@ -212,10 +215,12 @@ export const streamChatMessage = async (
     languageHint = arg1.language_hint || arg1.languageHint || 'auto';
     includeAudio = arg1.include_audio ?? arg1.includeAudio ?? false;
     voiceGender = arg1.voice_gender || arg1.voiceGender || 'female';
+    signal = arg1.signal || signal;
     if (arg2 && typeof arg2 === 'object') {
       onToken = arg2.onToken || onToken;
       onComplete = arg2.onComplete || onComplete;
       onError = arg2.onError || onError;
+      signal = arg2.signal || signal;
     }
   } else {
     conversationId = arg1;
@@ -253,6 +258,7 @@ export const streamChatMessage = async (
       method: 'POST',
       headers,
       body: JSON.stringify(requestBody),
+      signal,
     });
 
     if (!response.ok) {
@@ -298,11 +304,14 @@ export const streamChatMessage = async (
       return completedResponse;
     }
 
-    return await sendChatMessage(conversationId, message, patientConditions, languageHint, includeAudio, voiceGender);
+    return await sendChatMessage(conversationId, message, patientConditions, languageHint, includeAudio, voiceGender, [], { signal });
   } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) {
+      throw err;
+    }
     console.warn('[streamChatMessage] Stream error, falling back to standard sendChatMessage:', err);
     onError(err);
-    const fallbackRes = await sendChatMessage(conversationId, message, patientConditions, languageHint, includeAudio, voiceGender);
+    const fallbackRes = await sendChatMessage(conversationId, message, patientConditions, languageHint, includeAudio, voiceGender, [], { signal });
     onComplete(fallbackRes);
     return fallbackRes;
   }
@@ -461,32 +470,18 @@ export const runVisionScreening = async (screeningType, imageFile) => {
       const message = err.response.data?.detail || 'Computer vision screening analysis failed.';
       throw new Error(message, { cause: err });
     }
-    // Graceful offline fallback only when backend is completely unreachable
-    console.warn('[runVisionScreening] Backend server offline — using edge diagnostic fallback:', err);
-    const isAnemia = screeningType === 'ANEMIA';
-    return {
-      screening_type: screeningType,
-      biomarker: isAnemia ? 'Conjunctival Erythema Index (EI)' : 'Scleral Icterus Index (SII)',
-      calculated_index: isAnemia ? 0.285 : 0.082,
-      cutoff_threshold: isAnemia ? 0.20 : 0.15,
-      risk_level: 'NORMAL',
-      clinical_recommendation: isAnemia
-        ? 'Normal conjunctival vascularization detected. Pallor index is well within safe clinical limits. Routine iron-rich diet (spinach, jaggery, amla) recommended.'
-        : 'Sclera appears clear with no detectable yellow chromatic shift or icterus. Bilirubin levels appear normal.',
-      roi_localization_method: 'estimated',
-      estimated_metric: isAnemia ? 'Est. Hb: ~13.1 g/dL' : 'Est. Bilirubin: ~0.8 mg/dL',
-      confidence_score: 0.88,
-      quality_assessment: 'Offline estimated scan (Good illumination and contrast)',
-      ayurvedic_recommendation: isAnemia
-        ? 'Amla with honey, Punarnava Mandur, Drakshasava, and green leafy vegetables.'
-        : 'Bhumi Amalaki, Katuki, and fresh sugarcane juice with ginger.',
-      abdm_fhir_report: {
-        id: `ABDM-EDG-${Date.now().toString().slice(-6)}`,
-        status: 'preliminary',
-        code: isAnemia ? 'ANEMIA-CV-EI' : 'JAUNDICE-CV-SII',
-      },
-      is_offline_fallback: true,
-    };
+    // Offline fallback: run actual on-device pixel colorimetry instead of fabricating a NORMAL clinical report
+    console.warn('[runVisionScreening] Backend server offline — running on-device preliminary colorimetry:', err);
+    try {
+      const clientRes = await runClientDiagnosticScreening(screeningType, imageFile);
+      return {
+        ...clientRes,
+        is_offline_fallback: true,
+        quality_assessment: `${clientRes.quality_assessment} • On-device fallback`,
+      };
+    } catch (clientErr) {
+      throw new Error('Screening server unreachable and on-device image check could not process this photo. Please retry when online.', { cause: clientErr });
+    }
   }
 };
 

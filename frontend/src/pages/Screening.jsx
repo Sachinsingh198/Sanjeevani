@@ -10,15 +10,17 @@ import toast from 'react-hot-toast';
 import { speakText } from '../api/voiceClient';
 import { runEdgeDiagnosticScreening, downloadAbdmFhirBundle } from '../api/screeningClient';
 import { runVisionScreening } from '../api/client';
-import { runClientDiagnosticScreening } from '../lib/offlineScreeningEngine';
+import { runClientDiagnosticScreening, validateScreeningImage } from '../lib/offlineScreeningEngine';
 import { queueOfflineScreening } from '../lib/offlineSyncManager';
 import PageVoiceGuide from '../components/PageVoiceGuide';
+import GuestAccessNotice from '../components/GuestAccessNotice';
 import BackButton from '../components/BackButton';
 import SuccessCheckmark from '../components/SuccessCheckmark';
 import { ScreeningGuideSVG } from '../components/visuals/HimalayanVisuals';
 import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useEmergency } from '../context/EmergencyContext';
 import { Button } from '../design-system/primitives/Button';
 import { Badge } from '../design-system/primitives/Badge';
@@ -35,11 +37,13 @@ const formatDate = (date) =>
 
 export default function Screening() {
   const { user } = useAuth();
-  const { lang, l, isHindi, isEnglish, toEnglishDigits } = useLanguage();
+  const { lang, l, isEnglish, toEnglishDigits } = useLanguage();
+  const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
   const [screeningType, setScreeningType] = useState('ANEMIA');
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [imageQuality, setImageQuality] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [activeStep, setActiveStep] = useState(1);
@@ -192,15 +196,21 @@ export default function Screening() {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(v, 0, 0, width, height);
 
-    canvas.toBlob((blob) => {
+    canvas.toBlob(async (blob) => {
       if (blob) {
+        const qual = await validateScreeningImage(blob);
+        setImageQuality(qual);
         setSelectedFile(blob);
         setSelectedImage(URL.createObjectURL(blob));
         setIsDemoSample(false);
         setResult(null);
         setActiveStep(2);
         stopCamera();
-        toast.success(l('तस्वीर ले ली गई', 'Photo captured', 'Tasveer capture kar li gayi'));
+        if (!qual.ok) {
+          toast.error(l('फोटो की गुणवत्ता कम है — कृपया बेहतर रोशनी और फोकस में दोबारा लें।', 'Photo quality check failed — retake in clearer light and focus.'));
+        } else {
+          toast.success(l('तस्वीर ले ली गई', 'Photo captured', 'Tasveer capture kar li gayi'));
+        }
       }
     }, 'image/jpeg', 0.9);
   };
@@ -224,16 +234,23 @@ export default function Screening() {
     countdownTimerRef.current = step3;
   };
 
-  const handleImageUpload = (e) => {
-    const file = e.target.files[0];
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
     if (file) {
       stopCamera();
+      const qual = await validateScreeningImage(file);
+      setImageQuality(qual);
       setSelectedFile(file);
       setSelectedImage(URL.createObjectURL(file));
       setIsDemoSample(false);
       setResult(null);
+      setScreeningError(null);
       setActiveStep(2);
-      toast.success(l('तस्वीर सफलतापूर्वक चुनी गई', 'Image selected successfully', 'Tasveer safalta-purvak chuni gayi'));
+      if (!qual.ok) {
+        toast.error(l('तस्वीर जांच गुणवत्ता मानकों पर खरी नहीं उतरी — कृपया निर्देश देखें।', 'Image failed quality checks — please check guidance and retake.'));
+      } else {
+        toast.success(l('तस्वीर सफलतापूर्वक चुनी गई', 'Image selected successfully', 'Tasveer safalta-purvak chuni gayi'));
+      }
     }
   };
 
@@ -291,6 +308,15 @@ export default function Screening() {
       if (blob) {
         setSelectedFile(blob);
         setSelectedImage(URL.createObjectURL(blob));
+        setImageQuality({
+          ok: true,
+          status: 'good',
+          width: 320,
+          height: 240,
+          brightnessPct: 68,
+          sharpness: 14,
+          issues: [],
+        });
         setIsDemoSample(true);
         setResult(null);
         setActiveStep(2);
@@ -322,6 +348,11 @@ export default function Screening() {
   const handleRunScreening = useCallback(async () => {
     if (!selectedFile && !selectedImage) {
       toast.error(l('कृपया पहले तस्वीर चुनें या कैमरे से फोटो लें।', 'Please select or capture an image first.', 'Kripya pehle tasveer chunein ya camera se photo lein.'));
+      return;
+    }
+
+    if (imageQuality && !imageQuality.ok) {
+      toast.error(l('कृपया पहले अच्छी रोशनी और स्पष्ट फोकस वाली नई तस्वीर अपलोड करें।', 'Photo failed quality check (too dark, glare, blurry, or tiny). Please retake a clearer photo first.'));
       return;
     }
 
@@ -441,12 +472,13 @@ export default function Screening() {
     } finally {
       setLoading(false);
     }
-  }, [selectedFile, selectedImage, screeningType, isDemoSample, l]);
+  }, [selectedFile, selectedImage, imageQuality, screeningType, isDemoSample, lang, l]);
 
   const handleReset = () => {
     stopCamera();
     setSelectedFile(null);
     setSelectedImage(null);
+    setImageQuality(null);
     setIsDemoSample(false);
     setResult(null);
     setScreeningError(null);
@@ -455,28 +487,28 @@ export default function Screening() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-6 text-primary pb-24 safe-bottom-nav">
+    <div className="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-5 text-primary pb-24 safe-bottom-nav">
 
       {/* ── Universal Back Button & Context Header ─────────────────── */}
-      <div className="flex items-center justify-between pb-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
         <BackButton fallback="/mitra" label={l('वापस जाएं', 'Back')} />
-        <span className="text-xs text-muted font-medium">
-          {l('डिजिटल स्वास्थ्य जांच • चरणबद्ध विश्लेषण', 'Digital Health Screening • Step-by-Step')}
-        </span>
+        <PageVoiceGuide pageKey="screening" compact />
       </div>
 
+      <GuestAccessNotice compact />
+
       {/* ── Compact Header & Mode Switcher Bar ────────────────────────── */}
-      <div className="clean-card p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+      <div className="clean-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 bg-sage-wash text-forest dark:text-sage border border-forest/15 px-3 py-1 rounded-full text-xs font-bold mb-2">
             <Eye className="w-3.5 h-3.5 shrink-0" />
-            <span>{l('आयुर्-विज़न एआई डायग्नोस्टिक सुइट', 'Ayur-Vision Non-Invasive Diagnostic Suite')}</span>
+            <span>{l('प्रारंभिक कैमरा जांच (गैर-निदान)', 'Preliminary Camera Check (Non-Diagnostic)')}</span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
-            {l('नेत्र व स्वास्थ्य बायोमार्कर जांच', 'Non-Invasive Health Biomarker Screening')}
+            {l('नेत्र व त्वचा प्रारंभिक स्वास्थ्य जांच', 'Preliminary Eye & Skin Check')}
           </h1>
           <p className="text-xs sm:text-sm text-secondary mt-1 max-w-2xl leading-relaxed">
-            {l('कंप्यूटर विज़न तकनीक • बिना सुई चुभाए एनीमिया, पीलिया, मुख व त्वचा रोग की प्रारंभिक जांच', 'Point-of-care computer vision • Early screening for Anemia, Jaundice, Oral & Skin lesions')}
+            {l('यह केवल शुरुआती संकेत देखने के लिए है — किसी भी बीमारी की पुष्टि के लिए लैब टेस्ट और डॉक्टर की जांच जरूरी है।', 'Preliminary visual screening only — always confirm results with laboratory tests and a doctor.')}
           </p>
         </div>
 
@@ -514,8 +546,8 @@ export default function Screening() {
         {[
           { step: 1, label: l('1. जांच का प्रकार', '1. Category'), desc: modalities[screeningType].title },
           { step: 2, label: l('2. तस्वीर कैप्चर', '2. Capture'), desc: selectedImage ? l('तस्वीर तैयार', 'Image Ready') : l('कैमरा या गैलरी', 'Camera / Gallery') },
-          { step: 3, label: l('3. एआई स्कैन', '3. AI Analysis'), desc: loading ? l('स्कैन जारी...', 'Analyzing...') : result ? l('स्कैन पूर्ण', 'Complete') : l('स्कैन शुरू करें', 'Run Scan') },
-          { step: 4, label: l('4. रिपोर्ट व सलाह', '4. Report & Advice'), desc: result ? (result.risk?.includes('HIGH') ? l('उच्च जोखिम', 'High Risk') : l('सामान्य', 'Normal')) : l('प्रतीक्षारत', 'Pending') },
+          { step: 3, label: l('3. प्रारंभिक जांच', '3. Preliminary Check'), desc: loading ? l('स्कैन जारी...', 'Checking...') : result ? l('प्रारंभिक रिपोर्ट तैयार', 'Check Complete') : l('स्कैन शुरू करें', 'Run Check') },
+          { step: 4, label: l('4. डॉक्टर सलाह व रेफरल', '4. Clinician Next Steps'), desc: result ? (result.risk?.includes('HIGH') || result.risk?.includes('RISK') ? l('PHC जांच जरूरी', 'PHC Confirm Needed') : l('सलाह देखें', 'Review Guidance')) : l('प्रतीक्षारत', 'Pending') },
         ].map((s) => (
           <div
             key={s.step}
@@ -536,10 +568,7 @@ export default function Screening() {
         ))}
       </div>
 
-      {/* ── Page Voice Guide Banner ───────────────────────────────── */}
-      <PageVoiceGuide pageKey="screening" />
-
-      {/* ── 12-Column Split Diagnostic Workbench ────────────────────── */}
+      {/* ── 12-Column Split Screening Workbench ────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {/* Left Column: Image Capture & Controls (6 cols) */}
@@ -599,7 +628,7 @@ export default function Screening() {
                           ? 'bg-warning/95 text-warning-contrast'
                           : 'bg-emergency/90 text-white'
                     }`}>
-                      <Sun className="w-3.5 h-3.5 animate-pulse" />
+                      <Sun className={`w-3.5 h-3.5 ${reducedMotion ? '' : 'animate-pulse'}`} />
                       <span>
                         {lightingStatus === 'good'
                           ? l('रोशनी: उत्तम (Optimal Light)', 'Lighting: Optimal')
@@ -609,14 +638,14 @@ export default function Screening() {
                       </span>
                     </div>
 
-                    <span className="px-2 py-0.5 rounded-full bg-black/60 text-white/90 text-[11px] font-mono backdrop-blur-xs">
+                    <span className="px-2.5 py-0.5 rounded-full bg-black/60 text-white/90 text-xs font-mono backdrop-blur-xs">
                       {lightingBrightness}%
                     </span>
                   </div>
 
                   {/* Countdown Overlay Animation */}
                   {countdown !== null && (
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white z-30 animate-pulse">
+                    <div className={`absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white z-30 ${reducedMotion ? '' : 'animate-pulse'}`}>
                       <span className="text-6xl font-black font-serif text-white drop-shadow-lg">
                         {toEnglishDigits(countdown)}
                       </span>
@@ -683,14 +712,45 @@ export default function Screening() {
                 </div>
               </div>
             ) : selectedImage ? (
-              /* Image Preview with Original vs AI Overlay Toggle */
+              /* Image Preview with Pre-Upload Quality Gate & Overlay Toggle */
               <div className="space-y-3 w-full">
-                <div className="flex items-center justify-between px-3.5 py-2 bg-success/10 border border-success/20 rounded-xl text-xs text-success font-bold">
-                  <div className="flex items-center gap-2">
-                    <SuccessCheckmark size={18} strokeWidth={3.5} />
-                    <span>{l('तस्वीर कैप्चर पूर्ण • जांच हेतु तैयार', 'Photo Captured • Ready for Scan')}</span>
+                {imageQuality ? (
+                  <div
+                    role="status"
+                    className={`p-3 rounded-xl border text-left text-xs space-y-1 ${
+                      imageQuality.status === 'fail'
+                        ? 'bg-tier-red-bg border-tier-red-border text-tier-red-text'
+                        : imageQuality.status === 'warn'
+                          ? 'bg-tier-yellow-bg border-tier-yellow-border text-tier-yellow-text'
+                          : 'bg-tier-green-bg border-tier-green-border text-tier-green-text'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                      <span>
+                        {imageQuality.status === 'fail'
+                          ? l('फोटो गुणवत्ता कम — दोबारा फोटो लें', 'Photo Quality Too Low — Please Retake')
+                          : imageQuality.status === 'warn'
+                            ? l('फोटो स्वीकार्य है (सुधार संभव)', 'Photo Acceptable (Minor Warning)')
+                            : l('फोटो गुणवत्ता अच्छी है • स्कैन के लिए तैयार', 'Good Photo Quality • Ready for Preliminary Check')}
+                      </span>
+                      <span className="font-mono">
+                        {toEnglishDigits(`${imageQuality.width}×${imageQuality.height}`)} • {toEnglishDigits(imageQuality.brightnessPct)}%
+                      </span>
+                    </div>
+                    {imageQuality.issues.map((iss) => (
+                      <p key={iss.code} className="leading-snug font-medium">
+                        • {l(iss.hi, iss.en)}
+                      </p>
+                    ))}
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-center justify-between px-3.5 py-2 bg-success/10 border border-success/20 rounded-xl text-xs text-success font-bold">
+                    <div className="flex items-center gap-2">
+                      <SuccessCheckmark size={18} strokeWidth={3.5} />
+                      <span>{l('तस्वीर कैप्चर पूर्ण • जांच हेतु तैयार', 'Photo Captured • Ready for Preliminary Check')}</span>
+                    </div>
+                  </div>
+                )}
                 <div className="relative inline-block max-w-full">
                   <img
                     src={result && showAnnotated && result.annotated_image ? result.annotated_image : selectedImage}
@@ -851,18 +911,18 @@ export default function Screening() {
             type="button"
             variant="primary"
             onClick={handleRunScreening}
-            disabled={(!selectedImage && !selectedFile) || loading}
+            disabled={(!selectedImage && !selectedFile) || loading || (imageQuality && !imageQuality.ok)}
             className="w-full min-h-[48px] py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40 shadow-sm cursor-pointer"
           >
             {loading ? (
               <>
                 <RefreshCw className="w-5 h-5 animate-spin" />
-                <span>{l('बायोमार्कर स्कैन जारी है...', 'Scanning Biomarkers...')}</span>
+                <span>{l('प्रारंभिक जांच जारी है...', 'Running Preliminary Check...')}</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-5 h-5" />
-                <span>{l('व्हाइट-बैलेंस्ड बायोमार्कर स्कैन शुरू करें', 'Run White-Balanced Biomarker Scan')}</span>
+                <span>{l('प्रारंभिक स्वास्थ्य जांच शुरू करें', 'Run Preliminary Check')}</span>
               </>
             )}
           </Button>
@@ -910,25 +970,27 @@ export default function Screening() {
               <div className="border-b border-border-subtle pb-4">
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="text-xs uppercase tracking-wider font-bold text-muted">
-                    {l('जांच परिणाम रिपोर्ट', 'Diagnostic Report')}
+                    {l('प्रारंभिक जांच सारांश (अपुष्ट)', 'Preliminary Screening Summary (Non-Diagnostic)')}
                   </span>
                   <span className={`text-xs font-bold px-3 py-1 rounded-full ${
                     result.risk?.includes('HIGH') || result.risk?.includes('SUSPECTED') || result.risk?.includes('ACTIVE')
                       ? 'bg-emergency text-white'
-                      : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE')
+                      : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE') || result.risk?.includes('MODERATE')
                         ? 'bg-warning text-warning-contrast font-bold'
                         : 'bg-forest text-white'
                   }`}>
                     {result.risk === 'HIGH_ANEMIA_RISK'
-                      ? l('खून की कमी का संकेत', 'High Anemia Risk')
+                      ? l('खून की कमी का प्रारंभिक संकेत', 'Possible Anemia Cue')
+                      : result.risk === 'MODERATE_ANEMIA_RISK'
+                        ? l('हल्का फीकापन संकेत', 'Mild Pallor Cue')
                       : result.risk === 'JAUNDICE_RISK'
-                        ? l('पीलिया (Icterus) का संकेत', 'Jaundice Risk')
+                        ? l('पीलिया का प्रारंभिक संकेत', 'Possible Jaundice Cue')
                         : result.risk === 'ORAL_LESION_SUSPECTED'
-                          ? l('मुख रोग संकेत', 'Oral Lesion Suspected')
+                          ? l('मुख जांच आवश्यक', 'Oral Exam Advised')
                           : result.risk === 'ACTIVE_INFLAMMATION_RISK'
-                            ? l('त्वचा संक्रमण संकेत', 'Skin Lesion Suspected')
+                            ? l('त्वचा जांच आवश्यक', 'Dermatology Exam Advised')
                             : result.risk === 'NORMAL'
-                              ? l('सामान्य (Normal)', 'Normal / Safe')
+                              ? l('कोई बड़ा संकेत नहीं (प्रारंभिक)', 'No Major Cue (Preliminary)')
                               : result.risk}
                   </span>
                 </div>
@@ -938,12 +1000,12 @@ export default function Screening() {
                 {result.visual_classification && (
                   <div className="mt-2.5 p-3 rounded-xl bg-forest/10 border border-forest/25 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-forest dark:text-sage flex items-center gap-1">
+                      <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage flex items-center gap-1">
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>{l('एआई विज़न वर्गीकरण', 'Multimodal AI Classification')}</span>
+                        <span>{l('तस्वीर अवलोकन (AI सहायक)', 'Preliminary Visual Observation')}</span>
                       </span>
                       {result.vision_provider && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface text-muted border border-border-subtle">
+                        <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-surface text-muted border border-border-subtle">
                           {result.vision_provider}
                         </span>
                       )}
@@ -952,7 +1014,7 @@ export default function Screening() {
                     {Array.isArray(result.differential_possibilities) && result.differential_possibilities.length > 0 && (
                       <div className="flex flex-wrap gap-1 pt-0.5">
                         {result.differential_possibilities.map((diff, dIdx) => (
-                          <span key={dIdx} className="text-[11px] px-2 py-0.5 rounded-lg bg-surface text-secondary border border-border-subtle">
+                          <span key={dIdx} className="text-xs px-2 py-0.5 rounded-lg bg-surface text-secondary border border-border-subtle">
                             {diff}
                           </span>
                         ))}
@@ -1065,7 +1127,7 @@ export default function Screening() {
                           style={{ left: `${cutoffPct}%` }}
                         >
                           <div className="w-0.5 h-6 bg-primary border-dashed shadow-xs" />
-                          <span className="text-[11px] font-bold text-muted mt-1 whitespace-nowrap">
+                          <span className="text-xs font-bold text-muted mt-1 whitespace-nowrap">
                             Cutoff ({toEnglishDigits(result.threshold.toFixed(2))})
                           </span>
                         </div>
@@ -1088,11 +1150,28 @@ export default function Screening() {
                 </div>
               )}
 
-              {/* Plain-Language Clinical Advice Card */}
+              {/* Clinician Confirmation & PHC Referral Guidance */}
+              <div className="p-4 rounded-2xl bg-info-bg/70 border border-info-border text-xs leading-relaxed text-info-text space-y-1.5">
+                <strong className="font-bold flex items-center gap-1.5 text-sm">
+                  <Stethoscope className="w-4 h-4 shrink-0" />
+                  <span>{l('चिकित्सक व लैब पुष्टि निर्देश:', 'Clinician & Lab Confirmation Guidance:')}</span>
+                </strong>
+                <p>
+                  {screeningType === 'ANEMIA'
+                    ? l('रक्त की कमी की सटीक पुष्टि केवल रक्त जांच (CBC / हीमोग्लोबिन टेस्ट) से होती है। कृपया नजदीकी PHC या स्वास्थ्य केंद्र पर जांच कराएं।', 'Only a blood test (CBC / Hemoglobin) confirms anemia. Visit your nearest PHC or clinic to verify.')
+                    : screeningType === 'JAUNDICE'
+                      ? l('पीलिया की पुष्टि के लिए डॉक्टर की जांच व Liver Function Test (Serum Bilirubin) आवश्यक है। गहरे पीले पेशाब या बुखार में देर न करें।', 'Confirmation requires medical exam and a Serum Bilirubin (LFT) test. Seek prompt care if fatigue, dark urine, or fever occur.')
+                      : screeningType === 'ORAL'
+                        ? l('मुख के किसी भी सफेद या लाल चकत्ते की जांच केवल दंत चिकित्सक / ENT विशेषज्ञ ही कर सकते हैं। तंबाकू/गुटखा तुरंत बंद करें।', 'Any persistent mouth patch requires examination by a Dentist or ENT specialist. Cease tobacco/areca nut immediately.')
+                        : l('त्वचा के चकत्ते या घाव का सही उपचार त्वचा विशेषज्ञ / PHC चिकित्सक की प्रत्यक्ष जांच से ही तय होता है।', 'Skin rashes require an in-person clinician or dermatologist evaluation for safe targeted treatment.')}
+                </p>
+              </div>
+
+              {/* Plain-Language Advisory Note Card */}
               <div className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle text-xs leading-relaxed text-primary space-y-1.5">
-                <span className="font-bold text-forest mb-1 flex items-center gap-1.5 text-sm">
-                  <Stethoscope className="w-4 h-4 text-forest" />
-                  <span>{l('डॉक्टर की प्राथमिक सलाह:', 'Clinical Guidance:')}</span>
+                <span className="font-bold text-forest dark:text-sage mb-1 flex items-center gap-1.5 text-sm">
+                  <Stethoscope className="w-4 h-4" />
+                  <span>{l('शुरुआती देखभाल सुझाव:', 'Supportive Next-Step Guidance:')}</span>
                 </span>
                 <p className="text-primary text-xs leading-relaxed">
                   {result.recommendation}
@@ -1141,7 +1220,7 @@ export default function Screening() {
                     className="btn-secondary min-h-[48px] text-xs flex items-center justify-center gap-1.5 rounded-2xl font-bold border border-border-subtle bg-surface hover:bg-surface-secondary"
                   >
                     <Stethoscope className="w-4 h-4 text-forest" />
-                    <span>{l('डॉ. संजीवनी से बात करें', 'Consult AI Doctor')}</span>
+                    <span>{l('संजीवनी सहायक से सलाह लें', 'Discuss with Health Assistant')}</span>
                   </Link>
                 </div>
               </div>
