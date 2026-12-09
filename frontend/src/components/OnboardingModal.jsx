@@ -1,79 +1,76 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Mic, ShieldAlert, FileText, QrCode, Sparkles, X, ChevronRight,
-  ChevronLeft, CheckCircle2, Volume2, VolumeX, ArrowRight, Heart
+  Mic, ShieldCheck, UserCheck, Volume2, VolumeX, ChevronRight,
+  ChevronLeft, CheckCircle2, Eye, PhoneCall
 } from 'lucide-react';
 import { speakText } from '../api/voiceClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../design-system/primitives/Dialog';
+import Switch from '../design-system/primitives/Switch';
 
 export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const { lang, l } = useLanguage();
+  const { lang, setLang, l } = useLanguage();
+  const { easyMode, setEasyMode, reducedMotion } = useTheme();
 
   const ONBOARDING_STEPS = [
     {
       step: 1,
       badge: l('चरण 1', 'Step 1', 'Kadam 1'),
-      title: l('बोलकर परामर्श लें 🎙️', 'Voice-First Consultation 🎙️', 'Bolkar Baat Karein 🎙️'),
-      englishTitle: l('प्राकृतिक आवाज में बात करें', 'Speak Naturally in Your Language', 'Apni aawaz mein baat karein'),
+      title: l('बोलकर या लिखकर बात करें', 'Voice or Text Support', 'Bolkar ya Likhkar Baat Karein'),
+      subtitle: l('आसान हिंदी व अंग्रेजी स्वास्थ्य सहायता', 'Simple Hindi & English health guidance', 'Saral Hindi aur English sahayata'),
       desc: l(
-        'लिखने या टाइप करने की आवश्यकता नहीं। बस माइक दबाएं और अपनी भाषा में अपनी समस्या बताएं।',
-        'No need to type. Just press the microphone and explain your symptoms naturally in pure English.',
-        'Likhne ya type karne ki koi jhijhak nahi. Bas mic button dabayein aur apni bhasha mein batayein kya takleef hai.'
+        'आप माइक दबाकर अपनी भाषा में लक्षण बता सकते हैं या आसानी से लिखकर पूछ सकते हैं। चाहें तो नीचे सरल मोड चालू करें।',
+        'Speak naturally using the microphone or type your symptoms in simple language. You can also turn on Easy Mode below.',
+        'Mic dabakar apni bhasha mein lakshan batayein ya type karein. Chahein toh neeche Easy Mode chalu karein.'
       ),
       icon: Mic,
-      color: 'from-emerald-500/20 to-teal-500/10',
-      borderColor: 'border-emerald-500/30',
-      textColor: 'text-emerald-700 dark:text-emerald-400',
-      iconBg: 'bg-emerald-500 text-white',
+      iconBg: 'bg-forest text-white',
+      showSettings: true,
       audioText: l(
-        'चरण 1: बोलकर परामर्श लें। लिखने की आवश्यकता नहीं, बस माइक दबाकर अपनी समस्या बताएं।',
-        'Step 1: Voice first consultation. No need to type, just press the microphone and explain your symptoms.',
-        'Kadam 1: Bolkar baat karein. Likhne ya type karne ki koi zaroorat nahi. Bas mic dabayein aur apni takleef batayein.'
+        'चरण 1: बोलकर या लिखकर स्वास्थ्य सलाह पाएं। बड़े अक्षर और आसान बटन के लिए सरल मोड चुन सकते हैं।',
+        'Step 1: Get guidance by speaking or typing. Turn on Easy Mode if you prefer larger text and simpler screens.',
+        'Kadam 1: Bolkar ya likhkar salah payein. Bade akshar ke liye Easy Mode chalu karein.'
       ),
     },
     {
       step: 2,
       badge: l('चरण 2', 'Step 2', 'Kadam 2'),
-      title: l('जांच व डिजिटल पर्चा 🏥', 'Clinical Triage & Digital Pass 🏥', 'Jaanch & Doctor Parcha 🏥'),
-      englishTitle: l('त्वरित प्राथमिकता निर्धारण व क्यूआर कोड', 'Instant Severity Triage & QR Pass', 'Instant Triage aur QR Pass'),
+      title: l('बिना खाते के तुरंत शुरुआत', 'Instant Guest Access', 'Bina Login Turant Shuruat'),
+      subtitle: l('अतिथि मोड बनाम खाता लाभ', 'What works as Guest vs Account', 'Guest Mode aur Khata ke Labh'),
       desc: l(
-        'एआई तुरंत गंभीरता (हरा = सामान्य, पीला = ध्यान दें, लाल = तत्काल) निर्धारित करता है और डॉक्टर के लिए क्यूआर पास बनाता है।',
-        'Instant color-coded severity triage with a digital QR Referral Pass that local PHC doctors can scan immediately.',
-        'AI turant triage rang (Green = Aam, Yellow = Dhyan dein, Red = Tatkal) nirdharit karta hai aur doctor ke liye instant QR Referral Pass banata hai.'
+        'अतिथि के रूप में लक्षण परामर्श, प्रारंभिक जांच और योग-ध्यान तुरंत उपलब्ध हैं। पुराने पर्चे, परिवार प्रोफ़ाइल और दवा रिमाइंडर सेव करने के लिए लॉगिन करें।',
+        'Use symptom guidance, preliminary checks, and wellness exercises right away as a guest. Sign in only to save history across devices or manage family profiles.',
+        'Bina login ke salah, prarambhik jaanch aur wellness shuru karein. Purana itihas aur parivar profile save karne ke liye login karein.'
       ),
-      icon: QrCode,
-      color: 'from-amber-500/20 to-orange-500/10',
-      borderColor: 'border-amber-500/30',
-      textColor: 'text-amber-800 dark:text-amber-400',
-      iconBg: 'bg-amber-600 text-white',
+      icon: UserCheck,
+      iconBg: 'bg-terracotta text-white',
+      showSettings: false,
       audioText: l(
-        'चरण 2: जांच और डिजिटल पर्चा। एआई तुरंत गंभीरता की जांच करता है और डॉक्टर के लिए क्यूआर पास तैयार करता है।',
-        'Step 2: Clinical triage and digital pass. AI evaluates severity and generates an instant QR referral pass.',
-        'Kadam 2: Jaanch aur doctor parcha. AI turant gambhirta ki jaanch karta hai aur doctor ke liye QR pass taiyar karta hai.'
+        'चरण 2: बिना लॉगिन के परामर्श और प्रारंभिक जांच तुरंत करें। इतिहास सेव करने के लिए कभी भी साइन इन करें।',
+        'Step 2: Use guidance immediately as a guest. Sign in whenever you want to save history across devices.',
+        'Kadam 2: Bina login turant shuru karein. History save karne ke liye baad mein login kar sakte hain.'
       ),
     },
     {
       step: 3,
       badge: l('चरण 3', 'Step 3', 'Kadam 3'),
-      title: l('आयुष उपचार व 108 सहायता 🌿', 'AYUSH Remedies & Emergency Help 🌿', 'AYUSH Nuskhe & 108 Madad 🌿'),
-      englishTitle: l('प्रमाणित घरेलू नुस्खे व आपातकालीन मदद', 'Verified Home Remedies & Emergency 108', 'Gharelu Upchar aur 108 Ambulance'),
+      title: l('ईमानदार मार्गदर्शन व 108 सहायता', 'Safety First & 108 Help', 'Suraksha aur 108 Madad'),
+      subtitle: l('डॉक्टर की जांच का विकल्प नहीं', 'Preliminary guidance, never replaces a doctor', 'Doctor ki jaanch ka vikalp nahi'),
       desc: l(
-        'सरकारी आयुष प्रमाणित घरेलू उपचार, दवा लेने की आवाज में घंटी, और आपातकाल में 1-टैप 108 एम्बुलेंस कॉल की सुविधा।',
-        'Verified AYUSH herbal remedies, spoken audio medicine chimes, and instant 1-tap 108 emergency ambulance dialing.',
-        'Sarkari AYUSH pramanit gharelu upchar, dawai lene ki aawazi ghanti, aur aapatkal mein 1-tap 108 ambulance call ki suvidha.'
+        'संजीवनी शुरुआती समझ और घरेलू देखभाल में मदद करती है। सीने में दर्द, सांस कष्ट या गंभीर संकट में तुरंत ऊपर दिए 108 बटन से सहायता कॉल करें।',
+        'Sanjeevani offers preliminary guidance and wellness support, not a medical diagnosis. In urgent warning signs, use the 108 emergency button immediately.',
+        'Sanjeevani shuruati margdarshan deti hai, yeh doctor ka vikalp nahi. Gambhir sthiti mein turant 108 par call karein.'
       ),
-      icon: Heart,
-      color: 'from-rose-500/20 to-pink-500/10',
-      borderColor: 'border-rose-500/30',
-      textColor: 'text-rose-800 dark:text-rose-400',
-      iconBg: 'bg-rose-600 text-white',
+      icon: PhoneCall,
+      iconBg: 'bg-tier-red-accent text-white',
+      showSettings: false,
       audioText: l(
-        'चरण 3: आयुष उपचार और 108 सहायता। प्रमाणित घरेलू नुस्खे और आपातकाल में तुरंत एम्बुलेंस कॉल।',
-        'Step 3: AYUSH remedies and 108 emergency help. Verified remedies and 1-tap emergency ambulance dialing.',
-        'Kadam 3: Ayush nuskhe aur 108 madad. Pramanit gharelu nuskhe aur aapatkal mein turant ambulance call.'
+        'चरण 3: यह प्रारंभिक सलाह है, डॉक्टर का विकल्प नहीं। किसी भी आपातकाल में तुरंत 108 बटन दबाएं।',
+        'Step 3: This provides preliminary guidance, not a diagnosis. In an emergency, always call 108 right away.',
+        'Kadam 3: Yeh prarambhik salah hai, doctor nahi. Aapatkal mein turant 108 dabayein.'
       ),
     },
   ];
@@ -101,7 +98,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
 
     setIsPlayingAudio(true);
     speakText(stepData.audioText, {
-      language: 'hi',
+      language: lang === 'en' ? 'en' : 'hi',
       gender: 'female',
       onEnd: () => setIsPlayingAudio(false),
     });
@@ -113,7 +110,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
       setIsPlayingAudio(false);
     }
     if (isLast) {
-      handleComplete();
+      handleComplete(true);
     } else {
       setCurrentStep((c) => c + 1);
     }
@@ -129,30 +126,53 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
     }
   };
 
-  const handleComplete = () => {
+  const handleComplete = (startConsult = false) => {
     try {
       localStorage.setItem('sanjeevani_onboarding_completed', 'true');
     } catch {}
-    onClose();
-    if (onStartChat) onStartChat();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsPlayingAudio(false);
+    onClose?.();
+    if (startConsult && onStartChat) onStartChat();
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleComplete(); }}>
-      <DialogContent className="max-w-md p-0 overflow-hidden" showClose={true} closeAriaLabel={l('बंद करें', 'Close', 'Band karein')}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleComplete(false); }}>
+      <DialogContent className="max-w-md p-0 overflow-hidden" showClose={true} closeAriaLabel={l('बंद करें', 'Close onboarding', 'Band karein')}>
         {/* Header Bar */}
-        <div className="flex items-center justify-between px-5 pt-4 pb-2 border-b border-border-subtle">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-border-subtle bg-surface-secondary/50 pr-14">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-forest animate-pulse" />
-            <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
-              {l('संजीवनी सहायक मार्गदर्शक', 'Sanjeevani Assistant Guide', 'Sanjeevani Sahayak Guide')}
+            <ShieldCheck className="w-4 h-4 text-forest dark:text-sage shrink-0" />
+            <span className="text-xs font-bold tracking-wide text-forest dark:text-sage">
+              {l('संजीवनी परिचय', 'Welcome to Sanjeevani', 'Sanjeevani Parichay')}
             </span>
+          </div>
+          <div className="flex items-center gap-1" role="group" aria-label={l('भाषा', 'Language')}>
+            {[
+              { id: 'hi', label: 'हिं' },
+              { id: 'en', label: 'EN' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setLang(item.id)}
+                className={`min-h-[36px] min-w-[38px] px-2 rounded-lg text-xs font-bold cursor-pointer border ${
+                  (lang === 'en' ? 'en' : 'hi') === item.id
+                    ? 'bg-forest text-white border-forest'
+                    : 'bg-surface text-secondary border-border-subtle'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Step Progress Indicators */}
-        <div className="flex items-center gap-1.5 px-6 pt-3">
-          {ONBOARDING_STEPS.map((s, idx) => (
+        <div className="flex items-center gap-1.5 px-6 pt-3" aria-hidden="true">
+          {ONBOARDING_STEPS.map((_, idx) => (
             <div
               key={idx}
               className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
@@ -168,44 +188,64 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
 
         {/* Card Body */}
         <div className="p-6 flex-1 flex flex-col items-center text-center">
-          {/* Animated Hero Icon */}
-          <div className={`w-16 h-16 rounded-xl ${stepData.iconBg} flex items-center justify-center shadow-xs mb-4 transition-transform duration-300`}>
-            <IconComponent className="w-8 h-8" />
+          <div className={`w-14 h-14 rounded-2xl ${stepData.iconBg} flex items-center justify-center shadow-xs mb-3.5`}>
+            <IconComponent className="w-7 h-7" />
           </div>
 
-          <span className={`text-xs font-extrabold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${stepData.borderColor} ${stepData.textColor} bg-surface mb-2`}>
+          <span className="text-xs font-bold px-3 py-1 rounded-full border border-border-strong text-forest dark:text-sage bg-sage-wash mb-2">
             {stepData.badge}
           </span>
 
           <DialogTitle className="font-serif text-xl sm:text-2xl font-bold text-primary mb-1">
             {stepData.title}
           </DialogTitle>
-          <p className="text-xs text-secondary font-medium mb-3">
-            {stepData.englishTitle}
+          <p className="text-xs text-muted font-semibold mb-2.5">
+            {stepData.subtitle}
           </p>
 
-          <DialogDescription className="text-sm text-secondary leading-relaxed max-w-sm mb-2">
+          <DialogDescription className="text-sm text-secondary leading-relaxed max-w-sm">
             {stepData.desc}
           </DialogDescription>
+
+          {stepData.showSettings && (
+            <div className="mt-4 w-full p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle flex items-center justify-between gap-3 text-left">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Eye className="w-4 h-4 text-forest dark:text-sage shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-primary">
+                    {l('सरल मोड (Easy Mode)', 'Easy Mode')}
+                  </p>
+                  <p className="text-xs text-secondary">
+                    {l('बड़े अक्षर व आसान बटन', 'Larger text & clearer buttons')}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                checked={easyMode}
+                onChange={setEasyMode}
+                aria-label={l('सरल मोड चालू या बंद करें', 'Toggle Easy Mode')}
+              />
+            </div>
+          )}
 
           {/* Voice Readout Button */}
           <button
             type="button"
             onClick={handleAudioReadout}
-            className={`mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer min-h-[40px] ${
+            className={`mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold border transition-colors cursor-pointer min-h-[44px] ${
               isPlayingAudio
-                ? 'bg-forest text-white border-forest animate-pulse'
-                : 'bg-forest/10 text-forest dark:text-sage border-forest/20 hover:bg-forest/20'
+                ? `bg-forest text-white border-forest ${reducedMotion ? '' : 'animate-pulse'}`
+                : 'bg-sage-wash text-forest dark:text-sage border-forest/20 hover:bg-forest/15'
             }`}
           >
             {isPlayingAudio ? (
               <>
-                <VolumeX className="w-3.5 h-3.5" />
-                <span>{l('रोकें (ऑडियो रोकें)', 'Pause Audio', 'Rukiye (Audio pause karein)')}</span>
+                <VolumeX className="w-4 h-4" />
+                <span>{l('ऑडियो रोकें', 'Stop Audio', 'Audio rokein')}</span>
               </>
             ) : (
               <>
-                <Volume2 className="w-3.5 h-3.5" />
+                <Volume2 className="w-4 h-4" />
                 <span>{l('आवाज में सुनें', 'Listen Aloud', 'Aawaz mein sunein')}</span>
               </>
             )}
@@ -218,29 +258,29 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
             <button
               type="button"
               onClick={handlePrev}
-              className="btn-secondary px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer min-h-[40px]"
+              className="btn-secondary px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer min-h-[48px]"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>{l('पीछे', 'Previous', 'Peeche')}</span>
+              <span>{l('पीछे', 'Back', 'Peeche')}</span>
             </button>
           ) : (
             <button
               type="button"
-              onClick={handleComplete}
-              className="text-xs font-medium text-secondary hover:text-primary underline underline-offset-2 cursor-pointer min-h-[40px] flex items-center"
+              onClick={() => handleComplete(false)}
+              className="px-3 py-2 text-xs font-semibold text-secondary hover:text-primary underline underline-offset-2 cursor-pointer min-h-[48px] flex items-center"
             >
-              {l('छोड़ें', 'Skip', 'Chhodein')}
+              {l('अभी छोड़ें (Skip)', 'Skip for now', 'Abhi chhodein')}
             </button>
           )}
 
           <button
             type="button"
             onClick={handleNext}
-            className="btn-primary px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer min-h-[44px]"
+            className="btn-primary px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer min-h-[48px]"
           >
             <span>
               {isLast
-                ? l('परामर्श शुरू करें 🙏', 'Start Consultation 🙏', 'Paramarsh Shuru Karein 🙏')
+                ? l('परामर्श शुरू करें', 'Start Consultation', 'Paramarsh Shuru Karein')
                 : l('आगे', 'Next', 'Aage')}
             </span>
             {isLast ? <CheckCircle2 className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
