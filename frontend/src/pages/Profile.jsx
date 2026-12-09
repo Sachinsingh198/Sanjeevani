@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -62,7 +65,7 @@ const INDIC_LANGUAGES = [
 
 export default function Profile() {
   const { user, updateUser, isAdmin, isAsha, isPatient, logout } = useAuth();
-  const { theme, toggleTheme, highContrast, toggleHighContrast, reducedMotion, toggleReducedMotion } = useTheme();
+  const { theme, toggleTheme, highContrast, toggleHighContrast, reducedMotion, toggleReducedMotion, easyMode, toggleEasyMode } = useTheme();
   const { language, setLanguage, l, toEnglishDigits, textScale, setTextScale } = useLanguage();
 
   const [activeTab, setActiveTab] = useState('personal');
@@ -147,10 +150,30 @@ export default function Profile() {
   }, [parsedSettings]);
 
   // Password Change
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+  const passwordSchema = useMemo(
+    () =>
+      z
+        .object({
+          oldPassword: z.string().min(1, l('वर्तमान पासवर्ड दर्ज करें।', 'Enter your current password.')),
+          newPassword: z.string().min(6, l('नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।', 'New password must be at least 6 characters.')),
+          confirmPassword: z.string().min(1, l('नए पासवर्ड की पुष्टि करें।', 'Confirm your new password.')),
+        })
+        .refine((vals) => vals.newPassword === vals.confirmPassword, {
+          message: l('नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खाते।', 'New passwords do not match.'),
+          path: ['confirmPassword'],
+        }),
+    [l]
+  );
+  const {
+    register: registerPwd,
+    handleSubmit: handlePwdRhfSubmit,
+    reset: resetPwdForm,
+    formState: { errors: pwdErrors },
+  } = useForm({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { oldPassword: '', newPassword: '', confirmPassword: '' },
+  });
 
   // Activity Log
   const [activities, setActivities] = useState([]);
@@ -291,27 +314,12 @@ export default function Profile() {
     }
   };
 
-  const handlePasswordChange = async (e) => {
-    e.preventDefault();
-    if (!oldPassword) {
-      toast.error(l('वर्तमान पासवर्ड दर्ज करें।', 'Enter your current password.'));
-      return;
-    }
-    if (newPassword.length < 6) {
-      toast.error(l('नया पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।', 'New password must be at least 6 characters.'));
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error(l('नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खाते।', 'New passwords do not match.'));
-      return;
-    }
+  const handlePasswordChange = async (values) => {
     setChangingPassword(true);
     try {
-      const res = await changeUserPassword(oldPassword, newPassword);
+      const res = await changeUserPassword(values.oldPassword, values.newPassword);
       toast.success(res.message || l('पासवर्ड बदल दिया गया!', 'Password updated successfully!'));
-      setOldPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+      resetPwdForm();
     } catch (err) {
       toast.error(err?.response?.data?.detail || l('पासवर्ड बदलने में त्रुटि हुई।', 'Failed to update password.'));
     } finally {
@@ -421,9 +429,9 @@ export default function Profile() {
         {/* ── TAB 1: PERSONAL DETAILS ── */}
         {activeTab === 'personal' && (
           <form onSubmit={handleProfileSave} className="clean-card p-6 space-y-5">
-            <h3 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
+            <h2 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
               {l('बुनियादी पहचान एवं पता', 'Basic Identity & Address')}
-            </h3>
+            </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
@@ -503,11 +511,11 @@ export default function Profile() {
         {activeTab === 'health_or_role' && (
           <div className="space-y-6">
             <form onSubmit={handleProfileSave} className="clean-card p-6 space-y-5">
-              <h3 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
+              <h2 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
                 {isPatient
                   ? l('चिकित्सकीय सुरक्षा एवं आपातकालीन संपर्क', 'Clinical Safeguards & Emergency Contact')
                   : l('फील्ड कार्यकर्ता विवरण व पहचान', 'Assigned Health Centre & Worker Credentials')}
-              </h3>
+              </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
@@ -563,7 +571,7 @@ export default function Profile() {
                           key={cond.id}
                           type="button"
                           onClick={() => toggleCondition(cond.en)}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold border min-h-[42px] cursor-pointer transition-colors ${
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold border min-h-[44px] cursor-pointer transition-colors ${
                             active
                               ? 'bg-forest text-white border-forest'
                               : 'bg-surface-secondary text-primary border-border-subtle hover:border-border-strong'
@@ -591,34 +599,34 @@ export default function Profile() {
             </form>
 
             {/* Change Password Card */}
-            <form onSubmit={handlePasswordChange} className="clean-card p-6 space-y-4">
+            <form onSubmit={handlePwdRhfSubmit(handlePasswordChange)} className="clean-card p-6 space-y-4" noValidate>
               <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
                 <KeyRound className="w-5 h-5 text-terracotta" />
-                <h3 className="font-serif font-bold text-lg text-primary">
+                <h2 className="font-serif font-bold text-lg text-primary">
                   {l('पासवर्ड बदलें (Account Security)', 'Change Account Password')}
-                </h3>
+                </h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Input
                   label={l('वर्तमान पासवर्ड', 'Current Password')}
                   type="password"
-                  value={oldPassword}
-                  onChange={(e) => setOldPassword(e.target.value)}
                   leftIcon={Lock}
+                  error={pwdErrors.oldPassword?.message || ''}
+                  {...registerPwd('oldPassword')}
                 />
                 <Input
                   label={l('नया पासवर्ड', 'New Password')}
                   type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
                   leftIcon={Lock}
+                  error={pwdErrors.newPassword?.message || ''}
+                  {...registerPwd('newPassword')}
                 />
                 <Input
                   label={l('पासवर्ड पुष्टि करें', 'Confirm New Password')}
                   type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
                   leftIcon={Lock}
+                  error={pwdErrors.confirmPassword?.message || ''}
+                  {...registerPwd('confirmPassword')}
                 />
               </div>
               <div className="flex justify-end">
@@ -635,11 +643,22 @@ export default function Profile() {
           <div className="space-y-6">
             {/* Theme & Accessibility */}
             <div className="clean-card p-6 space-y-5">
-              <h3 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
+              <h2 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
                 {l('प्रदर्शन व सुगमता नियंत्रण', 'Display & Accessibility Controls')}
-              </h3>
+              </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl bg-sage-wash border border-forest/20 flex items-center justify-between gap-3 md:col-span-2">
+                  <div className="flex items-center gap-3">
+                    <Sparkles className="w-5 h-5 text-forest dark:text-sage shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold text-primary">{l('आसान मोड (Easy Mode — बड़े बटन और सरल लेआउट)', 'Easy Mode (Larger Text, Simplified View)')}</p>
+                      <p className="text-xs text-secondary">{l('वरिष्ठ नागरिकों व कम साक्षरता वाले उपयोगकर्ताओं के लिए स्पष्ट बटन व कम तकनीकी विवरण', 'Ideal for older adults or low-literacy users — hides secondary cards and increases touch targets')}</p>
+                    </div>
+                  </div>
+                  <Switch checked={easyMode} onChange={toggleEasyMode} aria-label={l('आसान मोड टॉगल करें', 'Toggle Easy Mode')} />
+                </div>
+
                 <div className="p-4 rounded-2xl bg-surface-secondary flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     {theme === 'dark' ? <Moon className="w-5 h-5 text-sage" /> : <Sun className="w-5 h-5 text-terracotta" />}
@@ -688,9 +707,9 @@ export default function Profile() {
 
             {/* Language Picker */}
             <div className="clean-card p-6 space-y-5">
-              <h3 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
+              <h2 className="font-serif font-bold text-lg text-primary border-b border-border-subtle pb-3">
                 {l('पसंदीदा भाषा व बोली', 'Interface & Consultation Language')}
-              </h3>
+              </h2>
 
               <div className="space-y-3">
                 <p className="text-xs font-bold uppercase tracking-wider text-muted">
@@ -733,7 +752,7 @@ export default function Profile() {
                         key={langItem.code}
                         type="button"
                         onClick={() => setProfileForm({ ...profileForm, language_preference: langItem.code })}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                           selected ? 'bg-forest text-white border-forest' : 'bg-surface border-border-subtle text-secondary hover:text-primary'
                         }`}
                       >
@@ -760,7 +779,7 @@ export default function Profile() {
                         key={opt.val}
                         type="button"
                         onClick={() => setTtsSpeed(opt.val)}
-                        className={`flex-1 py-2.5 rounded-xl text-xs font-bold border min-h-[42px] cursor-pointer ${
+                        className={`flex-1 py-2.5 rounded-xl text-xs font-bold border min-h-[44px] cursor-pointer ${
                           ttsSpeed === opt.val ? 'bg-forest text-white border-forest' : 'bg-surface-secondary text-primary border-border-subtle'
                         }`}
                       >
@@ -789,9 +808,9 @@ export default function Profile() {
           <div className="clean-card p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
               <div>
-                <h3 className="font-serif font-bold text-lg text-primary">
+                <h2 className="font-serif font-bold text-lg text-primary">
                   {l('हाल की स्वास्थ्य एवं खाता गतिविधि', 'Recent Account & Care Activity')}
-                </h3>
+                </h2>
                 <p className="text-xs text-muted">
                   {l(`कुल ${toEnglishDigits(activityTotal)} लॉग दर्ज`, `${toEnglishDigits(activityTotal)} activity records logged`)}
                 </p>
@@ -803,14 +822,14 @@ export default function Profile() {
                     <button
                       type="button"
                       onClick={() => setAshaScope('my')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${ashaScope === 'my' ? 'bg-forest text-white' : 'text-secondary'}`}
+                      className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${ashaScope === 'my' ? 'bg-forest text-white' : 'text-secondary'}`}
                     >
                       {l('मेरा', 'Mine')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setAshaScope('village')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${ashaScope === 'village' ? 'bg-forest text-white' : 'text-secondary'}`}
+                      className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${ashaScope === 'village' ? 'bg-forest text-white' : 'text-secondary'}`}
                     >
                       {l('गाँव', 'Village')}
                     </button>
@@ -821,7 +840,7 @@ export default function Profile() {
                   aria-label={l('गतिविधि फ़िल्टर', 'Filter activity events')}
                   value={activityFilter}
                   onChange={(e) => setActivityFilter(e.target.value)}
-                  className="h-10 min-h-[40px] px-3 rounded-xl border border-border-subtle bg-surface text-xs font-semibold text-primary"
+                  className="h-11 min-h-[44px] px-3 rounded-xl border border-border-subtle bg-surface text-xs font-semibold text-primary"
                 >
                   <option value="ALL">{l('सभी गतिविधि', 'All Events')}</option>
                   <option value="CONSULTATION">{l('परामर्श', 'Consultations')}</option>

@@ -1,6 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -16,6 +19,7 @@ import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
 import CaptchaWidget from '../components/CaptchaWidget';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import GuestAccessNotice from '../components/GuestAccessNotice';
 import { pageTransition } from '../design-system/motion';
 
 export default function Register() {
@@ -25,15 +29,67 @@ export default function Register() {
   const { reducedMotion } = useTheme();
 
   const [currentStep, setCurrentStep] = useState(1); // 1: Role & Name, 2: Contact & Free OTP, 3: Account Security
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [village, setVillage] = useState('Gopeshwar, Chamoli');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const registerSchema = useMemo(
+    () =>
+      z
+        .object({
+          name: z
+            .string()
+            .trim()
+            .min(2, l('कृपया अपना पूरा नाम दर्ज करें (कम से कम 2 अक्षर)।', 'Please enter your full name (at least 2 characters).')),
+          phone: z
+            .string()
+            .trim()
+            .regex(/^[6-9]\d{9}$/, l('कृपया मान्य 10-अंकीय मोबाइल नंबर दर्ज करें (6-9 से शुरू)।', 'Enter a valid 10-digit Indian mobile number starting with 6-9.')),
+          email: z
+            .string()
+            .trim()
+            .refine((val) => !val || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), l('कृपया सही ईमेल पता दर्ज करें।', 'Invalid email format')),
+          village: z.string().trim().optional(),
+          username: z.string().trim().optional(),
+          password: z
+            .string()
+            .min(6, l('पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।', 'Password must be at least 6 characters.')),
+          confirmPassword: z.string().optional(),
+        })
+        .refine((vals) => !vals.confirmPassword || vals.password === vals.confirmPassword, {
+          message: l('दोनों पासवर्ड मेल नहीं खा रहे हैं।', 'Passwords do not match.'),
+          path: ['confirmPassword'],
+        }),
+    [l]
+  );
+
+  const {
+    register: registerField,
+    handleSubmit: handleRhfSubmit,
+    watch,
+    setValue,
+    trigger,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(registerSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      name: '',
+      phone: '',
+      email: '',
+      village: 'Gopeshwar, Chamoli',
+      username: '',
+      password: '',
+      confirmPassword: '',
+    },
+  });
+
+  const name = watch('name') || '';
+  const phone = watch('phone') || '';
+  const email = watch('email') || '';
+  const village = watch('village') || '';
+  const username = watch('username') || '';
+  const password = watch('password') || '';
+  const confirmPassword = watch('confirmPassword') || '';
 
   // Username availability
   const [usernameChecking, setUsernameChecking] = useState(false);
@@ -112,23 +168,23 @@ export default function Register() {
 
   const handlePhoneChange = (e) => {
     const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
-    setPhone(digitsOnly);
+    setValue('phone', digitsOnly, { shouldValidate: true, shouldTouch: true });
     if (verifiedContact === phone.trim()) setVerifiedContact('');
   };
 
   const handleEmailChange = (e) => {
     const nextEmail = e.target.value;
-    setEmail(nextEmail);
+    setValue('email', nextEmail, { shouldValidate: true, shouldTouch: true });
     if (verifiedContact === email.trim().toLowerCase()) setVerifiedContact('');
   };
 
   const handleUsernameChange = (e) => {
     const sanitized = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
-    setUsername(sanitized);
+    setValue('username', sanitized, { shouldValidate: true });
   };
 
   const handleSelectSuggestion = (sugg) => {
-    setUsername(sugg);
+    setValue('username', sugg, { shouldValidate: true });
     setUsernameAvailable(true);
     setSuggestions([]);
     toast.success(l(`उपयोगकर्ता नाम '${sugg}' चुना गया`, `Selected username '${sugg}'`));
@@ -213,47 +269,28 @@ export default function Register() {
     }
   };
 
-  const handleNextStep = (e) => {
+  const handleNextStep = async (e) => {
     e.preventDefault();
     if (currentStep === 1) {
-      if (!name.trim() || name.trim().length < 2) {
+      const ok = await trigger(['name']);
+      if (!ok) {
         toast.error(l('कृपया अपना पूरा नाम दर्ज करें (कम से कम 2 अक्षर)।', 'Please enter your full name (at least 2 characters).'));
         return;
       }
       setCurrentStep(2);
     } else if (currentStep === 2) {
-      if (!isPhoneValid) {
-        toast.error(l('कृपया मान्य 10-अंकीय मोबाइल नंबर दर्ज करें (6-9 से शुरू)।', 'Please enter a valid 10-digit mobile number starting with 6-9.'));
-        return;
-      }
-      if (!isEmailValidOrEmpty) {
-        toast.error(l('कृपया सही ईमेल पता दर्ज करें।', 'Please enter a valid email address.'));
+      const ok = await trigger(['phone', 'email']);
+      if (!ok) {
+        toast.error(l('कृपया सही मोबाइल नंबर व ईमेल जांचें।', 'Please check your mobile number and email format.'));
         return;
       }
       setCurrentStep(3);
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      toast.error(l('कृपया अपना पूरा नाम दर्ज करें।', 'Please enter your full name.'));
-      return;
-    }
-    if (!isPhoneValid) {
-      toast.error(l('कृपया मान्य 10-अंकीय मोबाइल नंबर दर्ज करें।', 'Please enter a valid 10-digit mobile number.'));
-      return;
-    }
-    if (username.trim() && usernameAvailable === false) {
+  const onValidSubmit = async (values) => {
+    if (values.username?.trim() && usernameAvailable === false) {
       toast.error(l('यह उपयोगकर्ता नाम पहले से उपयोग में है।', 'This username is already taken.'));
-      return;
-    }
-    if (!password.trim() || password.length < 6) {
-      toast.error(l('पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।', 'Password must be at least 6 characters.'));
-      return;
-    }
-    if (confirmPassword && password !== confirmPassword) {
-      toast.error(l('दोनों पासवर्ड मेल नहीं खा रहे हैं।', 'Passwords do not match.'));
       return;
     }
     if (!captchaState.captchaAnswer?.trim()) {
@@ -266,13 +303,13 @@ export default function Register() {
     setLoading(true);
     try {
       const user = await register({
-        name: name.trim(),
-        phone: phone.trim(),
-        password,
+        name: values.name.trim(),
+        phone: values.phone.trim(),
+        password: values.password,
         role: 'patient',
-        username: username.trim() || undefined,
-        email: email.trim().toLowerCase() || undefined,
-        village: village.trim(),
+        username: values.username?.trim() || undefined,
+        email: values.email?.trim().toLowerCase() || undefined,
+        village: (values.village || '').trim(),
         captcha_id: captchaState.captchaId,
         captcha_answer: captchaState.captchaAnswer,
       });
@@ -343,7 +380,7 @@ export default function Register() {
 
             <div className="relative flex items-center justify-center">
               <div className="border-t border-border-subtle w-full" />
-              <span className="bg-surface px-3 text-[11px] font-bold uppercase tracking-wider text-muted whitespace-nowrap">
+              <span className="bg-surface px-3 text-xs font-bold uppercase tracking-wider text-muted whitespace-nowrap">
                 {l('अथवा विवरण भरें', 'OR SIGN UP MANUALLY')}
               </span>
               <div className="border-t border-border-subtle w-full" />
@@ -388,11 +425,11 @@ export default function Register() {
 
             <Input
               label={l('पूरा नाम (Full Name)', 'Full Name')}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
               placeholder={l('उदा. कमला देवी या रमेश रावत', 'e.g. Kamla Devi or Ramesh Rawat')}
               leftIcon={User}
+              error={errors.name?.message || ''}
               required
+              {...registerField('name')}
             />
 
             <Button type="submit" variant="primary" size="lg" rightIcon={ArrowRight} className="w-full">
@@ -523,10 +560,9 @@ export default function Register() {
 
             <Input
               label={l('गांव / ब्लॉक व जिला', 'Village / Town & District')}
-              value={village}
-              onChange={(e) => setVillage(e.target.value)}
               placeholder="Gopeshwar, Chamoli"
               leftIcon={MapPin}
+              {...registerField('village')}
             />
 
             <div className="flex items-center gap-3 pt-2">
@@ -542,7 +578,7 @@ export default function Register() {
 
         {/* ── STEP 3: USERNAME & PASSWORD ── */}
         {currentStep === 3 && (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleRhfSubmit(onValidSubmit)} className="space-y-4" noValidate>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label htmlFor="reg-username" className="text-xs sm:text-sm font-semibold text-primary">
@@ -551,9 +587,9 @@ export default function Register() {
                 <button
                   type="button"
                   onClick={handleAutoSuggestUsername}
-                  className="text-xs font-bold bg-sage-wash text-forest dark:text-sage border border-forest/20 hover:opacity-90 px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer min-h-[32px]"
+                  className="min-h-[44px] text-xs font-bold bg-sage-wash text-forest dark:text-sage border border-forest/20 hover:opacity-90 px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Wand2 className="w-3 h-3" />
+                  <Wand2 className="w-3.5 h-3.5" />
                   <span>{l('सुझाव देखें', 'Suggest')}</span>
                 </button>
               </div>
@@ -605,17 +641,17 @@ export default function Register() {
                 <Input
                   label={l('पासवर्ड सेट करें (कम से कम 6 अक्षर)', 'Set Password (min 6 characters)')}
                   type={showPass ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   leftIcon={Lock}
+                  error={errors.password?.message || ''}
                   className="pr-12"
                   required
+                  {...registerField('password')}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((p) => !p)}
-                  className="absolute right-2 top-[34px] min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-muted hover:text-primary cursor-pointer"
+                  className="absolute right-1 top-[32px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-muted hover:text-primary cursor-pointer"
                   aria-label={showPass ? 'Hide password' : 'Show password'}
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -644,12 +680,11 @@ export default function Register() {
             <Input
               label={l('पासवर्ड की पुष्टि करें', 'Confirm Password')}
               type={showPass ? 'text' : 'password'}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="••••••••"
               leftIcon={Lock}
-              error={confirmPassword && password !== confirmPassword ? l('पासवर्ड मेल नहीं खा रहे', 'Passwords do not match') : ''}
+              error={errors.confirmPassword?.message || (confirmPassword && password !== confirmPassword ? l('पासवर्ड मेल नहीं खा रहे', 'Passwords do not match') : '')}
               required
+              {...registerField('confirmPassword')}
             />
 
             <CaptchaWidget
@@ -674,10 +709,17 @@ export default function Register() {
           </form>
         )}
 
-        <div className="pt-4 border-t border-border-subtle text-center text-xs sm:text-sm text-secondary">
-          {l('पहले से खाता है?', 'Already registered?')}{' '}
-          <Link to="/login" className="font-bold text-forest dark:text-sage hover:underline">
-            {l('लॉगिन करें', 'Sign In')}
+        <GuestAccessNotice compact />
+
+        <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-secondary">
+          <span>
+            {l('पहले से खाता है?', 'Already registered?')}{' '}
+            <Link to="/login" className="min-h-[44px] inline-flex items-center font-bold text-forest dark:text-sage hover:underline">
+              {l('लॉगिन करें', 'Sign In')}
+            </Link>
+          </span>
+          <Link to="/mitra/chat" className="min-h-[44px] inline-flex items-center text-xs font-semibold text-muted hover:text-primary underline">
+            {l('बिना लॉगिन अतिथि परामर्श देखें', 'Continue as Guest')}
           </Link>
         </div>
       </motion.div>

@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -17,6 +20,7 @@ import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
 import CaptchaWidget from '../components/CaptchaWidget';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import GuestAccessNotice from '../components/GuestAccessNotice';
 import {
   Dialog,
   DialogContent,
@@ -35,18 +39,59 @@ export default function Login() {
   // Mode switch: 'password' | 'otp'
   const [authMode, setAuthMode] = useState('password');
 
-  // Password Login state
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [phoneError, setPhoneError] = useState('');
-  const [passwordError, setPasswordError] = useState('');
   const [demoExpanded, setDemoExpanded] = useState(false);
 
-  // Passwordless OTP Login state
-  const [otpIdentifier, setOtpIdentifier] = useState('');
-  const [otpIdentifierError, setOtpIdentifierError] = useState('');
+  const passwordSchema = useMemo(
+    () =>
+      z.object({
+        phone: z
+          .string()
+          .trim()
+          .min(1, l('कृपया उपयोगकर्ता नाम, ईमेल या मोबाइल नंबर दर्ज करें।', 'Please enter username, email or mobile number.')),
+        password: z
+          .string()
+          .trim()
+          .min(1, l('कृपया अपना पासवर्ड दर्ज करें।', 'Please enter your password.')),
+      }),
+    [l]
+  );
+
+  const otpRequestSchema = useMemo(
+    () =>
+      z.object({
+        otpIdentifier: z
+          .string()
+          .trim()
+          .min(1, l('कृपया अपना पंजीकृत ईमेल, मोबाइल नंबर या उपयोगकर्ता नाम लिखें।', 'Please enter your registered email, phone, or username.')),
+      }),
+    [l]
+  );
+
+  const {
+    register: registerPw,
+    handleSubmit: handlePwSubmit,
+    setValue: setPwValue,
+    watch: watchPw,
+    formState: { errors: pwErrors },
+  } = useForm({
+    resolver: zodResolver(passwordSchema),
+    defaultValues: { phone: '', password: '' },
+  });
+
+  const {
+    register: registerOtp,
+    handleSubmit: handleOtpReqSubmit,
+    watch: watchOtp,
+    setError: setOtpFormError,
+    formState: { errors: otpErrors },
+  } = useForm({
+    resolver: zodResolver(otpRequestSchema),
+    defaultValues: { otpIdentifier: '' },
+  });
+
+  const otpIdentifier = watchOtp('otpIdentifier') || '';
   const [otpLoginStep, setOtpLoginStep] = useState(1); // 1: enter identifier, 2: verify 6-digit OTP
   const [loginOtpCode, setLoginOtpCode] = useState('');
   const [loginDevOtpHint, setLoginDevOtpHint] = useState('');
@@ -101,33 +146,17 @@ export default function Login() {
     else navigate('/mitra', { replace: true });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    let hasErr = false;
-    setPhoneError('');
-    setPasswordError('');
-
-    if (!phone.trim()) {
-      setPhoneError(l('कृपया उपयोगकर्ता नाम, ईमेल या मोबाइल नंबर दर्ज करें।', 'Please enter username, email or mobile number.'));
-      hasErr = true;
-    }
-    if (!password.trim()) {
-      setPasswordError(l('कृपया अपना पासवर्ड दर्ज करें।', 'Please enter your password.'));
-      hasErr = true;
-    }
+  const onPasswordSubmit = async (values) => {
     if (!captchaState.captchaAnswer?.trim()) {
-      setCaptchaError(l('कृपया CAPTCHA गणित प्रश्न का उत्तर दर्ज करें।', 'Please solve the CAPTCHA security check.'));
-      hasErr = true;
-    }
-
-    if (hasErr) {
-      toast.error(l('कृपया सभी आवश्यक जानकारी भरें।', 'Please complete all required fields.'));
+      const msg = l('कृपया CAPTCHA गणित प्रश्न का उत्तर दर्ज करें।', 'Please solve the CAPTCHA security check.');
+      setCaptchaError(msg);
+      toast.error(msg);
       return;
     }
 
     setLoading(true);
     try {
-      const user = await login(phone.trim(), password, captchaState);
+      const user = await login(values.phone.trim(), values.password, captchaState);
       toast.success(l(`नमस्ते, ${user.name}!`, `Welcome back, ${user.name}!`));
       navigateByRole(user);
     } catch (err) {
@@ -144,13 +173,18 @@ export default function Login() {
     }
   };
 
-  const handleSendLoginOtp = async (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    setOtpIdentifierError('');
-    const target = otpIdentifier.trim();
+  const onInvalidPassword = () => {
+    if (!captchaState.captchaAnswer?.trim()) {
+      setCaptchaError(l('कृपया CAPTCHA गणित प्रश्न का उत्तर दर्ज करें।', 'Please solve the CAPTCHA security check.'));
+    }
+    toast.error(l('कृपया सभी आवश्यक जानकारी भरें।', 'Please complete all required fields.'));
+  };
+
+  const handleSendLoginOtp = async (values) => {
+    const target = (typeof values?.otpIdentifier === 'string' ? values.otpIdentifier : otpIdentifier).trim();
     if (!target) {
       const errMsg = l('कृपया अपना पंजीकृत ईमेल, मोबाइल नंबर या उपयोगकर्ता नाम लिखें।', 'Please enter your registered email, phone, or username.');
-      setOtpIdentifierError(errMsg);
+      setOtpFormError('otpIdentifier', { message: errMsg });
       toast.error(errMsg);
       return;
     }
@@ -175,7 +209,7 @@ export default function Login() {
       setLoginResendTimer(30);
     } catch (err) {
       const detail = err?.response?.data?.detail || l('OTP भेजने में त्रुटि हुई। कृपया खाता विवरण जांचें।', 'Failed to send login OTP.');
-      setOtpIdentifierError(detail);
+      setOtpFormError('otpIdentifier', { message: detail });
       toast.error(detail);
     } finally {
       setSendingLoginOtp(false);
@@ -209,10 +243,8 @@ export default function Login() {
 
   const handleQuickFill = (role) => {
     setAuthMode('password');
-    setPhoneError('');
-    setPasswordError('');
-    setPhone(role);
-    setPassword('sanjeevani2026');
+    setPwValue('phone', role, { shouldValidate: false });
+    setPwValue('password', 'sanjeevani2026', { shouldValidate: false });
     toast.success(
       role === 'admin'
         ? l('Admin डेमो क्रेडेंशियल्स भरे गए', 'Filled Admin demo credentials')
@@ -269,8 +301,8 @@ export default function Login() {
       const res = await resetPasswordWithOtp(resetTarget.trim(), resetOtp.trim(), newPass.trim());
       toast.success(res.message || l('पासवर्ड सफलतापूर्वक बदला गया!', 'Password successfully reset!'));
       setAuthMode('password');
-      setPhone(resetTarget.trim());
-      setPassword(newPass.trim());
+      setPwValue('phone', resetTarget.trim());
+      setPwValue('password', newPass.trim());
       setShowResetModal(false);
       setResetStep(1);
       setResetTarget('');
@@ -321,9 +353,9 @@ export default function Login() {
               <span>{l('सुरक्षित स्वास्थ्य खाता', 'Protected Health Access')}</span>
             </div>
 
-            <h1 className="font-serif font-bold text-3xl text-white leading-tight">
+            <h2 className="font-serif font-bold text-3xl text-white leading-tight">
               {l('संजीवनी 2.0 में आपका स्वागत है', 'Welcome back to Sanjeevani Sanctuary')}
-            </h1>
+            </h2>
 
             <p className="text-sm text-[#C8D7D1] leading-relaxed">
               {l(
@@ -353,9 +385,9 @@ export default function Login() {
             <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
               {l('प्रवेश पोर्टल • Sign In', 'Account Portal')}
             </span>
-            <h2 className="font-serif font-bold text-2xl sm:text-3xl text-primary">
+            <h1 className="font-serif font-bold text-2xl sm:text-3xl text-primary">
               {l('अपने खाते में लॉगिन करें', 'Sign in to your account')}
-            </h2>
+            </h1>
             <p className="text-xs sm:text-sm text-secondary">
               {l(
                 'पासवर्ड या निःशुल्क 6-अंकीय OTP से तुरंत प्रवेश करें।',
@@ -455,16 +487,16 @@ export default function Login() {
 
           {/* Mode 1: Password Login Form */}
           {authMode === 'password' ? (
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <form onSubmit={handlePwSubmit(onPasswordSubmit, onInvalidPassword)} className="space-y-4" noValidate>
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label htmlFor="login-identifier" className="text-xs sm:text-sm font-semibold text-primary">
                     {l('फ़ोन नंबर / ईमेल / उपयोगकर्ता नाम', 'Phone / Email / Username')}
                   </label>
                   <button
                     type="button"
                     onClick={() => handleExplainField('phone')}
-                    className="text-xs font-semibold text-forest dark:text-sage inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-sage-wash cursor-pointer"
+                    className="min-h-[44px] text-xs font-semibold text-forest dark:text-sage inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-sage-wash cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
                     <span>{l('सुनें', 'Hear hint')}</span>
@@ -475,30 +507,26 @@ export default function Login() {
                   type="text"
                   inputMode="text"
                   autoComplete="username"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    setPhoneError('');
-                  }}
                   placeholder={l('उदा. 9876543210, email@gmail.com या patient', 'e.g. 9876543210, email@gmail.com or patient')}
                   leftIcon={Phone}
-                  error={phoneError}
+                  error={pwErrors.phone?.message || ''}
+                  {...registerPw('phone')}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label htmlFor="login-password" className="text-xs sm:text-sm font-semibold text-primary">
                     {l('पासवर्ड (Password)', 'Password')}
                   </label>
                   <button
                     type="button"
                     onClick={() => {
-                      setResetTarget(phone.trim());
+                      setResetTarget((watchPw('phone') || '').trim());
                       setResetStep(1);
                       setShowResetModal(true);
                     }}
-                    className="text-xs font-semibold text-terracotta hover:underline cursor-pointer"
+                    className="min-h-[44px] px-2 text-xs font-semibold text-terracotta hover:underline cursor-pointer"
                   >
                     {l('पासवर्ड भूल गए?', 'Forgot Password?')}
                   </button>
@@ -509,20 +537,16 @@ export default function Login() {
                     id="login-password"
                     type={showPass ? 'text' : 'password'}
                     autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      setPasswordError('');
-                    }}
                     placeholder="••••••••"
                     leftIcon={Lock}
-                    error={passwordError}
+                    error={pwErrors.password?.message || ''}
                     className="pr-12"
+                    {...registerPw('password')}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass((p) => !p)}
-                    className="absolute right-2 top-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-muted hover:text-primary hover:bg-surface-secondary cursor-pointer"
+                    className="absolute right-1 top-0.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-muted hover:text-primary hover:bg-surface-secondary cursor-pointer"
                     aria-label={showPass ? 'Hide password' : 'Show password'}
                   >
                     {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -556,7 +580,7 @@ export default function Login() {
             /* Mode 2: Passwordless Free OTP Login Form */
             <div className="space-y-4">
               {activeFreeChannels.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-secondary bg-surface-secondary/75 px-3 py-2 rounded-xl border border-border-subtle">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-secondary bg-surface-secondary/75 px-3 py-2 rounded-xl border border-border-subtle">
                   <ShieldCheck className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
                   <span>{l('सक्रिय निःशुल्क OTP चैनल:', 'Active free OTP channels:')}</span>
                   <span className="text-primary font-bold">{activeFreeChannels.join(' • ')}</span>
@@ -564,19 +588,15 @@ export default function Login() {
               )}
 
               {otpLoginStep === 1 ? (
-                <form onSubmit={handleSendLoginOtp} className="space-y-4" noValidate>
+                <form onSubmit={handleOtpReqSubmit(handleSendLoginOtp)} className="space-y-4" noValidate>
                   <Input
                     id="login-otp-identifier"
                     label={l('ईमेल, मोबाइल नंबर या उपयोगकर्ता नाम', 'Email, Mobile Number, or Username')}
                     type="text"
-                    value={otpIdentifier}
-                    onChange={(e) => {
-                      setOtpIdentifier(e.target.value);
-                      setOtpIdentifierError('');
-                    }}
                     placeholder={l('उदा. yourname@gmail.com या 9876543210', 'e.g. yourname@gmail.com or 9876543210')}
                     leftIcon={MailCheck}
-                    error={otpIdentifierError}
+                    error={otpErrors.otpIdentifier?.message || ''}
+                    {...registerOtp('otpIdentifier')}
                   />
                   <p className="text-xs text-muted">
                     {l(
@@ -676,7 +696,7 @@ export default function Login() {
           <div className="space-y-4">
             <div className="relative flex items-center justify-center">
               <div className="border-t border-border-subtle w-full" />
-              <span className="bg-surface px-3 text-[11px] font-bold uppercase tracking-wider text-muted whitespace-nowrap">
+              <span className="bg-surface px-3 text-xs font-bold uppercase tracking-wider text-muted whitespace-nowrap">
                 {l('अथवा तुरंत प्रवेश करें', 'OR CONTINUE WITH')}
               </span>
               <div className="border-t border-border-subtle w-full" />
@@ -685,15 +705,17 @@ export default function Login() {
             <GoogleSignInButton mode="login" />
           </div>
 
+          <GuestAccessNotice compact />
+
           <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
             <span className="text-secondary">
               {l('संजीवनी पर नए हैं?', 'New to Sanjeevani?')}{' '}
-              <Link to="/register" className="font-bold text-forest dark:text-sage hover:underline">
+              <Link to="/register" className="inline-flex items-center min-h-[44px] font-bold text-forest dark:text-sage hover:underline">
                 {l('नया खाता बनाएं', 'Create Account')}
               </Link>
             </span>
 
-            <Link to="/mitra/chat" className="text-xs font-semibold text-muted hover:text-primary underline">
+            <Link to="/mitra/chat" className="min-h-[44px] inline-flex items-center text-xs font-semibold text-muted hover:text-primary underline">
               {l('बिना लॉगिन अतिथि परामर्श देखें', 'Continue as Guest')}
             </Link>
           </div>
@@ -780,7 +802,7 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowNewPass((p) => !p)}
-                  className="absolute right-2 top-[34px] min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl text-muted hover:text-primary cursor-pointer"
+                  className="absolute right-1 top-[32px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-muted hover:text-primary cursor-pointer"
                   aria-label={showNewPass ? 'Hide new password' : 'Show new password'}
                 >
                   {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
