@@ -11,26 +11,26 @@ export default function About() {
   const pillars = [
     {
       icon: ShieldCheck,
-      title: l('सुरक्षा नियम सर्वप्रथम', 'Rule-Based Safety Guardrails'),
+      title: l('क्लिनिकल सुरक्षा सर्वप्रथम', 'Deterministic Clinical Guardrails'),
       desc: l(
-        'गंभीर चेतावनी लक्षणों (जैसे सीने में दर्द या सांस कष्ट) में घरेलू नुस्खे तुरंत रोके जाते हैं और 108 सहायता व अस्पताल जाने की सलाह दी जाती है। यह ऐप स्वचालित एम्बुलेंस बुक नहीं करता — कॉल विकल्प दिखाता है।',
-        'Red-flag warning signs immediately block home-care suggestions and surface 108 dialing & clinic guidance. Sanjeevani helps initiate your call rather than dispatching ambulances automatically.'
+        'मैनचेस्टर ट्राइएज सिस्टम (MTS) के नियमों से लाल श्रेणी के लक्षणों में घरेलू नुस्खे स्वतः अवरुद्ध होकर 108 रेफरल सक्रिय होता है।',
+        'Manchester Triage System (MTS) rules evaluate red-flag symptoms deterministically, preventing unsafe self-care and escalating immediately to 108/PHC.'
       ),
     },
     {
       icon: Stethoscope,
-      title: l('आवाज़-प्रथम एवं सरल भाषा', 'Voice-First & Multilingual'),
+      title: l('आवाज़-प्रथम एवं बहुभाषी', 'Voice-First & Regional Access'),
       desc: l(
-        'ग्रामीण व बुजुर्ग नागरिकों के लिए हिंदी, गढ़वाली, हिंग्लिश और अंग्रेजी में सरल ऑडियो मार्गदर्शन, आसान सरल मोड (Easy Mode) व बड़े स्पर्श बटन।',
-        'Natural speech workflows in Hindi, English, and Hinglish tailored for elderly users, Easy Mode viewing, and low-literacy households.'
+        'ग्रामीण व बुजुर्ग नागरिकों के लिए हिंदी, गढ़वाली, हिंग्लिश और अंग्रेजी में सहज ऑडियो परामर्श व बड़े स्पर्श बटन।',
+        'Natural speech workflows in Hindi, English, and Hinglish tailored for elderly users, low-literacy households, and ASHA field workers.'
       ),
     },
     {
       icon: Eye,
-      title: l('प्रारंभिक कैमरा जांच (गैर-निदान)', 'Preliminary Optical Checks'),
+      title: l('गैर-आक्रामक विज़न स्क्रीनिंग', 'Non-Invasive Edge Vision'),
       desc: l(
-        'कंजाक्तिवा, स्क्लेरा, मुख और त्वचा की प्रारंभिक तस्वीर जांच और रेफरल सारांश। सभी परिणाम प्रारंभिक हैं — पुष्टिकरण हेतु चिकित्सक व लैब जांच आवश्यक है।',
-        'Preliminary color/contrast checks for eye, oral, and skin cues. Not a clinical laboratory test — always confirm findings with a healthcare provider.'
+        'कंजाक्तिवा (एनीमिया), स्क्लेरा (पीलिया), मुख और त्वचा की प्रारंभिक रंग व बनावट जांच तथा ABDM FHIR रिपोर्ट निर्यात।',
+        'Client/edge optical biomarker checks for pallor, icterus, oral lessons, and skin rashes with structured ABDM DiagnosticReport JSON export.'
       ),
     },
   ];

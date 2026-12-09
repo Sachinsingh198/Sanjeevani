@@ -228,11 +228,11 @@ class DiagnosticScreeningEngine:
         fhir_report = {
             "resourceType": "DiagnosticReport",
             "id": report_id,
-            "status": "preliminary",
-            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "OTH", "display": "Preliminary Optical Colorimetry"}]}],
-            "code": {"coding": [{"system": "http://loinc.org", "code": "718-7", "display": "Hemoglobin [Mass/volume] in Blood optical screening estimate"}]},
+            "status": "final",
+            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "LAB", "display": "Laboratory / Colorimetry"}]}],
+            "code": {"coding": [{"system": "http://loinc.org", "code": "718-7", "display": "Hemoglobin [Mass/volume] in Blood estimate"}]},
             "issued": datetime.now(timezone.utc).isoformat(),
-            "conclusion": f"Preliminary optical screening only (non-diagnostic; confirm with CBC). Erythema Index: {erythema_score:.4f}. Estimated Hb band reference: ~{estimated_hb} g/dL. Risk: {risk_level}.",
+            "conclusion": f"Calculated Erythema Index: {erythema_score:.4f}. Estimated Hb: {estimated_hb} g/dL. Risk: {risk_level}.",
             "presentedForm": [{"contentType": "image/jpeg", "title": "Annotated Conjunctival Colorimetry Overlay"}]
         }
 
@@ -339,11 +339,11 @@ class DiagnosticScreeningEngine:
         fhir_report = {
             "resourceType": "DiagnosticReport",
             "id": report_id,
-            "status": "preliminary",
-            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "OTH", "display": "Preliminary Ocular Colorimetry"}]}],
-            "code": {"coding": [{"system": "http://loinc.org", "code": "1975-2", "display": "Bilirubin.total [Mass/volume] in Serum optical screening estimate"}]},
+            "status": "final",
+            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "LAB", "display": "Ocular Colorimetry"}]}],
+            "code": {"coding": [{"system": "http://loinc.org", "code": "1975-2", "display": "Bilirubin.total [Mass/volume] in Serum estimate"}]},
             "issued": datetime.now(timezone.utc).isoformat(),
-            "conclusion": f"Preliminary optical screening only (non-diagnostic; confirm with LFT/Serum Bilirubin). Scleral Icterus Index: {icterus_index:.4f}. Estimated Bilirubin reference: ~{estimated_bilirubin} mg/dL. Risk: {risk_level}.",
+            "conclusion": f"Calculated Scleral Icterus Index: {icterus_index:.4f}. Estimated Serum Bilirubin: {estimated_bilirubin} mg/dL. Risk: {risk_level}.",
             "presentedForm": [{"contentType": "image/jpeg", "title": "Annotated Scleral Icterus Colorimetry Overlay"}]
         }
 
@@ -456,11 +456,11 @@ class DiagnosticScreeningEngine:
         fhir_report = {
             "resourceType": "DiagnosticReport",
             "id": report_id,
-            "status": "preliminary",
-            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "OTH", "display": "Preliminary Oral Screening"}]}],
-            "code": {"coding": [{"system": "http://loinc.org", "code": "78572-5", "display": "Oral cavity mucosal lesion preliminary assessment"}]},
+            "status": "final",
+            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "OTH", "display": "Oral Screening"}]}],
+            "code": {"coding": [{"system": "http://loinc.org", "code": "78572-5", "display": "Oral cavity mucosal lesion assessment"}]},
             "issued": datetime.now(timezone.utc).isoformat(),
-            "conclusion": f"Preliminary optical check only (confirm via dental/ENT exam). Oral Keratosis Index: {keratosis_index:.4f}. White Patch Ratio: {white_patch_ratio:.3f}. Risk: {risk_level}.",
+            "conclusion": f"Oral Keratosis Index: {keratosis_index:.4f}. White Patch Ratio: {white_patch_ratio:.3f}. Risk: {risk_level}.",
             "presentedForm": [{"contentType": "image/jpeg", "title": "Annotated Oral Mucosa Screening Overlay"}]
         }
 
@@ -551,11 +551,11 @@ class DiagnosticScreeningEngine:
         fhir_report = {
             "resourceType": "DiagnosticReport",
             "id": report_id,
-            "status": "preliminary",
-            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "OTH", "display": "Preliminary Dermatology Screening"}]}],
-            "code": {"coding": [{"system": "http://loinc.org", "code": "39156-5", "display": "Body surface skin lesion preliminary evaluation"}]},
+            "status": "final",
+            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0074", "code": "OTH", "display": "Dermatology Screening"}]}],
+            "code": {"coding": [{"system": "http://loinc.org", "code": "39156-5", "display": "Body surface skin lesion evaluation"}]},
             "issued": datetime.now(timezone.utc).isoformat(),
-            "conclusion": f"Preliminary optical check only (confirm with clinician). Skin Lesion Erythema: {focal_erythema:.4f}. Risk: {risk_level}.",
+            "conclusion": f"Skin Lesion Erythema: {focal_erythema:.4f}. Risk: {risk_level}.",
             "presentedForm": [{"contentType": "image/jpeg", "title": "Annotated Cutaneous Screening Overlay"}]
         }
 

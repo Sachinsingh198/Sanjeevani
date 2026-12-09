@@ -236,13 +236,13 @@ export function NotificationBell() {
       onClick={openDrawer}
       aria-label={isHindi ? 'स्वास्थ्य सूचनाएँ खोलें' : 'Open health notifications'}
       data-testid="navbar-notification-bell"
-      className="relative min-w-[44px] min-h-[44px] h-11 w-11 rounded-xl bg-surface border border-border-subtle hover:border-border-strong flex items-center justify-center text-primary cursor-pointer transition-colors"
+      className="relative min-w-[40px] min-h-[40px] h-10 w-10 rounded-xl bg-surface border border-border-subtle hover:border-border-strong flex items-center justify-center text-primary cursor-pointer transition-colors"
     >
       <Bell className={`w-4 h-4 ${dueCount > 0 ? 'text-rose-600 animate-pulse' : 'text-forest dark:text-sage'}`} />
       {dueCount > 0 && (
         <span
           data-testid="notification-badge-count"
-          className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow-xs"
+          className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs"
         >
           {dueCount > 9 ? '9+' : dueCount}
         </span>

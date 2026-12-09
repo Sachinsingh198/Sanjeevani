@@ -3,110 +3,101 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Mic, MessageSquare, Eye, Sparkles, HeartHandshake, ShieldCheck,
-  PhoneCall, ArrowRight, WifiOff, Activity, CheckCircle2, AlertTriangle, AlertCircle
+  PhoneCall, ArrowRight, WifiOff, Users, Stethoscope, Activity,
+  CheckCircle2, AlertTriangle, AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { useEmergency } from '../context/EmergencyContext';
 import PageVoiceGuide from '../components/PageVoiceGuide';
-import GuestAccessNotice from '../components/GuestAccessNotice';
 import { HimalayanHeroIllustration } from '../components/visuals/HimalayanVisuals';
 import { slideUp, staggerContainer, staggerItem, VIEWPORT_ONCE } from '../design-system/motion';
 
 /**
- * Home — Calm, trustworthy Himalayan Care landing experience.
- * Above-the-fold priority: single dominant Voice-First consultation action + clear Text alternative,
- * honest clinical scope & emergency dialing info, and a focused 4-card secondary grid.
+ * Home — Editorial Himalayan Healthcare Landing Experience.
+ * Clear information hierarchy: Immediate consultation & voice entry,
+ * visual triage explanation, core platform modules, and offline/emergency readiness.
  */
 export default function Home() {
   const { isAuthenticated, isAdmin, isAsha } = useAuth();
   const { l, toEnglishDigits } = useLanguage();
-  const { reducedMotion, easyMode } = useTheme();
+  const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
-  const [activeTriageTier, setActiveTriageTier] = useState('red');
+  const [activeTriageTier, setActiveTriageTier] = useState('green');
 
   const portalRoute = isAdmin ? '/admin' : isAsha ? '/asha' : '/mitra';
 
   const triagePreview = {
     red: {
-      badge: l('Red — तत्काल आपातकालीन मदद', 'Red — Emergency Warning Signs'),
-      title: l('सीने में दर्द, सांस फूलना, बेहोशी या तेज़ रक्तस्राव', 'Chest pain, difficulty breathing, fainting or severe bleeding'),
-      action: l(
-        'सुरक्षा नियम घरेलू नुस्खे तुरंत रोक देते हैं और आपसे तुरंत 108 पर कॉल करने व नज़दीकी अस्पताल जाने का आग्रह करते हैं।',
-        'Safety rules block home-care suggestions immediately and prompt you to call 108 and seek emergency hospital care right away.'
-      ),
+      badge: l('Red — तत्काल आपातकाल', 'Red — Immediate Emergency'),
+      title: l('सीने में दर्द, सांस फूलना या तेज़ रक्तस्राव', 'Chest pain, acute breathlessness or severe bleeding'),
+      action: l('संजीवनी तुरंत घरेलू नुस्खे रोककर 108 एम्बुलेंस व नजदीकी CHC रेफरल सक्रिय करती है।', 'Clinical safety rules block home remedies immediately and trigger 108 ambulance dispatch & nearest CHC guidance.'),
       cardClass: 'bg-tier-red-bg border-tier-red-border text-tier-red-text',
       icon: AlertCircle,
     },
     yellow: {
-      badge: l('Yellow — डॉक्टर से जांच (24 घंटे के भीतर)', 'Yellow — Visit Clinic Within 24h'),
-      title: l('3 दिन से अधिक बुखार, कान में दर्द या बढ़ता संक्रमण', 'Fever over 3 days, ear pain or worsening infection'),
-      action: l(
-        'नज़दीकी PHC डॉक्टर या आशा कार्यकर्ता से 24 घंटे में प्रत्यक्ष जांच की सलाह और साथ में सुरक्षित देखभाल निर्देश।',
-        'Advises in-person clinician or ASHA evaluation within 24 hours alongside cautious supportive precautions and a printable summary.'
-      ),
+      badge: l('Yellow — प्राथमिकता जांच (24 घंटे)', 'Yellow — Priority Clinic Review (24h)'),
+      title: l('3 दिन से अधिक बुखार, कान दर्द या त्वचा संक्रमण', 'Persistent fever >3 days, moderate infection or ear pain'),
+      action: l('पीएचसी डॉक्टर या आशा कार्यकर्ता से 24 घंटे में जांच की सलाह और सुरक्षित देखभाल निर्देश।', 'Recommends primary health centre examination within 24 hours alongside supportive precautions and QR referral.'),
       cardClass: 'bg-tier-yellow-bg border-tier-yellow-border text-tier-yellow-text',
       icon: AlertTriangle,
     },
     green: {
-      badge: l('Green — सामान्य शुरुआती देखभाल', 'Green — Routine Supportive Care'),
-      title: l('हल्का मौसमी ज़ुकाम, साधारण खांसी या हल्की थकान', 'Mild seasonal cold, mild cough or everyday digestive discomfort'),
-      action: l(
-        'आसान भाषा में सुरक्षित पारंपरिक देखभाल, खान-पान निर्देश और यदि 48 घंटे में आराम न मिले तो क्लिनिक जाने की याद दिलाई जाती है।',
-        'Shares plain-language traditional home care steps, diet precautions, and clear advice to see a doctor if symptoms worsen or persist.'
-      ),
+      badge: l('Green — सुरक्षित घरेलू देखभाल', 'Green — Routine Home & AYUSH Care'),
+      title: l('सामान्य मौसमी ज़ुकाम, हल्की खांसी या थकान', 'Seasonal mild cold, dry cough or mild digestive fatigue'),
+      action: l('CCRAS-सत्यापित काढ़ा व पथ्य-अपथ्य विधि, आवाज़ में निर्देश, और 24 घंटे का रिकवरी फॉलो-अप।', 'Provides CCRAS-grounded herbal remedy steps, diet do’s/don’ts, audio guidance, and 24-hour follow-up tracking.'),
       cardClass: 'bg-tier-green-bg border-tier-green-border text-tier-green-text',
       icon: CheckCircle2,
     },
   };
 
-  const secondaryFeatures = [
+  const capabilities = [
     {
-      title: l('प्रारंभिक कैमरा जांच (Screening)', 'Preliminary Health Checks'),
-      desc: l(
-        'आंख या त्वचा की फोटो से प्रारंभिक संकेत समझें। यह लैब टेस्ट का विकल्प नहीं — पुष्टि के लिए PHC पर जांच कराएं।',
-        'Guided photo checks for early anemia, jaundice, oral, or skin warning cues. Preliminary only — always confirm with a clinician.'
-      ),
+      title: l('डॉ. संजीवनी AI परामर्श', 'Dr. Sanjeevani Consultation'),
+      desc: l('हिंदी, गढ़वाली और अंग्रेजी में लक्षण बताएं। तीन-स्तरीय ट्राइएज सुरक्षा और पर्चा डाउनलोड।', 'Conversational symptom intake in Hindi & English with MTS risk triage and printable PHC summary.'),
+      to: '/mitra/chat',
+      cta: l('परामर्श शुरू करें', 'Start Chat'),
+      icon: MessageSquare,
+      accent: 'bg-sage-wash text-forest dark:text-sage',
+    },
+    {
+      title: l('लाइव आवाज़ कंसल्टेशन', 'Voice-First Care'),
+      desc: l('लिखने की ज़रूरत नहीं — बड़े माइक बटन से सीधे बोलें और सरल आवाज़ में जवाब सुनें।', 'Designed for elders & low-literacy care: speak naturally and hear warm clinical guidance aloud.'),
+      to: '/mitra/chat?voice=true',
+      cta: l('बोलकर बात करें', 'Open Voice Room'),
+      icon: Mic,
+      accent: 'bg-terracotta/15 text-terracotta',
+    },
+    {
+      title: l('आयुर्-विज़न प्राथमिक जांच', 'Ayur-Vision Screening'),
+      desc: l('फ़ोन कैमरे से एनीमिया, पीलिया, मुख और त्वचा की गैर-आक्रामक जोखिम जांच व FHIR रिपोर्ट।', 'Camera-assisted conjunctiva, sclera, oral, and skin risk screening with downloadable ABDM report.'),
       to: '/mitra/screen',
-      cta: l('जांच शुरू करें', 'Start Check'),
+      cta: l('जांच शुरू करें', 'Run Screening'),
       icon: Eye,
       accent: 'bg-info-bg text-info-text',
     },
     {
-      title: l('आरोग्य, योग व श्वास अभ्यास', 'Breathing & Wellness'),
-      desc: l(
-        'दैनिक श्वास अभ्यास, हल्के योगासन मार्गदर्शन और विश्राम। यह तंदुरुस्ती के लिए है, चिकित्सा उपचार के लिए नहीं।',
-        'Calm guided breathing, posture cues, and daily wellbeing habits. Designed for everyday relaxation, not medical therapy.'
-      ),
+      title: l('आयोग्य वेलनेस व प्राणायाम', 'Wellness & Yoga Studio'),
+      desc: l('हिमालयी प्राणायाम, दोष पहचान, मर्म बिंदु और मीडियापाइप AI योगासन सुधार।', 'Guided breathing mandala, Dosha balance, Marma points, and real-time posture coaching.'),
       to: '/mitra/wellness',
-      cta: l('आरोग्य खोलें', 'Open Wellness'),
+      cta: l('अभ्यास खोलें', 'Open Studio'),
       icon: Sparkles,
       accent: 'bg-tier-green-bg text-tier-green-text',
     },
     {
-      title: l('संजीवनी साथी (मन की बात)', 'Emotional Support Companion'),
-      desc: l(
-        'तनाव या अकेलेपन में शांत संवाद, सुकून भरी कहानियाँ और 14416 टेली-मानस हेल्पलाइन। यह चिकित्सा सलाह नहीं देता।',
-        'Supportive everyday conversation, calming stories, and direct 14416 Tele-MANAS access. Non-clinical support companion.'
-      ),
+      title: l('संजीवनी साथी (मनो-सहायता)', 'Sanjeevani Saathi Companion'),
+      desc: l('बुजुर्गों और अकेलेपन से जूझते लोगों के लिए संवेदनशील संवाद, लोक कथाएं और 14416 सहायता।', 'Warm emotional check-ins, Himalayan folk audio stories, and direct 14416 Tele-MANAS access.'),
       to: '/mitra/saathi',
-      cta: l('साथी से जुड़ें', 'Open Companion'),
+      cta: l('साथी से जुड़ें', 'Talk to Saathi'),
       icon: HeartHandshake,
       accent: 'bg-tier-yellow-bg text-tier-yellow-text',
     },
     {
-      title: isAsha
-        ? l('आशा कार्यकर्ता पोर्टल', 'ASHA Worker Registry')
-        : isAuthenticated
-        ? l('मेरा स्वास्थ्य व परिवार रिकॉर्ड', 'My Health & Family Hub')
-        : l('आशा व परिवार खाता (लॉगिन)', 'ASHA & Saved Family Portal'),
-      desc: l(
-        'बिना नेटवर्क के मरीज विवरण सहेजें, इंटरनेट आने पर सिंक करें और परिवार के सदस्यों के पर्चों को सुरक्षित रखें।',
-        'Save offline field visits, manage family care profiles, and sync consultation summaries once connected.'
-      ),
-      to: isAuthenticated ? portalRoute : '/login',
-      cta: isAuthenticated ? l('पोर्टल खोलें', 'Open Portal') : l('साइन इन करें', 'Sign In'),
+      title: l('आशा दीदी और ऑफलाइन सिंक', 'ASHA Field & Offline Mode'),
+      desc: l('पहाड़ी गांवों में बिना नेटवर्क के भी मरीज पंजीकरण, जांच और स्वचालित बैकग्राउंड सिंक।', 'Zero-connectivity patient intake, encounter triage queue, and automatic background synchronization.'),
+      to: isAsha ? '/asha' : '/login',
+      cta: isAsha ? l('फील्ड पोर्टल', 'Open Field Portal') : l('आशा लॉगिन', 'ASHA Login'),
       icon: WifiOff,
       accent: 'bg-sage-wash text-forest dark:text-sage',
     },
@@ -117,106 +108,110 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-mist bg-topo-pattern text-primary">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-14 space-y-10 sm:space-y-14">
-        {/* ── HERO SECTION: One Dominant Action First ── */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 space-y-12 sm:space-y-16">
+        {/* Top Audio Overview Strip */}
+        <PageVoiceGuide pageKey="home" />
+
+        {/* ── HERO SECTION ── */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           <motion.div
             variants={slideUp}
             initial={reducedMotion ? false : 'hidden'}
             animate="visible"
-            className="lg:col-span-7 space-y-5"
+            className="lg:col-span-7 space-y-6"
           >
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sage-wash border border-forest/15 text-xs font-bold text-forest dark:text-sage">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>{l('उत्तराखंड व पहाड़ी घरों के लिए सरल स्वास्थ्य सहायता', 'Supportive Healthcare Guidance for Mountain Homes')}</span>
+              <span>{l('उत्तराखंड ग्रामीण व पहाड़ी समुदायों के लिए निर्मित', 'Clinical AI Decision Support for Himalayan Communities')}</span>
             </div>
 
-            <h1 className="font-serif font-bold text-3xl sm:text-5xl text-primary leading-[1.15] tracking-tight">
+            <h1 className="font-serif font-bold text-3xl sm:text-5xl text-primary leading-[1.12] tracking-tight">
               {l(
-                'बोलकर या लिखकर सरल भाषा में स्वास्थ्य सलाह पाएं।',
-                'Calm, voice-first health guidance in plain language.'
+                'हर पहाड़ी घर तक सुरक्षित, आवाज़-आधारित स्वास्थ्य मार्गदर्शन।',
+                'Calm, voice-first healthcare guidance built for every mountain home.'
               )}
             </h1>
 
             <p className="text-base sm:text-lg text-secondary leading-relaxed max-w-2xl">
               {l(
-                'अपने लक्षण बताएं, शुरुआती देखभाल समझें और डॉक्टर या 108 सहायता कब लेनी है यह जानें। बिना खाता बनाए तुरंत शुरू कर सकते हैं।',
-                'Describe how you feel by voice or text, review practical next steps, and know when to contact a clinic or 108 emergency services — no account needed to start.'
+                'संजीवनी 2.0 लक्षणों की प्राथमिक जांच (Triage), CCRAS आयुष घरेलू देखभाल, नेत्र व त्वचा विज़न स्क्रीनिंग और आपातकालीन 108 रेफरल को सरल हिंदी व गढ़वाली आवाज़ में सुलभ बनाती है।',
+                'From immediate symptom triage and CCRAS-grounded home remedies to camera-assisted anemia screening and ASHA offline coordination — accessible by voice, even on slow mountain networks.'
               )}
             </p>
 
-            {/* Primary Action (Voice-First) + Equally Clear Text Alternative */}
+            {/* Primary Dual CTAs */}
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 pt-1">
               <Link
-                to="/mitra/chat?voice=true"
-                data-testid="home-primary-voice-cta"
-                className="btn-accent min-h-[56px] px-6 py-3.5 rounded-2xl text-base font-bold inline-flex items-center justify-center gap-2.5 shadow-card"
+                to="/mitra/chat"
+                className="btn-primary min-h-[52px] px-6 py-3.5 rounded-2xl text-sm sm:text-base inline-flex items-center justify-center gap-2.5 shadow-card"
               >
-                <Mic className="w-5 h-5 shrink-0" />
-                <span>{l('बोलकर परामर्श शुरू करें', 'Start by Speaking (Voice Care)')}</span>
+                <Stethoscope className="w-5 h-5 shrink-0" />
+                <span>{l('डॉ. संजीवनी से परामर्श लें', 'Consult Dr. Sanjeevani')}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </Link>
 
               <Link
-                to="/mitra/chat"
-                data-testid="home-text-consult-cta"
-                className="btn-secondary min-h-[56px] px-6 py-3.5 rounded-2xl text-base font-bold inline-flex items-center justify-center gap-2.5 border-2 border-forest/25"
+                to="/mitra/chat?voice=true"
+                className="btn-accent min-h-[52px] px-6 py-3.5 rounded-2xl text-sm sm:text-base inline-flex items-center justify-center gap-2.5 shadow-card"
               >
-                <MessageSquare className="w-5 h-5 shrink-0 text-forest dark:text-sage" />
-                <span>{l('लिखकर लक्षण बताएं', 'Type Symptoms Instead')}</span>
+                <Mic className="w-5 h-5 shrink-0" />
+                <span>{l('बोलकर जांच शुरू करें', 'Start Voice Consultation')}</span>
               </Link>
 
               {isAuthenticated && (
                 <Link
                   to={portalRoute}
-                  className="btn-ghost min-h-[48px] px-4 py-2.5 rounded-2xl text-sm font-bold inline-flex items-center justify-center gap-2 text-forest dark:text-sage"
+                  className="btn-secondary min-h-[52px] px-5 py-3.5 rounded-2xl text-sm inline-flex items-center justify-center gap-2"
                 >
-                  <Activity className="w-4 h-4" />
-                  <span>{l('मेरा डैशबोर्ड', 'My Workspace')}</span>
+                  <Activity className="w-4 h-4 text-forest dark:text-sage" />
+                  <span>{l('मेरा डैशबोर्ड', 'Go to Workspace')}</span>
                 </Link>
               )}
             </div>
 
-            {/* Audio overview + guest reassurance row (compact so CTA stays above fold on 320px/360px) */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <PageVoiceGuide pageKey="home" compact />
-              <span className="text-xs font-medium text-secondary">
-                {l(
-                  'यह AI स्वास्थ्य सहायक है, डॉक्टर नहीं — आपातकाल में तुरंत 108 डायल करें।',
-                  'AI guidance tool, not a doctor — dial 108 for emergencies.'
-                )}
+            {/* Trust Grounding Chips (Honest capabilities, no fake metrics) */}
+            <div className="flex flex-wrap items-center gap-3 pt-2 text-xs font-semibold text-secondary">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border-subtle">
+                <CheckCircle2 className="w-3.5 h-3.5 text-forest dark:text-sage" />
+                {l('MTS क्लिनिकल सुरक्षा नियम', 'Deterministic MTS Safety Rules')}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border-subtle">
+                <WifiOff className="w-3.5 h-3.5 text-terracotta" />
+                {l('ऑफ़लाइन ट्राइएज व सिंक सक्षम', 'Offline Triage & Auto-Sync')}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border-subtle">
+                <Users className="w-3.5 h-3.5 text-info" />
+                {l('परिवार प्रोफ़ाइल साझाकरण', 'Shared Family Care Profiles')}
               </span>
             </div>
           </motion.div>
 
-          {/* Editorial Landscape + Direct Emergency Help Card */}
+          {/* Editorial Landscape + Quick Clinical Action Card */}
           <div className="lg:col-span-5 space-y-4">
-            {!easyMode && <HimalayanHeroIllustration reducedMotion={reducedMotion} />}
+            <HimalayanHeroIllustration reducedMotion={reducedMotion} />
 
-            <div className="clean-card p-4 flex flex-col xs:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-tier-red-accent">
-              <div className="min-w-0 space-y-0.5">
+            {/* Direct Emergency Strip */}
+            <div className="clean-card p-4 flex items-center justify-between gap-3 border-l-4 border-l-[#B42824]">
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-wider text-tier-red-text">
-                  {l('आपातकालीन सहायता (24x7)', '24x7 Emergency Helplines')}
+                  {l('आपातकाल में तुरंत संपर्क करें', '24x7 Uttarakhand Emergency')}
                 </p>
-                <p className="text-xs sm:text-sm font-semibold text-primary">
-                  {l(
-                    'सीने में दर्द, सांस कष्ट या दुर्घटना में तुरंत 108 पर कॉल करें।',
-                    'For chest pain, severe breathing trouble or injury, call 108 immediately.'
-                  )}
+                <p className="text-sm font-semibold text-primary truncate">
+                  {l('सीने में दर्द, सांस कष्ट या दुर्घटना हेतु', 'Free Ambulance • Health Advice • Mental Care')}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => openEmergencyModal({ source: 'home_banner', reason: 'Emergency Helpline Call' })}
-                  className="btn-emergency px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 min-h-[48px] cursor-pointer"
+                  className="btn-emergency px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 min-h-[44px] cursor-pointer"
                 >
-                  <PhoneCall className="w-4 h-4 shrink-0" />
+                  <PhoneCall className="w-3.5 h-3.5" />
                   <span>{toEnglishDigits('108')}</span>
                 </button>
                 <a
                   href="tel:104"
-                  className="btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-bold min-h-[48px] inline-flex items-center"
+                  className="btn-secondary px-3 py-2.5 rounded-xl text-xs font-bold min-h-[44px] inline-flex items-center"
                 >
                   {toEnglishDigits('104')}
                 </a>
@@ -225,22 +220,68 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Clear Guest Access & Account Clarification */}
-        <GuestAccessNotice />
+        {/* ── INTERACTIVE TRIAGE SAFETY EXPLAINER ── */}
+        <section className="clean-card p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-terracotta">
+                {l('सुरक्षा-प्रथम क्लिनिकल डिज़ाइन', 'Safety-First Triage Architecture')}
+              </span>
+              <h2 className="font-serif font-bold text-2xl sm:text-3xl text-primary">
+                {l('लक्षण की गंभीरता के अनुसार सही सलाह', 'Every symptom is sorted before guidance begins')}
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Triage tiers preview">
+              {[
+                { id: 'red', label: 'Red (SOS)' },
+                { id: 'yellow', label: 'Yellow (PHC)' },
+                { id: 'green', label: 'Green (Care)' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTriageTier === t.id}
+                  onClick={() => setActiveTriageTier(t.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold border min-h-[42px] cursor-pointer transition-colors ${
+                    activeTriageTier === t.id
+                      ? 'bg-forest text-white border-forest'
+                      : 'bg-surface-secondary text-secondary border-border-subtle hover:text-primary'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        {/* ── SIMPLE 4-CARD SECONDARY FEATURES GRID ── */}
-        <section className="space-y-5">
+          <div className={`p-5 sm:p-6 rounded-2xl border transition-all ${activeTier.cardClass}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-surface flex items-center justify-center shrink-0 border border-current/20">
+                <TierIcon className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-extrabold uppercase tracking-wider">{activeTier.badge}</span>
+                <h3 className="font-serif font-bold text-lg sm:text-xl text-primary">{activeTier.title}</h3>
+                <p className="text-sm text-primary/90 leading-relaxed">{activeTier.action}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── SIX CARE PILLARS GRID ── */}
+        <section className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
-                {l('अन्य उपयोगी सेवाएं', 'Other Care Services')}
+                {l('संपूर्ण स्वास्थ्य सेवाएं', 'Integrated Care Ecosystem')}
               </span>
               <h2 className="font-serif font-bold text-2xl sm:text-3xl text-primary mt-1">
-                {l('अपनी आवश्यकता के अनुसार चुनें', 'Choose what you need right now')}
+                {l('संजीवनी के प्रमुख स्वास्थ्य उपकरण', 'Six essential tools designed for everyday rural care')}
               </h2>
             </div>
-            <Link to="/about" className="min-h-[44px] px-2 inline-flex items-center gap-1 text-sm font-bold text-forest dark:text-sage hover:underline">
-              <span>{l('सुरक्षा व सीमाएं जानें', 'Safety & clinical scope')}</span>
+            <Link to="/about" className="text-sm font-bold text-forest dark:text-sage hover:underline inline-flex items-center gap-1">
+              <span>{l('क्लिनिकल सुरक्षा पढ़ें', 'Read clinical safety model')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -250,27 +291,27 @@ export default function Home() {
             initial={reducedMotion ? false : 'hidden'}
             whileInView="visible"
             viewport={VIEWPORT_ONCE}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
           >
-            {secondaryFeatures.map((cap) => {
+            {capabilities.map((cap) => {
               const Icon = cap.icon;
               return (
                 <motion.div
                   key={cap.title}
                   variants={staggerItem}
-                  className="clean-card p-5 flex flex-col justify-between gap-4 hover:border-border-strong transition-all"
+                  className="clean-card p-6 flex flex-col justify-between gap-5 hover:border-border-strong transition-all"
                 >
-                  <div className="space-y-2.5">
-                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${cap.accent}`}>
-                      <Icon className="w-5 h-5" />
+                  <div className="space-y-3">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${cap.accent}`}>
+                      <Icon className="w-6 h-6" />
                     </div>
-                    <h3 className="font-serif font-bold text-lg text-primary">{cap.title}</h3>
-                    <p className="text-xs sm:text-sm text-secondary leading-relaxed">{cap.desc}</p>
+                    <h3 className="font-serif font-bold text-xl text-primary">{cap.title}</h3>
+                    <p className="text-sm text-secondary leading-relaxed">{cap.desc}</p>
                   </div>
 
                   <Link
                     to={cap.to}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-bold text-forest dark:text-sage hover:underline pt-2 border-t border-border-subtle"
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-forest dark:text-sage hover:underline pt-2 border-t border-border-subtle"
                   >
                     <span>{cap.cta}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -280,57 +321,6 @@ export default function Home() {
             })}
           </motion.div>
         </section>
-
-        {/* ── PLAIN-LANGUAGE SAFETY TRIAGE EXPLAINER ── */}
-        {!easyMode && (
-          <section className="clean-card p-5 sm:p-7 space-y-5">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div className="space-y-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-terracotta">
-                  {l('सुरक्षा प्राथमिकता नियम', 'Safety-First Sorting')}
-                </span>
-                <h2 className="font-serif font-bold text-xl sm:text-2xl text-primary">
-                  {l('लक्षण की गंभीरता के अनुसार स्पष्ट अगला कदम', 'Clear next steps based on symptom urgency')}
-                </h2>
-              </div>
-              <div className="flex flex-wrap gap-2" role="tablist" aria-label={l('गंभीरता स्तर देखें', 'Urgency levels')}>
-                {[
-                  { id: 'red', label: l('आपातकाल (Red)', 'Urgent (Red)') },
-                  { id: 'yellow', label: l('क्लिनिक सलाह (Yellow)', 'Clinic (Yellow)') },
-                  { id: 'green', label: l('घरेलू देखभाल (Green)', 'Home Care (Green)') },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTriageTier === t.id}
-                    onClick={() => setActiveTriageTier(t.id)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold border min-h-[44px] cursor-pointer transition-colors ${
-                      activeTriageTier === t.id
-                        ? 'bg-forest text-white border-forest'
-                        : 'bg-surface-secondary text-secondary border-border-subtle hover:text-primary'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${activeTier.cardClass}`}>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-surface flex items-center justify-center shrink-0 border border-current/20">
-                  <TierIcon className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <span className="text-xs font-extrabold uppercase tracking-wider">{activeTier.badge}</span>
-                  <h3 className="font-serif font-bold text-base sm:text-lg text-primary">{activeTier.title}</h3>
-                  <p className="text-xs sm:text-sm text-primary/90 leading-relaxed">{activeTier.action}</p>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );

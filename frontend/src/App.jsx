@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useNavigate, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
+import { PhoneCall } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
@@ -11,12 +12,11 @@ import NotificationCenter, { LiveNotificationBanner } from './components/Notific
 import { NotificationProvider } from './context/NotificationContext';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineBanner from './components/OfflineBanner';
+import SanjeevaniOrb from './components/SanjeevaniOrb';
 import ErrorBoundary from './components/ErrorBoundary';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import Skeleton from './design-system/primitives/Skeleton';
 import NamasteFooter from './components/NamasteFooter';
-
-const OnboardingModal = React.lazy(() => import('./components/OnboardingModal'));
 
 // Public pages (lazy loaded)
 const Home = React.lazy(() => import('./pages/Home'));
@@ -55,29 +55,11 @@ function RouteLoadingFallback() {
 
 function AppContent() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const { reducedMotion } = useTheme();
   const isChatPage = location.pathname.includes('/chat');
   const isMitraHome = location.pathname === '/mitra' || location.pathname === '/mitra/';
   const [chatViewportBox, setChatViewportBox] = useState(null);
-  const [onboardingOpen, setOnboardingOpen] = useState(() => {
-    try {
-      if (typeof window === 'undefined') return false;
-      const done = localStorage.getItem('sanjeevani_onboarding_completed') === 'true';
-      const skipPaths = ['/login', '/register', '/admin', '/asha'];
-      const shouldShowOnRoute = !skipPaths.some((p) => window.location.pathname.startsWith(p));
-      return !done && shouldShowOnRoute;
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    const openHandler = () => setOnboardingOpen(true);
-    window.addEventListener('sanjeevani:open-onboarding', openHandler);
-    return () => window.removeEventListener('sanjeevani:open-onboarding', openHandler);
-  }, []);
 
   useEffect(() => {
     if (!isChatPage || typeof window === 'undefined') {
@@ -138,14 +120,14 @@ function AppContent() {
         <Navbar />
         <LiveNotificationBanner />
         <NotificationCenter />
-        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-24 lg:pb-0 focus:outline-none'}>
+        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
-              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
-              transition={{ duration: reducedMotion ? 0.01 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
               className={isChatPage ? 'h-full flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 flex flex-col'}
             >
               <ErrorBoundary>
@@ -166,21 +148,53 @@ function AppContent() {
                 </ProtectedRoute>
               } />
 
-              {/* Unified Wellness Studio (आरोग्यशाला) — Accessible to Guests & Signed-In Users */}
-              <Route path="/mitra/wellness" element={<WellnessStudio />} />
-              <Route path="/mitra/wellness/:section" element={<WellnessStudio />} />
+              {/* Unified Wellness Studio (आरोग्यशाला) & Dedicated Sub-Pages */}
+              <Route path="/mitra/wellness" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <WellnessStudio />
+                </ProtectedRoute>
+              } />
+              <Route path="/mitra/wellness/:section" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <WellnessStudio />
+                </ProtectedRoute>
+              } />
 
               {/* Backward-Compatible Dhyan Guru & Yogashala Deep Links */}
-              <Route path="/mitra/meditation" element={<WellnessStudio defaultTab="dhyan" />} />
-              <Route path="/mitra/yoga" element={<WellnessStudio defaultTab="yoga" />} />
+              <Route path="/mitra/meditation" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <WellnessStudio defaultTab="dhyan" />
+                </ProtectedRoute>
+              } />
+              <Route path="/mitra/yoga" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <WellnessStudio defaultTab="yoga" />
+                </ProtectedRoute>
+              } />
 
-              {/* Companion (Sanjeevani Saathi) — Accessible to Guests & Signed-In Users */}
-              <Route path="/mitra/saathi" element={<Companion />} />
-              <Route path="/mitra/saathi/:subpage" element={<Companion />} />
+              {/* Village Companion (Sanjeevani Saathi) & Dedicated Sub-Pages */}
+              <Route path="/mitra/saathi" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <Companion />
+                </ProtectedRoute>
+              } />
+              <Route path="/mitra/saathi/:subpage" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <Companion />
+                </ProtectedRoute>
+              } />
 
-              {/* Consultation & Preliminary Health Screening — Accessible to Guests & Signed-In Users */}
-              <Route path="/mitra/chat" element={<Chat />} />
-              <Route path="/mitra/screen" element={<Screening />} />
+              {/* Clinical Triage Chat & Eye Screening */}
+              <Route path="/mitra/chat" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <Chat />
+                </ProtectedRoute>
+              } />
+              <Route path="/mitra/screen" element={
+                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                  <Screening />
+                </ProtectedRoute>
+              } />
 
               {/* ── Legacy Redirects (Redirect all /patient/* and /companion aliases to /mitra/*) ── */}
               <Route path="/patient" element={<Navigate to="/mitra" replace />} />
@@ -233,15 +247,6 @@ function AppContent() {
   </main>
       {!isChatPage && <MobileBottomNav />}
       <PwaInstallPrompt />
-      {onboardingOpen && (
-        <React.Suspense fallback={null}>
-          <OnboardingModal
-            isOpen={onboardingOpen}
-            onClose={() => setOnboardingOpen(false)}
-            onStartChat={() => navigate('/mitra/chat')}
-          />
-        </React.Suspense>
-      )}
 
       {isAuthenticated ? (
         isMitraHome && <NamasteFooter compact />

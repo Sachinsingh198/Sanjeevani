@@ -2,11 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
-import CompanionStoriesTab from '../components/companion/CompanionStoriesTab';
-import CompanionSupportTab from '../components/companion/CompanionSupportTab';
-import GuestAccessNotice from '../components/GuestAccessNotice';
-import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
 import {
   HeartHandshake, Mic, MicOff, Send, Volume2, VolumeX,
   Sparkles, Heart, PhoneCall, BookOpen, ShieldAlert,
@@ -39,12 +34,12 @@ import {
 
 /* ── Mood options (6 Concept Collages: Happy, Calm, Anxious, Sad, Stressed, Lonely) ── */
 const MOOD_OPTIONS = [
-  { id: 'happy',     label: 'Happy',     subHi: 'प्रसन्न',   icon: '😊', bg: 'bg-tier-green-bg text-tier-green-text border-tier-green-border' },
-  { id: 'calm',      label: 'Calm',      subHi: 'शांत',     icon: '😌', bg: 'bg-sage-wash text-forest dark:text-sage border-forest/20' },
-  { id: 'anxious',   label: 'Anxious',   subHi: 'चिंतित',   icon: '🍃', bg: 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border' },
-  { id: 'sad',       label: 'Sad',       subHi: 'उदास',     icon: '🌧️', bg: 'bg-info-bg text-info-text border-info/30' },
-  { id: 'stressed',  label: 'Stressed',  subHi: 'तनाव',     icon: '⚡', bg: 'bg-tier-red-bg text-tier-red-text border-tier-red-border' },
-  { id: 'lonely',    label: 'Lonely',    subHi: 'अकेला',    icon: '🕊️', bg: 'bg-surface-secondary text-primary border-border-subtle' },
+  { id: 'happy',     label: 'Happy',     subHi: 'प्रसन्न',   icon: '😊', bg: 'bg-amber-50 dark:bg-amber-950/20 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-900/40' },
+  { id: 'calm',      label: 'Calm',      subHi: 'शांत',     icon: '😌', bg: 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-900 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/40' },
+  { id: 'anxious',   label: 'Anxious',   subHi: 'चिंतित',   icon: '🍃', bg: 'bg-orange-50 dark:bg-orange-950/20 text-orange-900 dark:text-orange-300 border-orange-200 dark:border-orange-900/40' },
+  { id: 'sad',       label: 'Sad',       subHi: 'उदास',     icon: '🌧️', bg: 'bg-blue-50 dark:bg-blue-950/20 text-blue-900 dark:text-blue-300 border-blue-200 dark:border-blue-900/40' },
+  { id: 'stressed',  label: 'Stressed',  subHi: 'तनाव',     icon: '⚡', bg: 'bg-rose-50 dark:bg-rose-950/20 text-rose-900 dark:text-rose-300 border-rose-200 dark:border-rose-900/40' },
+  { id: 'lonely',    label: 'Lonely',    subHi: 'अकेला',    icon: '🕊️', bg: 'bg-stone-50 dark:bg-stone-900/30 text-stone-900 dark:text-stone-300 border-stone-200 dark:border-stone-800' },
 ];
 
 /* ── Gateway Portals for Hierarchy (Pages inside Page) ─────────────────── */
@@ -149,7 +144,6 @@ const INITIAL_MESSAGES = [
 export default function Companion() {
   const { user } = useAuth();
   const { l, isHindi, toEnglishDigits } = useLanguage();
-  const { reducedMotion, easyMode } = useTheme();
   const { subpage } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -485,34 +479,43 @@ export default function Companion() {
     <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav transition-colors duration-300">
 
       {/* ── Top Bar ──────────────── */}
-      <div className="glass-header py-3 px-3.5 sm:px-6">
-        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+      <div className="glass-header py-3 px-4 sm:px-6">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <BackButton fallback="/mitra" />
             <div className="min-w-0">
-              <h1 className="font-serif text-lg sm:text-xl font-bold text-primary flex items-center gap-2 leading-tight">
+              <h1 className="font-serif text-lg sm:text-xl font-bold text-primary truncate flex items-center gap-2">
                 <span>{l('संजीवनी साथी', 'Sanjeevani Saathi')}</span>
-                <span className="hidden sm:inline-flex text-xs px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage font-bold border border-forest/15">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage font-bold border border-forest/15">
                   {l('स्नेहिल साथी', 'Companion')}
                 </span>
               </h1>
             </div>
+            {activeTab !== 'ghar' && (
+              <button
+                type="button"
+                onClick={() => navigate(basePath)}
+                className="hidden xs:inline-flex items-center gap-1 text-xs font-bold text-forest dark:text-sage hover:underline bg-sage-wash px-3 py-1.5 rounded-xl border border-forest/15 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{l('मुख्य द्वार', 'Hub')}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <a
               href="tel:14416"
-              className="btn-emergency touch-target min-h-[44px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 rounded-2xl whitespace-nowrap"
+              className="btn-emergency touch-target min-h-[46px] px-4 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-2 rounded-2xl"
               title={l('टेली-मानस मानसिक स्वास्थ्य हेल्पलाइन 14416', 'Tele-MANAS Mental Health Helpline 14416')}
             >
-              <PhoneCall className="w-4 h-4 shrink-0" />
-              <span className="sm:hidden">14416</span>
-              <span className="hidden sm:inline">{l('14416 टेली-मानस', '14416 Tele-MANAS')}</span>
+              <PhoneCall className="w-4 h-4" />
+              <span>{l('14416 टेली-मानस', '14416 Tele-MANAS')}</span>
             </a>
             <button
               type="button"
               onClick={() => setAutoSpeak(!autoSpeak)}
-              className={`min-w-[44px] min-h-[44px] px-3 py-2 rounded-2xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`px-3 py-2 rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer min-h-[44px] flex items-center gap-1.5 ${
                 autoSpeak
                   ? 'bg-forest text-white border-forest shadow-xs'
                   : 'bg-surface text-secondary border-border-subtle hover:text-primary'
@@ -554,38 +557,16 @@ export default function Companion() {
       </div>
 
       {/* ── Tab Content ──────────────────────────────────────────────── */}
-      <div className="max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6 space-y-5">
-        <GuestAccessNotice compact />
+      <div className="max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6">
 
-        <DisclaimerBanner
-          variant="info"
-          compact
-          title={l('मन की बात और भावनात्मक सहयोग (चिकित्सीय परामर्श नहीं)', 'Emotional Companion — Not Clinical Therapy or Medical Triage')}
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>
-              {l(
-                'संजीवनी साथी सुनने, लोक-कथाओं और मानसिक संबल के लिए है। बीमारी या शारीरिक लक्षणों के लिए स्वास्थ्य परामर्श का उपयोग करें।',
-                'Saathi is a supportive listening companion. For physical symptoms or medical assessment, please open Health Consultation.'
-              )}
-            </span>
-            <Link
-              to="/mitra/chat"
-              className="text-xs font-bold text-forest dark:text-sage underline shrink-0 min-h-[44px] inline-flex items-center"
-            >
-              {l('स्वास्थ्य परामर्श खोलें', 'Health Consultation')}
-            </Link>
-          </div>
-        </DisclaimerBanner>
-
-        <PageVoiceGuide pageKey="companion" compact />
+        <PageVoiceGuide pageKey="companion" className="mb-5" />
 
         {activeTab !== 'ghar' && (
-          <div className="flex items-center justify-between clean-card p-3.5 sm:p-4 animate-fadeIn">
+          <div className="flex items-center justify-between clean-card p-3.5 sm:p-4 mb-5 animate-fadeIn">
             <button
               type="button"
               onClick={() => navigate(basePath)}
-              className="min-h-[44px] px-2 inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-forest dark:text-sage hover:underline cursor-pointer group rounded-xl"
+              className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-forest dark:text-sage hover:underline cursor-pointer group"
             >
               <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
               <span>{l('साथी मुख्य द्वार पर लौटें', 'Back to Saathi Hub')}</span>
@@ -603,10 +584,10 @@ export default function Companion() {
           <div className="space-y-6 animate-fadeIn">
 
             {/* ── 24/7 MENTAL HEALTH CRISIS CARD (Tele-MANAS 14416) ── */}
-            <div className="p-4 rounded-2xl bg-tier-red-bg border-2 border-tier-red-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-start sm:items-center gap-3">
                 <div className="w-11 h-11 rounded-xl bg-[#B42824] text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5 sm:mt-0">
-                  <PhoneCall className={`w-5 h-5 ${reducedMotion ? '' : 'animate-pulse'}`} />
+                  <PhoneCall className="w-5 h-5 animate-pulse" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -641,39 +622,33 @@ export default function Companion() {
                   className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5 sm:p-6">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
                     <span>🍵 {l('अपना पहाड़ी साथी', 'Elder Companion')}</span>
                   </div>
                   <h2 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
-                    {l('"आओ बेटा, बैठो... मन का बोझ हल्का करो"', '"Come, sit comfortably... lighten your mind"')}
+                    "आओ बेटा, बैठो... मन का बोझ हल्का करो"
                   </h2>
                   <p className="text-xs sm:text-sm text-white/90 mt-1 max-w-xl leading-relaxed">
-                    {l(
-                      'लिखने या पढ़ने की कोई ज़रूरत नहीं! बस माइक दबाएं और दिल की बात बोलें — साथी हमेशा आपके साथ है।',
-                      'No typing required — press Talk by Voice and speak freely, or write gently when you feel ready.'
-                    )}
+                    लिखने या पढ़ने की कोई ज़रूरत नहीं! बस माइक दबाएं और दिल की बात बोलें — साथी हमेशा आपके साथ है।
                   </p>
                 </div>
 
-                {/* 1-Tap Audio Guide Button */}
+                {/* 1-Tap Audio Guide Button for Illiterate Users */}
                 <button
-                  type="button"
-                  onClick={() => speakCue(l('नमस्ते! मैं आपका अपना संजीवनी साथी हूँ। बिना किसी चिंता के माइक दबाकर बोलें या टाइप करें।', 'Namaste! I am your Sanjeevani Saathi. Tap Voice or Chat anytime to talk gently.'), 'hi-IN')}
-                  className="min-h-[44px] absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface/95 hover:bg-surface text-primary text-xs font-bold shadow-md cursor-pointer backdrop-blur-xs"
-                  title={l('साथी की आवाज़ में सुनें', 'Listen to companion intro')}
+                  onClick={() => speakCue('Namaste! Main hoon aapka apna snehil Saathi. Likhne padhne ki chinta chhodkar aaram se baithiye aur bolkar baat kijiye. Main hamesha sunne ke liye taiyaar hoon.', 'hi-IN')}
+                  className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface/90 hover:bg-surface text-primary text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer backdrop-blur-xs"
+                  title="साथी की आवाज़ में सुनें"
                 >
-                  <Volume2 className="w-4 h-4 text-forest dark:text-sage" />
+                  <Volume2 className="w-4 h-4 text-sage" />
                   <span>{l('आवाज़ सुनें', 'Listen Audio')}</span>
                 </button>
               </div>
 
-              {/* Accessible Action Bar */}
+              {/* Accessible Action Bar with Large Touch Targets */}
               <div className="p-4 sm:p-5 bg-surface flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-border-subtle">
                 <div className="flex items-center gap-2 text-xs text-muted">
-                  <span className={`w-2.5 h-2.5 rounded-full bg-forest inline-block ${reducedMotion ? '' : 'animate-pulse'}`} />
-                  <span className="font-semibold">
-                    {l('24x7 निःशुल्क सेवा • बिना किसी झिझक के बात करें', 'Free 24/7 listening companion • Private & calm')}
-                  </span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-sage inline-block animate-pulse" />
+                  <span className="font-semibold">24x7 निःशुल्क सेवा • बिना किसी झिझक के बात करें</span>
                 </div>
 
                 <div className="flex items-center gap-2.5 w-full sm:w-auto">
@@ -705,8 +680,8 @@ export default function Companion() {
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                      <p className="text-xs font-bold uppercase text-forest dark:text-sage tracking-wider">{l('आज का विचार', 'Today\'s Reflection')}</p>
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage">
+                      <p className="text-xs font-bold uppercase text-sage tracking-wider">{l('आज का विचार', 'Today\'s Reflection')}</p>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sage/12 text-sage">
                         {l(timeSlotInfo.labelHi, timeSlotInfo.labelEn)}
                       </span>
                     </div>
@@ -714,17 +689,16 @@ export default function Companion() {
                       "{dailyThought.quote}"
                     </p>
                     <p className="text-xs text-muted mt-1">
-                      <strong className="text-forest dark:text-sage font-medium">{l('सुझाव:', 'Suggestion:')}</strong>{' '}
+                      <strong className="text-sage font-medium">{l('सुझाव:', 'Suggestion:')}</strong>{' '}
                       {dailyThought.action}
                     </p>
                   </div>
                 </div>
                 <button
-                  type="button"
                   onClick={() => speakCue(`${dailyThought.quote}. ${dailyThought.action}`, 'hi-IN')}
-                  className="btn-secondary min-h-[44px] px-4 py-2 text-xs font-bold flex items-center gap-1.5 shrink-0 self-end sm:self-center cursor-pointer"
+                  className="btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 shrink-0 self-end sm:self-center cursor-pointer"
                 >
-                  <Volume2 className="w-4 h-4 text-forest dark:text-sage" />
+                  <Volume2 className="w-3.5 h-3.5 text-sage" />
                   <span>{l('सुनिए', 'Listen')}</span>
                 </button>
               </div>
@@ -745,15 +719,15 @@ export default function Companion() {
                 <button
                   type="button"
                   onClick={() => speakCue('Aap akele nahi hain. Bataiye aaj aapka mann kaisa mehsoos kar raha hai. Saathi aapko sunne ke liye taiyaar hai.', 'hi-IN')}
-                  className="min-h-[44px] px-3 inline-flex items-center gap-1.5 text-xs text-forest dark:text-sage font-bold hover:underline cursor-pointer rounded-xl"
+                  className="touch-target inline-flex items-center gap-1.5 text-xs text-sage font-bold hover:underline cursor-pointer"
                 >
-                  <Volume2 className="w-4 h-4" />
+                  <Volume2 className="w-3.5 h-3.5" />
                   <span>{l('सुनें', 'Listen')}</span>
                 </button>
               </div>
 
               {/* 6 Mood Cards in 3x2 Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3.5">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
                 {MOOD_OPTIONS.map((mood) => {
                   const isSel = selectedMood === mood.id;
                   return (
@@ -761,9 +735,8 @@ export default function Companion() {
                       key={mood.id}
                       type="button"
                       onClick={() => handleSelectMood(mood)}
-                      aria-pressed={isSel}
-                      className={`flex flex-col items-center justify-center gap-1.5 p-3 sm:p-4 rounded-2xl border transition-all cursor-pointer min-h-[88px] sm:min-h-[100px] ${mood.bg} ${
-                        isSel ? 'ring-2 ring-forest font-bold shadow-xs' : 'hover:shadow-xs'
+                      className={`flex flex-col items-center justify-center gap-1.5 p-3 sm:p-4 rounded-2xl border transition-all active:scale-95 cursor-pointer min-h-[85px] sm:min-h-[100px] ${mood.bg} ${
+                        isSel ? 'ring-2 ring-sage font-bold shadow-xs' : 'hover:scale-102 hover:shadow-xs'
                       }`}
                     >
                       <span className="text-2xl sm:text-3xl leading-none">{mood.icon}</span>
@@ -771,7 +744,7 @@ export default function Companion() {
                         {l(mood.subHi, mood.label)}
                       </span>
                       {isSel && (
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sage/20 text-sage">
                           {l('आज ✓', 'Today ✓')}
                         </span>
                       )}
@@ -907,44 +880,41 @@ export default function Companion() {
             <div className="clean-card overflow-hidden flex flex-col h-[calc(100dvh-200px)] sm:h-[72vh] min-h-[420px]">
 
               {/* Chat Header */}
-              <div className="p-3 sm:p-4 bg-surface-secondary border-b border-border-subtle flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-3 sm:p-4 bg-surface-secondary border-b border-border-subtle flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => navigate(basePath)}
-                    className="p-2 rounded-xl text-muted hover:text-primary hover:bg-surface cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
-                    aria-label={l('साथी हब पर वापस जाएं', 'Back to Saathi Hub')}
-                    title={l('साथी हब पर वापस जाएं', 'Back to Saathi Hub')}
+                    className="p-2 rounded-xl text-muted hover:text-primary hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center"
+                    title="साथी हब पर वापस जाएं"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
-                  <div className="w-9 h-9 rounded-xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center shadow-xs text-base shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-sage/15 text-sage flex items-center justify-center shadow-xs text-base shrink-0">
                     🤝
                   </div>
-                  <div className="min-w-0">
-                    <h2 className="font-serif font-bold text-sm text-primary leading-tight truncate">
+                  <div>
+                    <h4 className="font-serif font-bold text-sm text-primary leading-tight">
                       {l('संजीवनी साथी कक्ष', 'Sanjeevani Companion Room')}
-                    </h2>
+                    </h4>
                     <p className="text-xs text-muted flex items-center gap-1.5 mt-0.5">
-                      <span className={`w-2 h-2 rounded-full bg-forest inline-block ${reducedMotion ? '' : 'animate-pulse'}`} />
-                      <span className="truncate">{l('हमेशा सुनने के लिए उपस्थित', 'Here with listening care')}</span>
+                      <span className="w-2 h-2 rounded-full bg-sage inline-block animate-pulse" />
+                      {l('हमेशा सुनने के लिए उपस्थित', 'Here with listening care')}
                     </p>
                   </div>
                 </div>
 
                 {/* Quick actions */}
-                <div className="flex items-center gap-2 text-xs shrink-0">
+                <div className="flex items-center gap-2 text-xs">
                   <button
-                    type="button"
                     onClick={() => handleSendMessage('Mujhe ek purani sundar kahani sunao.')}
-                    className="btn-secondary min-h-[44px] px-3 py-1.5 text-xs cursor-pointer"
+                    className="btn-secondary min-h-[36px] px-3 py-1 text-xs cursor-pointer"
                   >
                     📖 {l('कहानी', 'Story')}
                   </button>
                   <button
-                    type="button"
                     onClick={() => navigate(`${basePath}/help`)}
-                    className="btn-emergency min-h-[44px] px-3 py-1.5 text-xs cursor-pointer"
+                    className="btn-emergency min-h-[36px] px-3 py-1 text-xs cursor-pointer"
                   >
                     🆘 {l('मदद', 'Help')}
                   </button>
@@ -973,13 +943,12 @@ export default function Companion() {
                               {l('संजीवनी साथी', 'Saathi')}
                             </span>
                             <button
-                              type="button"
                               onClick={() => speakCue(m.text, 'hi-IN')}
-                              className="text-muted hover:text-primary transition-colors min-w-[44px] min-h-[44px] -my-2 -mr-2 flex items-center justify-center cursor-pointer"
+                              className="text-muted hover:text-primary transition-colors p-1 cursor-pointer"
                               title={l('बोलकर सुनाएं', 'Read aloud')}
-                              aria-label={l('बोलकर सुनाएं', 'Read aloud')}
+                              aria-label="Speak aloud"
                             >
-                              <Volume2 className="w-4 h-4" />
+                              <Volume2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         )}
@@ -1001,9 +970,9 @@ export default function Companion() {
 
                 {isReplying && (
                   <div className="flex justify-start">
-                    <div className="w-8 h-8 rounded-xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center shrink-0 mr-2 text-base">🤝</div>
+                    <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center shrink-0 mr-2 text-base">🤝</div>
                     <div className="bg-surface p-3 rounded-2xl rounded-tl-xs border border-border-subtle text-xs text-muted flex items-center gap-2">
-                      <HeartHandshake className={`w-4 h-4 text-forest dark:text-sage ${reducedMotion ? '' : 'animate-spin'}`} />
+                      <HeartHandshake className="w-4 h-4 text-sage animate-spin" />
                       <span>{l('स्नेह से सोच रहा हूँ...', 'Thinking warmly...')}</span>
                     </div>
                   </div>
@@ -1069,40 +1038,314 @@ export default function Companion() {
               <button
                 type="button"
                 onClick={() => navigate(basePath)}
-                className="min-h-[44px] px-4 inline-flex items-center gap-2 text-xs font-bold text-forest dark:text-sage hover:underline cursor-pointer rounded-xl"
+                className="inline-flex items-center gap-2 text-xs font-bold text-muted hover:text-gold-warm cursor-pointer transition-colors"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{l('साथी मुख्य द्वार पर वापस जाएं', 'Back to Saathi Hub')}</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{l('← साथी मुख्य द्वार पर वापस जाएं', '← Back to Saathi Hub')}</span>
               </button>
             </div>
           </div>
         )}
 
+        {/* ══════════════════════════════════════════════════════════
+            PAGE 3: KISSE (पहाड़ी लोक-कहानियां / Dedicated Stories Page)
+            ════════════════════════════════════════════════════════ */}
         {activeTab === 'kisse' && (
-          <CompanionStoriesTab
-            stories={stories}
-            playingStoryId={playingStoryId}
-            handlePlayStoryAudio={handlePlayStoryAudio}
-            handleDiscussStory={(story) => {
-              handleSendMessage(`Mujhe yeh kahani sunao: ${story.title}`);
-              navigate(`${basePath}/chat`);
-            }}
-            speakCue={speakCue}
-            onBackToHub={() => navigate(basePath)}
-            l={l}
-            reducedMotion={reducedMotion}
-          />
+          <div className="space-y-6 animate-fadeIn">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-sage" />
+                  {l('पहाड़ी लोक-कथाएं', 'Pahadi Folk Stories')}
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('उत्तराखंड की मीठी लोक-कथाएं — आवाज़ में सुनें या पढ़ें', 'Inspiring folklore from Garhwal & Kumaon — listen aloud or read')}
+                </p>
+              </div>
+              <button
+                onClick={() => speakCue('Yahaan pahaadi lok-kathayein hain. Har kahani ke paas suniye ka button hai, use dabakar aaram se sunein.', 'hi-IN')}
+                className="btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4 text-sage" /> <span>{l('गाइड सुनें', 'Audio Guide')}</span>
+              </button>
+            </div>
+
+            {/* ── FEATURED STORYTELLING VISUAL HERO CARD ── */}
+            <div className="clean-card overflow-hidden">
+              <div className="relative h-56 sm:h-64 w-full overflow-hidden group">
+                <img
+                  src="/assets/saathi/storytelling.jpg"
+                  alt="पहाड़ी अलाव की लोक-कहानियां"
+                  className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex flex-col justify-end p-5 sm:p-6">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
+                    <span>🔥 {l('पहाड़ी अलाव कथा', 'Fireside Folklore')}</span>
+                  </div>
+                  <h3 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
+                    {l('पहाड़ों की मीठी कहानियां', 'Folk Stories Aloud')}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-white/90 mt-1 max-w-xl leading-relaxed">
+                    {l('पढ़ने की चिंता बिल्कुल छोड़िए! बस बटन दबाएं और अलाव की गर्माहट में दादी-नानी के किस्से सुनें।', 'Relax and listen to warm folk tales told across generations.')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Active Audio Bar & Action Strip */}
+              <div className="p-4 sm:p-5 bg-surface flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => {
+                      const first = stories[0];
+                      if (first) handlePlayStoryAudio(first);
+                    }}
+                    className={`btn-primary min-h-[48px] px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer ${
+                      playingStoryId === stories[0]?.id ? 'bg-amber-600 hover:bg-amber-700 text-white' : ''
+                    }`}
+                  >
+                    {playingStoryId === stories[0]?.id ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                    <span>{playingStoryId === stories[0]?.id ? l('कहानी रोकें', 'Pause Story') : l('पहली कहानी सुनें', 'Listen to First Story')}</span>
+                  </button>
+
+                  {playingStoryId && (
+                    <div className="flex items-center gap-1.5 text-xs text-sage font-bold">
+                      <span className="w-1.5 h-3.5 bg-sage rounded-full animate-bounce" />
+                      <span className="w-1.5 h-5 bg-sage rounded-full animate-bounce delay-100" />
+                      <span className="w-1.5 h-3 bg-sage rounded-full animate-bounce delay-200" />
+                      <span className="ml-1 text-xs">{l('ऑडियो चल रहा है...', 'Playing...')}</span>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => speakCue('Yahaan pahaadi kisse hain. Kisi bhi kahani ke suniye button ko dabayein.', 'hi-IN')}
+                  className="touch-target inline-flex items-center gap-1.5 text-xs font-bold text-sage hover:underline cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>{l('ऑडियो सहायता', 'Audio Help')}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Stories Grid */}
+            <div className="space-y-4">
+              {stories.map((story) => {
+                const isPlaying = playingStoryId === story.id;
+                return (
+                  <div
+                    key={story.id}
+                    className={`clean-card overflow-hidden transition-all border border-border-subtle ${
+                      isPlaying ? 'ring-2 ring-forest shadow-card' : ''
+                    }`}
+                  >
+                    {/* Story cover */}
+                    <div className="bg-surface-secondary p-4 sm:p-5 border-b border-border-subtle">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-2xl bg-forest/15 text-forest flex items-center justify-center text-2xl shrink-0">
+                          📖
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1 flex-wrap">
+                            <span className="text-xs bg-forest/10 text-forest px-2.5 py-0.5 rounded-full font-bold uppercase">
+                              {story.category || 'Lok Katha'}
+                            </span>
+                            <span className="text-xs text-muted">⏱ {story.duration}</span>
+                            {isPlaying && (
+                              <span className="text-xs bg-forest text-white font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1.5 shadow-xs">
+                                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                                {l('🔊 वाचन जारी है', '🔊 Playing Aloud')}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="font-serif font-bold text-lg sm:text-xl text-primary leading-tight">
+                            {story.title}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-muted mt-1 leading-relaxed">
+                            {story.summary}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Story text preview & Audio Waveform */}
+                    <div className="p-4 sm:p-6 space-y-4">
+                      {/* Active Waveform Visualizer */}
+                      {isPlaying && (
+                        <div className="flex items-center justify-between gap-3 p-3.5 bg-forest/10 border border-forest/20 rounded-2xl animate-fadeIn">
+                          <div className="flex items-center gap-1.5">
+                            <Volume2 className="w-4 h-4 text-forest animate-pulse" />
+                            <span className="text-xs font-bold text-forest">
+                              {l('आवाज़ तरंग (Audio Waveform)', 'Audio Waveform')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 h-8 px-2">
+                            {[10, 22, 32, 16, 28, 12, 24, 32, 18, 14, 30, 20, 26, 12, 22].map((h, i) => (
+                              <span
+                                key={i}
+                                className="w-1 bg-forest rounded-full transition-all duration-300"
+                                style={{
+                                  height: `${h}px`,
+                                  opacity: 0.6 + (i % 3) * 0.2,
+                                  animation: `pulse 0.8s ease-in-out infinite ${(i % 4) * 0.15}s`
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-xs font-mono font-bold text-forest">
+                            {story.duration}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Large, Warm, Legible Type for Elderly Users */}
+                      <p className="text-base sm:text-lg text-primary leading-relaxed font-serif italic border-l-4 border-forest/40 pl-4 py-2 bg-surface-secondary/60 rounded-r-2xl select-text">
+                        "{story.text}"
+                      </p>
+
+                      {/* Action buttons with 48px touch targets */}
+                      <div className="grid grid-cols-2 gap-3 pt-1">
+                        <button
+                          onClick={() => handlePlayStoryAudio(story)}
+                          className={`min-h-[48px] p-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                            isPlaying
+                              ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
+                              : 'btn-primary'
+                          }`}
+                        >
+                          {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Volume2 className="w-4 h-4" />}
+                          <span>{isPlaying ? l('रोकें', 'Pause') : l('सुनें (Listen Aloud)', 'Listen Aloud')}</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleSendMessage(`Mujhe yeh kahani sunao: ${story.title}`);
+                            navigate(`${basePath}/chat`);
+                          }}
+                          className="btn-secondary min-h-[48px] p-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                        >
+                          <MessageSquare className="w-4 h-4 text-forest" />
+                          <span>{l('इस पर बात करें', 'Discuss with Saathi')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bottom Return Action */}
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={() => navigate(basePath)}
+                className="touch-target inline-flex items-center gap-2 text-xs font-bold text-sage hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{l('← साथी मुख्य द्वार पर वापस जाएं', '← Back to Saathi Hub')}</span>
+              </button>
+            </div>
+          </div>
         )}
 
+        {/* ══════════════════════════════════════════════════════════
+            PAGE 4: MADAD (सहायता व सुकून / Dedicated Help Page)
+            ════════════════════════════════════════════════════════ */}
         {activeTab === 'madad' && (
-          <CompanionSupportTab
-            demoEmergencyPhone={DEMO_EMERGENCY_PHONE}
-            getEmergencyTelUri={getEmergencyTelUri}
-            speakCue={speakCue}
-            onEnterChat={() => navigate(`${basePath}/chat`)}
-            onBackToHub={() => navigate(basePath)}
-            l={l}
-          />
+          <div className="space-y-5 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-emergency" />
+                  {l('सहायता व सुकून', 'Helpline & Support')}
+                </h2>
+                <p className="text-xs text-muted mt-0.5">
+                  {l('जरूरत के समय तुरंत संपर्क करें — 24 घंटे निःशुल्क मदद उपलब्ध', '24/7 toll-free assistance for distress, reassurance & emergency care')}
+                </p>
+              </div>
+              <button
+                onClick={() => speakCue('Zaroorat ke waqt in helpline numbers ko call karein. Yeh toll-free hain aur 24 ghante uplabdh hain.', 'hi-IN')}
+                className="btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4 text-sage" /> <span>{l('सुनें', 'Listen')}</span>
+              </button>
+            </div>
+
+            {/* SOS Helpline Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {[
+                { icon: '🧠', number: '14416', name: 'Tele-MANAS', sub: 'मानसिक स्वास्थ्य परामर्श • Toll-Free • 24/7', speak: 'Tele MANAS helpline. Mann ki takleef ke liye call karein.' },
+                { icon: '🌸', number: '1800-599-0019', name: 'Vandrevala Helpline', sub: 'संकट में भावनात्मक संबल', speak: 'Vandrevala Foundation. Aatmhatya rokne ke liye call karein.' },
+                { icon: '👵', number: '14567', name: 'Elderline Helpline', sub: 'वरिष्ठ नागरिकों हेतु विशेष सहारा', speak: 'Buzurgon ke liye helpline. Akelepe ya mansik pareshani mein madad milegi.' },
+                { icon: '🚑', number: DEMO_EMERGENCY_PHONE, name: '108 Emergency (Demo Line)', sub: 'सुरक्षित डेमो कॉल रूट (वास्तविक 108 नहीं)', speak: 'Demo Emergency Helpline par call kiya ja raha hai.' },
+              ].map((h) => (
+                <a
+                  key={h.number}
+                  href={getEmergencyTelUri(h.number)}
+                  className="clean-card p-4 sm:p-5 flex items-center gap-4 hover:border-emergency/40 transition-all cursor-pointer group"
+                  onClick={() => speakCue(h.speak, 'hi-IN')}
+                >
+                  <div className="w-12 h-12 rounded-xl bg-emergency/10 text-emergency flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition-transform">
+                    {h.icon}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-serif font-bold text-base text-primary leading-tight">{h.name}</p>
+                    <p className="text-sm font-bold text-emergency mt-0.5">{h.number}</p>
+                    <p className="text-xs text-muted mt-0.5 truncate">{h.sub}</p>
+                  </div>
+                  <PhoneCall className="w-5 h-5 text-emergency shrink-0" />
+                </a>
+              ))}
+            </div>
+
+            {/* Self-Care Reminder */}
+            <div className="clean-card p-5 space-y-4">
+              <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-sage" />
+                {l('अपना ख्याल रखें • 5 सरल अभ्यास', 'Self-Care Rituals • 5 Simple Practices')}
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {[
+                  { icon: '🌬️', label: 'गहरी सांस लें', sub: '5 बार नाक से धीमी सांस', action: 'Aankhein band karein. Naak se gehri saans len. Yahi 5 baar karein.' },
+                  { icon: '🚶', label: 'थोड़ा टहलें', sub: '5 मिनट खुली हवा में घूमें', action: 'Ghar se bahar 5 minute ke liye chalein. Taza hawa mein aram milega.' },
+                  { icon: '🍵', label: 'गुनगुनी चाय', sub: 'आराम से बैठ कर पिएं', action: 'Garm chai piyein aur sukoon se baithein. Yeh bhi ek upchar hai.' },
+                  { icon: '🙏', label: 'प्रार्थना व ध्यान', sub: 'मन को शांत करें', action: 'Thodi der pooja mein baith kar mann shaant karein.' },
+                  { icon: '💤', label: 'विश्राम करें', sub: 'आंखें बंद कर लेटें', action: 'Aankhein band karein. Sone ki koshish karein. Thaka hua mann zyada darta hai.' },
+                  { icon: '🤝', label: 'साथी से कहें', sub: 'मन की कोई भी बात', action: 'Kisi apne ko bulayein ya call karein. Baat karna hi ilaj hai.' },
+                ].map((tip) => (
+                  <button
+                    key={tip.label}
+                    onClick={() => speakCue(tip.action, 'hi-IN')}
+                    className="clean-card-interactive flex flex-col items-center gap-1.5 p-3.5 text-center cursor-pointer min-h-[96px]"
+                  >
+                    <span className="text-2xl">{tip.icon}</span>
+                    <span className="text-xs font-bold text-primary">{tip.label}</span>
+                    <span className="text-xs text-muted">{tip.sub}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Saathi CTA */}
+            <button
+              onClick={() => navigate(`${basePath}/chat`)}
+              className="btn-primary w-full min-h-[48px] flex items-center justify-center gap-3 p-4 rounded-2xl font-bold text-sm sm:text-base transition-all shadow-xs active:scale-95 cursor-pointer"
+            >
+              <MessageSquare className="w-5 h-5" />
+              <span>{l('साथी से बात करें →', 'Speak to Saathi →')}</span>
+            </button>
+
+            {/* Bottom Return Action */}
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={() => navigate(basePath)}
+                className="inline-flex items-center gap-2 text-xs font-bold text-gold-warm hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{l('← साथी मुख्य द्वार पर वापस जाएं', '← Back to Saathi Hub')}</span>
+              </button>
+            </div>
+          </div>
         )}
 
       </div>
