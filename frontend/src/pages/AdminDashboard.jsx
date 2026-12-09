@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   fetchAllUsers,
   createUser,
@@ -47,6 +48,7 @@ const VALID_TABS = ['surveillance', 'system-config', 'broadcast', 'users', 'audi
 export default function AdminDashboard() {
   const { user } = useAuth();
   const { l } = useLanguage();
+  const { reducedMotion } = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const activeTab = VALID_TABS.includes(rawTab) ? rawTab : 'surveillance';
@@ -54,8 +56,6 @@ export default function AdminDashboard() {
   const setActiveTab = (tab) => {
     setSearchParams({ tab });
   };
-
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [users, setUsers] = useState([]);
   const [stats, setStats] = useState(null);
@@ -222,7 +222,6 @@ export default function AdminDashboard() {
 
   const handleTabSelect = (tabKey) => {
     setActiveTab(tabKey);
-    setMobileSidebarOpen(false);
   };
 
   const unacknowledgedAlerts = alerts.filter(a => !a.acknowledged);
@@ -433,9 +432,9 @@ export default function AdminDashboard() {
 
   const isTierSample = !stats?.triage_distribution;
   const tierCounts = stats?.triage_distribution || {
-    red: 4,
-    yellow: 11,
-    green: 23
+    red: 0,
+    yellow: 0,
+    green: 0,
   };
 
   return (
@@ -545,133 +544,19 @@ export default function AdminDashboard() {
         </div>
       </aside>
 
-      {/* ── Mobile Top Sticky Bar ───────── */}
-      <div className="lg:hidden sticky top-16 z-35 glass-header px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setMobileSidebarOpen(true)}
-            className="p-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-primary cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
-            aria-label="Open Navigation Menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-serif font-bold text-sm text-primary">Sanjeevani Admin</span>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage">CMO</span>
-            </div>
-            <p className="text-xs text-muted truncate">{pageInfo.title}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {unacknowledgedAlerts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => handleTabSelect('surveillance')}
-              className="btn-emergency text-xs font-bold px-3 py-1.5 rounded-full cursor-pointer min-h-[38px] inline-flex items-center gap-1"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{unacknowledgedAlerts.length}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={loadData}
-            className="p-2.5 rounded-xl bg-surface-secondary border border-border-subtle text-secondary hover:text-primary cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
-            title="Refresh"
-          >
-            <RefreshCw className={`w-4 h-4 ${loadingUsers ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* ── Mobile Navigation Drawer ─────────────────────────────────── */}
-      {mobileSidebarOpen && (
-        <div className="lg:hidden fixed inset-0 z-[80] flex">
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
-            onClick={() => setMobileSidebarOpen(false)}
-          />
-          <div className="relative w-80 max-w-[85vw] bg-surface h-full shadow-elevated border-r border-border-subtle flex flex-col justify-between p-5 z-10 animate-slideInRight">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-border-subtle">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-forest text-white flex items-center justify-center font-bold">
-                    <Shield className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="font-serif font-bold text-sm text-primary">Admin Console</h3>
-                    <p className="text-xs text-muted">Chamoli Healthcare Operations</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(false)}
-                  className="p-2 rounded-xl text-muted hover:text-primary hover:bg-surface-secondary cursor-pointer"
-                  aria-label="Close drawer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="py-4 space-y-5 overflow-y-auto max-h-[calc(100vh-200px)]">
-                {navItems.map((group, gIdx) => (
-                  <div key={gIdx} className="space-y-1.5">
-                    <p className="text-xs font-bold tracking-wider uppercase text-muted px-2">
-                      {group.group}
-                    </p>
-                    <div className="space-y-1">
-                      {group.items.map((item) => {
-                        const Icon = item.icon;
-                        const isActive = activeTab === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => handleTabSelect(item.id)}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer min-h-[44px] ${isActive
-                              ? 'bg-forest text-white font-bold shadow-xs'
-                              : 'text-secondary hover:text-primary hover:bg-surface-secondary'
-                              }`}
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <Icon className="w-4 h-4" />
-                              <span className="text-xs">{item.label}</span>
-                            </div>
-                            {item.badge && (
-                              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : item.badgeColor
-                                }`}>
-                                {item.badge}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-border-subtle">
-              <BackButton fallback="/mitra" label={l('वापस जाएं', 'Back')} />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── Main Viewport Container ──────────────────────────────────── */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen overflow-y-auto">
         {/* Top Header Bar inside Main Viewport */}
-        <header className="bg-surface border-b border-border-subtle px-4 sm:px-8 py-4 sm:py-5">
+        <header className="bg-surface border-b border-border-subtle px-4 sm:px-8 py-4 sm:py-5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-xs text-muted font-medium mb-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted font-medium mb-1">
                 <span>{l('प्रशासन केंद्र', 'Admin Center')}</span>
                 <ChevronRight className="w-3.5 h-3.5 text-muted" />
                 <span className="font-bold text-primary">{pageInfo.title}</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage font-bold border border-forest/15">
+                  <Shield className="w-3 h-3" /> {l('प्रशासक भूमिका सुरक्षित', 'CMO Role Restricted')}
+                </span>
               </div>
               <h1 className="font-serif text-xl sm:text-2xl font-bold text-primary tracking-tight">
                 {pageInfo.title}
@@ -681,16 +566,15 @@ export default function AdminDashboard() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Command Palette Trigger Button */}
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setCommandPaletteOpen(true)}
-                className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border-subtle bg-surface-secondary hover:border-border-strong text-xs text-secondary hover:text-primary transition-colors cursor-pointer font-semibold min-h-[44px]"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border-subtle bg-surface-secondary hover:border-border-strong text-xs text-secondary hover:text-primary transition-colors cursor-pointer font-semibold min-h-[44px]"
               >
                 <Command className="w-3.5 h-3.5 text-forest dark:text-sage" />
-                <span>{l('कमांड पैलेट', 'Command Palette')}</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-surface border border-border-subtle text-xs font-mono font-bold">
+                <span>{l('कमांड पैलेट', 'Commands')}</span>
+                <kbd className="hidden sm:inline px-1.5 py-0.5 rounded bg-surface border border-border-subtle text-xs font-mono font-bold">
                   ⌘K
                 </kbd>
               </button>
@@ -699,7 +583,7 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => handleTabSelect('surveillance')}
-                  className="btn-emergency touch-target flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  className="btn-emergency min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
                   <span>{unacknowledgedAlerts.length} Red Alerts</span>
@@ -709,7 +593,7 @@ export default function AdminDashboard() {
               <button
                 type="button"
                 onClick={handleExportCSV}
-                className="btn-primary touch-target flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                className="btn-primary min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 title="Export User Registry & Audit Data to CSV"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -719,40 +603,67 @@ export default function AdminDashboard() {
               <button
                 type="button"
                 onClick={loadData}
-                className="btn-secondary touch-target flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                className="btn-secondary min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 title="Refresh Live Data"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingUsers ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingUsers && !reducedMotion ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Refresh</span>
               </button>
             </div>
           </div>
+
+          {/* Mobile/Tablet Unified Pill Tab Strip (Replaces stacked mobile top bar + drawer) */}
+          <nav
+            aria-label={l('प्रशासन अनुभाग', 'Admin Sections')}
+            className="lg:hidden flex flex-wrap items-center gap-1.5 pt-2 border-t border-border-subtle"
+          >
+            {navItems.flatMap((g) => g.items).map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleTabSelect(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
+                    isActive
+                      ? 'bg-forest text-white border-forest shadow-xs'
+                      : 'bg-surface-secondary text-secondary border-border-subtle hover:text-primary'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </header>
 
         {/* Inner Content Area */}
         <div className="p-4 sm:p-6 lg:p-8 space-y-6 flex-1">
           {/* Page Voice Guide */}
-          <PageVoiceGuide pageKey="admin" />
+          <PageVoiceGuide pageKey="admin" compact />
 
-          {/* Active Red-Tier Emergency Alerts (Shown across tabs if active) */}
+          {/* Active Red-Tier Emergency Alerts (Pinned across all admin tabs) */}
           {unacknowledgedAlerts.length > 0 && (
-            <div className="bg-rose-500/10 border-2 border-rose-500/40 rounded-3xl p-5 shadow-sm animate-fadeIn">
+            <div className="bg-tier-red-bg border-2 border-tier-red-border rounded-3xl p-5 shadow-sm animate-fadeIn">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center shrink-0">
                     <ShieldAlert className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-serif font-bold text-sm sm:text-base text-tier-red-text">
-                        Urgent Red-Tier Clinical Dispatches ({unacknowledgedAlerts.length})
-                      </h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="font-serif font-bold text-sm sm:text-base text-tier-red-text">
+                        Urgent Red-Tier Escalations ({unacknowledgedAlerts.length})
+                      </h2>
                       <span className="text-xs bg-[#B42824] text-white font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                         Action Required
                       </span>
                     </div>
                     <p className="text-xs text-secondary mt-0.5">
-                      Emergency clinical distress reported. 108 EMS coordination & PHC notification initiated.
+                      Critical distress flagged in active sessions. Ensure PHC & 108 family outreach verification.
                     </p>
                   </div>
                 </div>
@@ -760,22 +671,23 @@ export default function AdminDashboard() {
 
               <div className="space-y-2.5">
                 {unacknowledgedAlerts.slice(0, 3).map((alert) => (
-                  <div key={alert.id} className="bg-white/90 dark:bg-card/90 p-3.5 rounded-2xl border border-rose-200 dark:border-rose-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div key={alert.id} className="bg-surface p-3.5 rounded-2xl border border-tier-red-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-xs sm:text-sm text-primary">{alert.patient_name || 'Citizen Patient'}</span>
                         <span className="text-xs text-muted">• {alert.village || 'Chamoli Ward'}</span>
                         {alert.phone && <span className="text-xs font-mono text-muted">• 📞 {alert.phone}</span>}
                       </div>
-                      <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                      <p className="text-xs text-tier-red-text font-medium">
                         Symptoms: {alert.symptoms}
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleAcknowledgeAlert(alert.id)}
-                      className="touch-target bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
+                      className="min-h-[44px] bg-[#B42824] hover:bg-[#911E1B] text-white font-bold text-xs px-4 py-2 rounded-xl transition-colors shadow-xs self-start sm:self-auto cursor-pointer"
                     >
-                      Acknowledge ✓
+                      Acknowledge & Log ✓
                     </button>
                   </div>
                 ))}
@@ -819,9 +731,9 @@ export default function AdminDashboard() {
               <div className="bg-card rounded-3xl border border-border-subtle shadow-sm overflow-hidden">
                 <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface/60">
                   <div>
-                    <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                      <Users className="w-4 h-4 text-sage" /> User & Role Management ({filteredUsers.length})
-                    </h3>
+                    <h2 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+                      <Users className="w-4 h-4 text-forest dark:text-sage" /> User & Role Management ({filteredUsers.length})
+                    </h2>
                     <p className="text-xs text-muted mt-0.5">Directly promote/demote roles, reassign ASHA field workers, and reset credentials.</p>
                   </div>
 
@@ -997,44 +909,45 @@ export default function AdminDashboard() {
                           <Activity className="w-5 h-5" />
                         </div>
                         <div>
-                          <h3 className="font-serif font-bold text-base text-primary">
+                          <h2 className="font-serif font-bold text-base text-primary">
                             Clinical Triage & Screening Telemetry
-                          </h3>
+                          </h2>
                           <p className="text-xs text-muted">
-                            Live patient acuity distribution & point-of-care ocular screenings
+                            Recorded database triage distribution & point-of-care screenings
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage/15 text-sage">
-                        Real-time
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage">
+                        DB Telemetry
                       </span>
                     </div>
 
-                    {/* Telemetry Progress Bars */}
+                    {/* Telemetry Progress Bars (Zero fake defaults) */}
                     {(() => {
-                      const redCount = stats?.red_alerts ?? (alerts.filter(a => a.tier === 'Red').length || 1);
-                      const yellowCount = stats?.yellow_alerts ?? (alerts.filter(a => a.tier === 'Yellow').length || 3);
-                      const greenCount = stats?.green_consultations ?? (analyticsSummary?.consultations_concluded || 18);
-                      const ocularCount = stats?.total_screenings ?? 12;
-                      const totalTriage = Math.max(1, redCount + yellowCount + greenCount);
+                      const redCount = stats?.red_alerts ?? alerts.filter(a => a.tier === 'Red').length;
+                      const yellowCount = stats?.yellow_alerts ?? alerts.filter(a => a.tier === 'Yellow').length;
+                      const greenCount = stats?.green_consultations ?? analyticsSummary?.consultations_concluded ?? 0;
+                      const ocularCount = stats?.total_screenings ?? 0;
+                      const totalTriage = redCount + yellowCount + greenCount;
+                      const safePct = (n) => (totalTriage > 0 ? Math.round((n / totalTriage) * 100) : 0);
 
                       return (
                         <div className="space-y-4">
                           {/* Red Emergencies */}
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-rose-500 flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-                                Red Emergencies (108 SOS Dispatch)
+                              <span className="font-bold text-tier-red-text flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-tier-red-accent shrink-0" />
+                                Red Escalations (Emergency Advisory)
                               </span>
                               <span className="font-mono font-bold text-primary">
-                                {redCount} ({Math.round((redCount / totalTriage) * 100)}%)
+                                {redCount} ({safePct(redCount)}%)
                               </span>
                             </div>
-                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                            <div className="h-2.5 rounded-full bg-surface-secondary overflow-hidden">
                               <div
-                                className="h-full bg-rose-500 rounded-full transition-all duration-500"
-                                style={{ width: `${Math.max(4, Math.round((redCount / totalTriage) * 100))}%` }}
+                                className="h-full bg-tier-red-accent rounded-full transition-all duration-500"
+                                style={{ width: `${safePct(redCount)}%` }}
                               />
                             </div>
                           </div>
@@ -1042,18 +955,18 @@ export default function AdminDashboard() {
                           {/* Yellow Referrals */}
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-amber-500 flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
-                                Yellow Triage (24h PHC Review)
+                              <span className="font-bold text-tier-yellow-text flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-tier-yellow-accent shrink-0" />
+                                Yellow Triage (PHC Review)
                               </span>
                               <span className="font-mono font-bold text-primary">
-                                {yellowCount} ({Math.round((yellowCount / totalTriage) * 100)}%)
+                                {yellowCount} ({safePct(yellowCount)}%)
                               </span>
                             </div>
-                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                            <div className="h-2.5 rounded-full bg-surface-secondary overflow-hidden">
                               <div
-                                className="h-full bg-amber-500 rounded-full transition-all duration-500"
-                                style={{ width: `${Math.max(4, Math.round((yellowCount / totalTriage) * 100))}%` }}
+                                className="h-full bg-tier-yellow-accent rounded-full transition-all duration-500"
+                                style={{ width: `${safePct(yellowCount)}%` }}
                               />
                             </div>
                           </div>
@@ -1061,37 +974,37 @@ export default function AdminDashboard() {
                           {/* Green Care */}
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-sage flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-sage shrink-0" />
-                                Green Care (CCRAS Formularies)
+                              <span className="font-bold text-forest dark:text-sage flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-forest shrink-0" />
+                                Green Care (Self-Care Guidance)
                               </span>
                               <span className="font-mono font-bold text-primary">
-                                {greenCount} ({Math.round((greenCount / totalTriage) * 100)}%)
+                                {greenCount} ({safePct(greenCount)}%)
                               </span>
                             </div>
-                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                            <div className="h-2.5 rounded-full bg-surface-secondary overflow-hidden">
                               <div
-                                className="h-full bg-sage rounded-full transition-all duration-500"
-                                style={{ width: `${Math.max(4, Math.round((greenCount / totalTriage) * 100))}%` }}
+                                className="h-full bg-forest rounded-full transition-all duration-500"
+                                style={{ width: `${safePct(greenCount)}%` }}
                               />
                             </div>
                           </div>
 
-                          {/* Ocular & CV Scans */}
+                          {/* Visual Screening Scans */}
                           <div className="space-y-1.5 pt-2 border-t border-border-subtle">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-gold-warm flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-gold-warm shrink-0" />
-                                Edge Ocular Biomarker Scans (Anemia / Jaundice)
+                              <span className="font-bold text-amber-gold flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-amber-gold shrink-0" />
+                                Preliminary Visual Checks Recorded
                               </span>
                               <span className="font-mono font-bold text-primary">
                                 {ocularCount} scans
                               </span>
                             </div>
-                            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
+                            <div className="h-2.5 rounded-full bg-surface-secondary overflow-hidden">
                               <div
-                                className="h-full bg-gradient-to-r from-gold-warm to-amber-500 rounded-full transition-all duration-500"
-                                style={{ width: `${Math.min(100, Math.max(8, ocularCount * 6))}%` }}
+                                className="h-full bg-amber-gold rounded-full transition-all duration-500"
+                                style={{ width: `${ocularCount > 0 ? Math.min(100, Math.max(6, ocularCount * 6)) : 0}%` }}
                               />
                             </div>
                           </div>
@@ -1106,21 +1019,23 @@ export default function AdminDashboard() {
                   <div>
                     <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center font-bold">
+                        <div className="w-9 h-9 rounded-2xl bg-info-bg text-info-text flex items-center justify-center font-bold">
                           <Server className="w-5 h-5" />
                         </div>
                         <div>
-                          <h3 className="font-serif font-bold text-base text-primary">
-                            System Infrastructure Health
-                          </h3>
+                          <h2 className="font-serif font-bold text-base text-primary">
+                            System Connectivity Status
+                          </h2>
                           <p className="text-xs text-muted">
-                            Microservice availability & inference pipelines
+                            Live /health probe response
                           </p>
                         </div>
                       </div>
-                      <span className="flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Operational
+                      <span className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                        healthData ? 'bg-tier-green-bg text-tier-green-text' : 'bg-tier-yellow-bg text-tier-yellow-text'
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${healthData ? 'bg-tier-green-accent' : 'bg-tier-yellow-accent'}`} />
+                        {healthData ? 'Reachable' : 'Status Unavailable'}
                       </span>
                     </div>
 
@@ -1128,75 +1043,77 @@ export default function AdminDashboard() {
                       {/* 1. API Server */}
                       <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
+                          <div className="w-8 h-8 rounded-xl bg-tier-green-bg text-tier-green-text flex items-center justify-center">
                             <CheckCircle2 className="w-4 h-4" />
                           </div>
                           <div>
                             <span className="font-bold text-xs text-primary block">API Server (FastAPI)</span>
-                            <span className="text-xs text-muted block">REST Endpoints & MTS Engine</span>
+                            <span className="text-xs text-muted block">REST Endpoints & Safety Engine</span>
                           </div>
                         </div>
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-mono">
-                          99.9% Uptime
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded-full font-mono ${
+                          healthData ? 'bg-tier-green-bg text-tier-green-text' : 'bg-surface-secondary text-muted'
+                        }`}>
+                          {healthData ? 'Live Probe OK' : 'Offline / Preview'}
                         </span>
                       </div>
 
                       {/* 2. Qdrant Vector DB */}
                       <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center">
+                          <div className="w-8 h-8 rounded-xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center">
                             <CheckCircle2 className="w-4 h-4" />
                           </div>
                           <div>
                             <span className="font-bold text-xs text-primary block">Qdrant Vector DB</span>
-                            <span className="text-xs text-muted block">CCRAS Ayush Embeddings</span>
+                            <span className="text-xs text-muted block">Knowledge Retrieval Index</span>
                           </div>
                         </div>
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage/15 text-sage font-mono">
-                          {healthData?.qdrant || stats?.qdrant_status || 'Healthy'}
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage font-mono">
+                          {healthData?.qdrant || stats?.qdrant_status || 'Unverified'}
                         </span>
                       </div>
 
                       {/* 3. LLM Gateway */}
                       <div className="p-3 rounded-2xl bg-surface/70 border border-border-subtle flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-gold-warm/15 text-gold-warm flex items-center justify-center">
+                          <div className="w-8 h-8 rounded-xl bg-tier-yellow-bg text-tier-yellow-text flex items-center justify-center">
                             <Cpu className="w-4 h-4" />
                           </div>
                           <div>
-                            <span className="font-bold text-xs text-primary block">LLM Gateway</span>
-                            <span className="text-xs text-muted block">{healthData?.llm_provider?.toUpperCase() || stats?.llm_provider?.toUpperCase() || 'GROQ LPU'}</span>
+                            <span className="font-bold text-xs text-primary block">LLM Provider</span>
+                            <span className="text-xs text-muted block">{healthData?.llm_provider?.toUpperCase() || stats?.llm_provider?.toUpperCase() || 'Not Reported'}</span>
                           </div>
                         </div>
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 font-mono">
-                          Online
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-surface-secondary text-secondary font-mono">
+                          {healthData?.llm_provider ? 'Configured' : 'Unknown'}
                         </span>
                       </div>
                     </div>
                   </div>
 
                   <div className="pt-3 border-t border-border-subtle flex items-center justify-between text-xs text-muted">
-                    <span>Cluster: Chamoli-Region-01</span>
-                    <span className="font-semibold text-sage flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> High Availability
+                    <span>Environment: Chamoli Pilot Instance</span>
+                    <span className="font-semibold text-forest dark:text-sage flex items-center gap-1">
+                      <Shield className="w-3.5 h-3.5" /> Role Audited
                     </span>
                   </div>
                 </div>
               </div>
 
               {/* System Audit Feed */}
-              <div className="bg-white dark:bg-warm-indigo rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
-                <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-gray-50/60 dark:bg-card">
+              <div className="bg-surface rounded-3xl border border-border-subtle shadow-sm overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-wrap items-center justify-between gap-3 bg-surface-secondary/60">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                        <Activity className="w-4 h-4 text-emerald-500" /> Security Audit & Event Feed ({auditTotal})
-                      </h3>
-                      <span className="text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                        Live
+                      <h2 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+                        <Activity className="w-4 h-4 text-forest dark:text-sage" /> Security Audit & Event Feed ({auditTotal})
+                      </h2>
+                      <span className="text-xs bg-tier-green-bg text-tier-green-text font-bold px-2 py-0.5 rounded-full border border-tier-green-border">
+                        Audited
                       </span>
                     </div>
-                    <p className="text-xs text-muted mt-0.5">Real-time log of authentications, field syncs, security role updates, and triage logs.</p>
+                    <p className="text-xs text-muted mt-0.5">Chronological record of authentications, ASHA syncs, role changes, and escalations.</p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -1206,14 +1123,15 @@ export default function AdminDashboard() {
                       onChange={(e) => setAuditSearch(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') loadAuditTrail(); }}
                       placeholder="Search user, action, IP..."
-                      className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-44"
+                      aria-label="Search audit events"
+                      className="bg-surface border border-border-subtle text-primary rounded-2xl px-3.5 py-2 min-h-[44px] text-xs focus:outline-none focus:ring-2 focus:ring-sage w-44"
                     />
 
                     <select
                       aria-label="Filter audit logs by role"
                       value={auditRoleFilter}
                       onChange={(e) => setAuditRoleFilter(e.target.value)}
-                      className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
+                      className="bg-surface border border-border-subtle text-primary rounded-2xl px-3 py-2 min-h-[44px] text-xs focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
                     >
                       <option value="all">All Roles</option>
                       <option value="patient">Mitra / Patient</option>
@@ -1222,12 +1140,14 @@ export default function AdminDashboard() {
                     </select>
 
                     <button
+                      type="button"
                       onClick={loadAuditTrail}
                       disabled={loadingAudit}
-                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-muted hover:text-primary transition-all cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] p-2 rounded-xl bg-surface border border-border-subtle text-muted hover:text-primary transition-all cursor-pointer flex items-center justify-center"
+                      aria-label="Refresh Audit Logs"
                       title="Refresh Audit Logs"
                     >
-                      <RefreshCw className={`w-4 h-4 ${loadingAudit ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`w-4 h-4 ${loadingAudit && !reducedMotion ? 'animate-spin' : ''}`} />
                     </button>
                   </div>
                 </div>

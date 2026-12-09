@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
 import { useEmergency } from '../context/EmergencyContext';
 import FollowUpPanel from '../components/FollowUpPanel';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -24,13 +28,14 @@ const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && (impo
 const DEFAULT_PATIENTS = [
   { id: 'REC-101', name: 'Sunita Devi', village: 'Mandal, Chamoli', tier: 'Green', symptom: 'Dry Cough (Hill Cold)', vitals: { spo2: '97', temp: '98.6', pulse: '74' }, synced: true, followedUp: true },
   { id: 'REC-102', name: 'Birendra Rawat', village: 'Gopeshwar Ward 3', tier: 'Yellow', symptom: 'Fever 4 days with mild dehydration', vitals: { spo2: '94', temp: '101.4', pulse: '88' }, synced: true, followedUp: false },
-  { id: 'REC-103', name: 'Manorama Negi', village: 'Joshimath Outskirts', tier: 'Red', symptom: 'Acute chest tightness & hypoxia (108 SOS Sent)', vitals: { spo2: '88', temp: '99.0', pulse: '110' }, synced: true, followedUp: false },
+  { id: 'REC-103', name: 'Manorama Negi', village: 'Joshimath Outskirts', tier: 'Red', symptom: 'Acute chest tightness & hypoxia (Needs 108 Referral)', vitals: { spo2: '88', temp: '99.0', pulse: '110' }, synced: true, followedUp: false },
   { id: 'REC-104', name: 'Deepak Joshi', village: 'Pipalkoti', tier: 'Yellow', symptom: 'Severe abdominal pain & persistent vomiting', vitals: { spo2: '96', temp: '100.2', pulse: '92' }, synced: true, followedUp: false },
 ];
 
 export default function AshaDashboard() {
   const { user } = useAuth();
   const { l, isHindi, toEnglishDigits } = useLanguage();
+  const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSection = searchParams.get('tab') || 'overview';
@@ -64,16 +69,61 @@ export default function AshaDashboard() {
   const [tierFilter, setTierFilter] = useState('all');
   const [copiedSos, setCopiedSos] = useState(false);
 
-  // New encounter form state
-  const [newPatient, setNewPatient] = useState({
-    name: '',
-    village: '',
-    symptom: '',
-    tier: 'Green',
-    spo2: '',
-    temp: '',
-    pulse: '',
+  const patientIntakeSchema = useMemo(
+    () =>
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(2, l('कृपया मरीज़ का नाम लिखें (कम से कम 2 अक्षर)।', 'Please enter patient name (at least 2 characters).')),
+        village: z.string().trim().optional(),
+        tier: z.enum(['Green', 'Yellow', 'Red']).default('Green'),
+        spo2: z
+          .string()
+          .trim()
+          .refine((val) => !val || (!Number.isNaN(Number(val)) && Number(val) >= 50 && Number(val) <= 100), l('SpO2 50 से 100 के बीच होना चाहिए।', 'SpO2 must be between 50 and 100%')),
+        temp: z
+          .string()
+          .trim()
+          .refine((val) => !val || (!Number.isNaN(Number(val)) && Number(val) >= 90 && Number(val) <= 108), l('तापमान 90 से 108°F के बीच होना चाहिए।', 'Temp must be between 90 and 108°F')),
+        pulse: z
+          .string()
+          .trim()
+          .refine((val) => !val || (!Number.isNaN(Number(val)) && Number(val) >= 30 && Number(val) <= 220), l('नाड़ी 30 से 220 bpm के बीच होनी चाहिए।', 'Pulse must be between 30 and 220 bpm')),
+        symptom: z
+          .string()
+          .trim()
+          .min(3, l('कृपया मुख्य लक्षण लिखें।', 'Please describe chief complaint or symptoms.')),
+      }),
+    [l]
+  );
+
+  const {
+    register: registerPatient,
+    handleSubmit: handlePatientRhfSubmit,
+    watch: watchPatient,
+    setValue: setPatientValue,
+    reset: resetPatientForm,
+    formState: { errors: patientErrors },
+  } = useForm({
+    resolver: zodResolver(patientIntakeSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      name: '',
+      village: '',
+      symptom: '',
+      tier: 'Green',
+      spo2: '',
+      temp: '',
+      pulse: '',
+    },
   });
+
+  const watchedTier = watchPatient('tier') || 'Green';
+  const watchedSpo2 = watchPatient('spo2') || '';
+  const watchedTemp = watchPatient('temp') || '';
+  const watchedPulse = watchPatient('pulse') || '';
+  const watchedSymptom = watchPatient('symptom') || '';
 
   useEffect(() => {
     try {
@@ -186,9 +236,11 @@ export default function AshaDashboard() {
   };
 
   const updateVitalsAndAutoTier = (field, value) => {
-    const updated = { ...newPatient, [field]: value };
-    const spo2Num = parseFloat(updated.spo2);
-    const tempNum = parseFloat(updated.temp);
+    setPatientValue(field, value, { shouldValidate: true, shouldTouch: true });
+    const nextSpo2 = field === 'spo2' ? value : watchedSpo2;
+    const nextTemp = field === 'temp' ? value : watchedTemp;
+    const spo2Num = parseFloat(nextSpo2);
+    const tempNum = parseFloat(nextTemp);
 
     let suggestedTier = 'Green';
     if ((spo2Num && spo2Num < 90) || (tempNum && tempNum >= 103)) {
@@ -196,8 +248,7 @@ export default function AshaDashboard() {
     } else if ((spo2Num && spo2Num < 95) || (tempNum && tempNum >= 100)) {
       suggestedTier = 'Yellow';
     }
-    updated.tier = suggestedTier;
-    setNewPatient(updated);
+    setPatientValue('tier', suggestedTier);
   };
 
   const classifyEncounterTier = (symptomText = '', spo2 = '', temp = '', selectedTier = 'Green') => {
@@ -226,28 +277,26 @@ export default function AshaDashboard() {
     return selectedTier || 'Green';
   };
 
-  const handleAddPatient = (e) => {
-    e.preventDefault();
-    if (!newPatient.name || !newPatient.symptom) return;
-    const classifiedTier = classifyEncounterTier(newPatient.symptom, newPatient.spo2, newPatient.temp, newPatient.tier);
+  const onAddPatientSubmit = (values) => {
+    const classifiedTier = classifyEncounterTier(values.symptom, values.spo2, values.temp, values.tier);
     const newRecord = {
       id: `REC-${100 + offlineQueue.length + 1}`,
-      name: newPatient.name.trim(),
-      village: newPatient.village.trim() || user?.village || 'Local Ward',
+      name: values.name.trim(),
+      village: (values.village || '').trim() || user?.village || 'Local Ward',
       tier: classifiedTier,
-      symptom: newPatient.symptom.trim(),
+      symptom: values.symptom.trim(),
       vitals: {
-        spo2: newPatient.spo2 || '--',
-        temp: newPatient.temp || '--',
-        pulse: newPatient.pulse || '--',
+        spo2: values.spo2 || '--',
+        temp: values.temp || '--',
+        pulse: values.pulse || '--',
       },
       synced: false,
       followedUp: false,
     };
 
     setOfflineQueue((prev) => [newRecord, ...prev]);
-    toast.success(`${newPatient.name} ka record darz hua (Tier ${newRecord.tier})`);
-    setNewPatient({ name: '', village: '', symptom: '', tier: 'Green', spo2: '', temp: '', pulse: '' });
+    toast.success(`${values.name} ka record darz hua (Tier ${newRecord.tier})`);
+    resetPatientForm();
     setShowAddForm(false);
   };
 
@@ -319,7 +368,7 @@ export default function AshaDashboard() {
                 }`}
               >
                 <PhoneCall className="w-4 h-4" />
-                <span>{l('108 आपातकालीन सहायता', '108 SOS Dispatch')}</span>
+                <span>{l('108 कॉल व समन्वय', '108 Call & Notes')}</span>
               </button>
 
               <button
@@ -339,7 +388,7 @@ export default function AshaDashboard() {
                 disabled={isSyncing || pendingCount === 0}
                 className="btn-secondary min-h-[48px] flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-2xl disabled:opacity-45 cursor-pointer"
               >
-                <RefreshCw className={`w-4 h-4 text-forest dark:text-sage ${isSyncing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 text-forest dark:text-sage ${isSyncing && !reducedMotion ? 'animate-spin' : ''}`} />
                 <span>{isSyncing ? l('सिंक जारी...', 'Syncing...') : l(`सिंक (${toEnglishDigits(pendingCount)})`, `Sync (${toEnglishDigits(pendingCount)})`)}</span>
               </button>
 
@@ -354,106 +403,41 @@ export default function AshaDashboard() {
             </div>
           </div>
 
-          {/* Inline Sync Status Bar (Replaces overlapping fixed bottom dock) */}
+          {/* Inline Sync & Connectivity Status Bar */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">
             <div className={`flex items-center gap-2 text-xs font-semibold ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
-              {pendingCount > 0 ? <WifiOff className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+              {pendingCount > 0 ? <WifiOff className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
               <span>
                 {pendingCount > 0
-                  ? l(`${toEnglishDigits(pendingCount)} रिकॉर्ड्स ऑफ़लाइन सुरक्षित हैं (सिंक प्रतीक्षित)`, `${toEnglishDigits(pendingCount)} encounters queued for PHC sync`)
-                  : l('सभी रिकॉर्ड्स PHC सर्वर पर सिंक हो चुके हैं', 'All records synchronized with PHC server')}
+                  ? l(`${toEnglishDigits(pendingCount)} रिकॉर्ड्स ऑफ़लाइन सुरक्षित हैं (सिंक प्रतीक्षित)`, `${toEnglishDigits(pendingCount)} encounters queued locally for PHC sync`)
+                  : l('सभी रिकॉर्ड्स PHC सर्वर पर सिंक हो चुके हैं', 'All local encounters synchronized with PHC server')}
               </span>
             </div>
-            <span className="text-xs font-mono text-muted">
-              {navigator.onLine ? l('ऑनलाइन • ऑटो-अपलिंक सक्रिय', 'Online • Auto-Uplink Active') : l('ऑफ़लाइन • लोकल स्टोरेज सुरक्षित', 'Offline • Stored Locally')}
+            <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full ${navigator.onLine ? 'bg-tier-green-bg text-tier-green-text' : 'bg-tier-yellow-bg text-tier-yellow-text'}`}>
+              {navigator.onLine ? l('ऑनलाइन • ऑटो-अपलिंक सक्रिय', 'Online • Auto-Sync Active') : l('ऑफ़लाइन • लोकल स्टोरेज सुरक्षित', 'Offline • Safe Local Queue')}
             </span>
           </div>
         </div>
 
-        {/* ── 3 KPI Summary Cards ────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="clean-card p-5 sm:p-6 flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                {l('कुल फील्ड मरीज', 'Total Field Encounters')}
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-primary font-serif mt-1">
-                <CountUp to={offlineQueue.length} />
-              </h3>
-              <span className="text-xs text-tier-green-text font-semibold mt-0.5 block">
-                {l('ऑफ़लाइन लॉग में सुरक्षित', 'Stored in field log')}
-              </span>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center border border-forest/15">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className={`clean-card p-5 sm:p-6 flex items-center justify-between ${
-            pendingCount > 0 ? 'border-tier-yellow-border bg-tier-yellow-bg/35' : ''
-          }`}>
-            <div>
-              <span className={`text-xs font-bold uppercase tracking-wider ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-muted'}`}>
-                {l('सिंक प्रतीक्षित', 'Pending PHC Sync')}
-              </span>
-              <h3 className={`text-2xl sm:text-3xl font-bold font-serif mt-1 ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-primary'}`}>
-                <CountUp to={pendingCount} />
-              </h3>
-              <span className={`text-xs font-semibold mt-0.5 block ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
-                {pendingCount > 0 ? l('इंटरनेट मिलने पर सिंक करें', 'Awaiting network sync') : l('सभी सिंक पूर्ण', 'Fully synchronized')}
-              </span>
-            </div>
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-              pendingCount > 0
-                ? 'bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border'
-                : 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
-            }`}>
-              {pendingCount > 0 ? <WifiOff className="w-6 h-6" /> : <CheckCircle className="w-6 h-6" />}
-            </div>
-          </div>
-
-          <div className={`clean-card p-5 sm:p-6 flex items-center justify-between ${
-            priorityCount > 0 ? 'border-tier-red-border bg-tier-red-bg/35' : ''
-          }`}>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-tier-red-text">
-                {l('उच्च प्राथमिकता (लाल / पीली)', 'High-Priority Cases')}
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-tier-red-text font-serif mt-1">
-                <CountUp to={priorityCount} />
-              </h3>
-              <span className="text-xs text-muted font-medium mt-0.5 block">
-                {l('फॉलो-अप व पीएचसी संदर्भ', 'Red/Yellow triage urgency')}
-              </span>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-tier-red-bg text-tier-red-text flex items-center justify-center border border-tier-red-border">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-
-        {/* ── Page Voice Guide Banner ────────────────────────────────────────── */}
-        <PageVoiceGuide pageKey="asha" />
-
-        {/* ── Real-Time Red-Tier Emergency Alerts (Live Field Dispatch) ── */}
+        {/* ── Pinned Red-Tier Critical Alerts (Immediately visible below Header) ── */}
         {alerts.filter(a => !a.acknowledged).length > 0 && (
-          <div className="bg-emergency/10 border-2 border-emergency/40 rounded-2xl p-5 sm:p-6 shadow-sm animate-pulse-gentle">
+          <div className={`bg-tier-red-bg border-2 border-tier-red-border rounded-2xl p-5 sm:p-6 shadow-sm ${reducedMotion ? '' : 'animate-pulse-gentle'}`}>
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center font-bold text-sm shadow-md animate-bounce">
+                <div className={`w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center font-bold text-sm shadow-md ${reducedMotion ? '' : 'animate-bounce'}`}>
                   🚨
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base text-tier-red-text">
-                      {l('आपातकालीन अलर्ट', 'Emergency Alert')} • {l('सक्रिय लाल श्रेणी आपातकाल', 'Active Red-Tier Emergency')} ({toEnglishDigits(alerts.filter(a => !a.acknowledged).length)})
-                    </h3>
-                    <span className="text-xs bg-[#B42824] text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-serif font-bold text-base text-tier-red-text">
+                      {l('आपातकालीन अलर्ट', 'Emergency Alert')} • {l('तत्काल ध्यान दें', 'Immediate Attention Needed')} ({toEnglishDigits(alerts.filter(a => !a.acknowledged).length)})
+                    </h2>
+                    <span className="text-xs bg-[#B42824] text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider">
                       {l('कार्रवाई आवश्यक', 'Action Required')}
                     </span>
                   </div>
                   <p className="text-xs text-tier-red-text mt-0.5">
-                    {l('आपके क्षेत्र में गंभीर हाइपोक्सिया या लक्षण मिले हैं। 108 एम्बुलेंस से समन्वय करें।', 'Critical hypoxia or severe symptoms reported in your sector. Coordinate 108 ambulance dispatch.')}
+                    {l('आपके क्षेत्र में गंभीर लक्षण या कम SpO2 दर्ज हुए हैं। परिवार से संपर्क कर 108 समन्वय करें।', 'Critical hypoxia or severe symptoms reported in your sector. Contact patient and coordinate 108 if needed.')}
                   </p>
                 </div>
               </div>
@@ -463,7 +447,7 @@ export default function AshaDashboard() {
               {alerts.filter(a => !a.acknowledged).slice(0, 4).map((alert) => (
                 <div key={alert.id} className="bg-surface p-4 rounded-xl border border-tier-red-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-sm text-primary">{alert.patient_name || (isHindi ? 'नागरिक मरीज़' : 'Citizen Patient')}</span>
                       <span className="text-xs text-muted">• {alert.village || user?.village || (isHindi ? 'स्थानीय क्षेत्र' : 'Local Sector')}</span>
                       {alert.phone && <span className="text-xs font-mono text-muted">• 📞 {toEnglishDigits(alert.phone)}</span>}
@@ -473,10 +457,11 @@ export default function AshaDashboard() {
                     </p>
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleAcknowledgeAlert(alert.id)}
                     className="min-h-[44px] bg-[#B42824] hover:bg-[#911E1B] text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
                   >
-                    {l('108 भेजा / संभाल लिया ✓', '108 Dispatched / Handled ✓')}
+                    {l('संभाल लिया / 108 संपर्क किया ✓', 'Followed Up / 108 Contacted ✓')}
                   </button>
                 </div>
               ))}
@@ -484,22 +469,92 @@ export default function AshaDashboard() {
           </div>
         )}
 
-        {/* ── Emergency SOS Dispatcher Card (Collapsible) ──────────── */}
-        {showSosCard && (
-          <div className="bg-rose-soft/10 dark:bg-rose-soft/20 border-2 border-rose-soft rounded-2xl p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2.5 text-rose-soft dark:text-rose-soft">
-                <ShieldAlert className="w-6 h-6 shrink-0" />
-                <h3 className="font-serif font-bold text-base sm:text-lg text-primary">
-                  {l('उत्तराखंड 108 आपातकालीन एम्बुलेंस डिस्पैचर', 'Uttarakhand Emergency 108 Ambulance Dispatcher')}
+        {/* ── 3 KPI Summary Cards ────────────────────────────────────────── */}
+        <section aria-labelledby="asha-kpi-heading">
+          <h2 id="asha-kpi-heading" className="sr-only">
+            {l('फील्ड कार्य सारांश', 'Field Operations Summary')}
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="clean-card p-5 sm:p-6 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                  {l('कुल फील्ड मरीज', 'Total Field Encounters')}
+                </span>
+                <h3 className="text-2xl sm:text-3xl font-bold text-primary font-serif mt-1">
+                  <CountUp to={offlineQueue.length} />
                 </h3>
+                <span className="text-xs text-tier-green-text font-semibold mt-0.5 block">
+                  {l('ऑफ़लाइन लॉग में सुरक्षित', 'Stored in field log')}
+                </span>
               </div>
-              <span className="text-xs bg-rose-soft text-white px-3 py-1 rounded-full font-bold uppercase tracking-wider">
+              <div className="w-12 h-12 rounded-2xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center border border-forest/15">
+                <Users className="w-6 h-6" />
+              </div>
+            </div>
+
+            <div className={`clean-card p-5 sm:p-6 flex items-center justify-between ${
+              pendingCount > 0 ? 'border-tier-yellow-border bg-tier-yellow-bg/35' : ''
+            }`}>
+              <div>
+                <span className={`text-xs font-bold uppercase tracking-wider ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-muted'}`}>
+                  {l('सिंक प्रतीक्षित', 'Pending PHC Sync')}
+                </span>
+                <h3 className={`text-2xl sm:text-3xl font-bold font-serif mt-1 ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-primary'}`}>
+                  <CountUp to={pendingCount} />
+                </h3>
+                <span className={`text-xs font-semibold mt-0.5 block ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
+                  {pendingCount > 0 ? l('इंटरनेट मिलने पर सिंक करें', 'Awaiting network sync') : l('सभी सिंक पूर्ण', 'Fully synchronized')}
+                </span>
+              </div>
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                pendingCount > 0
+                  ? 'bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border'
+                  : 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
+              }`}>
+                {pendingCount > 0 ? <WifiOff className="w-6 h-6" /> : <CheckCircle className="w-6 h-6" />}
+              </div>
+            </div>
+
+            <div className={`clean-card p-5 sm:p-6 flex items-center justify-between ${
+              priorityCount > 0 ? 'border-tier-red-border bg-tier-red-bg/35' : ''
+            }`}>
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-tier-red-text">
+                  {l('उच्च प्राथमिकता (लाल / पीली)', 'High-Priority Cases')}
+                </span>
+                <h3 className="text-2xl sm:text-3xl font-bold text-tier-red-text font-serif mt-1">
+                  <CountUp to={priorityCount} />
+                </h3>
+                <span className="text-xs text-muted font-medium mt-0.5 block">
+                  {l('फॉलो-अप व पीएचसी संदर्भ', 'Red/Yellow triage urgency')}
+                </span>
+              </div>
+              <div className="w-12 h-12 rounded-2xl bg-tier-red-bg text-tier-red-text flex items-center justify-center border border-tier-red-border">
+                <AlertTriangle className="w-6 h-6" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Page Voice Guide Banner ────────────────────────────────────────── */}
+        <PageVoiceGuide pageKey="asha" compact />
+
+        {/* ── Emergency SOS Coordination Card (Collapsible) ──────────── */}
+        {showSosCard && (
+          <div className="bg-tier-red-bg border-2 border-tier-red-border rounded-2xl p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2.5 text-tier-red-text">
+                <ShieldAlert className="w-6 h-6 shrink-0" />
+                <h2 className="font-serif font-bold text-base sm:text-lg text-primary">
+                  {l('उत्तराखंड 108 आपातकालीन समन्वय व संदर्भ', '108 Emergency Reference & Coordination')}
+                </h2>
+              </div>
+              <span className="text-xs bg-[#B42824] text-white px-3 py-1 rounded-full font-bold uppercase tracking-wider">
                 {l('आपातकालीन हेल्पलाइन', 'Emergency Hotline')}
               </span>
             </div>
-            <p className="text-xs text-muted dark:text-muted leading-relaxed">
-              {l('लाल श्रेणी के गंभीर मरीजों को तुरंत 108 एम्बुलेंस से भेजने के लिए हेल्पलाइन या डिस्पैच नोट्स का उपयोग करें।', 'Use hotline or dispatch notes to immediately dispatch 108 ambulance for red-tier critical patients.')}
+            <p className="text-xs text-secondary leading-relaxed">
+              {l('लाल श्रेणी के गंभीर मरीजों के लिए तुरंत 108 एम्बुलेंस पर कॉल करें व मरीज़ का विवरण नोट्स से साझा करें।', 'For red-tier critical patients, place a 108 emergency call directly and share the copied clinical summary notes.')}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -586,52 +641,55 @@ export default function AshaDashboard() {
           {/* LEFT COLUMN: Patient Encounter Form & Offline Field Log (7 cols) */}
           <div className={`${activeSection === 'followups' ? 'hidden' : activeSection === 'patients' || activeSection === 'new' ? 'lg:col-span-12' : 'lg:col-span-7'} space-y-6`}>
 
-            {/* Add Patient Form (collapsible) with Vitals & Auto-Tier */}
+            {/* Add Patient Form (RHF + Zod) */}
             {showAddForm && (
-              <form onSubmit={handleAddPatient} className="clean-card p-5 sm:p-7 space-y-4 animate-fadeIn">
+              <form onSubmit={handlePatientRhfSubmit(onAddPatientSubmit)} className="clean-card p-5 sm:p-7 space-y-4 animate-fadeIn" noValidate>
                 <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-                  <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+                  <h2 className="font-serif font-bold text-base text-primary flex items-center gap-2">
                     <UserPlus className="w-4 h-4 text-forest dark:text-sage" /> {l('नया फील्ड मरीज रिकॉर्ड', 'New Field Patient Encounter')}
-                  </h3>
+                  </h2>
                   <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                    newPatient.tier === 'Red'
+                    watchedTier === 'Red'
                       ? 'bg-tier-red-bg text-tier-red-text border-tier-red-border'
-                      : newPatient.tier === 'Yellow'
+                      : watchedTier === 'Yellow'
                       ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
                       : 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
                   }`}>
-                    {l('ऑटो ट्राइएज:', 'Auto Triage:')} Tier {newPatient.tier}
+                    {l('ऑटो ट्राइएज:', 'Auto Triage:')} Tier {watchedTier}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('मरीज का नाम *', 'Patient Name *')}</label>
+                    <label htmlFor="asha-patient-name" className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('मरीज का नाम *', 'Patient Name *')}</label>
                     <input
+                      id="asha-patient-name"
                       type="text"
-                      value={newPatient.name}
-                      onChange={(e) => setNewPatient({ ...newPatient, name: e.target.value })}
+                      aria-invalid={Boolean(patientErrors.name)}
                       placeholder={l('जैसे: कमला रावत', 'e.g. Kamala Rawat')}
-                      required
                       className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
+                      {...registerPatient('name')}
                     />
+                    {patientErrors.name && (
+                      <p role="alert" className="text-xs font-semibold text-emergency mt-1">{patientErrors.name.message}</p>
+                    )}
                   </div>
                   <div>
-                    <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('गाँव / वार्ड', 'Village / Ward')}</label>
+                    <label htmlFor="asha-patient-village" className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('गाँव / वार्ड', 'Village / Ward')}</label>
                     <input
+                      id="asha-patient-village"
                       type="text"
-                      value={newPatient.village}
-                      onChange={(e) => setNewPatient({ ...newPatient, village: e.target.value })}
                       placeholder={user?.village || (isHindi ? 'मंडल / वार्ड 3' : 'Mandal / Ward 3')}
                       className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
+                      {...registerPatient('village')}
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('ट्राइएज श्रेणी', 'Triage Tier')}</label>
+                    <label htmlFor="asha-patient-tier" className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('ट्राइएज श्रेणी', 'Triage Tier')}</label>
                     <select
-                      value={newPatient.tier}
-                      onChange={(e) => setNewPatient({ ...newPatient, tier: e.target.value })}
+                      id="asha-patient-tier"
                       className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
+                      {...registerPatient('tier')}
                     >
                       <option value="Green">{l('हरा — सामान्य / घरेलू उपचार', 'Green — Mild / Home Remedies')}</option>
                       <option value="Yellow">{l('पीला — PHC डॉक्टर परामर्श', 'Yellow — PHC Doctor Review')}</option>
@@ -656,126 +714,146 @@ export default function AshaDashboard() {
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = parseFloat(newPatient.spo2) || 96;
+                            const cur = parseFloat(watchedSpo2) || 96;
                             updateVitalsAndAutoTier('spo2', String(Math.max(70, cur - 1)));
                           }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer text-primary shrink-0"
                           title="Decrease SpO2"
+                          aria-label="Decrease SpO2"
                         >
                           −
                         </button>
                         <input
                           type="number"
-                          value={newPatient.spo2}
+                          value={watchedSpo2}
                           onChange={(e) => updateVitalsAndAutoTier('spo2', e.target.value)}
                           placeholder="96"
+                          aria-label="SpO2 percentage"
                           className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = parseFloat(newPatient.spo2) || 96;
+                            const cur = parseFloat(watchedSpo2) || 96;
                             updateVitalsAndAutoTier('spo2', String(Math.min(100, cur + 1)));
                           }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer text-primary shrink-0"
                           title="Increase SpO2"
+                          aria-label="Increase SpO2"
                         >
                           +
                         </button>
                       </div>
+                      {patientErrors.spo2 && (
+                        <p role="alert" className="text-xs font-semibold text-emergency">{patientErrors.spo2.message}</p>
+                      )}
                     </div>
 
                     {/* Temp (°F) */}
                     <div className="space-y-1">
                       <span className="text-xs text-muted flex items-center justify-between font-medium">
-                        <span className="flex items-center gap-1"><Thermometer className="w-3.5 h-3.5 text-warning" /> Temp (°F)</span>
+                        <span className="flex items-center gap-1"><Thermometer className="w-3.5 h-3.5 text-amber-gold" /> Temp (°F)</span>
                         <span className="text-xs text-muted">Normal: 98.6°F</span>
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = parseFloat(newPatient.temp) || 98.6;
+                            const cur = parseFloat(watchedTemp) || 98.6;
                             updateVitalsAndAutoTier('temp', (Math.max(94, cur - 0.5)).toFixed(1));
                           }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer text-primary shrink-0"
                           title="Decrease Temp"
+                          aria-label="Decrease Temp"
                         >
                           −
                         </button>
                         <input
                           type="number"
                           step="0.1"
-                          value={newPatient.temp}
+                          value={watchedTemp}
                           onChange={(e) => updateVitalsAndAutoTier('temp', e.target.value)}
                           placeholder="98.6"
+                          aria-label="Temperature Fahrenheit"
                           className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = parseFloat(newPatient.temp) || 98.6;
+                            const cur = parseFloat(watchedTemp) || 98.6;
                             updateVitalsAndAutoTier('temp', (Math.min(106, cur + 0.5)).toFixed(1));
                           }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer text-primary shrink-0"
                           title="Increase Temp"
+                          aria-label="Increase Temp"
                         >
                           +
                         </button>
                       </div>
+                      {patientErrors.temp && (
+                        <p role="alert" className="text-xs font-semibold text-emergency">{patientErrors.temp.message}</p>
+                      )}
                     </div>
 
                     {/* Pulse (bpm) */}
                     <div className="space-y-1">
                       <span className="text-xs text-muted flex items-center justify-between font-medium">
-                        <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5 text-sage" /> Pulse (bpm)</span>
+                        <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5 text-forest dark:text-sage" /> Pulse (bpm)</span>
                         <span className="text-xs text-muted">Normal: 60-100</span>
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = parseFloat(newPatient.pulse) || 72;
-                            setNewPatient(p => ({ ...p, pulse: String(Math.max(40, cur - 2)) }));
+                            const cur = parseFloat(watchedPulse) || 72;
+                            setPatientValue('pulse', String(Math.max(40, cur - 2)), { shouldValidate: true });
                           }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer text-primary shrink-0"
                           title="Decrease Pulse"
+                          aria-label="Decrease Pulse"
                         >
                           −
                         </button>
                         <input
                           type="number"
-                          value={newPatient.pulse}
-                          onChange={(e) => setNewPatient({ ...newPatient, pulse: e.target.value })}
+                          aria-label="Pulse bpm"
                           placeholder="72"
                           className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
+                          {...registerPatient('pulse')}
                         />
                         <button
                           type="button"
                           onClick={() => {
-                            const cur = parseFloat(newPatient.pulse) || 72;
-                            setNewPatient(p => ({ ...p, pulse: String(Math.min(180, cur + 2)) }));
+                            const cur = parseFloat(watchedPulse) || 72;
+                            setPatientValue('pulse', String(Math.min(180, cur + 2)), { shouldValidate: true });
                           }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
+                          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer text-primary shrink-0"
                           title="Increase Pulse"
+                          aria-label="Increase Pulse"
                         >
                           +
                         </button>
                       </div>
+                      {patientErrors.pulse && (
+                        <p role="alert" className="text-xs font-semibold text-emergency">{patientErrors.pulse.message}</p>
+                      )}
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('तकलीफ या मुख्य लक्षण *', 'Chief Complaint & Symptoms *')}</label>
+                  <label htmlFor="asha-patient-symptom" className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('तकलीफ या मुख्य लक्षण *', 'Chief Complaint & Symptoms *')}</label>
                   <textarea
-                    value={newPatient.symptom}
-                    onChange={(e) => setNewPatient({ ...newPatient, symptom: e.target.value })}
+                    id="asha-patient-symptom"
+                    aria-invalid={Boolean(patientErrors.symptom)}
                     placeholder={l('जैसे: 3 दिन से तेज बुखार है, शरीर दर्द और ठंड लगना', 'e.g. High fever for 3 days, body ache and chills')}
                     rows={2}
-                    required
                     className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage"
+                    {...registerPatient('symptom')}
                   />
+                  {patientErrors.symptom && (
+                    <p role="alert" className="text-xs font-semibold text-emergency mt-1">{patientErrors.symptom.message}</p>
+                  )}
                 </div>
 
                 {/* Quick symptom presets */}
@@ -792,8 +870,13 @@ export default function AshaDashboard() {
                       <button
                         type="button"
                         key={s.en}
-                        onClick={() => setNewPatient((prev) => ({ ...prev, symptom: prev.symptom ? `${prev.symptom}, ${label}` : label }))}
-                        className="touch-target text-xs bg-surface-secondary border border-border-subtle hover:bg-sage/10 text-primary px-3.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                        onClick={() =>
+                          setPatientValue('symptom', watchedSymptom ? `${watchedSymptom}, ${label}` : label, {
+                            shouldValidate: true,
+                            shouldTouch: true,
+                          })
+                        }
+                        className="min-h-[44px] text-xs bg-surface-secondary border border-border-subtle hover:bg-sage-wash text-primary px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                       >
                         + {label}
                       </button>
@@ -804,8 +887,7 @@ export default function AshaDashboard() {
                 <div className="flex items-center gap-3 pt-3">
                   <button
                     type="submit"
-                    disabled={!newPatient.name || !newPatient.symptom}
-                    className="btn-primary min-h-[48px] text-xs sm:text-sm font-bold px-7 py-3 rounded-xl disabled:opacity-40 transition-all shadow-xs cursor-pointer"
+                    className="btn-primary min-h-[48px] text-xs sm:text-sm font-bold px-7 py-3 rounded-xl transition-colors shadow-xs cursor-pointer"
                   >
                     {l('ऑफ़लाइन रिकॉर्ड दर्ज करें', 'Save Field Record (Offline)')}
                   </button>
@@ -825,9 +907,9 @@ export default function AshaDashboard() {
               <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-secondary/60">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base sm:text-lg text-primary">
+                    <h2 className="font-serif font-bold text-base sm:text-lg text-primary">
                       {l(`ऑफ़लाइन फील्ड लॉग (${toEnglishDigits(filteredPatients.length)} / ${toEnglishDigits(offlineQueue.length)})`, `Offline Field Log (${toEnglishDigits(filteredPatients.length)} of ${toEnglishDigits(offlineQueue.length)})`)}
-                    </h3>
+                    </h2>
                     {offlineQueue === DEFAULT_PATIENTS && (
                       <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
                         {l('नमूना डेटा', 'Sample Data')}
@@ -839,7 +921,7 @@ export default function AshaDashboard() {
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   {/* Filter Pills */}
-                  <div className="flex items-center gap-1 bg-surface p-1 rounded-xl border border-border-subtle overflow-x-auto no-scrollbar">
+                  <div className="flex flex-wrap items-center gap-1 bg-surface p-1 rounded-xl border border-border-subtle">
                     {[
                       { id: 'all', label: l('सभी', 'All') },
                       { id: 'pending', label: l(`प्रतीक्षित (${pendingCount})`, `Pending (${pendingCount})`) },
@@ -849,7 +931,7 @@ export default function AshaDashboard() {
                         key={tab.id}
                         type="button"
                         onClick={() => setTierFilter(tab.id)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${tierFilter === tab.id
+                        className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${tierFilter === tab.id
                           ? 'bg-forest text-white shadow-xs'
                           : 'text-secondary hover:text-primary hover:bg-surface-secondary'
                           }`}
@@ -867,22 +949,23 @@ export default function AshaDashboard() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder={l('नाम या गाँव...', 'Name or village...')}
-                      className="bg-surface border border-border-subtle rounded-xl pl-9 pr-3 py-2 text-xs text-primary focus:outline-none focus:ring-2 focus:ring-forest/30 w-full sm:w-64 min-h-[38px]"
+                      aria-label={l('मरीज या गांव खोजें', 'Search patient or village')}
+                      className="bg-surface border border-border-subtle rounded-xl pl-9 pr-3 py-2 text-xs text-primary focus:outline-none focus:ring-2 focus:ring-forest/30 w-full sm:w-64 min-h-[44px]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Patient List */}
-              <div className="divide-y divide-border-subtle overflow-x-auto">
+              <div className="divide-y divide-border-subtle">
                 {offlineQueue.length === 0 ? (
                   <div className="py-12 px-6 text-center flex flex-col items-center justify-center">
                     <div className="w-14 h-14 rounded-2xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center mb-3 border border-forest/15">
                       <Users className="w-7 h-7" />
                     </div>
-                    <h4 className="font-serif font-bold text-base text-primary mb-1">
+                    <h3 className="font-serif font-bold text-base text-primary mb-1">
                       {l('कोई मरीज़ रिकॉर्ड नहीं है', 'No Patient Records Yet')}
-                    </h4>
+                    </h3>
                     <p className="text-xs text-secondary max-w-sm mb-5 leading-relaxed">
                       {l('गाँव के भ्रमण के दौरान नए मरीज़ का विवरण दर्ज करें, या परीक्षण के लिए नमूना डेटा लोड करें।', 'Record new patient details during field visits, or load sample data for testing.')}
                     </p>
@@ -1011,15 +1094,15 @@ export default function AshaDashboard() {
             <div className="clean-card p-6 space-y-3">
               <div className="flex items-center gap-2">
                 <Leaf className="w-4 h-4 text-forest" />
-                <h4 className="font-serif font-bold text-sm text-primary">
+                <h2 className="font-serif font-bold text-sm text-primary">
                   {l('ऑफ़लाइन फील्ड ट्राइएज प्रोटोकॉल', 'Offline Field Triage Protocol')}
-                </h4>
+                </h2>
               </div>
               <p className="text-xs text-muted leading-relaxed">
                 {l('आशा कार्यकर्ता टैबलेट या मोबाइल पर दर्ज रिकॉर्ड बिना इंटरनेट के ब्राउज़र में सुरक्षित रहते हैं।', 'Encounters recorded by ASHA workers on tablets or mobiles remain securely stored offline in browser local storage.')}
               </p>
               <div className="bg-surface-secondary p-3.5 rounded-xl border border-border-subtle text-xs text-secondary space-y-1.5">
-                <p>• <strong className="text-tier-red-text">{l('लाल श्रेणी:', 'Red Tier:')}</strong> {l('तुरंत 108 एम्बुलेंस बुलाएं या नजदीकी उप-केंद्र ले जाएं।', 'Immediately dispatch 108 SOS or transfer to nearest health sub-centre.')}</p>
+                <p>• <strong className="text-tier-red-text">{l('लाल श्रेणी:', 'Red Tier:')}</strong> {l('तुरंत 108 एम्बुलेंस पर कॉल करें या नजदीकी उप-केंद्र भेजें।', 'Immediately call 108 emergency hotline or arrange transfer to nearest health centre.')}</p>
                 <p>• <strong className="text-tier-yellow-text">{l('पीली श्रेणी:', 'Yellow Tier:')}</strong> {l('24 घंटे के भीतर PHC डॉक्टर या CHC से परामर्श कराएं।', 'Consult PHC doctor or CHC within 24 hours.')}</p>
                 <p>• <strong className="text-forest dark:text-sage">{l('हरी श्रेणी:', 'Green Tier:')}</strong> {l('संजीवनी घरेलू उपचार व दिनचर्या का पालन करें।', 'Follow Sanjeevani home remedies and wellness routine.')}</p>
               </div>

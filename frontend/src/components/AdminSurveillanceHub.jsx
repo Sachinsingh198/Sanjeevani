@@ -171,25 +171,26 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
   return (
     <div className="space-y-6">
-      {/* ── Surveillance Header & Filter Bar ────────────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs">
+      {/* ── Compact Filter & Export Bar ────────────────────────────── */}
+      <div className="bg-surface rounded-3xl p-5 sm:p-6 border border-border-subtle shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 bg-tier-red-bg text-tier-red-text border border-tier-red-border text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
-              <Activity className="w-3.5 h-3.5" /> IDSP / NHM Real-Time Disease Surveillance
+            <div className="inline-flex items-center gap-1.5 bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-1.5">
+              <Activity className="w-3.5 h-3.5" /> Regional Pilot Telemetry + Registry Estimates
             </div>
-            <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
-              District Disease Heatmap & Outbreak Early Warning System (EWS)
+            <h2 className="font-serif text-lg sm:text-xl font-bold text-primary">
+              Block Surveillance Map & Outbreak Watch
             </h2>
             <p className="text-xs text-muted mt-0.5">
-              Geospatial epidemiological monitoring across Chamoli mountain blocks, river basins, and pilgrim transit corridors.
+              Combines active session escalations with Chamoli terrain registry baselines.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
+              type="button"
               onClick={handleExportCSV}
-              className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              className="btn-primary min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer"
               title="Download District Epidemiological Bulletin CSV"
             >
               <Download className="w-3.5 h-3.5" />
@@ -197,8 +198,9 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </button>
 
             <button
+              type="button"
               onClick={loadSurveillanceData}
-              className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              className="btn-secondary min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh Grid</span>
@@ -236,8 +238,9 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
               {[7, 14, 30, 90].map((days) => (
                 <button
                   key={days}
+                  type="button"
                   onClick={() => setTimeframeDays(days)}
-                  className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`min-h-[44px] py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     timeframeDays === days
                       ? 'bg-forest text-white shadow-xs'
                       : 'text-muted hover:text-primary'
@@ -325,10 +328,14 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-primary">
-                <CountUp to={124000} prefix="~" />
+                <CountUp
+                  to={
+                    (heatmapData?.sectors || []).reduce((acc, s) => acc + (Number(s.population) || 0), 0)
+                  }
+                />
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
-                Monitored Mountain Population
+                Sector Registry Population
               </p>
             </div>
           </div>
@@ -355,12 +362,12 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-rose-500" />
-            <h3 className="font-serif font-bold text-lg text-primary">
-              Outbreak Early Warning System (EWS) Alerts ({outbreakAlerts.length})
-            </h3>
+            <h2 className="font-serif font-bold text-lg text-primary">
+              Outbreak Early Warning Alerts ({outbreakAlerts.length})
+            </h2>
           </div>
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-tier-red-bg text-tier-red-text uppercase tracking-wider border border-tier-red-border">
-            Algorithmic Cluster Detection
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-tier-yellow-bg text-tier-yellow-text uppercase tracking-wider border border-tier-yellow-border">
+            Heuristic Cluster Detection
           </span>
         </div>
 
@@ -370,25 +377,25 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
               key={alert.id}
               className={`rounded-3xl p-5 border shadow-xs flex flex-col justify-between transition-all ${
                 alert.severity === 'CRITICAL'
-                  ? 'bg-rose-500/5 dark:bg-rose-950/20 border-rose-500/30'
-                  : 'bg-orange-500/5 dark:bg-orange-950/20 border-orange-500/30'
+                  ? 'bg-tier-red-bg/40 border-tier-red-border'
+                  : 'bg-tier-yellow-bg/40 border-tier-yellow-border'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className={`text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
-                    alert.severity === 'CRITICAL' ? 'bg-rose-500 text-white' : 'bg-orange-500 text-white'
+                    alert.severity === 'CRITICAL' ? 'bg-[#B42824] text-white' : 'bg-amber-gold text-white'
                   }`}>
                     {alert.severity} OUTBREAK
                   </span>
-                  <span className="text-xs font-mono font-bold text-rose-600 dark:text-rose-400">
+                  <span className="text-xs font-mono font-bold text-tier-red-text">
                     {alert.growth_rate_7d} Surge
                   </span>
                 </div>
 
-                <h4 className="font-serif font-bold text-base text-primary">
+                <h3 className="font-serif font-bold text-base text-primary">
                   {alert.village} ({alert.block} Block)
-                </h4>
+                </h3>
                 <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-0.5">
                   {alert.disease_name}
                 </p>
@@ -430,9 +437,9 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         {/* Disease Prevalence Distribution */}
         <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-sage" /> Disease Prevalence Breakdown
-            </h3>
+            <h2 className="font-serif font-bold text-base text-primary flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-forest dark:text-sage" /> Disease Prevalence Breakdown
+            </h2>
             <span className="text-xs font-bold text-muted uppercase">Past {timeframeDays} Days</span>
           </div>
 

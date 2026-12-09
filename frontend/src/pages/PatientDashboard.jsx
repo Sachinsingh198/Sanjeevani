@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Mic, MessageSquare, Eye, Sparkles, HeartHandshake, PhoneCall,
@@ -81,13 +81,23 @@ export default function PatientDashboard() {
   const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
 
-  const [activeTab, setActiveTab] = useState(() => {
-    try {
-      const tab = new URLSearchParams(window.location.search).get('tab');
-      if (tab && ['overview', 'remedies', 'facilities', 'firstaid'].includes(tab)) return tab;
-    } catch {}
-    return 'overview';
-  }); // overview | remedies | facilities | firstaid
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab = ['overview', 'remedies', 'facilities', 'firstaid'].includes(rawTab) ? rawTab : 'overview';
+  const setActiveTab = useCallback(
+    (nextTab) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (!nextTab || nextTab === 'overview') next.delete('tab');
+          else next.set('tab', nextTab);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
   const { scheduleReminder, schedules, openDrawer } = useNotifications();
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
@@ -549,7 +559,7 @@ export default function PatientDashboard() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm sm:text-base font-bold text-white">
-                    {l('डॉ. संजीवनी से परामर्श लें', 'Consult Dr. Sanjeevani')}
+                    {l('संजीवनी सहायक से परामर्श लें', 'Start Text Consultation')}
                   </p>
                   <p className="text-xs text-white/80 truncate">
                     {l('लक्षण लिखें, फोटो स्कैन करें व सलाह पाएं', 'Symptom triage chat, Rx vision scan & remedies')}
@@ -727,26 +737,26 @@ export default function PatientDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 py-0.5">
             {(wellnessSummary.last7Days || []).map((dayItem) => (
               <div
                 key={dayItem.date}
                 title={`${dayItem.date}: ${dayItem.minutes}m • ${dayItem.remediesDone || 0} remedies • ${dayItem.waterGlasses} water`}
                 className={`px-2.5 py-1.5 rounded-xl border text-center min-w-[44px] transition-all ${
                   dayItem.isToday
-                    ? 'border-forest dark:border-sage bg-forest/10 dark:bg-sage/15 text-primary font-bold'
+                    ? 'border-forest dark:border-sage bg-sage-wash text-primary font-bold'
                     : dayItem.active
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      ? 'border-tier-green-border bg-tier-green-bg text-tier-green-text'
                       : 'border-border-subtle bg-surface-secondary/60 text-muted'
                 }`}
               >
-                <span className="block text-[10px] leading-tight">
+                <span className="block text-xs leading-tight">
                   {lang === 'hi' ? dayItem.dayShortHi : dayItem.dayShortEn}
                 </span>
-                <span className="block text-[10px] font-mono opacity-80">{dayItem.dayNum}</span>
+                <span className="block text-xs font-mono opacity-85">{dayItem.dayNum}</span>
                 <span
                   className={`mt-1 mx-auto block w-2 h-2 rounded-full ${
-                    dayItem.active ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'
+                    dayItem.active ? 'bg-tier-green-accent' : 'bg-border-strong'
                   }`}
                 />
               </div>
@@ -862,7 +872,7 @@ export default function PatientDashboard() {
                   <button
                     type="button"
                     onClick={() => setHistoryCollapsed(false)}
-                    className="font-bold text-forest dark:text-sage hover:underline cursor-pointer shrink-0"
+                    className="min-h-[44px] px-2 font-bold text-forest dark:text-sage hover:underline cursor-pointer shrink-0"
                   >
                     {l('सूची देखें', 'Expand List')}
                   </button>
@@ -872,8 +882,8 @@ export default function PatientDashboard() {
                   icon={MessageSquare}
                   title={l('अभी कोई परामर्श इतिहास नहीं है', 'No Consultations Recorded Yet')}
                   description={l(
-                    'डॉ. संजीवनी से अपनी स्वास्थ्य समस्या पूछें — आपका सारांश और PHC QR पास यहीं सुरक्षित रहेगा।',
-                    'Start a chat or voice consultation with Dr. Sanjeevani. Your summary and QR pass will be saved here.'
+                    'संजीवनी सहायक से अपनी स्वास्थ्य समस्या पूछें — आपका सारांश और PHC QR पास यहीं सुरक्षित रहेगा।',
+                    'Start a chat or voice consultation with Sanjeevani Assistant. Your summary and referral QR pass will be saved here.'
                   )}
                   actionLabel={l('पहला परामर्श शुरू करें', 'Start First Consultation')}
                   onAction={() => navigate('/mitra/chat')}
@@ -958,7 +968,7 @@ export default function PatientDashboard() {
                 </h2>
                 <p className="text-xs text-secondary">
                   {l(
-                    'चयनित स्थितियों के अनुसार डॉ. संजीवनी सुरक्षित जड़ी-बूटियां व चेतावनी देगी।',
+                    'चयनित स्थितियों के अनुसार स्वास्थ्य सहायक सुरक्षित घरेलू उपाय व चेतावनी देगा।',
                     'Selected conditions automatically adjust herbal & medication safety warnings during consultations.'
                   )}
                 </p>
@@ -1070,7 +1080,7 @@ export default function PatientDashboard() {
                     />
                     <span>{l('रोज़ लाइव नोटिफिकेशन अलर्ट भेजें', 'Send daily live dosage notification')}</span>
                   </label>
-                  <button type="submit" className="btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
+                  <button type="submit" className="btn-primary min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
                     {l('सूची व अलर्ट जोड़ें', 'Save Remedy & Alert')}
                   </button>
                 </div>
@@ -1114,12 +1124,12 @@ export default function PatientDashboard() {
                             {rem.timing}
                           </span>
                           {isDueNow && (
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-tier-yellow-bg text-tier-yellow-text">
                               {l('अभी का समय', 'Due Now')}
                             </span>
                           )}
                           {alertTime && (
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-tier-green-bg text-tier-green-text border border-tier-green-border">
                               🔔 {alertTime}
                             </span>
                           )}
@@ -1151,7 +1161,8 @@ export default function PatientDashboard() {
                         <button
                           type="button"
                           onClick={openDrawer}
-                          className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-surface border border-border-subtle text-secondary hover:text-primary cursor-pointer"
+                          aria-label={l('सभी अलर्ट देखें', 'Manage all reminders')}
+                          className="min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold bg-surface border border-border-subtle text-secondary hover:text-primary cursor-pointer flex items-center justify-center"
                           title={l('सभी अलर्ट देखें', 'Manage all reminders')}
                         >
                           🔔
@@ -1159,7 +1170,7 @@ export default function PatientDashboard() {
                         <button
                           type="button"
                           onClick={() => handleToggleRemedy(rem.id)}
-                          className={`px-4 py-2 rounded-xl text-xs font-bold min-h-[42px] shrink-0 cursor-pointer transition-colors ${
+                          className={`px-4 py-2 rounded-xl text-xs font-bold min-h-[44px] shrink-0 cursor-pointer transition-colors ${
                             rem.completed
                               ? 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
                               : 'btn-primary'
