@@ -10,6 +10,7 @@ import {
 import {
   YOGA_ASANAS, evaluatePosture, drawSkeletonOnCanvas, detectPoseFromVideo, resetPoseSmoothing
 } from '../lib/poseDetection';
+import { speakText } from '../api/voiceClient';
 import { initPoseLandmarker } from '../lib/mediapipePoseClient';
 import {
   playSingingBowl, playTempleBell, playMeditationChime, playWaterDrop, playHapticPulse,
@@ -1081,7 +1082,43 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   const cameraRequest = useRef(0);
   const remainingMs = useRef(0);
 
+  const [cameraVoice, setCameraVoice] = useState(false);
+  const [framing, setFraming] = useState('searching');
+  const lastSpoken = useRef({ text: '', at: 0 });
+  const cancelCameraSpeech = useRef(null);
+  const sideView = ['bhujangasana', 'utkatasana'].includes(selectedAsana.id);
+  const setupCue = sideView
+    ? l('फोन को स्थिर रखें और कैमरा अपनी बगल में रखें। सिर से पैर तक फ्रेम में आएं।', 'Stand your phone securely beside your practice space for a side view. Fit your head and feet in the picture.')
+    : l('फोन को स्थिर रखें। कैमरे की ओर मुंह करें और सिर से पैर तक फ्रेम में आएं।', 'Stand your phone securely in front of you. Face the camera and leave room above your head and below your feet.');
+  const cameraCue = !isCameraActive ? setupCue : framing === 'visible'
+    ? l('जोड़ दिख रहे हैं। कैमरा यहीं रखें।', 'Your joints are in view. Keep the camera here.')
+    : framing === 'feet'
+      ? l('पैर साफ नहीं दिख रहे। थोड़ा पीछे जाएं या कैमरे का रुख पैरों की ओर करें।', 'Your feet are hard to see. Move back or tilt the camera toward your feet.')
+      : l('पूरा शरीर साफ नहीं दिख रहा। रोशनी जांचें और फ्रेम के बीच में आएं।', 'Your full body is hard to see. Check the light and move into the center of the picture.');
+
+  useEffect(() => {
+    if (!cameraVoice || activeTab !== 'yoga') return;
+    if (lastSpoken.current.text === cameraCue) return;
+    // Wait for tracking to settle and leave space between spoken instructions.
+    const delay = Math.max(isCameraActive ? 1200 : 0, lastSpoken.current.at + 6500 - Date.now());
+    const timer = setTimeout(() => {
+      if (document.hidden) return;
+      lastSpoken.current = { text: cameraCue, at: Date.now() };
+      cancelCameraSpeech.current = speakText(cameraCue, { language: lang === 'en' ? 'en' : 'hi' });
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [cameraVoice, cameraCue, activeTab, isCameraActive, lang]);
+
+  const silenceCamera = () => {
+    cancelCameraSpeech.current?.();
+    cancelCameraSpeech.current = null;
+    lastSpoken.current = { text: '', at: 0 };
+    setCameraVoice(false);
+  };
+
   const stopCamera = () => {
+    silenceCamera();
+    setFraming('searching');
     cameraRequest.current++;
     remainingMs.current = 0;
     setHoldTimerSec(selectedAsana.targetHoldsSec);
@@ -1145,6 +1182,9 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         }
         const points = detectPoseFromVideo(video);
         const assessment = evaluatePosture(points, selectedAsana.id, video.videoWidth / video.videoHeight);
+        const canSee = i => points?.[i]?.visibility >= 0.6 && points[i].y >= 0 && points[i].y <= 1;
+        const feetMissing = canSee(11) && canSee(12) && (!canSee(27) || !canSee(28));
+        setFraming(assessment.jointsInView ? 'visible' : feetMissing ? 'feet' : 'searching');
         setAlignmentScore(assessment.jointsInView ? assessment.score : null);
         setPostureChecks(assessment.checks);
         setFeedbackMessage(assessment.feedbackText);
@@ -1166,6 +1206,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
       } else if (lastSample && now - lastSample > 500) {
         lastSample = 0;
         lastAligned = 0;
+        setFraming('searching');
         setAlignmentScore(null);
         setPostureChecks([]);
         drawSkeletonOnCanvas(canvas, null);
@@ -2607,7 +2648,19 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
 
               {/* Live Camera Viewport */}
               <div className="lg:col-span-8 space-y-4">
-                <div className="relative aspect-4/3 w-full bg-black rounded-3xl overflow-hidden border-2 border-gray-200 dark:border-gray-800 shadow-sm flex items-center justify-center">
+                <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex flex-wrap items-center gap-3">
+                  <div className="flex-1 min-w-44">
+                    <h3 className="font-semibold">{l('कैमरे की स्थिति', 'Camera positioning')}</h3>
+                    <p className="mt-1 text-sm text-secondary">{cameraCue}</p>
+                  </div>
+                  <button type="button" aria-pressed={cameraVoice}
+                    onClick={() => cameraVoice ? silenceCamera() : setCameraVoice(true)}
+                    className="btn-secondary min-h-12 px-3 rounded-xl text-sm font-semibold">
+                    {cameraVoice ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+                    {l('बोलकर मार्गदर्शन', 'Spoken guide')} · {cameraVoice ? l('चालू', 'On') : l('बंद', 'Off')}
+                  </button>
+                </div>
+                <div className="yoga-view relative aspect-4/3 w-full bg-black rounded-3xl overflow-hidden border-2 border-gray-200 dark:border-gray-800 shadow-sm flex items-center justify-center">
                   
                   <video
                     ref={videoRef}
@@ -2623,6 +2676,10 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] pointer-events-none z-10 ${isCameraActive ? 'opacity-100' : 'opacity-0'}`}
                   />
 
+                  <div aria-hidden="true" className="yoga-frame" data-tracked={isCameraActive && framing === 'visible'}>
+                    <i /><i /><i /><i />
+                  </div>
+
                   {poseModelLoading && (
                     <div className="absolute inset-0 bg-black/85 backdrop-blur-sm z-30 flex flex-col items-center justify-center p-6 text-center text-white">
                       <div className="w-12 h-12 border-3 border-sage border-t-transparent rounded-full animate-spin mb-4" />
@@ -2637,7 +2694,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
 
                   {!isCameraActive && (
                     <div className="text-center p-6 space-y-3 z-10">
-                      <div className="w-16 h-16 rounded-3xl bg-white/10 mx-auto flex items-center justify-center text-white/70">
+                      <div className="camera-beacon relative w-16 h-16 rounded-3xl bg-white/10 mx-auto flex items-center justify-center text-white/70">
                         <Camera className="w-8 h-8" />
                       </div>
                       <h4 className="text-white font-serif font-bold text-lg">{l('AI योग मुद्रा कैमरा', 'AI Posture Camera')}</h4>
@@ -2717,6 +2774,13 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   )}
                 </div>
 
+                {isCameraActive && (
+                  <div aria-hidden="true" className="h-1.5 rounded-full overflow-hidden bg-sage-wash">
+                    <div className="hold-progress h-full bg-sage origin-left" style={{
+                      transform: 'scaleX(' + (1 - holdTimerSec / selectedAsana.targetHoldsSec) + ')',
+                    }} />
+                  </div>
+                )}
                 {showPracticeSteps && (
                   <div className="care-panel rounded-2xl bg-surface p-5 border border-border-subtle">
                     <h3 className="font-bold">{selectedAsana.name}</h3>

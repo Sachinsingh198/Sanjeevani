@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical, AlertCircle, Sparkles, Upload, Volume2, PhoneCall, Download, Activity, Layers, Sun, Copy, Check, Timer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { speakText } from '../api/voiceClient';
@@ -22,6 +23,8 @@ export default function Screening() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [symptomNote, setSymptomNote] = useState('');
+  const [symptomDate, setSymptomDate] = useState('');
   const [result, setResult] = useState(null);
   const [activeStep, setActiveStep] = useState(1);
   const [showAnnotated, setShowAnnotated] = useState(true);
@@ -284,15 +287,57 @@ export default function Screening() {
     speakText(text, { language: isEnglish ? 'en' : 'hi', gender: 'female' });
   };
 
+  useEffect(() => {
+    setSymptomNote('');
+    setSymptomDate('');
+    setCopiedSummary(false);
+  }, [selectedImage]);
+
+  const patientDetails = [
+    symptomDate && l('लक्षण की तारीख', 'Symptom date') + ': ' + symptomDate,
+    symptomNote.trim() && l('आपका विवरण', 'Patient note') + ': ' + symptomNote.trim(),
+  ].filter(Boolean);
+  const summary = result && !result.is_demo ? [
+    result.type + ' · ' + result.dateFormatted,
+    result.biomarker + ': ' + result.score,
+    ...patientDetails,
+    l('इस माप से बीमारी का जोखिम तय नहीं होता।', 'Disease risk is undetermined from this measurement.'),
+    result.recommendation,
+  ].join('\n') : '';
+
+  const handleDownload = () => {
+    const report = { ...result.fhir_report, note: [...(result.fhir_report.note || [])] };
+    if (patientDetails.length) report.note.push({ authorString: 'Patient', text: patientDetails.join('\n') });
+    const jpegPrefix = 'data:image/jpeg;base64,';
+    if (result.annotated_image?.startsWith(jpegPrefix)) {
+      const media = { resourceType: 'Media', id: 'screening-photo', status: 'completed',
+        content: { contentType: 'image/jpeg', data: result.annotated_image.slice(jpegPrefix.length) } };
+      report.contained = [...(report.contained || []), media];
+      report.derivedFrom = [...(report.derivedFrom || []), { reference: '#screening-photo' }];
+    }
+    downloadAbdmFhirBundle(report);
+  };
+
+  const canSharePhoto = !!result && !result.is_demo && selectedFile &&
+    typeof navigator.share === 'function' && navigator.canShare?.({
+      files: [new File([], 'screening-photo.jpg', { type: 'image/jpeg' })],
+    });
+  const sharePhoto = async () => {
+    try {
+      const photo = result.annotated_image ? await (await fetch(result.annotated_image)).blob() : selectedFile;
+      const file = new File([photo], result.annotated_image ? 'screening-photo.jpg' : selectedFile.name || 'screening-photo',
+        { type: photo.type });
+      await navigator.share({ title: result.type, text: summary, files: [file] });
+    } catch (error) {
+      if (error.name !== 'AbortError') toast.error(l('शेयर उपलब्ध नहीं है। PDF सहेजें या माप डाउनलोड करें।', 'Sharing unavailable. Save a PDF or download the observation.'));
+    }
+  };
+
   const handlePlayResult = () => {
-    if (!result) return;
-    const text = [result.type, result.biomarker, result.score, result.recommendation].join('. ');
-    speakText(text, { language: isEnglish ? 'en' : 'hi', gender: 'female' });
+    speakText(summary, { language: isEnglish ? 'en' : 'hi', gender: 'female' });
   };
 
   const handleCopySummary = async () => {
-    if (!result) return;
-    const summary = [result.type, result.dateFormatted, result.biomarker, result.score, result.recommendation].join(' · ');
     try { await navigator.clipboard.writeText(summary); }
     catch { toast.error(l('कॉपी की अनुमति नहीं मिली।', 'Clipboard unavailable. Use Download or Print.')); return; }
     setCopiedSummary(true);
@@ -639,7 +684,7 @@ export default function Screening() {
                   )}
 
                   {loading && (
-                    <div className="absolute inset-0 bg-forest/60 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center text-white p-4">
+                    <div className="photo-scan-effect overflow-hidden absolute inset-0 bg-forest/60 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center text-white p-4">
                       <RefreshCw className="w-9 h-9 animate-spin mb-2" />
                       <span className="text-xs font-bold tracking-wider">
                         {l('कलरिमेट्रिक बायोमार्कर विश्लेषण जारी है...', 'Analyzing Colorimetric Biomarkers...')}
@@ -658,6 +703,24 @@ export default function Screening() {
                     </label>)}
                   </fieldset>
                 )}
+                {!isDemoSample && (
+                  <fieldset className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-4">
+                    <legend className="px-2 font-bold">{l('चिकित्सक के लिए विवरण', 'Details for your clinician')}</legend>
+                    <label className="block space-y-1">
+                      <span className="text-sm font-semibold">{l('लक्षण की तारीख (वैकल्पिक)', 'Symptom date (optional)')}</span>
+                      <input type="date" value={symptomDate} onChange={e => { setSymptomDate(e.target.value); setCopiedSummary(false); }}
+                        className="block min-h-12 max-w-full rounded-xl border border-border-strong bg-surface px-3 text-primary" />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-sm font-semibold">{l('आपने क्या महसूस किया? (वैकल्पिक)', 'What did you notice? (optional)')}</span>
+                      <textarea rows={3} maxLength={1200} value={symptomNote}
+                        onChange={e => { setSymptomNote(e.target.value); setCopiedSummary(false); }}
+                        className="block w-full resize-y rounded-xl border border-border-strong bg-surface p-3 text-base"
+                        placeholder={l('अपने शब्दों में लक्षण लिखें…', 'Describe the symptom in your own words…')} />
+                    </label>
+                  </fieldset>
+                )}
+
                 {/* Overlay Toggle Bar if Result is available */}
                 {result && result.annotated_image && (
                   <div className="flex items-center justify-center gap-2 pt-1">
@@ -806,7 +869,7 @@ export default function Screening() {
         {/* Right Column: Results & Clinical Actions (6 cols) */}
         <div className="lg:col-span-6 clean-card p-5 sm:p-6 space-y-5 border border-border-subtle shadow-card">
           {result ? (
-            <section aria-live="polite" className="care-panel space-y-4">
+            <section aria-live="polite" className="photo-observation space-y-4">
               <h2 className="font-serif text-2xl font-bold">{result.is_demo ? l('नमूना पूर्वावलोकन', 'Sample preview') : l('तस्वीर का माप', 'Photo observation')}</h2>
               {result.is_demo ? <p>{l('यह चित्र केवल अभ्यास के लिए है। अपनी तस्वीर चुनकर माप लें।', 'This illustration is for practice. Select your own photo for a measurement.')}</p> : <>
                 <p className="text-secondary">{screeningType === 'SKIN'
@@ -815,10 +878,11 @@ export default function Screening() {
                 <div className="rounded-2xl bg-sage-wash p-5"><p>{result.biomarker}</p><strong className="text-3xl">{result.score}</strong></div>
                 <p>{l('इस माप से बीमारी का जोखिम तय नहीं होता।', 'Disease risk is undetermined from this measurement.')} {result.recommendation}</p>
                 <div className="flex flex-wrap gap-2">
+                  {canSharePhoto && <Button onClick={sharePhoto}>{l('तस्वीर और विवरण शेयर करें', 'Share photo and note')}</Button>}
                   <Button onClick={handlePlayResult}>{l('सुनें', 'Listen')}</Button>
                   <Button onClick={handleCopySummary}>{copiedSummary ? l('कॉपी हुआ', 'Copied') : l('कॉपी करें', 'Copy summary')}</Button>
-                  {result.fhir_report && <Button onClick={() => downloadAbdmFhirBundle(result.fhir_report)}>{l('माप डाउनलोड करें', 'Download observation')}</Button>}
-                  <Button onClick={() => window.print()}>{l('प्रिंट', 'Print')}</Button>
+                  {result.fhir_report && <Button onClick={handleDownload}>{l('माप डाउनलोड करें', 'Download observation')}</Button>}
+                  <Button onClick={() => window.print()}>{l('प्रिंट या PDF', 'Print or save PDF')}</Button>
                 </div>
               </>}
             </section>
@@ -857,6 +921,14 @@ export default function Screening() {
           )}
         </div>
       </div>
+
+      {result && !result.is_demo && createPortal(
+        <article className="screening-print">
+          <h1>Sanjeevani · {l('तस्वीर का माप', 'Photo observation')}</h1>
+          <p>{summary}</p>
+          <img src={result.annotated_image || selectedImage} alt={l('स्क्रीनिंग की तस्वीर', 'Screening photo')} />
+        </article>, document.body
+      )}
 
       {/* Safety Footer */}
       <div className="max-w-4xl mx-auto mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted text-center sm:text-left bg-surface p-4 rounded-2xl border border-border-subtle shadow-xs">

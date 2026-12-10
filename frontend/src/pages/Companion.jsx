@@ -248,8 +248,11 @@ export default function Companion() {
   const recognitionRef = useRef(null);
   const recorderCtrlRef = useRef(null);
   const mediaStreamRef  = useRef(null);
+  const micSession = useRef(0);
 
   useEffect(() => () => {
+    micSession.current++;
+    setIsListening(false);
     const ctrl = recorderCtrlRef.current;
     recorderCtrlRef.current = null;
     if (ctrl) {
@@ -259,10 +262,11 @@ export default function Companion() {
       try { mediaStreamRef.current.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
       mediaStreamRef.current = null;
     }
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const list = messagesEndRef.current?.parentElement;
+    if (list) list.scrollTop = list.scrollHeight;
   }, [messages, activeTab]);
 
   /* Auto-resize textarea — compact starting height for mobile */
@@ -388,9 +392,14 @@ export default function Companion() {
 
     if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined' && (isMobileAudioDevice() || !recognitionRef.current)) {
       try {
+        const session = micSession.current;
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
+        if (session !== micSession.current) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
         mediaStreamRef.current = stream;
         recorderCtrlRef.current = startMediaRecorderCapture(stream, 200);
         setIsListening(true);
@@ -523,7 +532,11 @@ export default function Companion() {
 
       {/* ── Sub-Nav Tabs ─────────────── */}
       <div className="relative z-10 bg-surface border-b border-border-subtle shadow-2xs">
-        <div className="max-w-3xl mx-auto flex">
+        <div className="saathi-sections relative max-w-3xl mx-auto flex">
+          <span aria-hidden="true" className="saathi-section-marker" style={{
+            width: (100 / TABS.length) + '%',
+            transform: 'translateX(' + (TABS.findIndex(tab => tab.id === activeTab) * 100) + '%)',
+          }} />
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -539,9 +552,7 @@ export default function Companion() {
               >
                 <span className="text-lg leading-none">{tab.icon}</span>
                 <span className="text-xs font-bold tracking-wide">{isHindi ? tab.labelHi : tab.labelEn}</span>
-                {active && (
-                  <span className="absolute bottom-0 left-1/4 right-1/4 h-1 bg-terracotta rounded-full" />
-                )}
+
               </button>
             );
           })}
@@ -549,7 +560,7 @@ export default function Companion() {
       </div>
 
       {/* ── Tab Content ──────────────────────────────────────────────── */}
-      <div key={activeTab} className="care-panel max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6">
+      <div key={activeTab} className="saathi-page max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6">
 
         <PageVoiceGuide pageKey="companion" className="mb-5" />
 
@@ -578,11 +589,11 @@ export default function Companion() {
             {/* ── INTERACTIVE VISUAL HERO CARD FOR ACCESSIBILITY & LOW LITERACY ── */}
             <div className="clean-card overflow-hidden">
               {/* Responsive Hero Picture Container */}
-              <div className="relative h-56 sm:h-64 w-full overflow-hidden group">
+              <div className="saathi-hero relative h-56 sm:h-64 w-full overflow-hidden group">
                 <img
                   src="/assets/saathi/companion_hero.jpg"
                   alt=""
-                  className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
+                  className="w-full h-full object-cover object-center brightness-95 contrast-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5 sm:p-6">
                   <h2 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
@@ -958,7 +969,7 @@ export default function Companion() {
                   <div className="flex justify-start">
                     <div className="w-8 h-8 rounded-xl bg-sage/15 text-sage flex items-center justify-center shrink-0 mr-2 text-base">🤝</div>
                     <div className="bg-surface p-3 rounded-2xl rounded-tl-xs border border-border-subtle text-xs text-muted flex items-center gap-2">
-                      <HeartHandshake className="w-4 h-4 text-sage animate-spin" />
+                      <span aria-hidden="true" className="saathi-typing"><i /><i /><i /></span>
                       <span>{l('स्नेह से सोच रहा हूँ...', 'Thinking warmly...')}</span>
                     </div>
                   </div>
@@ -1063,11 +1074,11 @@ export default function Companion() {
 
             {/* ── FEATURED STORYTELLING VISUAL HERO CARD ── */}
             <div className="clean-card overflow-hidden">
-              <div className="relative h-56 sm:h-64 w-full overflow-hidden group">
+              <div className="saathi-hero relative h-56 sm:h-64 w-full overflow-hidden group">
                 <img
                   src="/assets/saathi/storytelling.jpg"
                   alt="पहाड़ी अलाव की लोक-कहानियां"
-                  className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
+                  className="w-full h-full object-cover object-center brightness-95 contrast-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex flex-col justify-end p-5 sm:p-6">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">

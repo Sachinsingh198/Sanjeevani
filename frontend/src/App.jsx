@@ -57,7 +57,8 @@ function AppContent() {
   const location = useLocation();
   const { isAuthenticated } = useAuth();
   const { reducedMotion } = useTheme();
-  const isChatPage = location.pathname.includes('/chat');
+  const isChatPage = /^\/mitra\/chat\/?$/.test(location.pathname);
+  const pageKey = /^\/mitra\/saathi(?:\/|$)/.test(location.pathname) ? '/mitra/saathi' : location.pathname;
   const isMitraHome = location.pathname === '/mitra' || location.pathname === '/mitra/';
   const [chatViewportBox, setChatViewportBox] = useState(null);
 
@@ -123,7 +124,7 @@ function AppContent() {
         <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
-              key={location.pathname}
+              key={pageKey}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
@@ -173,12 +174,7 @@ function AppContent() {
               } />
 
               {/* Village Companion (Sanjeevani Saathi) & Dedicated Sub-Pages */}
-              <Route path="/mitra/saathi" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <Companion />
-                </ProtectedRoute>
-              } />
-              <Route path="/mitra/saathi/:subpage" element={
+              <Route path="/mitra/saathi/:subpage?" element={
                 <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
                   <Companion />
                 </ProtectedRoute>
