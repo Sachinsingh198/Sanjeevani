@@ -676,3 +676,14 @@ html.text-scale-xl {
 .high-contrast .chat-welcome {
   background: var(--surface);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-motion) .care-panel {
+    animation: care-panel-enter 220ms ease-out both;
+  }
+}
+
+@keyframes care-panel-enter {
+  from { opacity: 0.7; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}

@@ -67,7 +67,10 @@ export async function initPoseLandmarker() {
     }
 
     return landmarkerInstance;
-  })();
+  })().catch(error => {
+    initPromise = null;
+    throw error;
+  });
 
   return initPromise;
 }

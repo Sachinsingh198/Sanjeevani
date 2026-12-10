@@ -290,15 +290,13 @@ def test_chat_scan_endpoint_and_screen_skin_with_vision_enrichment():
         assert data["detected_category"] == "body_part_injury"
         assert data["vision_provider"] == "openrouter/openai/gpt-4o-mini"
 
-        # Also check /screen/skin includes visual classification + differential possibilities
+        # A uniform color swatch has insufficient detail for a skin measurement.
         screen_resp = client.post(
             "/screen/skin?language_hint=en",
             files={"file": ("skin.jpg", img_bytes, "image/jpeg")},
         )
-        assert screen_resp.status_code == 200, screen_resp.text
-        sdata = screen_resp.json()
-        assert sdata["visual_classification"] == "Soft-Tissue Ankle Swelling / Contusion"
-        assert sdata["vision_provider"] == "openrouter/openai/gpt-4o-mini"
+        assert screen_resp.status_code == 422, screen_resp.text
+        assert "detail" in screen_resp.json()
 
 
 @pytest.mark.asyncio

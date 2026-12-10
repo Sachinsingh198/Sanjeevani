@@ -2,6 +2,8 @@ from typing import Optional, Dict, Any
 from fastapi import APIRouter, UploadFile, File, HTTPException, Request, Depends, Query
 import numpy as np
 import cv2
+from uuid import uuid4
+from app.cv.face_landmarks import locate_eye_regions, locate_mouth_region
 from sqlalchemy import select, desc
 from app.cv.screening import DiagnosticScreeningEngine
 from app.schemas.vision_schemas import VisionScreenResponse
@@ -14,6 +16,8 @@ engine = DiagnosticScreeningEngine()
 
 def _decode_image_file(contents: bytes) -> np.ndarray:
     """Decodes uploaded raw image bytes into an OpenCV BGR numpy array."""
+    if not contents:
+        raise HTTPException(status_code=400, detail="Select a photo first.")
     nparr = np.frombuffer(contents, np.uint8)
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
     if img is None:
@@ -57,111 +61,73 @@ async def get_my_screening_history(user: Dict[str, Any] = Depends(get_current_us
                 item["created_at"] = item["created_at"].isoformat()
         return {"screenings": items}
 
-@router.post("/anemia", response_model=VisionScreenResponse)
+def measure_photo(img: np.ndarray, modality: str, center_x: float = 0.5, center_y: float = 0.5) -> dict:
+    """Describe the selected photo region without inferring a disease or lab value."""
+    height, width = img.shape[:2]
+    if min(width, height) < 120:
+        raise HTTPException(422, "Photo too small. Retake a larger, well-lit photo.")
+    region = (0, 0, width, height)
+    method = "selected"
+    if modality in ("anemia", "jaundice"):
+        eyes = locate_eye_regions(img)
+        if not eyes:
+            raise HTTPException(422, "Eye area not located. Include the eyes and surrounding face in daylight.")
+        region = eyes["primary_eye"]
+        method = "detected"
+    elif modality == "oral":
+        region = locate_mouth_region(img)
+        if not region:
+            raise HTTPException(422, "Mouth not located. Include the open mouth and surrounding face.")
+        method = "detected"
+
+    else:
+        # Same 30% rectangle as the image preview.
+        w, h = round(width * 0.30), round(height * 0.30)
+        region = (max(0, round(width * center_x - w / 2)), max(0, round(height * center_y - h / 2)), w, h)
+
+    x, y, w, h = region
+    roi = img[y:y+h, x:x+w]
+    if min(roi.shape[:2]) < 12:
+        raise HTTPException(422, "Target area too small. Move closer and retake the photo.")
+    quality, guidance = engine._assess_image_quality(roi)
+    if quality < 0.95:
+        raise HTTPException(422, guidance)
+
+    if modality == "jaundice":
+        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+        mask = cv2.inRange(hsv, (15, 30, 40), (38, 255, 255))
+        value = round(100 * cv2.countNonZero(mask) / mask.size, 2)
+        metric = "Yellow pixels in eye region (%)"
+    else:
+        lab = cv2.cvtColor(roi.astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+        value = round(float(lab[:, :, 1].mean()), 3)
+        metric = "Mean red–green color coordinate (CIELAB a*)"
+
+    cv2.rectangle(img, (x, y), (x+w-1, y+h-1), (74, 176, 90), 2)
+    instruction = "Show the photo to a clinician if you have a health concern."
+    return {
+        "screening_type": modality.upper(), "calculated_index": value, "biomarker": metric,
+        "risk_level": "NOT_ASSESSED", "clinical_recommendation": instruction,
+        "roi_localization_method": method, "quality_assessment": guidance,
+        "annotated_image_base64": engine._encode_annotated_image(img),
+        "abdm_fhir_report": {
+            "resourceType": "Observation", "id": str(uuid4()), "status": "final",
+            "code": {"text": metric}, "valueQuantity": {"value": value},
+            "note": [{"text": f"Photo color observation only. Region: {method}. Disease risk was not assessed."}],
+        },
+    }
+
+
+@router.post("/{modality}", response_model=VisionScreenResponse)
 @limiter.limit("30/minute")
-async def screen_anemia(
-    request: Request,
-    file: UploadFile = File(...),
+async def screen_photo(
+    request: Request, modality: str, file: UploadFile = File(...),
+    center_x: float = Query(0.5, ge=0.15, le=0.85),
+    center_y: float = Query(0.5, ge=0.15, le=0.85),
     user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
-    """
-    Evaluates conjunctival pallor via the CIELAB Erythema Index (EI = a* / L*).
-    Estimates Hemoglobin (Hb g/dL) and generates annotated ROI overlay.
-    """
-    contents = await file.read()
-    img = _decode_image_file(contents)
-
-    res = engine.screen_anemia(img)
-    if "error" in res:
-        raise HTTPException(status_code=422, detail=res["error"])
-
-    _log_screening_result(request, res, user)
-    return VisionScreenResponse(**res)
-
-@router.post("/jaundice", response_model=VisionScreenResponse)
-@limiter.limit("30/minute")
-async def screen_jaundice(
-    request: Request,
-    file: UploadFile = File(...),
-    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
-):
-    """
-    Evaluates scleral icterus in HSV color space & CIELAB b* yellow chromatic shift.
-    Estimates Total Serum Bilirubin (mg/dL) and generates annotated ROI overlay.
-    """
-    contents = await file.read()
-    img = _decode_image_file(contents)
-
-    res = engine.screen_jaundice(img)
-    if "error" in res:
-        raise HTTPException(status_code=422, detail=res["error"])
-
-    _log_screening_result(request, res, user)
-    return VisionScreenResponse(**res)
-
-@router.post("/oral", response_model=VisionScreenResponse)
-@limiter.limit("30/minute")
-async def screen_oral(
-    request: Request,
-    file: UploadFile = File(...),
-    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
-):
-    """
-    Screens oral cavity photos for mucosal hyperkeratosis (Leukoplakia / White Patches)
-    and erythroplakia, vital for rural tobacco/gutkha screening.
-    """
-    contents = await file.read()
-    img = _decode_image_file(contents)
-
-    res = engine.screen_oral(img)
-    if "error" in res:
-        raise HTTPException(status_code=422, detail=res["error"])
-
-    _log_screening_result(request, res, user)
-    return VisionScreenResponse(**res)
-
-@router.post("/skin", response_model=VisionScreenResponse)
-@limiter.limit("30/minute")
-async def screen_skin(
-    request: Request,
-    file: UploadFile = File(...),
-    language_hint: str = Query("hi"),
-    user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
-):
-    """
-    Screens dermatological photos using OpenCV cutaneous biomarkers paired with
-    multimodal Vision LLM + Medical Vision MCP classification when available.
-    """
-    contents = await file.read()
-    img = _decode_image_file(contents)
-
-    res = engine.screen_skin(img)
-    if "error" in res:
-        raise HTTPException(status_code=422, detail=res["error"])
-
-    try:
-        from app.core.vision_service import MedicalVisionService
-
-        vision_res = await MedicalVisionService.analyze_medical_image(
-            image_bytes=contents,
-            scan_type="symptom_skin",
-            language_hint=language_hint,
-            conversation_id="screen_skin",
-        )
-        if vision_res and vision_res.classification_label:
-            res["visual_classification"] = vision_res.classification_label
-            res["differential_possibilities"] = vision_res.differential_possibilities or []
-            res["visual_observations"] = vision_res.visual_observations or []
-            res["vision_provider"] = vision_res.vision_provider
-            res["mcp_tools_used"] = vision_res.mcp_tools_used or []
-            if vision_res.vision_provider and "fallback" not in vision_res.vision_provider:
-                res["clinical_recommendation"] = (
-                    f"{vision_res.classification_label}: {vision_res.plain_language_summary}"
-                )
-                if vision_res.ayurvedic_interaction_note:
-                    res["ayurvedic_recommendation"] = vision_res.ayurvedic_interaction_note
-    except Exception:
-        pass
-
-    _log_screening_result(request, res, user)
-    return VisionScreenResponse(**res)
+    if modality not in {"anemia", "jaundice", "oral", "skin"}:
+        raise HTTPException(404, "Unknown screening category.")
+    result = measure_photo(_decode_image_file(await file.read()), modality, center_x, center_y)
+    _log_screening_result(request, result, user)
+    return VisionScreenResponse(**result)

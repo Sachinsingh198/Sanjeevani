@@ -26,8 +26,8 @@ const DEFAULT_PAGE_GUIDES = {
   screening: {
     titleHi: 'स्क्रीनिंग निर्देश सुनें',
     titleEn: 'Screening Audio Guide',
-    hi: 'अच्छी रोशनी में कैमरा स्थिर रखें। एनीमिया जांच के लिए निचली पलक हल्के से नीचे दिखाएं, या पीलिया जांच के लिए आंख का सफेद भाग दिखाएं।',
-    en: 'Hold the camera steady in even natural lighting. Show your lower eyelid for anemia risk checks or the white sclera for jaundice screening.',
+    hi: 'तस्वीर स्थिर रोशनी में लें। आंख या मुंह के लिए आसपास का चेहरा दिखाएं। त्वचा की तस्वीर में माप का क्षेत्र चुनें।',
+    en: 'Use even daylight. Include the surrounding face for eyes or mouth. For skin photos, position the measurement box on the area you want to share.',
   },
   wellness: {
     titleHi: 'वेलनेस स्टूडियो निर्देश',

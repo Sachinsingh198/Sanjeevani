@@ -3,7 +3,7 @@ from typing import List, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Query, Request
 from app.agents.nodes.responder_node import get_llm, _try_llm
-from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from app.core.limiter import limiter
 
 router = APIRouter(prefix="/companion", tags=["Village Companion (Sanjeevani Saathi)"])
@@ -27,6 +27,7 @@ class CompanionMessageResponse(BaseModel):
     mood_detected: Optional[str] = None
     comforting_thought: Optional[str] = None
     emergency_triggered: bool = False
+    source: str = "live"
 
 
 COMPANION_SYSTEM_PROMPT = """
@@ -233,6 +234,8 @@ async def companion_chat(request: Request, req: CompanionMessageRequest):
     llm = get_llm()
     if llm:
         system_prompt = COMPANION_SYSTEM_PROMPT.strip()
+        if req.language in {"english", "hindi", "garhwali"}:
+            system_prompt += f"\nPreferred response language: {req.language}."
         if req.mood:
             system_prompt += f"\nCurrent detected mood of user: {req.mood}."
         if req.user_name:
@@ -243,7 +246,7 @@ async def companion_chat(request: Request, req: CompanionMessageRequest):
             if turn.role == "user":
                 history_msgs.append(HumanMessage(content=turn.text))
             else:
-                history_msgs.append(SystemMessage(content=turn.text))
+                history_msgs.append(AIMessage(content=turn.text))
 
         messages = [
             SystemMessage(content=system_prompt),
@@ -263,7 +266,8 @@ async def companion_chat(request: Request, req: CompanionMessageRequest):
     # Fallback to empathetic template
     fallback_text = FALLBACK_RESPONSES.get(req.mood or "default", FALLBACK_RESPONSES["default"])
     return CompanionMessageResponse(
-        reply=fallback_text,
+        source="preset",
+        reply="I’m here to listen. What would you like to share?" if req.language == "english" else fallback_text,
         mood_detected=req.mood or "calm",
         emergency_triggered=False,
         comforting_thought="Har subah ek nayi umeed leke aati hai."

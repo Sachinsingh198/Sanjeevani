@@ -8,7 +8,7 @@ import {
   Droplet, Coffee, Compass, Check, Sliders, Bell, ArrowLeft
 } from 'lucide-react';
 import {
-  YOGA_ASANAS, evaluatePosture, drawSkeletonOnCanvas, detectPoseFromVideo, POSE_LANDMARKS, resetPoseSmoothing
+  YOGA_ASANAS, evaluatePosture, drawSkeletonOnCanvas, detectPoseFromVideo, resetPoseSmoothing
 } from '../lib/poseDetection';
 import { initPoseLandmarker } from '../lib/mediapipePoseClient';
 import {
@@ -1065,11 +1065,11 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   // ── YOGASHALA AI STATE ─────────────────────────────────────────────────────
   const [selectedAsana, setSelectedAsana] = useState(YOGA_ASANAS[0]);
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [isSimulatedMode, setIsSimulatedMode] = useState(false);
+  const [showPracticeSteps, setShowPracticeSteps] = useState(false);
   const [poseModelLoading, setPoseModelLoading] = useState(false);
   const [isHoldingPose, setIsHoldingPose] = useState(false);
   const [holdTimerSec, setHoldTimerSec] = useState(selectedAsana.targetHoldsSec);
-  const [alignmentScore, setAlignmentScore] = useState(0);
+  const [alignmentScore, setAlignmentScore] = useState(null);
   const [postureChecks, setPostureChecks] = useState([]);
   const [feedbackMessage, setFeedbackMessage] = useState('Camera ke samne pura sharir dikhayein taaki jaanch ho sake.');
   const [showCompletionModal, setShowCompletionModal] = useState(false);
@@ -1078,191 +1078,103 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const animationFrameRef = useRef(null);
-  const holdIntervalRef = useRef(null);
-
-  const startCamera = async () => {
-    try {
-      setIsSimulatedMode(false);
-      setPoseModelLoading(true);
-      resetPoseSmoothing();
-
-      const modelPromise = initPoseLandmarker().catch((err) => {
-        console.warn('Pose model preload warning:', err);
-      });
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
-      setIsCameraActive(true);
-
-      await modelPromise;
-      setPoseModelLoading(false);
-      toast.success('Camera connected! Full body frame check active.');
-      playSingingBowl(216, 2.5);
-    } catch (err) {
-      setPoseModelLoading(false);
-      toast.error('Camera nahi mila. Practice Simulation Mode shuru kiya gaya.');
-      startSimulationMode();
-    }
-  };
+  const cameraRequest = useRef(0);
+  const remainingMs = useRef(0);
 
   const stopCamera = () => {
+    cameraRequest.current++;
+    remainingMs.current = 0;
+    setHoldTimerSec(selectedAsana.targetHoldsSec);
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    cancelAnimationFrame(animationFrameRef.current);
     resetPoseSmoothing();
     setPoseModelLoading(false);
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
     setIsCameraActive(false);
-    setIsSimulatedMode(false);
     setIsHoldingPose(false);
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-    }
+    setAlignmentScore(null);
+    setPostureChecks([]);
   };
 
-  // Automatically shut down webcam and pose loop when leaving the yoga AI tab or unmounting
-  useEffect(() => {
-    if (activeTab !== 'yoga' && isCameraActive) {
-      stopCamera();
-    }
-    return () => {
-      stopCamera();
-    };
-  }, [activeTab]);
-
-  const startSimulationMode = () => {
-    stopCamera();
-    setIsSimulatedMode(true);
-    setIsCameraActive(true);
-    toast('Practice Mode Active (Simulated joint geometry).', { icon: '🧘' });
-  };
-
-  // Video pose processing loop with 30fps throttle
-  useEffect(() => {
-    let tick = 0;
-    let lastTime = 0;
-    const processFrame = (now = 0) => {
-      // 30fps frame-rate throttling to preserve battery & CPU on low-end hardware
-      if (now - lastTime < 33) {
-        if (isCameraActive) {
-          animationFrameRef.current = requestAnimationFrame(processFrame);
-        }
+  const startCamera = async () => {
+    const request = ++cameraRequest.current;
+    setPoseModelLoading(true);
+    setShowPracticeSteps(false);
+    try {
+      await initPoseLandmarker();
+      if (request !== cameraRequest.current) return;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
+      });
+      if (request !== cameraRequest.current || !videoRef.current) {
+        stream.getTracks().forEach(track => track.stop());
         return;
       }
-      lastTime = now;
-      tick++;
-      let landmarks = null;
-
-      if (isSimulatedMode) {
-        const wobble = Math.sin(tick / 15) * 0.015;
-        landmarks = [
-          { x: 0.5, y: 0.15, visibility: 0.95 },
-          { x: 0.52, y: 0.14, visibility: 0.9 },
-          { x: 0.53, y: 0.14, visibility: 0.9 },
-          { x: 0.54, y: 0.14, visibility: 0.9 },
-          { x: 0.48, y: 0.14, visibility: 0.9 },
-          { x: 0.47, y: 0.14, visibility: 0.9 },
-          { x: 0.46, y: 0.14, visibility: 0.9 },
-          { x: 0.56, y: 0.16, visibility: 0.8 },
-          { x: 0.44, y: 0.16, visibility: 0.8 },
-          { x: 0.52, y: 0.18, visibility: 0.9 },
-          { x: 0.48, y: 0.18, visibility: 0.9 },
-          { x: 0.42, y: 0.25, visibility: 0.95 },
-          { x: 0.58, y: 0.25, visibility: 0.95 },
-          { x: 0.38, y: 0.23, visibility: 0.9 },
-          { x: 0.62, y: 0.23, visibility: 0.9 },
-          { x: 0.35, y: 0.22 + wobble, visibility: 0.9 },
-          { x: 0.65, y: 0.22 - wobble, visibility: 0.9 },
-          { x: 0.34, y: 0.12, visibility: 0.7 },
-          { x: 0.66, y: 0.12, visibility: 0.7 },
-          { x: 0.34, y: 0.13, visibility: 0.7 },
-          { x: 0.66, y: 0.13, visibility: 0.7 },
-          { x: 0.35, y: 0.14, visibility: 0.7 },
-          { x: 0.65, y: 0.14, visibility: 0.7 },
-          { x: 0.45, y: 0.5, visibility: 0.95 },
-          { x: 0.55, y: 0.5, visibility: 0.95 },
-          { x: 0.45, y: 0.72 + wobble, visibility: 0.95 },
-          { x: 0.55, y: 0.72 - wobble, visibility: 0.95 },
-          { x: 0.45, y: 0.9, visibility: 0.95 },
-          { x: 0.55, y: 0.9, visibility: 0.95 },
-          { x: 0.45, y: 0.94, visibility: 0.8 },
-          { x: 0.55, y: 0.94, visibility: 0.8 },
-          { x: 0.47, y: 0.95, visibility: 0.8 },
-          { x: 0.53, y: 0.95, visibility: 0.8 },
-        ];
-      } else if (!poseModelLoading && isCameraActive && videoRef.current && videoRef.current.readyState >= 2) {
-        landmarks = detectPoseFromVideo(videoRef.current, selectedAsana.id);
-      }
-
-      if (canvasRef.current) {
-        const assessment = evaluatePosture(landmarks, selectedAsana.id);
-        setAlignmentScore(assessment.score);
-        setPostureChecks(assessment.checks);
-
-        if (assessment.score >= 80) {
-          setFeedbackMessage(assessment.isReady ? 'उत्तम! मुद्रा बिल्कुल सही है। सांस पर ध्यान रखें।' : (assessment.feedbackText || 'मुद्रा सही है।'));
-        } else {
-          setFeedbackMessage(assessment.feedbackText || 'कैमरे के सामने पूरे शरीर के साथ खड़े रहें।');
-        }
-
-        drawSkeletonOnCanvas(canvasRef.current, landmarks, assessment.checks);
-      }
-
-      if (isCameraActive) {
-        animationFrameRef.current = requestAnimationFrame(processFrame);
-      }
-    };
-
-    if (isCameraActive) {
-      animationFrameRef.current = requestAnimationFrame(processFrame);
+      streamRef.current = stream;
+      videoRef.current.srcObject = stream;
+      await videoRef.current.play();
+      if (request !== cameraRequest.current) return;
+      setIsCameraActive(true);
+      setPoseModelLoading(false);
+    } catch {
+      if (request !== cameraRequest.current) return;
+      stopCamera();
+      toast.error(l('कैमरा या मॉडल उपलब्ध नहीं है। फिर कोशिश करें या अभ्यास के चरण देखें।', 'Camera or tracking model unavailable. Retry or open the practice steps.'));
     }
+  };
 
-    return () => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    };
-  }, [isCameraActive, isSimulatedMode, selectedAsana, poseModelLoading]);
+  useEffect(() => () => { stopCamera(); }, [activeTab]);
 
-  // Hold timer
   useEffect(() => {
-    if (isHoldingPose) {
-      holdIntervalRef.current = setInterval(() => {
-        setHoldTimerSec((prev) => {
-          if (prev <= 1) {
-            clearInterval(holdIntervalRef.current);
+    if (!isCameraActive) return;
+    let lastFrame = -1;
+    let lastSample = 0;
+    let lastAligned = 0;
+    const processFrame = now => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas) return;
+      const fresh = video.readyState >= 2 && video.currentTime !== lastFrame && !document.hidden;
+      if (fresh && now - lastSample >= 90) {
+        lastFrame = video.currentTime;
+        lastSample = now;
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+        const points = detectPoseFromVideo(video);
+        const assessment = evaluatePosture(points, selectedAsana.id, video.videoWidth / video.videoHeight);
+        setAlignmentScore(assessment.jointsInView ? assessment.score : null);
+        setPostureChecks(assessment.checks);
+        setFeedbackMessage(assessment.feedbackText);
+        drawSkeletonOnCanvas(canvas, assessment.jointsInView ? points : null, assessment.checks);
+        if (isHoldingPose && assessment.isReady) {
+          if (lastAligned && now - lastAligned < 500) remainingMs.current -= now - lastAligned;
+          lastAligned = now;
+          setHoldTimerSec(Math.max(0, Math.ceil(remainingMs.current / 1000)));
+          if (remainingMs.current <= 0) {
             setIsHoldingPose(false);
-            playMeditationChime('start');
             setShowCompletionModal(true);
-            recordWellnessAction({
-              event_type: 'yoga',
+            playMeditationChime('start');
+            recordWellnessAction({ event_type: 'yoga', delta_asanas: 1, delta_sessions: 1,
               delta_minutes: Math.max(1, Math.round(selectedAsana.targetHoldsSec / 60)),
-              delta_asanas: 1,
-              delta_sessions: 1,
-              log_event: true,
-              note: `${selectedAsana.name} posture hold`,
-            });
-            return 0;
+              log_event: true, note: selectedAsana.name + ' tracked hold' });
+            return;
           }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
-    }
-
-    return () => {
-      if (holdIntervalRef.current) clearInterval(holdIntervalRef.current);
+        } else lastAligned = 0;
+      } else if (lastSample && now - lastSample > 500) {
+        lastSample = 0;
+        lastAligned = 0;
+        setAlignmentScore(null);
+        setPostureChecks([]);
+        drawSkeletonOnCanvas(canvas, null);
+      }
+      animationFrameRef.current = requestAnimationFrame(processFrame);
     };
-  }, [isHoldingPose, selectedAsana]);
+    animationFrameRef.current = requestAnimationFrame(processFrame);
+    return () => cancelAnimationFrame(animationFrameRef.current);
+  }, [isCameraActive, isHoldingPose, selectedAsana]);
 
   const currentPillar = WELLNESS_PILLARS.find((p) => p.id === activeTab);
 
@@ -2638,14 +2550,18 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                       ? (asana.difficulty === 'Beginner' ? 'सरल' : asana.difficulty === 'Intermediate' ? 'मध्यम' : 'उन्नत')
                       : asana.difficulty;
                     return (
-                      <div
+                      <button type="button" aria-pressed={isSelected}
                         key={asana.id}
                         onClick={() => {
+                          remainingMs.current = 0;
                           setSelectedAsana(asana);
+                          setAlignmentScore(null);
+                          setPostureChecks([]);
+                          resetPoseSmoothing();
                           setHoldTimerSec(asana.targetHoldsSec);
                           setIsHoldingPose(false);
                         }}
-                        className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                        className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
                           isSelected
                             ? 'bg-sage text-white border-sage shadow-xs'
                             : 'bg-white dark:bg-warm-indigo border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-sage/50'
@@ -2665,7 +2581,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                         <span className={`text-xs font-bold shrink-0 ml-2 ${isSelected ? 'text-white' : 'text-sage'}`}>
                           {asana.targetHoldsSec}s
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -2697,7 +2613,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     ref={videoRef}
                     playsInline
                     muted
-                    className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] ${isCameraActive && !isSimulatedMode ? 'opacity-100' : 'opacity-0'}`}
+                    className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] ${isCameraActive ? 'opacity-100' : 'opacity-0'}`}
                   />
 
                   <canvas
@@ -2726,20 +2642,22 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                       </div>
                       <h4 className="text-white font-serif font-bold text-lg">{l('AI योग मुद्रा कैमरा', 'AI Posture Camera')}</h4>
                       <p className="text-xs text-white/60 max-w-sm mx-auto">
-                        {l('रीयल-टाइम में अपने जोड़ और मुद्राओं की जांच करने के लिए कैमरा चालू करें, या अभ्यास मोड आजमाएं।', 'Turn on your camera to check joint angles in real time, or test in simulated practice mode.')}
+                        {l('रीयल-टाइम में अपने जोड़ और मुद्राओं की जांच करने के लिए कैमरा चालू करें, या अभ्यास के चरण पढ़ें।', 'Turn on your camera to check joint angles in real time, or read the camera-free practice steps.')}
                       </p>
                       <div className="flex items-center justify-center gap-3 pt-2">
                         <button
+                          disabled={poseModelLoading}
                           onClick={startCamera}
                           className="bg-sage hover:bg-sage/90 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer shadow-md"
                         >
                           <Camera className="w-4 h-4" /> {l('कैमरा चालू करें', 'Start Camera')}
                         </button>
                         <button
-                          onClick={startSimulationMode}
+                          onClick={() => setShowPracticeSteps(value => !value)}
+                          aria-expanded={showPracticeSteps}
                           className="bg-white/20 hover:bg-white/30 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer"
                         >
-                          <Eye className="w-4 h-4" /> {l('अभ्यास मोड', 'Practice Mode')}
+                          <Eye className="w-4 h-4" /> {l('अभ्यास के चरण', 'Practice steps')}
                         </button>
                       </div>
                     </div>
@@ -2748,13 +2666,13 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   {isCameraActive && (
                     <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
                       <div className="bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-xl text-white flex items-center gap-2 border border-white/10">
-                        <span className={`w-2 h-2 rounded-full ${alignmentScore >= 80 ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
-                        <span className="text-xs font-bold">{l('सटीकता', 'Accuracy')}: {alignmentScore}%</span>
+                        <span className={`w-2 h-2 rounded-full ${alignmentScore === 100 ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
+                        <span className="text-xs font-bold">{alignmentScore === null ? l('पूरा शरीर दिखाएं', 'Tracking unavailable') : l('जोड़ों की जांच', 'Alignment checks') + ' · ' + postureChecks.filter(check => check.passed).length + '/' + postureChecks.length}</span>
                       </div>
 
                       <div className="bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-xl text-white flex items-center gap-2 border border-white/10">
                         <Clock className="w-3.5 h-3.5 text-gold-warm" />
-                        <span className="text-xs font-bold">{l('ठहराव', 'Hold')}: {holdTimerSec}s</span>
+                        <span className="text-xs font-bold">{isHoldingPose && alignmentScore !== 100 ? l('ठहराव रुका', 'Hold paused') : l('ठहराव', 'Hold')}: {holdTimerSec}s</span>
                       </div>
                     </div>
                   )}
@@ -2763,17 +2681,19 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     <div className="absolute bottom-3 left-3 right-3 z-20 bg-black/80 backdrop-blur-md p-3 rounded-2xl border border-white/15 text-white flex items-center justify-between gap-3">
                       <div className="text-xs">
                         <span className="text-xs text-emerald-400 font-bold uppercase block">{l('AI प्रशिक्षक:', 'AI Instructor:')}</span>
-                        <span className="leading-snug">{feedbackMessage}</span>
+                        <span className="leading-snug">{alignmentScore === null ? l('पूरा शरीर कैमरे में दिखाएं।', 'Step back so your joints are visible.') : feedbackMessage}</span>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         {!isHoldingPose ? (
                           <button
                             onClick={() => {
+                              if (remainingMs.current <= 0) remainingMs.current = selectedAsana.targetHoldsSec * 1000;
                               setIsHoldingPose(true);
                               playSingingBowl(216, 2);
                             }}
-                            className="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+                            disabled={alignmentScore !== 100}
+                            className="disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
                           >
                             {l('ठहराव शुरू करें', 'Start Hold')}
                           </button>
@@ -2797,6 +2717,12 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   )}
                 </div>
 
+                {showPracticeSteps && (
+                  <div className="care-panel rounded-2xl bg-surface p-5 border border-border-subtle">
+                    <h3 className="font-bold">{selectedAsana.name}</h3>
+                    <ol className="list-decimal pl-5 mt-2 space-y-2">{selectedAsana.steps.map(step => <li key={step}>{step}</li>)}</ol>
+                  </div>
+                )}
                 {isCameraActive && postureChecks.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {postureChecks.map((chk, i) => (

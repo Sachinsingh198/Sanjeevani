@@ -5,7 +5,7 @@ class VisionScreenResponse(BaseModel):
     screening_type: str
     biomarker: str
     calculated_index: float
-    cutoff_threshold: float
+    cutoff_threshold: Optional[float] = None
     risk_level: str
     clinical_recommendation: str
     roi_localization_method: str = Field("estimated", description="Method used to localize ROI: 'detected' (MediaPipe) or 'estimated' (fallback)")

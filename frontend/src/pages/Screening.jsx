@@ -1,43 +1,24 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical,
-  AlertCircle, Info, Sparkles, ArrowRight, Upload, Volume2, Stethoscope,
-  PhoneCall, Download, Printer, X, FileText, Activity, Layers, HelpCircle,
-  Sun, Moon, Copy, Check, Timer
-} from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical, AlertCircle, Sparkles, Upload, Volume2, PhoneCall, Download, Activity, Layers, Sun, Copy, Check, Timer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { speakText } from '../api/voiceClient';
 import { runEdgeDiagnosticScreening, downloadAbdmFhirBundle } from '../api/screeningClient';
-import { runVisionScreening } from '../api/client';
-import { runClientDiagnosticScreening } from '../lib/offlineScreeningEngine';
-import { queueOfflineScreening } from '../lib/offlineSyncManager';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import SuccessCheckmark from '../components/SuccessCheckmark';
 import { ScreeningGuideSVG } from '../components/visuals/HimalayanVisuals';
-import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
 import { useLanguage } from '../context/LanguageContext';
-import { useAuth } from '../context/AuthContext';
 import { useEmergency } from '../context/EmergencyContext';
 import { Button } from '../design-system/primitives/Button';
-import { Badge } from '../design-system/primitives/Badge';
-import { Card } from '../design-system/primitives/Card';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '../design-system/primitives/Dialog';
 
 const formatDate = (date) =>
   new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Screening() {
-  const { user } = useAuth();
-  const { lang, l, isHindi, isEnglish, toEnglishDigits } = useLanguage();
+  const { lang, l, isEnglish, toEnglishDigits } = useLanguage();
   const { openEmergencyModal } = useEmergency();
   const [screeningType, setScreeningType] = useState('ANEMIA');
+  const [skinCenter, setSkinCenter] = useState({ x: 50, y: 50 });
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -45,7 +26,6 @@ export default function Screening() {
   const [activeStep, setActiveStep] = useState(1);
   const [showAnnotated, setShowAnnotated] = useState(true);
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [showReferralModal, setShowReferralModal] = useState(false);
   const [isDemoSample, setIsDemoSample] = useState(false);
   const [screeningError, setScreeningError] = useState(null);
 
@@ -73,7 +53,7 @@ export default function Screening() {
     },
     JAUNDICE: {
       title: l('पीलिया जांच', 'Jaundice Screening'),
-      subtitle: l('स्क्लेरल इक्टेरस • बिलिरूबिन अनुमान', 'Scleral Icterus • Bilirubin Estimation'),
+      subtitle: l('स्क्लेरल इक्टेरस • रंग माप', 'Scleral Icterus • Eye color measurement'),
       icon: Activity,
       guideText: l('आंख के सफेद भाग की साफ तस्वीर लें। सूरज की प्राकृतिक रोशनी में कैमरे के सामने सीधे देखें।', 'Capture a clear image of the white of the eye. Look straight at the camera in natural daylight.'),
       placeholderSample: 'jaundice'
@@ -87,7 +67,7 @@ export default function Screening() {
     },
     SKIN: {
       title: l('त्वचा रोग', 'Skin Lesions Screening'),
-      subtitle: l('एरिथेमा व फंगल इन्फेक्शन जांच', 'Cutaneous Erythema & Fungal Ringworm Screening'),
+      subtitle: l('तस्वीर का रंग', 'Selected-area color measurement'),
       icon: Layers,
       guideText: l('प्रभावित त्वचा के क्षेत्र को साफ रोशनी में रखें। दाद या चकत्ते के घेरे को केंद्रित करें।', 'Keep the affected skin area in bright light. Center the lesion in frame.'),
       placeholderSample: 'skin'
@@ -306,20 +286,27 @@ export default function Screening() {
 
   const handlePlayResult = () => {
     if (!result) return;
-    const text = `${result.type}. ${result.estimated_metric || ''}. ${result.recommendation}`;
+    const text = [result.type, result.biomarker, result.score, result.recommendation].join('. ');
     speakText(text, { language: isEnglish ? 'en' : 'hi', gender: 'female' });
   };
 
-  const handleCopySummary = () => {
+  const handleCopySummary = async () => {
     if (!result) return;
-    const summary = `${result.type} - ${result.risk}\nBiomarker: ${result.biomarker}\nScore: ${result.score} (Cutoff: ${result.threshold})\n${result.estimated_metric ? `Metric: ${result.estimated_metric}\n` : ''}Recommendation: ${result.recommendation}\nDate: ${result.dateFormatted}`;
-    navigator.clipboard.writeText(summary);
+    const summary = [result.type, result.dateFormatted, result.biomarker, result.score, result.recommendation].join(' · ');
+    try { await navigator.clipboard.writeText(summary); }
+    catch { toast.error(l('कॉपी की अनुमति नहीं मिली।', 'Clipboard unavailable. Use Download or Print.')); return; }
     setCopiedSummary(true);
     toast.success(l('रिपोर्ट कॉपी की गई', 'Summary copied to clipboard', 'Report copy kar li gayi'));
     setTimeout(() => setCopiedSummary(false), 2500);
   };
 
-  const handleRunScreening = useCallback(async () => {
+  const requestId = useRef(0);
+  useEffect(() => () => { requestId.current++; }, []);
+  useEffect(() => () => { if (selectedImage?.startsWith('blob:')) URL.revokeObjectURL(selectedImage); }, [selectedImage]);
+
+  const handleRunScreening = async () => {
+    const id = ++requestId.current;
+    setResult(null);
     if (!selectedFile && !selectedImage) {
       toast.error(l('कृपया पहले तस्वीर चुनें या कैमरे से फोटो लें।', 'Please select or capture an image first.', 'Kripya pehle tasveer chunein ya camera se photo lein.'));
       return;
@@ -327,7 +314,7 @@ export default function Screening() {
 
     setLoading(true);
     setScreeningError(null);
-    setActiveStep(2);
+    setActiveStep(3);
 
     try {
       let fileToSend = selectedFile;
@@ -336,114 +323,47 @@ export default function Screening() {
         fileToSend = await res.blob();
       }
 
-      let data = null;
-
-      if (screeningType === 'ANEMIA' || screeningType === 'JAUNDICE') {
-        data = await runVisionScreening(screeningType, fileToSend);
-      } else {
-        try {
-          data = await runEdgeDiagnosticScreening(screeningType, fileToSend, lang);
-        } catch {
-          data = await runClientDiagnosticScreening(screeningType, fileToSend || selectedImage);
-        }
+      if (isDemoSample) {
+        setResult({ is_demo: true });
+        setActiveStep(4);
+        return;
       }
-
-      const calculatedScore = typeof data.calculated_index === 'number'
-        ? data.calculated_index
-        : parseFloat(data.calculated_index || 0);
-
-      const cutoffThreshold = typeof data.cutoff_threshold === 'number'
-        ? data.cutoff_threshold
-        : parseFloat(data.cutoff_threshold || 0);
-
-      const now = new Date();
-      const timestampIso = now.toISOString();
-      const dateFormatted = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-      const timeFormatted = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-
-      setResult({
-        type: data.screening_type === 'ANEMIA'
-          ? l('खून की कमी जांच', 'Anemia Screening')
-          : data.screening_type === 'JAUNDICE'
-            ? l('पीलिया जांच', 'Jaundice Screening')
-            : data.screening_type === 'ORAL_MUCOSA'
-              ? l('मुख रोग जांच', 'Oral Leukoplakia Screening')
-              : l('त्वचा रोग जांच', 'Skin Lesion Screening'),
-        biomarker: data.biomarker,
-        score: calculatedScore,
-        threshold: cutoffThreshold,
-        estimated_metric: data.estimated_metric,
-        risk: data.risk_level,
-        confidence: data.confidence_score,
-        quality: data.quality_assessment,
-        recommendation: data.clinical_recommendation,
-        ayurveda: data.ayurvedic_recommendation,
-        annotated_image: data.annotated_image_base64,
-        fhir_report: data.abdm_fhir_report,
-        roi_localization_method: data.roi_localization_method || 'estimated',
-        visual_classification: data.visual_classification || null,
-        differential_possibilities: data.differential_possibilities || [],
-        visual_observations: data.visual_observations || [],
-        vision_provider: data.vision_provider || null,
-        mcp_tools_used: data.mcp_tools_used || [],
-        is_demo: isDemoSample,
-        source: data.source || (data.is_offline_fallback ? 'offline_fallback' : 'backend_cv'),
-        timestamp: timestampIso,
-        dateFormatted,
-        timeFormatted,
-      });
-
-      // Save scan to localStorage under 'sanjeevani_screenings'
-      try {
-        const existing = JSON.parse(localStorage.getItem('sanjeevani_screenings') || '[]');
-        const newEntry = {
-          id: existing.length > 0 ? (Number(existing[0].id) + 1) : 1,
-          date: dateFormatted,
-          type: screeningType === 'ANEMIA' ? 'Anemia Scan (Hb)' : 'Jaundice Scan (Sclera)',
-          biomarker: data.biomarker,
-          calculated_index: calculatedScore,
-          cutoff_threshold: cutoffThreshold,
-          risk: data.risk_level,
-          estimated_metric: data.estimated_metric,
-          clinical_recommendation: data.clinical_recommendation,
-        };
-        localStorage.setItem('sanjeevani_screenings', JSON.stringify([newEntry, ...existing.slice(0, 19)]));
-      } catch (saveErr) {
-        console.warn('Failed to persist screening to localStorage:', saveErr);
+      const data = await runEdgeDiagnosticScreening(screeningType, fileToSend, lang, skinCenter);
+      if (id !== requestId.current) return;
+      if (data.risk_level !== 'NOT_ASSESSED' || !Number.isFinite(data.calculated_index) ||
+          data.screening_type !== screeningType ||
+          data.roi_localization_method !== (screeningType === 'SKIN' ? 'selected' : 'detected')) {
+        throw new Error(l('माप की पुष्टि नहीं हुई।', 'The service could not confirm a measured photo region.'));
       }
-
+      const observation = {
+        type: modalities[screeningType].title, score: data.calculated_index, biomarker: data.biomarker,
+        annotated_image: data.annotated_image_base64, fhir_report: data.abdm_fhir_report,
+        recommendation: l('चिंता होने पर यह तस्वीर चिकित्सक को दिखाएं।', 'Share the photo with a clinician if you have a health concern.'),
+        dateFormatted: formatDate(Date.now()),
+      };
+      setResult(observation);
       setShowAnnotated(true);
-      setActiveStep(3);
-      toast.success(l('एआई जांच सफलतापूर्वक पूर्ण हुई', 'AI Screening completed successfully', 'AI Jaanch safalta-purvak poori hui'));
+      setActiveStep(4);
+      try {
+        const history = JSON.parse(localStorage.getItem('sanjeevani_screenings') || '[]');
+        localStorage.setItem('sanjeevani_screenings', JSON.stringify([{
+          id: Date.now(), date: observation.dateFormatted, type: observation.type, risk: data.risk_level,
+          biomarker: observation.biomarker, calculated_index: observation.score,
+        }, ...history.slice(0, 19)]));
+      } catch { /* The observation remains available in this session. */ }
     } catch (err) {
-      console.error('Screening execution error:', err);
-      const errorMsg = err?.response?.data?.detail || err?.message || l('जांच में समस्या आई। कृपया तस्वीर दोबारा जांचें।', 'Screening error encountered. Please check image and retry.', 'Jaanch mein samasya aayi. Kripya tasveer dobara check karein.');
-      setScreeningError(errorMsg);
-
-      toast.error(
-        (t) => (
-          <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="line-clamp-2">{errorMsg}</span>
-            <button
-              type="button"
-              onClick={() => {
-                toast.dismiss(t.id);
-                handleRunScreening();
-              }}
-              className="px-2.5 py-1 bg-emergency text-white rounded-lg font-bold shrink-0 cursor-pointer shadow-xs min-h-[44px]"
-            >
-              Try Again
-            </button>
-          </div>
-        ),
-        { duration: 8000 }
-      );
+      if (id !== requestId.current) return;
+      setActiveStep(2);
+      setScreeningError(err.response?.data?.detail || l('सेवा उपलब्ध नहीं है। इंटरनेट जांचकर दोबारा कोशिश करें।', 'Measurement unavailable. Check your connection and retry.'));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [selectedFile, selectedImage, screeningType, isDemoSample, l]);
+  };
 
   const handleReset = () => {
+    setSkinCenter({ x: 50, y: 50 });
+    requestId.current++;
+    setLoading(false);
     stopCamera();
     setSelectedFile(null);
     setSelectedImage(null);
@@ -470,13 +390,13 @@ export default function Screening() {
         <div>
           <div className="inline-flex items-center gap-1.5 bg-sage-wash text-forest dark:text-sage border border-forest/15 px-3 py-1 rounded-full text-xs font-bold mb-2">
             <Eye className="w-3.5 h-3.5 shrink-0" />
-            <span>{l('आयुर्-विज़न एआई डायग्नोस्टिक सुइट', 'Ayur-Vision Non-Invasive Diagnostic Suite')}</span>
+            <span>{l('आयुर्-विज़न', 'Ayur-Vision')}</span>
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary tracking-tight">
-            {l('नेत्र व स्वास्थ्य बायोमार्कर जांच', 'Non-Invasive Health Biomarker Screening')}
+            {l('नेत्र व स्वास्थ्य बायोमार्कर जांच', 'Screening photos')}
           </h1>
           <p className="text-xs sm:text-sm text-secondary mt-1 max-w-2xl leading-relaxed">
-            {l('कंप्यूटर विज़न तकनीक • बिना सुई चुभाए एनीमिया, पीलिया, मुख व त्वचा रोग की प्रारंभिक जांच', 'Point-of-care computer vision • Early screening for Anemia, Jaundice, Oral & Skin lesions')}
+            {l('तस्वीर में दिख रहे रंग और क्षेत्र का माप लें।', 'Measure visible color in a photo for discussion with your clinician.')}
           </p>
         </div>
 
@@ -490,6 +410,7 @@ export default function Screening() {
                 key={key}
                 type="button"
                 onClick={() => {
+                  handleReset();
                   setScreeningType(key);
                   setResult(null);
                   setActiveStep(1);
@@ -514,8 +435,8 @@ export default function Screening() {
         {[
           { step: 1, label: l('1. जांच का प्रकार', '1. Category'), desc: modalities[screeningType].title },
           { step: 2, label: l('2. तस्वीर कैप्चर', '2. Capture'), desc: selectedImage ? l('तस्वीर तैयार', 'Image Ready') : l('कैमरा या गैलरी', 'Camera / Gallery') },
-          { step: 3, label: l('3. एआई स्कैन', '3. AI Analysis'), desc: loading ? l('स्कैन जारी...', 'Analyzing...') : result ? l('स्कैन पूर्ण', 'Complete') : l('स्कैन शुरू करें', 'Run Scan') },
-          { step: 4, label: l('4. रिपोर्ट व सलाह', '4. Report & Advice'), desc: result ? (result.risk?.includes('HIGH') ? l('उच्च जोखिम', 'High Risk') : l('सामान्य', 'Normal')) : l('प्रतीक्षारत', 'Pending') },
+          { step: 3, label: l('3. एआई स्कैन', '3. Photo measurement'), desc: loading ? l('स्कैन जारी...', 'Analyzing...') : result ? l('स्कैन पूर्ण', 'Complete') : l('स्कैन शुरू करें', 'Run Scan') },
+          { step: 4, label: l('4. रिपोर्ट व सलाह', '4. Report & Advice'), desc: result ? (l('तैयार', 'Ready')) : l('प्रतीक्षारत', 'Pending') },
         ].map((s) => (
           <div
             key={s.step}
@@ -698,8 +619,12 @@ export default function Screening() {
                     className="max-h-64 rounded-2xl object-contain mx-auto shadow-md border border-border-subtle"
                   />
 
+                  {screeningType === 'SKIN' && !isDemoSample && (!result || !showAnnotated) && (
+                    <div aria-hidden="true" className="absolute border-2 border-white outline-2 outline-forest pointer-events-none"
+                      style={{ width: '30%', height: '30%', left: (skinCenter.x - 15) + '%', top: (skinCenter.y - 15) + '%' }} />
+                  )}
                   {/* Visual ROI Alignment Guide Overlay */}
-                  {(!result || !showAnnotated || !result.annotated_image) && (
+                  {screeningType !== 'SKIN' && (!result || !showAnnotated || !result.annotated_image) && (
                     <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                       <div className="w-[62%] h-[50%] border-2 border-dashed border-forest bg-forest/15 rounded-[50%] flex items-center justify-center shadow-lg">
                         <span className="text-xs font-bold text-white bg-black/75 px-3 py-1 rounded-full backdrop-blur-xs text-center max-w-[90%] shadow-xs">
@@ -723,6 +648,16 @@ export default function Screening() {
                   )}
                 </div>
 
+                {screeningType === 'SKIN' && !isDemoSample && (
+                  <fieldset disabled={loading} className="rounded-xl border border-border-subtle p-3 space-y-2">
+                    <legend className="px-1 text-sm font-bold">{l('माप की जगह चुनें', 'Position the measurement box')}</legend>
+                    {['x', 'y'].map(axis => <label key={axis} className="flex items-center gap-3 text-sm">
+                      <span className="w-20">{axis === 'x' ? l('दाएं-बाएं', 'Horizontal') : l('ऊपर-नीचे', 'Vertical')}</span>
+                      <input type="range" min="15" max="85" value={skinCenter[axis]} className="flex-1"
+                        onChange={event => { setSkinCenter({ ...skinCenter, [axis]: Number(event.target.value) }); setResult(null); setScreeningError(null); setActiveStep(2); }} />
+                    </label>)}
+                  </fieldset>
+                )}
                 {/* Overlay Toggle Bar if Result is available */}
                 {result && result.annotated_image && (
                   <div className="flex items-center justify-center gap-2 pt-1">
@@ -735,7 +670,7 @@ export default function Screening() {
                           : 'bg-surface-secondary text-muted hover:text-primary'
                       }`}
                     >
-                      {l('एआई बायोमार्कर ओवरले', 'AI Biomarker Overlay')}
+                      {l('एआई बायोमार्कर ओवरले', 'Measured area')}
                     </button>
                     <button
                       type="button"
@@ -837,7 +772,7 @@ export default function Screening() {
             <div className="p-3 rounded-xl bg-surface border border-border-subtle">
               <span className="block text-xs font-bold text-primary">2. {l('लक्षित हिस्सा', 'Expose Target')}</span>
               <span className="block text-xs text-muted truncate mt-0.5">
-                {screeningType === 'ANEMIA' ? l('पलक नीचे खींचें', 'Lower eyelid') : l('सफेद भाग पर ध्यान', 'Focus sclera')}
+                {modalities[screeningType].title}
               </span>
             </div>
             <div className="p-3 rounded-xl bg-surface border border-border-subtle">
@@ -862,7 +797,7 @@ export default function Screening() {
             ) : (
               <>
                 <CheckCircle2 className="w-5 h-5" />
-                <span>{l('व्हाइट-बैलेंस्ड बायोमार्कर स्कैन शुरू करें', 'Run White-Balanced Biomarker Scan')}</span>
+                <span>{l('तस्वीर का माप लें', 'Measure photo')}</span>
               </>
             )}
           </Button>
@@ -871,282 +806,22 @@ export default function Screening() {
         {/* Right Column: Results & Clinical Actions (6 cols) */}
         <div className="lg:col-span-6 clean-card p-5 sm:p-6 space-y-5 border border-border-subtle shadow-card">
           {result ? (
-            <div className="space-y-5 animate-fadeIn">
-
-              {/* Prominent Simulated Demo Data Warning */}
-              {result.is_demo && (
-                <div className="p-3.5 rounded-2xl bg-emergency/15 border-2 border-emergency text-emergency text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-xs">
-                  <AlertCircle className="w-4 h-4 text-emergency shrink-0" />
-                  <span>DEMO / SIMULATED DATA — not a real screening</span>
+            <section aria-live="polite" className="care-panel space-y-4">
+              <h2 className="font-serif text-2xl font-bold">{result.is_demo ? l('नमूना पूर्वावलोकन', 'Sample preview') : l('तस्वीर का माप', 'Photo observation')}</h2>
+              {result.is_demo ? <p>{l('यह चित्र केवल अभ्यास के लिए है। अपनी तस्वीर चुनकर माप लें।', 'This illustration is for practice. Select your own photo for a measurement.')}</p> : <>
+                <p className="text-secondary">{screeningType === 'SKIN'
+                  ? l('चुने हुए हिस्से का रंग मापा गया।', 'Color was measured inside the box you positioned.')
+                  : l('माप की जगह तस्वीर पर हरे घेरे में दिखाई गई है।', 'The green outline shows the detected region used for this measurement.')}</p>
+                <div className="rounded-2xl bg-sage-wash p-5"><p>{result.biomarker}</p><strong className="text-3xl">{result.score}</strong></div>
+                <p>{l('इस माप से बीमारी का जोखिम तय नहीं होता।', 'Disease risk is undetermined from this measurement.')} {result.recommendation}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={handlePlayResult}>{l('सुनें', 'Listen')}</Button>
+                  <Button onClick={handleCopySummary}>{copiedSummary ? l('कॉपी हुआ', 'Copied') : l('कॉपी करें', 'Copy summary')}</Button>
+                  {result.fhir_report && <Button onClick={() => downloadAbdmFhirBundle(result.fhir_report)}>{l('माप डाउनलोड करें', 'Download observation')}</Button>}
+                  <Button onClick={() => window.print()}>{l('प्रिंट', 'Print')}</Button>
                 </div>
-              )}
-
-              {/* Estimated ROI Notice */}
-              {result.roi_localization_method === 'estimated' && (
-                <div className="p-4 rounded-2xl bg-warning/15 border-2 border-warning/40 text-primary text-xs leading-relaxed flex items-start gap-3 shadow-xs">
-                  <AlertCircle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
-                  <div>
-                    <strong className="text-sm font-bold block mb-1 text-primary">
-                      {l('अनुमानित क्षेत्र चेतावनी (Estimated ROI)', 'Estimated ROI Warning — Lower Clinical Reliability')}
-                    </strong>
-                    <span className="text-muted">
-                      {l('तस्वीर में लक्षित क्षेत्र स्पष्ट रूप से नहीं मिला। यह परिणाम अनुमानित क्रॉप पर आधारित है। बेहतर रोशनी में दोबारा फोटो लें।', 'Target region could not be localized precisely with high confidence. Result uses estimated fallback crop.')}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Persistent Medical Disclaimer */}
-              <div className="p-3.5 rounded-2xl bg-forest/10 border border-forest/20 text-xs text-primary flex items-start gap-2.5 shadow-xs">
-                <Info className="w-4 h-4 text-forest shrink-0 mt-0.5" />
-                <div className="leading-relaxed">
-                  <strong className="block font-semibold">
-                    {l('यह प्रारंभिक AI जांच है, अंतिम चिकित्सा निदान नहीं। किसी भी चिंता के लिए डॉक्टर से परामर्श लें।', 'Preliminary AI screening — not a final medical diagnosis. Always consult a licensed physician.')}
-                  </strong>
-                </div>
-              </div>
-
-              {/* Header result badge & title */}
-              <div className="border-b border-border-subtle pb-4">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs uppercase tracking-wider font-bold text-muted">
-                    {l('जांच परिणाम रिपोर्ट', 'Diagnostic Report')}
-                  </span>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full ${
-                    result.risk?.includes('HIGH') || result.risk?.includes('SUSPECTED') || result.risk?.includes('ACTIVE')
-                      ? 'bg-emergency text-white'
-                      : result.risk?.includes('MILD') || result.risk?.includes('BORDERLINE')
-                        ? 'bg-warning text-warning-contrast font-bold'
-                        : 'bg-forest text-white'
-                  }`}>
-                    {result.risk === 'HIGH_ANEMIA_RISK'
-                      ? l('खून की कमी का संकेत', 'High Anemia Risk')
-                      : result.risk === 'JAUNDICE_RISK'
-                        ? l('पीलिया (Icterus) का संकेत', 'Jaundice Risk')
-                        : result.risk === 'ORAL_LESION_SUSPECTED'
-                          ? l('मुख रोग संकेत', 'Oral Lesion Suspected')
-                          : result.risk === 'ACTIVE_INFLAMMATION_RISK'
-                            ? l('त्वचा संक्रमण संकेत', 'Skin Lesion Suspected')
-                            : result.risk === 'NORMAL'
-                              ? l('सामान्य (Normal)', 'Normal / Safe')
-                              : result.risk}
-                  </span>
-                </div>
-                <h3 className="font-serif font-bold text-xl text-primary">
-                  {result.type}
-                </h3>
-                {result.visual_classification && (
-                  <div className="mt-2.5 p-3 rounded-xl bg-forest/10 border border-forest/25 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-forest dark:text-sage flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>{l('एआई विज़न वर्गीकरण', 'Multimodal AI Classification')}</span>
-                      </span>
-                      {result.vision_provider && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface text-muted border border-border-subtle">
-                          {result.vision_provider}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm font-bold text-primary">{result.visual_classification}</p>
-                    {Array.isArray(result.differential_possibilities) && result.differential_possibilities.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {result.differential_possibilities.map((diff, dIdx) => (
-                          <span key={dIdx} className="text-[11px] px-2 py-0.5 rounded-lg bg-surface text-secondary border border-border-subtle">
-                            {diff}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Estimated Clinical Metric Highlight Card */}
-              {result.estimated_metric && (
-                <div className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-muted block uppercase tracking-wider">
-                      {l('अनुमानित क्लिनिकल मान (Estimated Metric):', 'Estimated Clinical Metric:')}
-                    </span>
-                    <span className="font-serif font-bold text-lg sm:text-xl text-primary">
-                      {toEnglishDigits(result.estimated_metric)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handlePlayResult}
-                    title="Audio Suniye"
-                    className="min-h-[44px] min-w-[44px] rounded-xl bg-surface text-forest hover:bg-forest/10 border border-border-subtle flex items-center justify-center shadow-xs cursor-pointer"
-                  >
-                    <Volume2 className="w-5 h-5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Biomarker Index Breakdown */}
-              <div className="bg-surface-secondary p-4 rounded-2xl text-xs space-y-2.5 border border-border-subtle">
-                <div className="flex justify-between items-center">
-                  <span className="text-muted">Biomarker Model:</span>
-                  <span className="font-medium text-primary text-right truncate max-w-[200px]">{result.biomarker}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted">Calculated Index Score:</span>
-                  <span className="font-mono font-bold text-primary text-sm">{toEnglishDigits(result.score)}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-muted">Clinical Cutoff Baseline:</span>
-                  <span className="font-mono text-muted">{toEnglishDigits(result.threshold)}</span>
-                </div>
-                {result.quality && (
-                  <div className="flex justify-between items-center pt-1 border-t border-border-subtle">
-                    <span className="text-muted">{l('रोशनी व गुणवत्ता:', 'Lighting & Quality:')}</span>
-                    <span className="text-xs text-forest font-medium">{result.quality}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center pt-1 border-t border-border-subtle">
-                  <span className="text-muted">{l('लक्षित क्षेत्र पहचान:', 'ROI Localization:')}</span>
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                    result.roi_localization_method === 'detected'
-                      ? 'bg-forest/15 text-forest border border-forest/20'
-                      : 'bg-warning/20 text-warning border border-warning/30'
-                  }`}>
-                    {result.roi_localization_method === 'detected' ? '🎯 Detected (MediaPipe)' : '📐 Estimated (Fallback)'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Visual Biomarker Spectrum Animated Gauge */}
-              {typeof result.score === 'number' && typeof result.threshold === 'number' && (
-                <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-2.5 shadow-2xs">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-primary flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-forest" />
-                      <span>{l('बायोमार्कर स्पेक्ट्रम विश्लेषण', 'Biomarker Spectrum Analysis', 'Biomarker Spectrum Jaanch')}</span>
-                    </span>
-                    <span className="font-mono text-xs font-bold text-muted">
-                      Score: {toEnglishDigits(result.score.toFixed(3))} | Cutoff: {toEnglishDigits(result.threshold.toFixed(2))}
-                    </span>
-                  </div>
-
-                  {(() => {
-                    let scorePct = 50;
-                    let cutoffPct = 50;
-                    if (screeningType === 'ANEMIA') {
-                      scorePct = Math.max(5, Math.min(95, ((result.score - 0.05) / (0.45 - 0.05)) * 100));
-                      cutoffPct = Math.max(5, Math.min(95, ((result.threshold - 0.05) / (0.45 - 0.05)) * 100));
-                    } else if (screeningType === 'JAUNDICE') {
-                      scorePct = Math.max(5, Math.min(95, ((result.score - 0) / (0.35 - 0)) * 100));
-                      cutoffPct = Math.max(5, Math.min(95, ((result.threshold - 0) / (0.35 - 0)) * 100));
-                    }
-                    return (
-                      <div className="relative pt-6 pb-4">
-                        {/* Score Pin Marker */}
-                        <div
-                          className="absolute top-0 transform -translate-x-1/2 flex flex-col items-center transition-all duration-700 z-10"
-                          style={{ left: `${scorePct}%` }}
-                        >
-                          <span className="px-2 py-0.5 rounded-md bg-primary text-surface text-xs font-mono font-bold shadow-xs whitespace-nowrap">
-                            Score: {toEnglishDigits(result.score.toFixed(3))}
-                          </span>
-                          <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-primary" />
-                        </div>
-
-                        {/* Spectrum Track */}
-                        <div className={`h-4 rounded-full overflow-hidden shadow-inner flex ${
-                          screeningType === 'ANEMIA'
-                            ? 'bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500'
-                            : 'bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500'
-                        }`} />
-
-                        {/* Cutoff Marker */}
-                        <div
-                          className="absolute top-4 transform -translate-x-1/2 flex flex-col items-center z-5"
-                          style={{ left: `${cutoffPct}%` }}
-                        >
-                          <div className="w-0.5 h-6 bg-primary border-dashed shadow-xs" />
-                          <span className="text-[11px] font-bold text-muted mt-1 whitespace-nowrap">
-                            Cutoff ({toEnglishDigits(result.threshold.toFixed(2))})
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  <div className="flex justify-between items-center text-xs text-muted font-semibold pt-1">
-                    <span>
-                      {screeningType === 'ANEMIA'
-                        ? l('⚠️ उच्च जोखिम (< 0.20)', '⚠️ High Risk (< 0.20)')
-                        : l('✅ सुरक्षित (< 0.15)', '✅ Safe (< 0.15)')}
-                    </span>
-                    <span>
-                      {screeningType === 'ANEMIA'
-                        ? l('✅ सुरक्षित (> 0.20)', '✅ Safe (> 0.20)')
-                        : l('⚠️ उच्च जोखिम (> 0.15)', '⚠️ High Risk (> 0.15)')}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Plain-Language Clinical Advice Card */}
-              <div className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle text-xs leading-relaxed text-primary space-y-1.5">
-                <span className="font-bold text-forest mb-1 flex items-center gap-1.5 text-sm">
-                  <Stethoscope className="w-4 h-4 text-forest" />
-                  <span>{l('डॉक्टर की प्राथमिक सलाह:', 'Clinical Guidance:')}</span>
-                </span>
-                <p className="text-primary text-xs leading-relaxed">
-                  {result.recommendation}
-                </p>
-              </div>
-
-              {/* CCRAS Ayurvedic Care Advice */}
-              {result.ayurveda && (
-                <div className="p-4 rounded-2xl bg-forest/10 border border-forest/20 text-xs leading-relaxed text-primary space-y-1.5">
-                  <span className="font-bold text-forest mb-1 flex items-center gap-1.5 text-sm">
-                    <Sparkles className="w-4 h-4 text-forest" />
-                    <span>{l('आयुर्वेदिक पोषण व उपाय (CCRAS):', 'Ayurvedic Dietary & Herbal Care:')}</span>
-                  </span>
-                  <p className="text-primary text-xs leading-relaxed">
-                    {result.ayurveda}
-                  </p>
-                </div>
-              )}
-
-              {/* Referral & Action Buttons */}
-              <div className="space-y-3 pt-2">
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => setShowReferralModal(true)}
-                  className="w-full min-h-[48px] py-3.5 px-4 text-xs shadow-xs flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>{l('पीएचसी डॉक्टर के लिए रेफरल पर्चा खोलें', 'Open Referral Slip for PHC Doctor')}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={handleCopySummary}
-                    className="min-h-[48px] text-xs flex items-center justify-center gap-1.5"
-                  >
-                    {copiedSummary ? <Check className="w-4 h-4 text-forest" /> : <Copy className="w-4 h-4 text-muted" />}
-                    <span>{copiedSummary ? l('कॉपी हो गया', 'Copied') : l('रिपोर्ट कॉपी करें', 'Copy Summary')}</span>
-                  </Button>
-
-                  <Link
-                    to="/mitra/chat"
-                    className="btn-secondary min-h-[48px] text-xs flex items-center justify-center gap-1.5 rounded-2xl font-bold border border-border-subtle bg-surface hover:bg-surface-secondary"
-                  >
-                    <Stethoscope className="w-4 h-4 text-forest" />
-                    <span>{l('डॉ. संजीवनी से बात करें', 'Consult AI Doctor')}</span>
-                  </Link>
-                </div>
-              </div>
-
-            </div>
+              </>}
+            </section>
           ) : screeningError ? (
             <div className="py-12 px-4 text-center space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-emergency/15 text-emergency flex items-center justify-center mx-auto shadow-inner">
@@ -1154,7 +829,7 @@ export default function Screening() {
               </div>
               <div className="space-y-1">
                 <h4 className="font-bold text-sm text-emergency">
-                  {l('एआई जांच असफल रही (Screening Failed)', 'AI Screening Failed', 'AI Jaanch Asafal Rahi')}
+                  {l('माप उपलब्ध नहीं है', 'Measurement unavailable')}
                 </h4>
                 <p className="text-xs text-muted max-w-sm mx-auto">
                   {screeningError}
@@ -1173,196 +848,15 @@ export default function Screening() {
               </div>
             </div>
           ) : (
-            /* Biomarker Reference & Calibration Guide (Pre-Scan Idle State) */
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
-                <div className="w-8 h-8 rounded-xl bg-forest-subtle text-forest dark:text-sage flex items-center justify-center shrink-0">
-                  <FlaskConical className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-serif font-bold text-sm sm:text-base text-primary">
-                    {l('बायोमार्कर संदर्भ एवं कैलिब्रेशन गाइड', 'Biomarker Reference & Calibration Guide')}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {l('OpenCV व कलरिमेट्रिक एज डायग्नोस्टिक मानक', 'OpenCV Colorimetric Edge Standards')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2.5">
-                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-tier-yellow-text" />
-                      Gray-World & CLAHE Normalization
-                    </span>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage border border-border-subtle">
-                      Preprocessing
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">
-                    {l('पहाड़ी इलाकों में धूप-छांव और असमान रोशनी को स्वचालित रूप से संतुलित करता है ताकि ऊतक का वास्तविक रंग स्पष्ट रहे।', 'Corrects ambient mountain lighting conditions and enhances mucosal contrast before colorimetric indexing.')}
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Eye className="w-3.5 h-3.5 text-tier-red-text" />
-                      CIELAB a*/L* Erythema Index
-                    </span>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-tier-red-bg text-tier-red-text border border-tier-red-border">
-                      Cutoff: 0.20
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">
-                    {l('कंजंक्टिवा के हीमोग्लोबिन लालिमा को मापता है। 0.20 से कम मान एनीमिया (रक्त की कमी) के उच्च जोखिम का संकेत देता है।', 'Measures palpebral conjunctiva redness; indices < 0.20 indicate high risk of microcytic or nutritional anemia.')}
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-tier-yellow-text" />
-                      HSV Scleral Icterus Ratio
-                    </span>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border">
-                      Cutoff: 0.35
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">
-                    {l('आंख की पुतली के सफेद भाग (स्क्लेरा) में पीले रंग के फैलाव का विश्लेषण करता है, जिससे पीलिया का प्रारंभिक संकेत मिलता है।', 'Quantifies yellow pigment distribution on the sclera for early jaundice and elevated bilirubin detection.')}
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-surface-secondary/70 border border-border-subtle space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-primary flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-forest dark:text-sage" />
-                      ABDM FHIR Diagnostic Report
-                    </span>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage border border-border-subtle">
-                      Compliance
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">
-                    {l('जांच रिपोर्ट स्वतः आयुष्मान भारत डिजिटल मिशन (ABDM) प्रारूप में तैयार होती है जिसे पीएचसी डॉक्टर को दिखाया जा सकता है।', 'Generates a standardized FHIR R4 diagnostic slip for referral to local Primary Health Centers.')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-forest-subtle text-center text-xs text-forest dark:text-sage font-medium border border-border-subtle">
-                {l('👈 बाईं ओर तस्वीर चुनें या कैमरा चालू करके स्कैन करें', '👈 Select an image on the left or use camera to start scan')}
-              </div>
+            <div className="rounded-2xl bg-sage-wash p-6 space-y-3">
+              <Eye className="size-7 text-sage" />
+              <h2 className="font-serif text-xl font-bold">{l('तस्वीर कैसे लें', 'Frame your photo')}</h2>
+              <p>{modalities[screeningType].guideText}</p>
+              <p className="text-sm text-secondary">{l('आंख और मुंह की जांच के लिए आसपास का चेहरा भी दिखाएं।', 'For eye and mouth photos, include the surrounding face so the region can be located.')}</p>
             </div>
           )}
         </div>
-
       </div>
-
-      {/* ── Accessible Radix Dialog: ABDM FHIR Referral Modal ─────────────────── */}
-      <Dialog open={showReferralModal && !!result} onOpenChange={setShowReferralModal}>
-        <DialogContent className="max-w-lg w-[94vw] p-6 space-y-5 rounded-3xl">
-          <DialogHeader>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-forest/15 text-forest flex items-center justify-center font-bold">
-                सं
-              </div>
-              <div>
-                <DialogTitle className="font-serif font-bold text-base text-primary">
-                  {l('एबीडीएम डायग्नोस्टिक रेफरल पर्चा', 'ABDM Diagnostic Referral Slip')}
-                </DialogTitle>
-                <p className="text-xs text-muted">
-                  Ayushman Bharat Digital Mission • FHIR R4 DiagnosticReport
-                </p>
-              </div>
-            </div>
-          </DialogHeader>
-
-          {/* Demo Notice inside Modal */}
-          {result?.is_demo && (
-            <div className="p-3 rounded-2xl bg-emergency/10 border border-emergency/30 text-emergency text-xs font-bold text-center uppercase tracking-wide">
-              ⚠️ DEMO / SIMULATED DATA — not a real screening (Do not use for medical referral)
-            </div>
-          )}
-
-          {/* Referral Slip Data Sheet */}
-          <div className="bg-surface-secondary p-4 rounded-2xl text-xs space-y-2.5 border border-border-subtle font-mono">
-            <div className="flex justify-between">
-              <span className="text-muted">Patient Name:</span>
-              <span className="font-bold text-primary">{user?.name || 'Aapka Naam (Self)'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Report ID:</span>
-              <span className="font-bold text-primary">{result?.fhir_report?.id || 'SANJ-REF-001'}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Date / Time:</span>
-              <span>{result?.dateFormatted || (result?.timestamp ? formatDate(result.timestamp) : 'N/A')} {result?.timeFormatted || ''}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Screening Test:</span>
-              <span className="font-bold">{result?.type}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Biomarker Model:</span>
-              <span className="font-bold text-primary">{result?.biomarker}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Calculated Score:</span>
-              <span className="font-bold">{toEnglishDigits(result?.score)} (Cutoff: {toEnglishDigits(result?.threshold)})</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Estimated Metric:</span>
-              <span className="font-bold text-forest">{toEnglishDigits(result?.estimated_metric || 'N/A')}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">Risk Grade:</span>
-              <span className="font-bold">{result?.risk}</span>
-            </div>
-          </div>
-
-          {/* Referral Note */}
-          <div className="p-3.5 rounded-2xl bg-surface-secondary border border-border-subtle text-xs leading-relaxed">
-            <span className="font-bold text-forest block mb-1">
-              {l('प्राथमिक स्वास्थ्य केंद्र (PHC) चिकित्सक हेतु:', 'For Primary Health Centre (PHC) Physician:')}
-            </span>
-            <p className="text-primary">
-              {result?.recommendation}
-            </p>
-          </div>
-
-          {/* Modal Actions */}
-          <div className="space-y-2 pt-2">
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => {
-                  if (result?.fhir_report) {
-                    downloadAbdmFhirBundle(result.fhir_report);
-                    toast.success(l('एबीडीएम एफएचआईआर डायग्नोस्टिक रिपोर्ट JSON डाउनलोड हुआ', 'ABDM FHIR DiagnosticReport JSON downloaded'));
-                  }
-                }}
-                className="min-h-[48px] flex-1 py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download FHIR JSON</span>
-              </Button>
-
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => window.print()}
-                className="min-h-[48px] flex-1 py-3 px-4 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>{l('पर्चा प्रिंट करें', 'Print Referral Slip')}</span>
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* Safety Footer */}
       <div className="max-w-4xl mx-auto mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted text-center sm:text-left bg-surface p-4 rounded-2xl border border-border-subtle shadow-xs">

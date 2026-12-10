@@ -126,7 +126,7 @@ def test_vision_screening_persists_user_history():
     }
 
     png_bytes = _make_dummy_png_bytes()
-    with patch("app.api.screen.engine.screen_anemia", return_value=fake_result):
+    with patch("app.api.screen.measure_photo", return_value=fake_result):
         up = client.post(
             "/screen/anemia",
             headers={"Authorization": f"Bearer {token}"},

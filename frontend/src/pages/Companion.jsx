@@ -130,20 +130,9 @@ const TABS = [
   { id: 'madad', icon: '🆘', labelHi: 'सहायता',       labelEn: 'Help & Care' },
 ];
 
-const INITIAL_MESSAGES = [
-  {
-    sender: 'companion',
-    text:
-      'Namaste! Swagat hai aapka Sanjeevani Saathi mein.\n\n'
-      + 'Main hoon aapka apna dost — hamesha aapke paas hoon sunnae ke liye, baat karne ke liye.\n\n'
-      + 'Aaj aapka din kaisa chal raha hai?',
-    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-  },
-];
-
 export default function Companion() {
   const { user } = useAuth();
-  const { l, isHindi, toEnglishDigits } = useLanguage();
+  const { l, lang, isHindi, toEnglishDigits } = useLanguage();
   const { subpage } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -178,10 +167,16 @@ export default function Companion() {
   const clockDateRef = useRef(getLocalDateKey());
   const timeSlotInfo = getTimeSlotInfo(clockNow);
 
-  const [messages, setMessages]       = useState(INITIAL_MESSAGES);
+  const [messages, setMessages]       = useState(() => [{
+    sender: 'companion', locale: lang === 'en' ? 'en-IN' : 'hi-IN',
+    text: l('नमस्ते! आज आपका दिन कैसा रहा?', 'Welcome to Saathi. How has your day been?'),
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  }]);
   const [inputText, setInputText]     = useState('');
   const [selectedMood, setSelectedMood] = useState(() => loadDailyWellnessState(user?.id).todayMood || null);
   const [isListening, setIsListening] = useState(false);
+  const sendingRef = useRef(false);
+  const [sendError, setSendError] = useState(false);
   const [isReplying, setIsReplying]   = useState(false);
   const [stories, setStories]         = useState([]);
   const [dailyThought, setDailyThought] = useState(null);
@@ -308,21 +303,23 @@ export default function Companion() {
       })
       .catch(() => setDailyThought(getDailyThoughtFallback().thought));
 
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SR && !isMobileAudioDevice()) {
-      const rec = new SR();
-      rec.continuous = false; rec.interimResults = false; rec.lang = 'hi-IN';
-      rec.onresult = (e) => {
-        const t = e.results[0][0].transcript;
-        setInputText(t);
-        handleSendMessage(t);
-      };
-      rec.onerror = () => setIsListening(false);
-      rec.onend   = () => setIsListening(false);
-      recognitionRef.current = rec;
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || isMobileAudioDevice() || activeTab !== 'baat') return;
+    const rec = new SR();
+    rec.lang = lang === 'en' ? 'en-IN' : 'hi-IN';
+    rec.onresult = e => setInputText(e.results[0][0].transcript);
+    rec.onerror = rec.onend = () => setIsListening(false);
+    recognitionRef.current = rec;
+    return () => {
+      rec.onresult = rec.onend = rec.onerror = null;
+      rec.abort();
+      recognitionRef.current = null;
+      setIsListening(false);
+    };
+  }, [activeTab, lang]);
 
   // Voice room auto-trigger when ?voice=1 query param is present
   useEffect(() => {
@@ -340,7 +337,7 @@ export default function Companion() {
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [searchParams, activeTab, isListening]);
+  }, [searchParams, activeTab]);
 
   const stopCompanionRecording = async () => {
     const ctrl = recorderCtrlRef.current;
@@ -366,7 +363,6 @@ export default function Companion() {
       const text = (stt?.transcript || '').trim();
       if (text) {
         setInputText(text);
-        handleSendMessage(text);
       } else {
         toast('कृपया थोड़ा स्पष्ट बोलें।', { icon: 'ℹ️' });
       }
@@ -424,13 +420,15 @@ export default function Companion() {
       log_event: true,
       note: `Daily companion mood check-in: ${mood.label}`,
     });
-    handleSendMessage(`Maine abhi mehsoos kiya ki main thoda "${mood.label}" hoon.`, mood.id);
+    handleSendMessage(lang === 'en' ? 'Today I feel ' + mood.label.toLowerCase() + '.' : 'आज मेरा मन ' + mood.subHi + ' है।', mood.id);
     navigate(`${basePath}/chat`);
   };
 
   const handleSendMessage = async (textToSend = inputText, overrideMood = selectedMood) => {
     const text = (textToSend || '').trim();
-    if (!text) return;
+    if (!text || sendingRef.current) return;
+    sendingRef.current = true;
+    setSendError(false);
 
     setMessages((prev) => [...prev, {
       sender: 'user', text,
@@ -446,30 +444,24 @@ export default function Companion() {
       const resData = await sendCompanionMessage({
         message: text,
         user_name: user?.name || 'Aadarniya Mitra',
-        language: 'hindi',
+        language: lang === 'en' ? 'english' : lang === 'garh' ? 'garhwali' : 'hindi',
         mood: overrideMood,
         history: historyTurns,
       });
-      const replyText = resData.reply;
+      const replyText = resData.reply?.trim();
+      if (!replyText) throw new Error('Missing reply');
       setMessages((prev) => [...prev, {
         sender: 'companion', text: replyText,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        emergency: resData.emergency_triggered,
+        emergency: resData.emergency_triggered, preset: resData.source === 'preset', locale: lang === 'en' ? 'en-IN' : 'hi-IN',
       }]);
-      if (autoSpeak) speakCue(replyText, 'hi-IN');
+      if (autoSpeak) speakCue(replyText, lang === 'en' ? 'en-IN' : 'hi-IN');
     } catch {
-      const fallbacks = [
-        'Aapki baat mere dil ko chhoo gayi. Main hamesha yahin hoon aapke liye.',
-        'Aap bilkul akele nahi hain. Pahaadon ki hawa aur suraj ki dhoop bhi saath hain.',
-        'Sanjeevani Saathi aapke sath hai. Aur kya mann me chal raha hai?',
-      ];
-      const reply = fallbacks[Math.floor(Math.random() * fallbacks.length)];
-      setMessages((prev) => [...prev, {
-        sender: 'companion', text: reply,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      }]);
-      if (autoSpeak) speakCue(reply, 'hi-IN');
+      setMessages(prev => prev.slice(0, -1));
+      setInputText(text);
+      setSendError(true);
     } finally {
+      sendingRef.current = false;
       setIsReplying(false);
     }
   };
@@ -486,9 +478,7 @@ export default function Companion() {
             <div className="min-w-0">
               <h1 className="font-serif text-lg sm:text-xl font-bold text-primary truncate flex items-center gap-2">
                 <span>{l('संजीवनी साथी', 'Sanjeevani Saathi')}</span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage font-bold border border-forest/15">
-                  {l('स्नेहिल साथी', 'Companion')}
-                </span>
+
               </h1>
             </div>
             {activeTab !== 'ghar' && (
@@ -514,6 +504,7 @@ export default function Companion() {
             </a>
             <button
               type="button"
+              aria-pressed={autoSpeak}
               onClick={() => setAutoSpeak(!autoSpeak)}
               className={`px-3 py-2 rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer min-h-[44px] flex items-center gap-1.5 ${
                 autoSpeak
@@ -538,6 +529,7 @@ export default function Companion() {
             return (
               <button
                 key={tab.id}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => navigateToTab(tab.id)}
                 className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 transition-colors relative cursor-pointer min-h-[54px] ${
                   active
@@ -557,7 +549,7 @@ export default function Companion() {
       </div>
 
       {/* ── Tab Content ──────────────────────────────────────────────── */}
-      <div className="max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6">
+      <div key={activeTab} className="care-panel max-w-3xl mx-auto px-3.5 sm:px-6 mt-5 sm:mt-6">
 
         <PageVoiceGuide pageKey="companion" className="mb-5" />
 
@@ -582,6 +574,57 @@ export default function Companion() {
             ════════════════════════════════════════════════════════ */}
         {activeTab === 'ghar' && (
           <div className="space-y-6 animate-fadeIn">
+
+            {/* ── INTERACTIVE VISUAL HERO CARD FOR ACCESSIBILITY & LOW LITERACY ── */}
+            <div className="clean-card overflow-hidden">
+              {/* Responsive Hero Picture Container */}
+              <div className="relative h-56 sm:h-64 w-full overflow-hidden group">
+                <img
+                  src="/assets/saathi/companion_hero.jpg"
+                  alt=""
+                  className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5 sm:p-6">
+                  <h2 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
+                    {l('आज मन में क्या है?', 'What’s on your mind today?')}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-white/90 mt-1 max-w-xl leading-relaxed">
+                    {l('साथी से बात करें या अपनी बात लिखें।', 'Start a conversation with your voice or keyboard.')}
+                  </p>
+                </div>
+
+                {/* 1-Tap Audio Guide Button for Illiterate Users */}
+                <button
+                  onClick={() => speakCue(l('बोलने के लिए माइक चुनें या संदेश लिखें।', 'Choose the microphone to dictate, or type a message.'), lang === 'en' ? 'en-IN' : 'hi-IN')}
+                  className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface/90 hover:bg-surface text-primary text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer backdrop-blur-xs"
+                  title="साथी की आवाज़ में सुनें"
+                >
+                  <Volume2 className="w-4 h-4 text-sage" />
+                  <span>{l('आवाज़ सुनें', 'Listen Audio')}</span>
+                </button>
+              </div>
+
+              {/* Accessible Action Bar with Large Touch Targets */}
+              <div className="p-4 sm:p-5 bg-surface flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-border-subtle">
+                <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                  <button
+                    onClick={() => navigate(`${basePath}/chat?voice=1`)}
+                    className="btn-primary flex-1 sm:flex-initial min-h-[48px] px-5 py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                    <span>{l('बोलकर बात करें', 'Live Voice')}</span>
+                  </button>
+
+                  <button
+                    onClick={() => navigate(`${basePath}/chat`)}
+                    className="btn-secondary flex-1 sm:flex-initial min-h-[48px] px-5 py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 text-sage" />
+                    <span>{l('बातचीत कक्ष', 'Chat Room')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
 
             {/* ── 24/7 MENTAL HEALTH CRISIS CARD (Tele-MANAS 14416) ── */}
             <div className="p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -610,65 +653,6 @@ export default function Companion() {
                 <PhoneCall className="w-4 h-4" />
                 <span>{l('14416 पर कॉल करें', 'Call 14416 Now')}</span>
               </a>
-            </div>
-
-            {/* ── INTERACTIVE VISUAL HERO CARD FOR ACCESSIBILITY & LOW LITERACY ── */}
-            <div className="clean-card overflow-hidden">
-              {/* Responsive Hero Picture Container */}
-              <div className="relative h-56 sm:h-64 w-full overflow-hidden group">
-                <img
-                  src="/assets/saathi/companion_hero.jpg"
-                  alt="संजीवनी साथी - आपका अपना बुजुर्ग साथी"
-                  className="w-full h-full object-cover object-center filter brightness-95 contrast-105 group-hover:scale-105 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col justify-end p-5 sm:p-6">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest text-white text-xs sm:text-xs font-bold uppercase tracking-wider mb-2 w-fit shadow-xs">
-                    <span>🍵 {l('अपना पहाड़ी साथी', 'Elder Companion')}</span>
-                  </div>
-                  <h2 className="text-xl sm:text-2xl md:text-3xl font-serif font-bold text-white leading-tight">
-                    "आओ बेटा, बैठो... मन का बोझ हल्का करो"
-                  </h2>
-                  <p className="text-xs sm:text-sm text-white/90 mt-1 max-w-xl leading-relaxed">
-                    लिखने या पढ़ने की कोई ज़रूरत नहीं! बस माइक दबाएं और दिल की बात बोलें — साथी हमेशा आपके साथ है।
-                  </p>
-                </div>
-
-                {/* 1-Tap Audio Guide Button for Illiterate Users */}
-                <button
-                  onClick={() => speakCue('Namaste! Main hoon aapka apna snehil Saathi. Likhne padhne ki chinta chhodkar aaram se baithiye aur bolkar baat kijiye. Main hamesha sunne ke liye taiyaar hoon.', 'hi-IN')}
-                  className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface/90 hover:bg-surface text-primary text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer backdrop-blur-xs"
-                  title="साथी की आवाज़ में सुनें"
-                >
-                  <Volume2 className="w-4 h-4 text-sage" />
-                  <span>{l('आवाज़ सुनें', 'Listen Audio')}</span>
-                </button>
-              </div>
-
-              {/* Accessible Action Bar with Large Touch Targets */}
-              <div className="p-4 sm:p-5 bg-surface flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-border-subtle">
-                <div className="flex items-center gap-2 text-xs text-muted">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sage inline-block animate-pulse" />
-                  <span className="font-semibold">24x7 निःशुल्क सेवा • बिना किसी झिझक के बात करें</span>
-                </div>
-
-                <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                  <button
-                    onClick={() => navigate(`${basePath}/chat?voice=1`)}
-                    className="btn-primary flex-1 sm:flex-initial min-h-[48px] px-5 py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                  >
-                    <Mic className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                    <span>{l('बोलकर बात करें', 'Live Voice')}</span>
-                  </button>
-
-                  <button
-                    onClick={() => navigate(`${basePath}/chat`)}
-                    className="btn-secondary flex-1 sm:flex-initial min-h-[48px] px-5 py-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                  >
-                    <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 text-sage" />
-                    <span>{l('बातचीत कक्ष', 'Chat Room')}</span>
-                  </button>
-                </div>
-              </div>
             </div>
 
             {/* Daily Blessing Banner */}
@@ -734,6 +718,8 @@ export default function Companion() {
                     <button
                       key={mood.id}
                       type="button"
+                      aria-pressed={isSel}
+                      disabled={isReplying}
                       onClick={() => handleSelectMood(mood)}
                       className={`flex flex-col items-center justify-center gap-1.5 p-3 sm:p-4 rounded-2xl border transition-all active:scale-95 cursor-pointer min-h-[85px] sm:min-h-[100px] ${mood.bg} ${
                         isSel ? 'ring-2 ring-sage font-bold shadow-xs' : 'hover:scale-102 hover:shadow-xs'
@@ -940,10 +926,10 @@ export default function Companion() {
                         {!isUser && (
                           <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-border-subtle">
                             <span className="text-xs font-bold uppercase tracking-wider text-sage">
-                              {l('संजीवनी साथी', 'Saathi')}
+                              {m.preset ? l('साथी का सहेजा संदेश', 'Saved Saathi message') : l('संजीवनी साथी', 'Saathi')}
                             </span>
                             <button
-                              onClick={() => speakCue(m.text, 'hi-IN')}
+                              onClick={() => speakCue(m.text, m.locale || 'hi-IN')}
                               className="text-muted hover:text-primary transition-colors p-1 cursor-pointer"
                               title={l('बोलकर सुनाएं', 'Read aloud')}
                               aria-label="Speak aloud"
@@ -953,7 +939,7 @@ export default function Companion() {
                           </div>
                         )}
                         {isUser ? (
-                          <p className="text-sm whitespace-pre-wrap leading-relaxed text-white dark:text-white font-medium select-text">{m.text}</p>
+                          <p className="text-base whitespace-pre-wrap leading-relaxed text-white dark:text-white font-medium select-text">{m.text}</p>
                         ) : (
                           <StructuredBotMessage text={m.text} />
                         )}
@@ -988,12 +974,14 @@ export default function Companion() {
                     <span>{l('आपकी आवाज़ सुन रहा हूँ... बोलिए', 'Listening... Please speak')}</span>
                   </div>
                 )}
+                {sendError && <p role="alert" className="mb-2 text-sm text-secondary">{l('साथी से संपर्क नहीं हुआ। संदेश सुरक्षित है, दोबारा भेजें।', 'Couldn’t reach Saathi. Your message is ready to send again.')}</p>}
                 <form
                   onSubmit={(e) => { e.preventDefault(); handleSendMessage(); }}
                   className="flex items-end gap-2"
                 >
                   <button
                     type="button"
+                    disabled={isReplying}
                     onClick={handleToggleMic}
                     className={`p-3 rounded-xl font-bold transition-all shrink-0 cursor-pointer min-h-[48px] min-w-[48px] flex items-center justify-center ${
                       isListening
@@ -1006,12 +994,14 @@ export default function Companion() {
                     {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5" />}
                   </button>
                   <textarea
+                    disabled={isReplying}
+                    aria-label={l('साथी को संदेश', 'Message Saathi')}
                     ref={chatInputRef}
                     rows={1}
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         handleSendMessage();
                       }

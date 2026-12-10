@@ -46,11 +46,11 @@ export const SKELETON_CONNECTIONS = [
 /**
  * Calculate 2D angle (in degrees) at joint B between points A and C
  */
-export function calculateAngle(pointA, pointB, pointC) {
-  if (!pointA || !pointB || !pointC) return 180;
+export function calculateAngle(pointA, pointB, pointC, aspect = 1) {
+  if (!pointA || !pointB || !pointC) return NaN;
   const radians =
-    Math.atan2(pointC.y - pointB.y, pointC.x - pointB.x) -
-    Math.atan2(pointA.y - pointB.y, pointA.x - pointB.x);
+    Math.atan2(pointC.y - pointB.y, (pointC.x - pointB.x) * aspect) -
+    Math.atan2(pointA.y - pointB.y, (pointA.x - pointB.x) * aspect);
   let angle = Math.abs((radians * 180.0) / Math.PI);
   if (angle > 180.0) {
     angle = 360 - angle;
@@ -147,8 +147,16 @@ export const YOGA_ASANAS = [
 /**
  * Evaluate user's landmarks against specific asana criteria
  */
-export function evaluatePosture(landmarks, asanaId) {
-  if (!landmarks || landmarks.length < 29) {
+export function evaluatePosture(landmarks, asanaId, aspect = 1) {
+  const jointAngle = (a, b, c) => calculateAngle(a, b, c, aspect);
+  const required = [11, 12, 23, 24, 25, 26, 27, 28];
+  if (asanaId !== 'tadasana') required.push(15, 16);
+  if (asanaId === 'bhujangasana') required.push(13, 14);
+  const visible = required.every(index => {
+    const pt = landmarks?.[index];
+    return pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.visibility >= 0.6 && pt.x >= 0 && pt.x <= 1 && pt.y >= 0 && pt.y <= 1;
+  });
+  if (!visible || !YOGA_ASANAS.some(asana => asana.id === asanaId)) {
     return {
       score: 0,
       checks: [],
@@ -189,8 +197,10 @@ export function evaluatePosture(landmarks, asanaId) {
 
   if (asanaId === 'tadasana') {
     // 1. Spine Straightness: Angle of Shoulder - Hip - Knee
-    const spineAngle = calculateAngle(midShoulder, midHip, midKnee);
-    const spinePassed = spineAngle >= 165 && spineAngle <= 195;
+    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
+    const upright = midHip.y > midShoulder.y && midKnee.y > midHip.y &&
+      (midHip.y - midShoulder.y) > Math.abs(midHip.x - midShoulder.x) * aspect;
+    const spinePassed = upright && spineAngle >= 165;
     checks.push({
       id: 'spine',
       jointIndex: POSE_LANDMARKS.LEFT_HIP,
@@ -215,8 +225,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 3. Legs Straight
-    const leftLegAngle = calculateAngle(leftHip, leftKnee, leftAnkle);
-    const rightLegAngle = calculateAngle(rightHip, rightKnee, rightAnkle);
+    const leftLegAngle = jointAngle(leftHip, leftKnee, leftAnkle);
+    const rightLegAngle = jointAngle(rightHip, rightKnee, rightAnkle);
     const legsStraight = leftLegAngle >= 160 && rightLegAngle >= 160;
     checks.push({
       id: 'legs',
@@ -229,8 +239,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
   } else if (asanaId === 'vrikshasana') {
     // 1. Standing Leg Straight
-    const leftLeg = calculateAngle(leftHip, leftKnee, leftAnkle);
-    const rightLeg = calculateAngle(rightHip, rightKnee, rightAnkle);
+    const leftLeg = jointAngle(leftHip, leftKnee, leftAnkle);
+    const rightLeg = jointAngle(rightHip, rightKnee, rightAnkle);
     // Identify which leg is standing (the straighter one)
     const isLeftStanding = leftLeg > rightLeg;
     const standingAngle = isLeftStanding ? leftLeg : rightLeg;
@@ -272,7 +282,7 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 4. Torso Balance
-    const spineAngle = calculateAngle(midShoulder, midHip, { x: midHip.x, y: midHip.y + 0.5 });
+    const spineAngle = jointAngle(midShoulder, midHip, { x: midHip.x, y: midHip.y + 0.5 });
     const balanceOk = spineAngle >= 160 && spineAngle <= 200;
     checks.push({
       id: 'balance',
@@ -285,8 +295,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
   } else if (asanaId === 'virabhadrasana') {
     // 1. Front Knee Angle ~90°
-    const leftKneeAngle = calculateAngle(leftHip, leftKnee, leftAnkle);
-    const rightKneeAngle = calculateAngle(rightHip, rightKnee, rightAnkle);
+    const leftKneeAngle = jointAngle(leftHip, leftKnee, leftAnkle);
+    const rightKneeAngle = jointAngle(rightHip, rightKnee, rightAnkle);
     const frontKneeAngle = Math.min(leftKneeAngle, rightKneeAngle);
     const frontKneeOk = frontKneeAngle >= 78 && frontKneeAngle <= 108;
     checks.push({
@@ -313,8 +323,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 3. Arms Outstretched Parallel
-    const leftArmAngle = calculateAngle(leftHip, leftShoulder, leftWrist);
-    const rightArmAngle = calculateAngle(rightHip, rightShoulder, rightWrist);
+    const leftArmAngle = jointAngle(leftHip, leftShoulder, leftWrist);
+    const rightArmAngle = jointAngle(rightHip, rightShoulder, rightWrist);
     const armsOk = leftArmAngle >= 75 && leftArmAngle <= 115 && rightArmAngle >= 75 && rightArmAngle <= 115;
     checks.push({
       id: 'arms',
@@ -327,8 +337,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
   } else if (asanaId === 'utkatasana') {
     // 1. Knees Bent (Chair Sit ~ 95° - 125°)
-    const leftKneeAngle = calculateAngle(leftHip, leftKnee, leftAnkle);
-    const rightKneeAngle = calculateAngle(rightHip, rightKnee, rightAnkle);
+    const leftKneeAngle = jointAngle(leftHip, leftKnee, leftAnkle);
+    const rightKneeAngle = jointAngle(rightHip, rightKnee, rightAnkle);
     const avgKneeAngle = Math.round((leftKneeAngle + rightKneeAngle) / 2);
     const kneesBentOk = avgKneeAngle >= 95 && avgKneeAngle <= 125;
     checks.push({
@@ -342,8 +352,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 2. Arms Raised Overhead
-    const leftArmAngle = calculateAngle(leftHip, leftShoulder, leftWrist);
-    const rightArmAngle = calculateAngle(rightHip, rightShoulder, rightWrist);
+    const leftArmAngle = jointAngle(leftHip, leftShoulder, leftWrist);
+    const rightArmAngle = jointAngle(rightHip, rightShoulder, rightWrist);
     const avgArmAngle = Math.round((leftArmAngle + rightArmAngle) / 2);
     const armsRaisedOk = avgArmAngle >= 140;
     checks.push({
@@ -357,7 +367,7 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 3. Spine Elongation
-    const spineAngle = calculateAngle(midShoulder, midHip, midKnee);
+    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
     const spineOk = spineAngle >= 145 && spineAngle <= 185;
     checks.push({
       id: 'chairSpine',
@@ -370,8 +380,9 @@ export function evaluatePosture(landmarks, asanaId) {
     });
   } else if (asanaId === 'bhujangasana') {
     // 1. Upper Spine Extension (Chest Elevated)
-    const spineAngle = calculateAngle(midShoulder, midHip, midKnee);
-    const chestLiftedOk = spineAngle >= 125 && spineAngle <= 165;
+    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
+    const legsAlongMat = Math.abs(leftHip.x - leftAnkle.x) * aspect > Math.abs(leftHip.y - leftAnkle.y);
+    const chestLiftedOk = legsAlongMat && midShoulder.y < midHip.y && spineAngle >= 125 && spineAngle <= 165;
     checks.push({
       id: 'cobraChest',
       jointIndex: POSE_LANDMARKS.LEFT_SHOULDER,
@@ -383,8 +394,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 2. Elbows Softly Bent & Hugging Ribs
-    const leftElbowAngle = calculateAngle(leftShoulder, leftElbow, leftWrist);
-    const rightElbowAngle = calculateAngle(rightShoulder, rightElbow, rightWrist);
+    const leftElbowAngle = jointAngle(leftShoulder, leftElbow, leftWrist);
+    const rightElbowAngle = jointAngle(rightShoulder, rightElbow, rightWrist);
     const avgElbow = Math.round((leftElbowAngle + rightElbowAngle) / 2);
     const elbowsOk = avgElbow >= 120 && avgElbow <= 165;
     checks.push({
@@ -398,8 +409,8 @@ export function evaluatePosture(landmarks, asanaId) {
     });
 
     // 3. Legs Grounded Straight
-    const leftLeg = calculateAngle(leftHip, leftKnee, leftAnkle);
-    const rightLeg = calculateAngle(rightHip, rightKnee, rightAnkle);
+    const leftLeg = jointAngle(leftHip, leftKnee, leftAnkle);
+    const rightLeg = jointAngle(rightHip, rightKnee, rightAnkle);
     const avgLeg = Math.round((leftLeg + rightLeg) / 2);
     const legsGroundedOk = avgLeg >= 155;
     checks.push({
@@ -413,7 +424,7 @@ export function evaluatePosture(landmarks, asanaId) {
     });
   } else {
     // General posture
-    const spineAngle = calculateAngle(midShoulder, midHip, midKnee);
+    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
     const spineOk = spineAngle >= 140 && spineAngle <= 185;
     checks.push({
       id: 'generalSpine',
@@ -444,12 +455,12 @@ export function evaluatePosture(landmarks, asanaId) {
     checks,
     feedbackText,
     primaryCorrection,
-    isReady: true,
+    isReady: passedCount === checks.length,
     jointsInView: true,
   };
 }
 
-import { getPoseLandmarker } from './mediapipePoseClient';
+import { getPoseLandmarker } from './mediapipePoseClient.js';
 
 let prevLandmarks = null;
 let lastVideoTimestamp = -1;
@@ -478,6 +489,7 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
 
     const result = poseLandmarker.detectForVideo(videoElement, now);
     if (!result || !result.landmarks || result.landmarks.length === 0 || !result.landmarks[0] || result.landmarks[0].length === 0) {
+      prevLandmarks = null;
       // Empty pose result: return null to preserve existing "Camera feed active: Stand back..." message
       return null;
     }
@@ -487,7 +499,7 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
       x: lm.x,
       y: lm.y,
       z: lm.z ?? 0,
-      visibility: lm.visibility ?? lm.presence ?? 1.0,
+      visibility: lm.visibility ?? lm.presence ?? 0,
     }));
 
     // Temporal Exponential Moving Average smoothing (alpha = 0.35)
@@ -518,7 +530,7 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
  * Draw interactive color-coded skeleton on canvas with live joint angle degree badges
  */
 export function drawSkeletonOnCanvas(ctx, landmarks, checks = [], width, height) {
-  if (!ctx || !landmarks || landmarks.length === 0) return;
+  if (!ctx) return;
 
   const renderCtx = typeof ctx.getContext === 'function' ? ctx.getContext('2d') : ctx;
   if (!renderCtx) return;
@@ -527,6 +539,7 @@ export function drawSkeletonOnCanvas(ctx, landmarks, checks = [], width, height)
   const renderH = height || (ctx.canvas ? ctx.canvas.height : (ctx.height || 480));
 
   renderCtx.clearRect(0, 0, renderW, renderH);
+  if (!landmarks?.length) return;
 
   const passedIds = new Set(checks.filter((c) => c.passed).map((c) => c.jointIndex));
   const failedIds = new Set(checks.filter((c) => !c.passed).map((c) => c.jointIndex));
