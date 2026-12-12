@@ -151,13 +151,13 @@ Located in [`backend/app/agents/nodes/responder_node.py`](file:///d:/Sanjeevani/
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        LLM AUTO-FAILOVER CASCADE                       │
 ├────────────────────────────────────────────────────────────────────────┤
-│  Tier 1 (Primary)   │  Groq ChatGroq (Llama-3.1-8b-instant)            │
+│  Tier 1 (Primary)   │  Groq ChatGroq (openai/gpt-oss-120b)             │
 │                     │  Ultra-low latency (<400ms TTFT)                 │
 ├─────────────────────┼──────────────────────────────────────────────────┤
-│  Tier 2 (Secondary) │  Google Gemini 1.5 Flash                         │
+│  Tier 2 (Secondary) │  Google Gemini 2.5 Flash                         │
 │                     │  High-context multilingual fallback              │
 ├─────────────────────┼──────────────────────────────────────────────────┤
-│  Tier 3 (Tertiary)  │  Sarvam Indic LLM (sarvam-105b)                  │
+│  Tier 3 (Tertiary)  │  Sarvam Indic LLM (sarvam-30b / sarvam-105b)     │
 │                     │  Deep native Indic & Hindi syntax reasoning      │
 ├─────────────────────┼──────────────────────────────────────────────────┤
 │  Tier 4 (Offline)   │  Deterministic Rule Templates                    │

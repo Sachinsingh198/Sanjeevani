@@ -43,9 +43,9 @@ graph TB
     end
 
     subgraph StorageLayer ["Persistence & External Services"]
-        SQLiteDB[("sanjeevani.db (Users & OTPs)")]
+        SQLiteDB[("Neon PostgreSQL / SQLite Fallback")]
         CheckpointerDB[("sessions.db (LangGraph State Checkpoints)")]
-        QdrantStore[("Qdrant Cloud / Local Vector Store")]
+        QdrantStore[("Qdrant Cloud / Local / BM25 Fallback")]
         LangSmithCloud[("LangSmith Tracing Platform")]
     end
 
@@ -265,13 +265,14 @@ sequenceDiagram
 
 | Data Asset | Storage Engine | Technology | Persistence Policy |
 |---|---|---|---|
-| **Users & Authentication** | Relational DB | SQLite3 (`sanjeevani.db`) with WAL mode | Permanent transactional storage |
-| **One-Time Passwords (OTPs)**| Relational DB | SQLite3 (`sanjeevani.db`) table `otps` | Auto-invalidated upon verification or expiry |
+| **Users, Schedules & Audit Logs** | Relational DB | Neon PostgreSQL (`DATABASE_URL`) + SQLite WAL (`sanjeevani_local.db`) fallback | Permanent transactional storage with automatic offline fallback |
+| **One-Time Passwords (OTPs)**| Relational DB | `otps` table via SQLAlchemy Core | Auto-invalidated upon verification or expiry |
+| **Notification Schedules** | Relational DB + Client Cache | `notification_schedules` & `user_notification_prefs` tables + `localStorage` | Window-bounded reminders with auto-rollover & per-occurrence dedup |
 | **LangGraph Checkpoints** | State DB | SQLite3 (`sessions.db`) via `ResilientCheckpointer` | Permanent zero-amnesia multi-turn conversation memory |
-| **AYUSH Remedies Vectors** | Vector Store | Qdrant Cloud / Local on-disk (`qdrant_data`) | Pre-seeded with CCRAS dataset & docx treaties |
+| **AYUSH Remedies Vectors** | Vector / Lexical Store | Qdrant Cloud / Local on-disk (`qdrant_data`) + `LOW_MEMORY_MODE` BM25 | Pre-seeded with CCRAS dataset & docx treaties |
 | **Garhwali Dialect Vectors** | Vector Store | Qdrant collection `sanjeevani_garhwali` | Pre-seeded with regional dialect phrases (1300+ points) |
 | **Offline Sync Queue** | Client Store | Browser IndexedDB (`offline_consultations`) | Persisted on client until acknowledged by backend sync |
-| **Execution Telemetry** | Cloud Observability | LangSmith Cloud SaaS | Distributed tracing for agent steps, tokens, and latency |
+| **Execution Telemetry** | Cloud Observability | LangSmith Cloud SaaS & Sentry | Distributed tracing for agent steps, tokens, and PII-scrubbed errors |
 
 ---
 

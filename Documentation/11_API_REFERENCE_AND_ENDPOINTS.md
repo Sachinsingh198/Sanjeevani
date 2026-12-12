@@ -79,7 +79,16 @@ Dispatches an OTP to email or mobile phone.
   ```
 
 ### `POST /auth/otp/verify`
-Validates the OTP and returns a session token.
+Validates the OTP and returns verification status.
+
+### `GET /auth/otp/capabilities`, `POST /auth/login-with-otp` & `POST /auth/reset-password-with-otp`
+Inspects active zero-cost OTP channels (`email_smtp`, `resend_http`, `brevo_http`, `ntfy_push`, `telegram`, `fast2sms`, `dev_sandbox`), performs passwordless OTP sign-in, and resets passwords via verified OTP.
+
+### `GET /auth/google/config` & `POST /auth/google`
+Returns Google OAuth client availability (`GOOGLE_CLIENT_ID`) and signs in/registers users via verified Google ID tokens.
+
+### `GET /auth/me`, `PUT /auth/profile`, `POST /auth/change-password` & `GET /auth/captcha`
+Reads or updates the signed-in user's profile (`comorbidities`, `allergies`, `settings_json`, `language_preference`), rotates passwords (`token_version` bump), and issues login/registration CAPTCHA challenges.
 
 ---
 
@@ -139,6 +148,12 @@ Submits a user message to the LangGraph clinical triage engine. Supports HTTP `A
 
 ### `GET /chat/history/{conversation_id}`
 Returns all stored conversational turns for a specific session.
+
+### `POST /chat/message/stream`, `POST /chat/feedback`, `POST /chat/sync-offline` & `POST /chat/scan-medical-image`
+Streams consultation tokens via SSE, logs user feedback, drains offline consultation queues, and performs multimodal medical vision scanning grounded by Medical Vision MCP.
+
+### `GET /chat/history`, `DELETE /chat/history/{conversation_id}` & `DELETE /chat/history`
+Lists or deletes consultation sessions for the signed-in user.
 
 ---
 
@@ -268,6 +283,39 @@ Returns an uplifting daily blessing and wellness affirmation.
 
 ## 7. Administrative Routes (`/admin`)
 
-### `GET /admin/metrics`
+### `GET /admin/metrics` / `GET /admin/stats` & `GET /admin/analytics/summary`
 Returns system performance diagnostics, triage breakdown, active sessions, and hardware metrics.
 - **Requires Header**: `Authorization: Bearer <admin_jwt>`
+
+### `GET/POST /admin/config`, `POST /admin/config/reset`, `GET/POST/DELETE /admin/broadcast` & `GET/POST /admin/surveillance/*`
+Manages runtime AI/voice configuration, publishes persistent CMO district health advisories, and serves Chamoli district surveillance heatmaps, outbreak alerts, and field dispatch actions.
+
+---
+
+## 8. Live Notification & Reminder Routes (`/notifications`)
+
+Implemented in [`backend/app/api/notifications.py`](file:///d:/Sanjeevani/backend/app/api/notifications.py):
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/notifications/schedules` | Lists user schedules after rolling forward expired daily occurrences past their 30-min grace window |
+| `POST` | `/notifications/schedules` | Creates or updates a reminder schedule (`medicine`, `yoga`, `meditation`, `followup`) |
+| `POST` | `/notifications/schedules/sync` | Syncs offline/guest schedules without regressing completed or newer server rows |
+| `PATCH` / `DELETE` | `/notifications/schedules/{id}` | Updates (with rollover on resume) or deletes a reminder |
+| `POST` | `/notifications/schedules/{id}/ack` | Marks `taken`, `done`, `snooze`, `better`, `same`, `worse`, or `dismiss` |
+| `POST` | `/notifications/schedules/mark-notified` | Records `last_notified_at` after browser/PWA delivery to prevent duplicate alerts across devices |
+| `GET` / `PUT` | `/notifications/preferences` | Reads or saves `ntfy_topic`, `push_enabled`, `quiet_start`, `quiet_end`, and `timezone_offset_minutes` |
+| `POST` | `/notifications/test-push` & `/notifications/dispatch-due` | Sends test push or dispatches due alerts within active windows and outside quiet hours |
+
+---
+
+## 9. Activity, Daily Wellness, ASHA, Reports, AI Care & MCP Routes
+
+| Group | Endpoints | Purpose |
+|---|---|---|
+| **Activity & Wellness** | `GET /activity/my`, `/activity/asha`, `/activity/admin`, `POST /activity/log`, `GET /activity/daily-state`, `POST /activity/daily-checkin` | Role-scoped audit trail & server-synced daily wellness tracker with midnight rollover |
+| **Emergency SOS** | `GET /activity/emergency-config`, `POST /activity/emergency-dispatch` | Safe demo 108 routing & free ntfy/Telegram/Email emergency dispatch |
+| **ASHA Operations** | `POST /asha/sync-batch`, `POST /asha/encounters/sync`, `GET /asha/encounters`, `GET /asha/alerts`, `POST /asha/alerts/{id}/acknowledge` | Offline field encounter sync & Red-tier alert acknowledgement |
+| **Reports** | `POST /reports/consultation-summary`, `POST /reports/consultation-summary.pdf` | Generates downloadable `.docx` and `.pdf` consultation summaries |
+| **AI Care Agent** | `GET /ai-care/overview`, `POST /ai-care/plan`, `POST /ai-care/documents/upload`, `POST /ai-care/voice/plan`, `POST /ai-care/reminders`, `/ai-care/openrouter/*` (also mounted at `/care-agent/*`) | Document intelligence, voice-to-action care planning, coordinator tracking & OpenRouter configuration |
+| **Medical Vision MCP** | `GET /mcp/tools`, `POST /mcp` | JSON-RPC Medical Vision MCP server (`lookup_medicine_rxnav`, `lookup_openfda_drug_label`, interaction & triage tools) |

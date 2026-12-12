@@ -218,3 +218,199 @@ def test_notification_preferences_and_ntfy_dispatch():
         disp2 = client.post("/notifications/dispatch-due", headers=headers)
         assert disp2.status_code == 200
         assert disp2.json()["sent"] == 0
+
+
+def test_stale_daily_schedule_rolls_forward_and_skips_out_of_window():
+    from app.db import get_db_connection, notification_schedules_table
+
+    _, headers = _register_and_headers()
+    client.put(
+        "/notifications/preferences",
+        json={"ntfy_topic": "sanjeevani-stale-test-1", "push_enabled": True, "timezone_offset_minutes": 330},
+        headers=headers,
+    )
+
+    # Create a daily 10:00 reminder, then rewind next_due_at by 5 hours in DB to simulate missed morning task
+    create_res = client.post(
+        "/notifications/schedules",
+        json={
+            "client_uid": "med-10am-stale",
+            "category": "medicine",
+            "title": "10 AM Morning Kadha",
+            "body": "Take 1 cup after breakfast",
+            "schedule_kind": "daily",
+            "time_of_day": "10:00",
+            "timezone_offset_minutes": 330,
+        },
+        headers=headers,
+    )
+    assert create_res.status_code == 200
+    sched_id = create_res.json()["schedule"]["id"]
+
+    stale_utc = (datetime.now(timezone.utc) - timedelta(hours=5)).replace(tzinfo=None)
+    with get_db_connection() as conn:
+        conn.execute(
+            notification_schedules_table.update()
+            .where(notification_schedules_table.c.id == sched_id)
+            .values(next_due_at=stale_utc)
+        )
+
+    # Listing should automatically roll forward past the missed window instead of treating as due_now
+    list_res = client.get("/notifications/schedules", headers=headers)
+    assert list_res.status_code == 200
+    items = {s["client_uid"]: s for s in list_res.json()["schedules"]}
+    assert items["med-10am-stale"]["due_now"] is False
+    rolled_due = datetime.fromisoformat(items["med-10am-stale"]["next_due_at"].replace("Z", "+00:00"))
+    assert rolled_due > datetime.now(timezone.utc)
+
+    # Rewind again and verify dispatch-due also rolls forward without pushing stale 10 AM alert
+    with get_db_connection() as conn:
+        conn.execute(
+            notification_schedules_table.update()
+            .where(notification_schedules_table.c.id == sched_id)
+            .values(next_due_at=stale_utc)
+        )
+    with patch("app.api.notifications.send_ntfy_push", return_value=True) as mock_push:
+        disp = client.post("/notifications/dispatch-due", headers=headers)
+        assert disp.status_code == 200
+        assert disp.json()["sent"] == 0
+        assert not mock_push.called
+
+
+def test_mark_notified_and_sync_protection_and_resume_rollover():
+    from app.db import get_db_connection, notification_schedules_table
+
+    _, headers = _register_and_headers()
+    client.put(
+        "/notifications/preferences",
+        json={"ntfy_topic": "sanjeevani-dedup-test-1", "push_enabled": True, "timezone_offset_minutes": 330},
+        headers=headers,
+    )
+
+    due_recent = (datetime.now(timezone.utc) - timedelta(minutes=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    res = client.post(
+        "/notifications/schedules",
+        json={
+            "client_uid": "med-dedup-1",
+            "category": "medicine",
+            "title": "Giloy Juice",
+            "body": "Morning dose",
+            "schedule_kind": "daily",
+            "time_of_day": "08:00",
+            "timezone_offset_minutes": 330,
+            "next_due_at": due_recent,
+        },
+        headers=headers,
+    )
+    assert res.status_code == 200
+    sched_id = res.json()["schedule"]["id"]
+
+    # Simulate browser notification delivered 22 minutes ago (>20m cooldown, still >= next_due_at)
+    mark_res = client.post(
+        "/notifications/schedules/mark-notified",
+        json={"schedule_ids": [sched_id]},
+        headers=headers,
+    )
+    assert mark_res.status_code == 200
+    assert mark_res.json()["marked"] == 1
+
+    notified_22m_ago = (datetime.now(timezone.utc) - timedelta(minutes=22)).replace(tzinfo=None)
+    with get_db_connection() as conn:
+        conn.execute(
+            notification_schedules_table.update()
+            .where(notification_schedules_table.c.id == sched_id)
+            .values(last_notified_at=notified_22m_ago)
+        )
+
+    with patch("app.api.notifications.send_ntfy_push", return_value=True) as mock_push:
+        disp = client.post("/notifications/dispatch-due", headers=headers)
+        assert disp.status_code == 200
+        assert disp.json()["sent"] == 0
+        assert not mock_push.called
+
+    # Ack taken -> advances next_due_at into tomorrow; stale client sync must not overwrite it back to due
+    ack_res = client.post(
+        f"/notifications/schedules/{sched_id}/ack",
+        json={"action": "taken", "timezone_offset_minutes": 330},
+        headers=headers,
+    )
+    assert ack_res.status_code == 200
+    expected_due = ack_res.json()["schedule"]["next_due_at"]
+
+    sync_res = client.post(
+        "/notifications/schedules/sync",
+        json={
+            "schedules": [
+                {
+                    "client_uid": "med-dedup-1",
+                    "category": "medicine",
+                    "title": "Giloy Juice",
+                    "body": "Morning dose",
+                    "schedule_kind": "daily",
+                    "time_of_day": "08:00",
+                    "timezone_offset_minutes": 330,
+                    "next_due_at": due_recent,
+                    "status": "active",
+                }
+            ],
+            "timezone_offset_minutes": 330,
+        },
+        headers=headers,
+    )
+    assert sync_res.status_code == 200
+    synced_item = [s for s in sync_res.json()["schedules"] if s["client_uid"] == "med-dedup-1"][0]
+    assert synced_item["due_now"] is False
+    assert synced_item["next_due_at"] == expected_due
+
+    # Pause schedule, set expired next_due_at, then resume -> must advance into future
+    client.patch(f"/notifications/schedules/{sched_id}", json={"status": "paused"}, headers=headers)
+    expired_utc = (datetime.now(timezone.utc) - timedelta(hours=3)).replace(tzinfo=None)
+    with get_db_connection() as conn:
+        conn.execute(
+            notification_schedules_table.update()
+            .where(notification_schedules_table.c.id == sched_id)
+            .values(next_due_at=expired_utc)
+        )
+    resumed = client.patch(f"/notifications/schedules/{sched_id}", json={"status": "active"}, headers=headers).json()["schedule"]
+    assert resumed["due_now"] is False
+    assert datetime.fromisoformat(resumed["next_due_at"].replace("Z", "+00:00")) > datetime.now(timezone.utc)
+
+
+def test_quiet_hours_suppresses_dispatch():
+    _, headers = _register_and_headers()
+    now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    q_start = (now_ist - timedelta(hours=1)).strftime("%H:%M")
+    q_end = (now_ist + timedelta(hours=1)).strftime("%H:%M")
+
+    client.put(
+        "/notifications/preferences",
+        json={
+            "ntfy_topic": "sanjeevani-quiet-test-1",
+            "push_enabled": True,
+            "timezone_offset_minutes": 330,
+            "quiet_start": q_start,
+            "quiet_end": q_end,
+        },
+        headers=headers,
+    )
+
+    past_due = (datetime.now(timezone.utc) - timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    client.post(
+        "/notifications/schedules",
+        json={
+            "client_uid": "med-quiet-1",
+            "category": "medicine",
+            "title": "Quiet Check Dose",
+            "body": "Should wait outside quiet hours",
+            "schedule_kind": "daily",
+            "time_of_day": "22:00",
+            "next_due_at": past_due,
+        },
+        headers=headers,
+    )
+
+    with patch("app.api.notifications.send_ntfy_push", return_value=True) as mock_push:
+        disp = client.post("/notifications/dispatch-due", headers=headers)
+        assert disp.status_code == 200
+        assert disp.json()["sent"] == 0
+        assert not mock_push.called

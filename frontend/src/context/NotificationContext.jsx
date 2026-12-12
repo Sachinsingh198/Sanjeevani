@@ -9,14 +9,19 @@ import {
   deleteScheduleApi,
   dispatchDuePushApi,
   fetchNotificationPrefsApi,
+  fetchSchedulesApi,
   getNotificationPermission,
   getTimezoneOffsetEastMinutes,
   isScheduleDue,
+  loadDismissedToastMap,
   loadLocalPrefs,
   loadLocalSchedules,
+  markSchedulesNotifiedApi,
   normalizeScheduleInput,
+  recordDismissedToast,
   recordScheduleFired,
   requestBrowserNotificationPermission,
+  rollForwardExpiredSchedules,
   saveLocalPrefs,
   saveLocalSchedules,
   saveNotificationPrefsApi,
@@ -36,15 +41,15 @@ function matchKey(item, idOrUid) {
   );
 }
 
-function mergeSchedules(serverItems, localItems) {
+function mergeSchedules(baseItems, incomingItems) {
   const byUid = new Map();
-  for (const l of localItems || []) {
-    const key = l.client_uid || `id-${l.id}`;
-    byUid.set(key, l);
+  for (const item of baseItems || []) {
+    const key = item.client_uid || `id-${item.id}`;
+    byUid.set(key, item);
   }
-  for (const s of serverItems || []) {
-    const key = s.client_uid || `id-${s.id}`;
-    byUid.set(key, s);
+  for (const item of incomingItems || []) {
+    const key = item.client_uid || `id-${item.id}`;
+    byUid.set(key, item);
   }
   return Array.from(byUid.values()).sort(
     (a, b) => new Date(a.next_due_at).getTime() - new Date(b.next_due_at).getTime()
@@ -55,7 +60,9 @@ export function NotificationProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
   const userId = user?.id || null;
 
-  const [schedules, setSchedules] = useState(() => loadLocalSchedules(userId));
+  const [schedules, setSchedules] = useState(
+    () => rollForwardExpiredSchedules(loadLocalSchedules(userId)).items
+  );
   const [prefs, setPrefs] = useState(
     () =>
       loadLocalPrefs() || {
@@ -69,14 +76,17 @@ export function NotificationProvider({ children }) {
   const [permission, setPermission] = useState(() => getNotificationPermission());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncSettledTick, setSyncSettledTick] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const [dismissedToastUids, setDismissedToastUids] = useState({});
+  const [dismissedToastMap, setDismissedToastMap] = useState(() => loadDismissedToastMap());
 
   const schedulesRef = useRef(schedules);
   schedulesRef.current = schedules;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const hasSyncedUserRef = useRef(null);
+  const syncReadyRef = useRef(!isAuthenticated || !userId);
+  const inFlightNotifyKeysRef = useRef(new Set());
 
   // Persist locally whenever schedules change
   useEffect(() => {
@@ -87,30 +97,35 @@ export function NotificationProvider({ children }) {
   useEffect(() => {
     const localForUser = loadLocalSchedules(userId);
     const guestLocal = userId ? loadLocalSchedules(null) : [];
-    const combinedInitial = mergeSchedules(localForUser, guestLocal);
+    const combinedInitial = rollForwardExpiredSchedules(mergeSchedules(guestLocal, localForUser)).items;
     setSchedules(combinedInitial);
 
     if (!isAuthenticated || !userId) {
       hasSyncedUserRef.current = null;
+      syncReadyRef.current = true;
+      setSyncSettledTick((t) => t + 1);
       return;
     }
     if (hasSyncedUserRef.current === userId) return;
     hasSyncedUserRef.current = userId;
+    syncReadyRef.current = false;
 
     let cancelled = false;
     setSyncing(true);
 
     (async () => {
       try {
-        // Upload any guest/offline local schedules up to Neon backend cleanly on login/open
-        const activeUnsynced = combinedInitial.filter((s) => s.status === 'active' || s.id == null);
-        const serverList = await syncSchedulesApi(activeUnsynced);
+        // Upload ONLY genuinely unsynced guest/offline changes; otherwise fetch authoritative server schedules
+        const unsyncedOnly = combinedInitial.filter((s) => s.id == null || s._dirty);
+        const serverList =
+          unsyncedOnly.length > 0 ? await syncSchedulesApi(unsyncedOnly) : await fetchSchedulesApi();
         if (!cancelled) {
-          setSchedules(serverList);
+          const { items: rolledServer } = rollForwardExpiredSchedules(serverList || []);
+          setSchedules(rolledServer);
           if (guestLocal.length > 0) saveLocalSchedules([], null);
         }
       } catch {
-        // Keep local schedules intact during transient cold starts
+        // Keep rolled-forward local schedules intact during transient cold starts / offline mode
       }
 
       try {
@@ -121,7 +136,11 @@ export function NotificationProvider({ children }) {
         }
       } catch {}
 
-      if (!cancelled) setSyncing(false);
+      if (!cancelled) {
+        syncReadyRef.current = true;
+        setSyncing(false);
+        setSyncSettledTick((t) => t + 1);
+      }
     })();
 
     return () => {
@@ -132,25 +151,71 @@ export function NotificationProvider({ children }) {
   const checkDueAndNotify = useCallback(async () => {
     const now = Date.now();
     setNowTick(now);
-    const current = schedulesRef.current;
-    const dueItems = current.filter((item) => isScheduleDue(item, now));
+
+    const { items: rolledCurrent, changed } = rollForwardExpiredSchedules(schedulesRef.current, now);
+    if (changed) {
+      schedulesRef.current = rolledCurrent;
+      setSchedules(rolledCurrent);
+    }
+
+    // Do not fire alerts from stale pre-sync localStorage while initial authenticated sync is still in flight
+    if (isAuthenticated && userId && !syncReadyRef.current) {
+      return;
+    }
+
+    const dueItems = rolledCurrent.filter((item) => isScheduleDue(item, now));
     if (dueItems.length === 0) return;
 
-    let firedAny = false;
+    const notifiedIds = [];
+    const notifiedUids = [];
+    const notifiedKeys = new Set();
+
     for (const item of dueItems) {
-      if (canFireBrowserNotification(item, now)) {
-        recordScheduleFired(item);
-        firedAny = true;
-        if (getNotificationPermission() === 'granted') {
-          await triggerBrowserNotification(item);
+      const itemKey = item.client_uid || String(item.id);
+      const occurrenceKey = `${itemKey}:${item.next_due_at || ''}`;
+      if (inFlightNotifyKeysRef.current.has(occurrenceKey)) continue;
+
+      if (canFireBrowserNotification(item, now, prefsRef.current)) {
+        inFlightNotifyKeysRef.current.add(occurrenceKey);
+        recordScheduleFired(item, now);
+        notifiedKeys.add(itemKey);
+        if (item.id != null) notifiedIds.push(item.id);
+        if (item.client_uid) notifiedUids.push(item.client_uid);
+
+        try {
+          if (getNotificationPermission() === 'granted') {
+            await triggerBrowserNotification(item);
+          }
+        } finally {
+          inFlightNotifyKeysRef.current.delete(occurrenceKey);
         }
       }
     }
 
-    if (firedAny && isAuthenticated && prefsRef.current?.ntfy_topic && prefsRef.current?.push_enabled) {
-      dispatchDuePushApi().catch(() => {});
+    if (notifiedKeys.size > 0) {
+      const notifiedIso = new Date(now).toISOString();
+      setSchedules((prev) =>
+        prev.map((item) => {
+          const itemKey = item.client_uid || String(item.id);
+          return notifiedKeys.has(itemKey) ? { ...item, last_notified_at: notifiedIso } : item;
+        })
+      );
+
+      if (isAuthenticated) {
+        markSchedulesNotifiedApi(notifiedIds, notifiedUids).catch(() => {});
+        if (prefsRef.current?.ntfy_topic && prefsRef.current?.push_enabled) {
+          dispatchDuePushApi().catch(() => {});
+        }
+      }
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, userId]);
+
+  // Run a fresh due check once initial sync settles
+  useEffect(() => {
+    if (syncSettledTick > 0) {
+      checkDueAndNotify();
+    }
+  }, [syncSettledTick, checkDueAndNotify]);
 
   // Live 15-second heartbeat + instant check when returning to app/PWA
   useEffect(() => {
@@ -185,13 +250,14 @@ export function NotificationProvider({ children }) {
     async (input) => {
       const normalized = normalizeScheduleInput(input);
       clearScheduleCooldown(normalized);
-      setDismissedToastUids((prev) => {
+      setDismissedToastMap((prev) => {
         const copy = { ...prev };
         delete copy[normalized.client_uid];
         return copy;
       });
 
-      setSchedules((prev) => mergeSchedules(prev, [normalized]));
+      const localEntry = isAuthenticated ? normalized : { ...normalized, _dirty: true };
+      setSchedules((prev) => mergeSchedules(prev, [localEntry]));
 
       if (isAuthenticated) {
         try {
@@ -201,10 +267,15 @@ export function NotificationProvider({ children }) {
             return created;
           }
         } catch {
-          // Local copy remains saved and syncs next mount
+          // Mark dirty so local copy syncs cleanly next mount
+          setSchedules((prev) =>
+            prev.map((item) =>
+              item.client_uid === normalized.client_uid ? { ...item, _dirty: true } : item
+            )
+          );
         }
       }
-      return normalized;
+      return localEntry;
     },
     [isAuthenticated]
   );
@@ -212,6 +283,7 @@ export function NotificationProvider({ children }) {
   const updateReminder = useCallback(
     async (idOrUid, patch) => {
       let targetServerId = null;
+      let resolvedPatch = { ...patch };
       setSchedules((prev) =>
         prev.map((item) => {
           if (!matchKey(item, idOrUid)) return item;
@@ -219,33 +291,49 @@ export function NotificationProvider({ children }) {
           clearScheduleCooldown(item);
           const nextTime = patch.time_of_day !== undefined ? patch.time_of_day : item.time_of_day;
           const nextKind = patch.schedule_kind || item.schedule_kind;
+          const isResumingExpired =
+            patch.status === 'active' &&
+            item.status !== 'active' &&
+            patch.next_due_at === undefined &&
+            patch.time_of_day === undefined &&
+            patch.delay_minutes === undefined &&
+            !isScheduleDue(item) &&
+            new Date(item.next_due_at).getTime() <= Date.now();
           const recomputedDue =
             patch.next_due_at ||
-            (patch.time_of_day !== undefined || patch.delay_minutes !== undefined
+            (patch.time_of_day !== undefined || patch.delay_minutes !== undefined || isResumingExpired
               ? computeNextDueIso({
                   scheduleKind: nextKind,
                   timeOfDay: nextTime,
                   delayMinutes: patch.delay_minutes,
                 })
               : item.next_due_at);
+          if (isResumingExpired) {
+            resolvedPatch = { ...resolvedPatch, next_due_at: recomputedDue };
+          }
           return {
             ...item,
-            ...patch,
+            ...resolvedPatch,
             time_of_day: nextTime,
             schedule_kind: nextKind,
             next_due_at: recomputedDue,
+            _dirty: !isAuthenticated || !item.id,
           };
         })
       );
 
       if (isAuthenticated && targetServerId) {
         try {
-          const updated = await updateScheduleApi(targetServerId, patch);
+          const updated = await updateScheduleApi(targetServerId, resolvedPatch);
           if (updated) {
             setSchedules((prev) => mergeSchedules(prev, [updated]));
             return updated;
           }
-        } catch {}
+        } catch {
+          setSchedules((prev) =>
+            prev.map((item) => (matchKey(item, idOrUid) ? { ...item, _dirty: true } : item))
+          );
+        }
       }
       return null;
     },
@@ -259,6 +347,7 @@ export function NotificationProvider({ children }) {
         prev.filter((item) => {
           if (matchKey(item, idOrUid)) {
             serverId = item.id;
+            clearScheduleCooldown(item);
             return false;
           }
           return true;
@@ -286,6 +375,13 @@ export function NotificationProvider({ children }) {
           matchedItem = item;
           serverId = item.id;
           clearScheduleCooldown(item);
+          const itemKey = item.client_uid || String(item.id);
+          setDismissedToastMap((dPrev) => {
+            if (!dPrev[itemKey]) return dPrev;
+            const copy = { ...dPrev };
+            delete copy[itemKey];
+            return copy;
+          });
           const nowIso = new Date().toISOString();
 
           if (action === 'snooze') {
@@ -293,25 +389,29 @@ export function NotificationProvider({ children }) {
               ...item,
               status: 'active',
               last_acked_at: nowIso,
+              last_notified_at: null,
               next_due_at: new Date(Date.now() + snoozeMinutes * 60 * 1000).toISOString(),
+              _dirty: !isAuthenticated || !item.id,
             };
           }
           if (action === 'dismiss') {
-            return { ...item, status: 'dismissed', last_acked_at: nowIso };
+            return { ...item, status: 'dismissed', last_acked_at: nowIso, _dirty: !isAuthenticated || !item.id };
           }
           if (item.schedule_kind === 'daily' && (action === 'taken' || action === 'done')) {
             return {
               ...item,
               status: 'active',
               last_acked_at: nowIso,
+              last_notified_at: null,
               next_due_at: computeNextDueIso({
                 scheduleKind: 'daily',
                 timeOfDay: item.time_of_day,
                 forceTomorrow: true,
               }),
+              _dirty: !isAuthenticated || !item.id,
             };
           }
-          return { ...item, status: 'completed', last_acked_at: nowIso };
+          return { ...item, status: 'completed', last_acked_at: nowIso, _dirty: !isAuthenticated || !item.id };
         })
       );
 
@@ -327,7 +427,11 @@ export function NotificationProvider({ children }) {
           if (updated) {
             setSchedules((prev) => mergeSchedules(prev, [updated]));
           }
-        } catch {}
+        } catch {
+          setSchedules((prev) =>
+            prev.map((item) => (matchKey(item, idOrUid) ? { ...item, _dirty: true } : item))
+          );
+        }
       }
     },
     [isAuthenticated]
@@ -350,8 +454,9 @@ export function NotificationProvider({ children }) {
     return () => navigator.serviceWorker.removeEventListener('message', handleSwMessage);
   }, [acknowledgeReminder]);
 
-  // Also process URL query acknowledgements (?ack=...&ackAction=...) if clicked from cold state
+  // Also process URL query acknowledgements (?ack=...&ackAction=...) after initial sync settles
   useEffect(() => {
+    if (isAuthenticated && syncSettledTick === 0) return;
     const params = new URLSearchParams(window.location.search);
     const ackKey = params.get('ack');
     const ackAction = params.get('ackAction');
@@ -362,7 +467,7 @@ export function NotificationProvider({ children }) {
       const cleaned = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
       window.history.replaceState({}, '', cleaned);
     }
-  }, [acknowledgeReminder]);
+  }, [acknowledgeReminder, isAuthenticated, syncSettledTick]);
 
   const savePreferences = useCallback(
     async (nextPrefs) => {
@@ -413,15 +518,21 @@ export function NotificationProvider({ children }) {
 
   const visibleDueToasts = useMemo(
     () =>
-      dueAlerts.filter(
-        (item) => !dismissedToastUids[item.client_uid || String(item.id)]
-      ),
-    [dueAlerts, dismissedToastUids]
+      dueAlerts.filter((item) => {
+        const key = item.client_uid || String(item.id);
+        const dismissedDueAt = dismissedToastMap[key];
+        return !(dismissedDueAt && dismissedDueAt === item.next_due_at);
+      }),
+    [dueAlerts, dismissedToastMap]
   );
 
   const snoozeToastLocally = useCallback((item) => {
     const key = item.client_uid || String(item.id);
-    setDismissedToastUids((prev) => ({ ...prev, [key]: true }));
+    recordDismissedToast(item);
+    setDismissedToastMap((prev) => ({
+      ...prev,
+      [key]: item.next_due_at || String(Date.now()),
+    }));
   }, []);
 
   const value = {

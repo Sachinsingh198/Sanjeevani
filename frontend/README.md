@@ -12,14 +12,9 @@ Traditional medical software is often too complex, English-centric, and cluttere
    - Rural elders who cannot read or type can engage via **Sanjeevani Live**, an unhurried, natural voice consultation room powered by Sarvam AI.
 2. **High Visual Clarity & Tactile Affordances**:
    - Large touch targets, high-contrast typography, clear status badges, and an intuitive font-scaling accessibility bar.
-3. **Himalayan Nature Palette (Tailwind v4 Token System)**:
-   - Modern token-based CSS variables defined in `index.css`:
-     - `--sage` (`#5A7855`) — Herb Sage: primary actions, nature, healing.
-     - `--gold-warm` (`#D4A359`) — Himalayan Gold: warmth, secondary accents.
-     - `--mist` (`#F4F6F0` light / `#151D28` dark) — Mountain Mist: serene canvas.
-     - `--warm-indigo` (`#2E4057` light / `#1A2433` dark) — Himalayan Indigo: slate authority.
-     - `--rose-soft` (`#B85042`) — Emergency Berry: critical alerts, 108 SOS.
-     - `--booti-glow` (`#8ED14C`) — Living Sanjeevani Booti glow reserved for the Orb.
+3. **Himalayan Nature Palette & Dhoop High-Contrast Mode (Tailwind v4 Token System)**:
+   - Standardized design tokens in [`frontend/src/design-system/tokens.js`](file:///d:/Sanjeevani/frontend/src/design-system/tokens.js) and [`frontend/src/index.css`](file:///d:/Sanjeevani/frontend/src/index.css) with three visual modes: **Himalayan Mist (Light)**, **Night Sanctuary (Dark)**, and **Dhoop Mode (High Contrast)** for intense outdoor mountain sunlight.
+   - Hardware-aware `reducedMotion` detection in `ThemeContext.jsx`, font scaling (`0.9x`–`1.4x`), and **Hindi / English / Hinglish** switching in `LanguageContext.jsx`.
 4. **Structured Clinical Information Architecture**:
    - Long clinical paragraphs from LLMs or structured consultation summaries are automatically rendered by `StructuredBotMessage.jsx` into scannable visual chunks: **Primary Assessment / Possible Cause**, **Key Symptoms**, **Safety Guidance**, and **AYUSH Remedy Cards**.
 
@@ -29,55 +24,59 @@ Traditional medical software is often too complex, English-centric, and cluttere
 
 ```
 frontend/
-├── index.html                     # Entry HTML document with font imports
-├── vite.config.js                 # Vite configuration with React & Tailwind plugins
-├── package.json                   # Dependencies (React 19, Tailwind v4, Framer Motion)
-├── public/                        # Static brand assets and icons
+├── index.html                     # Entry HTML document with font imports & PWA metadata
+├── vite.config.js                 # Vite & Workbox PWA plugin configuration
+├── vercel.json                    # Vercel SPA rewrite rules
+├── package.json                   # Dependencies (React 19, Tailwind v4, Framer Motion, Radix, RHF, Zod)
+├── public/                        # Static assets, icons, MediaPipe WASM/models & sw-notifications.js
+├── tests/                         # Node unit tests (notification-engine.test.mjs, yoga-measurement.mjs)
 └── src/
-    ├── App.jsx                    # Root router, role guards, and layout wrapper
-    ├── main.jsx                   # DOM root mount & React StrictMode
-    ├── index.css                  # Global Tailwind v4 directives and design tokens
+    ├── App.jsx                    # Root router, protected guards, and global notification/SOS shells
+    ├── main.jsx                   # DOM root mount, Sentry init, offline listeners & dev SW cleanup
+    ├── index.css                  # Global Tailwind v4 directives and semantic design tokens
+    ├── design-system/             # Design tokens, motion presets & Radix-backed primitives (/design-system)
     ├── api/                       # Modular API Clients
     │   ├── client.js              # Primary chat API with local triage fallback
-    │   ├── authClient.js          # Authentication, registration, and OTP client
+    │   ├── authClient.js          # Authentication, JWT refresh, Google OAuth & OTP client
+    │   ├── careAgentClient.js     # Sanjeevani AI Care Agent HTTP client
     │   ├── reportsClient.js       # Consultation parcha export (.docx and .pdf)
     │   ├── companionClient.js     # Saathi companion chat and folklore API
     │   ├── screeningClient.js     # Edge CV screening and FHIR JSON reports
     │   └── voiceClient.js         # Web Audio API, mic recording & streaming player
     ├── context/                   # Global State Providers
-    │   ├── AuthContext.jsx        # User login state, role verification, and token storage
-    │   ├── ThemeContext.jsx       # Dark / Light theme toggle with local storage persistence
-    │   └── LanguageContext.jsx    # App-wide UI language ('hi' / 'en') & text-scaling context
-    ├── components/                # Modular Reusable UI Components
-    │   ├── Navbar.jsx             # Responsive top bar with role badges and language switch
-    │   ├── ConfirmModal.jsx       # Portaled accessible in-app confirmation modal (z-[100])
-    │   ├── FamilySelector.jsx     # Family profile switcher with portaled member modal
-    │   ├── MedicalVisionModal.jsx # Multimodal camera/photo clinical inspection scanner
+    │   ├── AuthContext.jsx        # Cold-start resilient auth session & role helpers
+    │   ├── ThemeContext.jsx       # Light / Dark / Dhoop High-Contrast & reducedMotion state
+    │   ├── LanguageContext.jsx    # UI language ('hi' / 'en' / 'hinglish') & text-scaling context
+    │   ├── NotificationContext.jsx # Live scheduled reminder engine, server sync & toast/bell state
+    │   └── EmergencyContext.jsx   # Global 108 SOS modal & multi-channel dispatch state
+    ├── lib/                       # Pure logic, offline engines & stores
+    │   ├── notificationEngine.js  # Grace-window checks, per-occurrence dedup, rollover & API calls
+    │   ├── dailyWellnessStore.js  # Midnight-rollover wellness tracker synced to /activity/daily-*
+    │   ├── followUpStore.js       # Local follow-up recovery queue
+    │   ├── offlineTriageEngine.js # Offline clinical symptom triage & local fallback
+    │   └── poseDetection.js       # Yogashala joint angle & posture evaluator
+    ├── components/                # Modular Reusable UI Components (ai_care/, wellness/, companion/, chat/, etc.)
+    │   ├── Navbar.jsx             # Responsive top bar with NotificationBell, display menu & SOS
+    │   ├── NotificationCenter.jsx # Reminder drawer, LiveNotificationBanner, WellnessReminderStrip & ConsultationReminderBar
     │   ├── LiveVoiceRoom.jsx      # Fullscreen voice consultation experience
-    │   ├── SanjeevaniOrb.jsx      # Animated voice visualizer orb (listening / speaking)
-    │   ├── StructuredBotMessage.jsx # Parser & renderer for structured clinical responses
+    │   ├── MedicalVisionModal.jsx # Multimodal camera/photo clinical inspection scanner
+    │   ├── StructuredBotMessage.jsx # Structured clinical assessment & remedy cards
     │   ├── EscalationCard.jsx     # High-visibility 108 emergency card
     │   ├── NearbyFacilityFinder.jsx # GPS PHC/CHC distance calculator & locator
-    │   ├── RemedyCard.jsx         # Card displaying CCRAS Ayurvedic remedy & disclaimer
-    │   ├── PathyaApathyaCard.jsx  # Dietary dos and don'ts for diagnosed condition
-    │   ├── JanAushadhiCard.jsx    # Generic medicine price estimator and alternatives
-    │   ├── ProtectedRoute.jsx     # Role-based route authorization wrapper
-    │   ├── FollowUpPanel.jsx      # Patient follow-up questions & symptom tracker
-    │   ├── SessionHistoryDrawer.jsx # Drawer for switching previous consultation sessions
-    │   ├── TierBadge.jsx          # Color-coded triage badge (Red / Yellow / Green)
-    │   └── AccessibilityBar.jsx   # Font scaling (+ / -) and contrast controls
+    │   └── ProtectedRoute.jsx     # Role-based route authorization wrapper
     └── pages/                     # Routed Views
-        ├── Home.jsx               # Public landing page with platform highlights
+        ├── Home.jsx               # Public landing page with voice CTA & triage simulator
         ├── About.jsx              # Mission, team, and clinical disclaimers
-        ├── Login.jsx              # Multi-mode login (Phone, Email, Username, OTP)
-        ├── Register.jsx           # Account creation with role selection
-        ├── PatientDashboard.jsx   # Citizen/Patient wellness hub (/mitra)
+        ├── Login.jsx / Register.jsx # Auth flows with RHF+Zod, Google OAuth & free OTP
+        ├── Profile.jsx            # Account settings, comorbidities & accessibility preferences
+        ├── PatientDashboard.jsx   # Citizen/Patient Mitra hub (/mitra)
         ├── Chat.jsx               # Dr. Sanjeevani AI clinical consultation
-        ├── Screening.jsx          # Eye (Anemia/Jaundice) & Skin vision suite
+        ├── Screening.jsx          # Eye (Anemia/Jaundice), Oral & Skin vision suite
         ├── Companion.jsx          # Sanjeevani Saathi (Elder loneliness companion)
-        ├── WellnessStudio.jsx     # Yogashala posture camera & Dhyan Guru breathing
+        ├── WellnessStudio.jsx     # Yogashala posture camera, Dhyan Guru & Naad Shanti
+        ├── AICareAgent.jsx        # Sanjeevani AI Care Agent command center (/ai-care)
         ├── AshaDashboard.jsx      # Frontline ASHA worker triage queue
-        └── AdminDashboard.jsx     # System health and epidemiological metrics
+        └── AdminDashboard.jsx     # System health, broadcasts and epidemiological surveillance
 ```
 
 ---
@@ -88,17 +87,19 @@ All authenticated routes are protected by `ProtectedRoute.jsx` verifying the JWT
 
 | Path | Required Role | Description |
 |---|:---:|---|
-| `/` | *Public* | Home landing page with platform highlights |
+| `/` | *Public* | Home landing page with voice CTA & triage simulator |
 | `/about` | *Public* | Platform mission, ethical standards, and regional background |
-| `/login` | *Public* | Authentication screen supporting password and OTP login |
-| `/register` | *Public* | Registration for citizens and community health workers |
-| `/mitra` | `patient` | Citizen portal: quick triage start, health history, screening links |
-| `/mitra/chat` | `patient` | Multi-turn conversational consultation with Dr. Sanjeevani |
-| `/mitra/screen` | `patient` | Edge computer vision screening for Anemia, Jaundice, Oral, and Skin |
-| `/mitra/saathi` | `patient` | Sanjeevani Saathi village companion with Himalayan folk stories |
-| `/mitra/wellness` | `patient` | Unified Wellness Studio: Yogashala AI camera & Dhyan Guru |
-| `/asha` | `asha` | Community health worker dashboard with red-tier emergency list |
-| `/admin` | `admin` | District health officer dashboard with system telemetry |
+| `/login`, `/register` | *Public* | Authentication & registration (password, OTP, Google OAuth) |
+| `/ai-care`, `/care-agent`, `/mitra/care-agent` | *Public* | Sanjeevani AI Care Agent command center |
+| `/design-system` | *Public* | Interactive Himalayan Design System primitive showcase |
+| `/mitra` | `patient` / `asha` / `admin` | Citizen portal: daily wellness tracker, remedies, history, nearby facilities |
+| `/mitra/chat` | `patient` / `asha` / `admin` | Multi-turn conversational consultation with Dr. Sanjeevani |
+| `/mitra/screen` | `patient` / `asha` / `admin` | Edge CV screening for Anemia, Jaundice, Oral, and Skin |
+| `/mitra/saathi/:subpage?` | `patient` / `asha` / `admin` | Sanjeevani Saathi village companion & Himalayan folk stories |
+| `/mitra/wellness/:section?` | `patient` / `asha` / `admin` | Unified Wellness Studio (also `/mitra/yoga`, `/mitra/meditation`) |
+| `/profile` | `patient` / `asha` / `admin` | Profile, comorbidities, language, and accessibility settings |
+| `/asha` | `asha` / `admin` | Community health worker dashboard & offline encounter sync |
+| `/admin` | `admin` | District CMO command center, broadcasts, surveillance & AI controls |
 
 ---
 
@@ -183,7 +184,18 @@ npm run build
 
 # Preview production build locally
 npm run preview
+
+# Run Node unit tests for notification scheduling & yoga geometry
+node tests/notification-engine.test.mjs
+node tests/yoga-measurement.mjs
 ```
+
+### Live Notification & PWA Reminder Architecture
+- **PWA Service Worker (`public/sw-notifications.js`)**: Handled via `vite-plugin-pwa` in production builds (`npm run build`), supporting interactive action buttons (`Taken`, `Snooze 30m`, `Done`) and deep-link acknowledgements.
+- **Window-Bounded & Deduplicated Alerts (`NotificationContext.jsx` + `notificationEngine.js`)**:
+  - `daily` reminders only trigger within a 30-minute active grace window (`DAILY_DUE_GRACE_MS`); once passed, expired daily tasks automatically roll forward to their next scheduled `time_of_day` slot.
+  - Each `next_due_at` occurrence fires at most once (persisted locally and synced via `/notifications/schedules/mark-notified`) and respects user quiet hours.
+  - Authenticated startup waits for initial server fetch/sync before evaluating due notifications, and only uploads genuinely unsynced local items (`id == null` or `_dirty`).
 
 ---
 

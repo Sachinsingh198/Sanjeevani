@@ -78,7 +78,7 @@ flowchart TD
 
     subgraph Gateway ["FastAPI Application Gateway (:8000)"]
         CORS["CORS & Auth Middleware (JWT / OTP)"]
-        Router["API Sub-Routers (/chat, /voice, /screen, /companion, /admin)"]
+        Router["API Sub-Routers (/chat, /voice, /screen, /notifications, /activity, /ai-care, /companion, /admin)"]
     end
 
     subgraph ClinicalEngine ["Core Intelligence & Agent Workflow"]
@@ -106,9 +106,9 @@ flowchart TD
     end
 
     subgraph Persistence ["Data & Observability Tier"]
-        DB[(SQLite - sanjeevani.db)]
+        DB[(PostgreSQL / Neon Cloud + SQLite Fallback)]
         Sessions[(SQLite - sessions.db LangGraph Checkpoints)]
-        Qdrant[(Qdrant Cloud / Local Vector DB)]
+        Qdrant[(Qdrant Cloud / Local / BM25 Fallback)]
         LangSmith[("LangSmith Observability Platform")]
     end
 
@@ -220,16 +220,18 @@ flowchart TD
 | **Backend Gateway** | **FastAPI 2.0.0** | Asynchronous RESTful API framework with automatic OpenAPI documentation |
 | **Agentic Framework** | **LangGraph** | Cyclic clinical graph workflows with state checkpointing (`SqliteSaver`) |
 | **Observability** | **LangSmith** | Distributed session tracing, span monitoring, token consumption metrics |
-| **LLM Reasoning** | **Groq (Llama-3.1 70B/8B)** | Sub-second generative inference for clinical conversational nodes |
-| **LLM Fallbacks** | **Google Gemini 1.5 Flash & Sarvam-105b** | Multi-lingual fallback and high-accuracy Indic reasoning |
-| **Vector Database** | **Qdrant (Cloud & On-Disk)** | Dense vector similarity search for AYUSH remedies and Garhwali dialect glossary |
+| **LLM Reasoning** | **Groq (`openai/gpt-oss-120b`)** | Sub-second generative inference for clinical conversational nodes |
+| **LLM Fallbacks** | **Google Gemini 2.5 Flash, Sarvam-30B/105B & OpenRouter** | Multi-lingual failover and AI Care Agent document/task orchestration |
+| **Vector Database** | **Qdrant (Cloud & On-Disk) + OkapiBM25** | Dense vector similarity search with `LOW_MEMORY_MODE` BM25 fallback |
 | **Embeddings** | **FastEmbed (`all-MiniLM-L6-v2`)** | 384-dimensional dense semantic representations cached locally |
-| **Speech-to-Text (STT)** | **Sarvam AI (Saaras:v3)** | Real-time Indian code-mixed and Garhwali audio speech transcription |
-| **Text-to-Speech (TTS)** | **Sarvam AI (Bulbul:v3) + Edge-TTS** | Low-latency audio streaming in natural Hindi and Garhwali accents |
+| **Speech-to-Text (STT)** | **Bhashini ASR & Sarvam AI (`saaras:v3`)** | Mutual-failover Indian code-mixed and Garhwali speech transcription |
+| **Text-to-Speech (TTS)** | **Bhashini, Sarvam AI (`bulbul:v3`) & Edge-TTS** | Low-latency audio streaming in natural Hindi and Garhwali accents |
 | **Offline TTS Engine** | **AI4Bharat Indic-TTS / Parler-TTS** | Local neural acoustic model fallback for zero-connectivity setups |
-| **Computer Vision** | **OpenCV (`opencv-python-headless`)** | Color space conversion (RGB $\rightarrow$ CIELAB, HSV), contour mapping, and ROI masking |
-| **Document & Packaging OCR** | **RapidOCR (`rapidocr-onnxruntime`)** | Lightweight local ONNX-runtime OCR for zero-cloud medicine blister packs and prescription parsing |
-| **Relational Storage** | **SQLite3 (WAL Mode)** | Local transactional storage for user accounts, OTP authentication, and audit logs |
+| **Computer Vision** | **OpenCV (`opencv-python-headless`) & MediaPipe** | Color space conversion (RGB $\rightarrow$ CIELAB, HSV), posture tracking, ROI masking |
+| **Medical Vision & OCR** | **RapidOCR + Medical Vision MCP (`/mcp`)** | Edge medicine strip/prescription OCR with RxNav & openFDA grounding |
+| **Relational Storage** | **PostgreSQL (Neon Cloud) + SQLite WAL Fallback** | SQLAlchemy Core persistence for users, schedules, daily wellness, and audit logs |
+| **Live Notifications** | **PWA Service Worker (`sw-notifications.js`) + `ntfy.sh`** | Window-bounded scheduled reminders, quiet hours, and zero-cost mobile push |
+| **Authentication** | **JWT (Access + Refresh Rotation), Google OAuth & Free OTP** | Gmail SMTP, Resend/Brevo HTTP, ntfy.sh, Telegram Bot, and optional Fast2SMS |
 
 ---
 
@@ -385,18 +387,21 @@ flowchart TD
 
 ---
 
-### 6. Community Health, Yoga & Elder Companionship
+### 6. Community Health, Wellness, Daily Reminders & AI Care Agent
 
-Sanjeevani provides holistic wellness services to combat physical and emotional isolation:
+Sanjeevani provides holistic wellness services, proactive scheduling, and administrative care coordination:
 
-1. **Sanjeevani Saathi (संजीवनी साथी - Village Companion)**:
+1. **Sanjeevani Saathi (`Companion.jsx`)**:
    - Located in [`backend/app/api/companion.py`](file:///d:/Sanjeevani/backend/app/api/companion.py).
-   - Designed for lonely rural elders whose family members have migrated to urban centers.
-   - Converses in gentle, respectful village dialect (*"Dada-ji"*, *"Dadi-ji"*), plays soothing Himalayan folk stories (*Pahadi Kisse*), offers daily affirmations, and includes built-in crisis detection linked to **Tele-MANAS (14416)**.
-2. **Yogashala (योगशाला - Yoga Teacher & Posture Guide)**:
-   - Interactive yoga posture guidance with breathing timers and step-by-step instructions for rural arthritis, back pain, and hypertension.
-3. **Dhyan Guru (ध्यान गुरु - Meditation Teacher)**:
-   - Guided Pranayama (Anulom Vilom, Bhramari) with audio-visual breathing pacing.
+   - Designed for lonely rural elders, offering Pahadi folk stories (*Pahadi Kisse*), time-aware daily blessings, and built-in crisis detection linked to **Tele-MANAS (14416)**.
+2. **Unified Wellness Studio (`WellnessStudio.jsx`)**:
+   - Consolidates **Yogashala** (MediaPipe posture camera tracking & joint angle scoring), **Dhyan Guru** (Pranayama breath pacer), **Naad Shanti** (Web Audio soundscapes), and server-synced **Daily Wellness Streaks** (`/activity/daily-state`, `/activity/daily-checkin`) with automatic midnight rollover.
+3. **Live Health Notifications & Scheduled Reminders**:
+   - Implemented across [`NotificationContext.jsx`](file:///d:/Sanjeevani/frontend/src/context/NotificationContext.jsx), [`notificationEngine.js`](file:///d:/Sanjeevani/frontend/src/lib/notificationEngine.js), [`sw-notifications.js`](file:///d:/Sanjeevani/frontend/public/sw-notifications.js), and [`backend/app/api/notifications.py`](file:///d:/Sanjeevani/backend/app/api/notifications.py).
+   - Supports **Medicine Dosage**, **Yoga**, **Meditation**, and **Post-Consultation Follow-Up** reminders via browser/PWA notifications and optional free **`ntfy.sh`** background push.
+   - Enforces **strict due-time grace windows** (30 min for daily tasks, 6 hours for one-time follow-ups), **auto-rollover** of missed daily schedules to the next scheduled `time_of_day` slot, **per-occurrence deduplication** (`last_notified_at >= next_due_at`), quiet hours, and authoritative server sync so opening the app outside a task's scheduled time never re-fires stale reminders.
+4. **Sanjeevani AI Care Agent (`AICareAgent.jsx` / `/ai-care`)**:
+   - Isolated agentic command center (`backend/app/care_agent/`) with Document Intelligence, Voice-to-Action care planning, Care Coordinator tracking with `.ics` calendar exports, and configurable OpenRouter/local demo execution.
 
 ---
 
@@ -431,72 +436,55 @@ Every consultation run, agent transition, and LLM call is automatically streamed
 ```
 Sanjeevani/
 ├── README.md                      # Primary project documentation (this file)
+├── CHANGELOG.md                   # Redesign & platform release notes
+├── KNOWN_GAPS.md                  # Architectural decisions & roadmap
+├── MOTION_AND_DESIGN_GUIDELINES.md
+├── Documentation/                 # Numbered architecture & API deep-dive guides (01–13)
 ├── backend/                       # FastAPI & LangGraph backend service
 │   ├── README.md                  # Backend architecture & developer guide
-│   ├── .env                       # Environment configuration & API credentials
-│   ├── pyproject.toml             # Python build configuration
-│   ├── requirements.txt           # Python dependency specification
-│   ├── sanjeevani.db              # SQLite relational database (Users & OTPs)
-│   ├── sessions.db                # SQLite LangGraph checkpointer storage
-│   ├── DATA/                      # Datasets & Knowledge assets
-│   │   ├── remedies_dataset.json  # CCRAS Ayurvedic remedy corpus
-│   │   ├── Ayush/                 # Ayurvedic treatise documents (.docx)
-│   │   └── Garhwali/              # Garhwali regional glossary & phrases
+│   ├── Dockerfile                 # Render / container build (Python 3.13 slim, port 10000)
+│   ├── .env.example               # Environment variable template
+│   ├── pyproject.toml             # Python project & pytest configuration
+│   ├── requirements.txt           # Core Python dependencies
+│   ├── DATA/                      # Datasets & Knowledge assets (CCRAS, Ayush, Garhwali)
 │   ├── app/
-│   │   ├── main.py                # FastAPI app creation & lifespan setup
+│   │   ├── main.py                # FastAPI app creation, CORS, Rate Limiting & lifespan
 │   │   ├── config.py              # Pydantic Settings & environment loader
-│   │   ├── models.py              # SQLite models, DB connection & default seed
-│   │   ├── agents/                # LangGraph clinical workflow
-│   │   │   ├── graph.py           # StateGraph definition & conditional edges
-│   │   │   ├── state.py           # AgentState definition (TypedDict)
-│   │   │   └── nodes/             # Execution nodes (triage, responder, etc.)
+│   │   ├── models.py              # Compatibility layer, DB helpers & dev seeding
+│   │   ├── db/                    # SQLAlchemy Core schema, Neon Postgres & SQLite fallback
+│   │   ├── agents/                # LangGraph clinical workflow (graph, state, nodes/)
 │   │   ├── api/                   # FastAPI route controllers
-│   │   │   ├── chat.py            # /chat/message & session endpoints
-│   │   │   ├── voice.py           # /voice/tts, /voice/stt & audio streaming
-│   │   │   ├── screen.py          # /screen/anemia, /screen/jaundice, etc.
-│   │   │   ├── companion.py       # /companion/chat, stories, daily thought
-│   │   │   ├── auth_api.py        # Authentication, JWT, and OTP routes
-│   │   │   ├── admin_api.py       # Admin analytics & health metrics
-│   │   │   └── reports.py         # PDF clinical referral slip generator
-│   │   ├── core/                  # Engine implementations
-│   │   │   ├── triage_engine.py   # Manchester Triage System & negation logic
-│   │   │   ├── hybrid_rag.py      # Qdrant Vector Store & FastEmbed embeddings
-│   │   │   ├── sarvam_stt.py      # Sarvam Saaras v3 client
-│   │   │   ├── tts_engine.py      # Indic TTS & Sarvam Bulbul engine
-│   │   │   ├── bhashini_engine.py # Markdown stripping & text normalizer
-│   │   │   └── notification_service.py # Gmail SMTP & Twilio/Fast2SMS dispatch
-│   │   └── cv/                    # Edge Computer Vision modules
-│   │       ├── screening.py       # Erythema Index & Icterus CV algorithms
-│   │       └── preprocessor.py    # CLAHE & illumination correction
-│   └── tests/                     # Pytest suite (triage, auth, RAG, voice, CV)
-└── frontend/                      # React 19 + Vite frontend application
+│   │   │   ├── auth_api.py        # Auth, JWT refresh rotation, Google OAuth & free OTP
+│   │   │   ├── chat.py            # /chat/message, streaming, offline sync & vision scan
+│   │   │   ├── voice.py           # /voice/stt, /voice/tts, provider switching & streams
+│   │   │   ├── screen.py          # /screen/{modality} & history
+│   │   │   ├── notifications.py   # /notifications/schedules, prefs, mark-notified & ntfy push
+│   │   │   ├── activity_api.py    # /activity audit logs, SOS dispatch & daily wellness state
+│   │   │   ├── asha.py            # /asha encounter sync & Red-tier alerts
+│   │   │   ├── companion.py       # /companion/chat, stories, daily-thought
+│   │   │   ├── admin_api.py       # Admin analytics, config, surveillance & CMO broadcasts
+│   │   │   └── reports.py         # Consultation DOCX & PDF summary generator
+│   │   ├── care_agent/            # /ai-care & /care-agent agentic care coordinator module
+│   │   ├── mcp/                   # Medical Vision MCP server (/mcp & stdio)
+│   │   ├── core/                  # Triage, Hybrid RAG, STT/TTS, Free Notifications & Vision
+│   │   └── cv/                    # Edge Computer Vision algorithms & preprocessing
+│   └── tests/                     # Pytest suite (48+ test modules)
+└── frontend/                      # React 19 + Vite + Tailwind v4 PWA client
     ├── README.md                  # Frontend UX & component guide
     ├── package.json               # Node.js dependencies & scripts
-    ├── vite.config.js             # Vite bundler configuration
-    ├── index.html                 # Single page app entry HTML
+    ├── vite.config.js             # Vite & Workbox PWA configuration
+    ├── vercel.json                # Vercel SPA rewrite configuration
+    ├── public/                    # Static assets, icons & sw-notifications.js
+    ├── tests/                     # Node unit & Playwright E2E scripts
     └── src/
-        ├── App.jsx                # Router & role-based route guard
-        ├── main.jsx               # React DOM initialization
-        ├── api/                   # Axios HTTP & Voice API clients
-        ├── components/            # Reusable UI widgets
-        │   ├── ConfirmModal.jsx   # Portaled in-app confirmation modal (z-[100])
-        │   ├── FamilySelector.jsx # Family profile switcher & portaled member modal
-        │   ├── MedicalVisionModal.jsx # Multimodal clinical scanner modal
-        │   ├── LiveVoiceRoom.jsx  # Interactive voice chat room
-        │   ├── SanjeevaniOrb.jsx  # Visualizer orb with mic states
-        │   ├── StructuredBotMessage.jsx # Rich Markdown & remedy card renderer
-        │   ├── EscalationCard.jsx # Red-tier emergency card
-        │   └── NearbyFacilityFinder.jsx # GPS PHC locator
-        ├── context/               # AuthContext & ThemeContext
-        └── pages/                 # Full view pages
-            ├── Home.jsx           # Landing page
-            ├── Chat.jsx           # Dr. Sanjeevani clinical consultation
-            ├── Screening.jsx      # Eye & Skin vision diagnostic suite
-            ├── Companion.jsx      # Sanjeevani Saathi elder companion
-            ├── YogaTeacher.jsx    # Yogashala posture guide
-            ├── MeditationTeacher.jsx # Dhyan Guru breathing guide
-            ├── AshaDashboard.jsx  # ASHA worker triage queue
-            └── AdminDashboard.jsx # Administrator controls
+        ├── App.jsx                # Root router, protected routes & layout shell
+        ├── main.jsx               # React DOM mount, Sentry init & SW cleanup in dev
+        ├── api/                   # Axios HTTP, Auth, Voice, Screening & Care Agent clients
+        ├── design-system/         # Himalayan tokens, motion presets & Radix primitives
+        ├── components/            # UI components (NotificationCenter, LiveVoiceRoom, ai_care/, etc.)
+        ├── context/               # AuthContext, ThemeContext, LanguageContext, NotificationContext, EmergencyContext
+        ├── lib/                   # notificationEngine.js, dailyWellnessStore.js, offline engines, poseDetection.js
+        └── pages/                 # Home, About, Login, Register, Profile, PatientDashboard, Chat, Screening, WellnessStudio, Companion, AshaDashboard, AdminDashboard, AICareAgent
 ```
 
 ---
@@ -504,7 +492,7 @@ Sanjeevani/
 ## 🚀 Installation & Getting Started
 
 ### Prerequisites
-- **Python**: `>= 3.11` (managed via [`uv`](https://docs.astral.sh/uv/) or standard `python -m venv`)
+- **Python**: `>= 3.13` (recommended, matching `backend/pyproject.toml` and `backend/Dockerfile`, managed via [`uv`](https://docs.astral.sh/uv/) or `venv`)
 - **Node.js**: `>= 20.x` & **npm**: `>= 10.x`
 - **Operating System**: Windows, Linux, or macOS
 
@@ -526,7 +514,7 @@ cd Sanjeevani
    ```
 
 2. **Configure Environment Variables**:
-   Create or verify `backend/.env`:
+   Copy `backend/.env.example` to `backend/.env` and configure your keys:
    ```ini
    APP_ENV=development
    DEFAULT_LANGUAGE=hi
@@ -534,31 +522,22 @@ cd Sanjeevani
    # Primary LLM Selection ("groq", "gemini", or "sarvam")
    PRIMARY_LLM_PROVIDER=groq
    GROQ_API_KEY=your_groq_api_key
-   GROQ_MODEL=llama-3.1-8b-instant
+   GROQ_MODEL=openai/gpt-oss-120b
 
-   # Google Gemini Fallback
+   # Google Gemini & Sarvam AI Fallbacks
    GEMINI_API_KEY=your_gemini_api_key
-   GEMINI_MODEL=gemini-1.5-flash
-
-   # Sarvam AI (Indic STT, TTS & Indic LLM)
+   GEMINI_MODEL=gemini-2.5-flash
    SARVAM_API_KEY=your_sarvam_api_key
-   TTS_PROVIDER=sarvam
+   SARVAM_CHAT_MODEL=sarvam-30b
+   PRIMARY_VOICE_PROVIDER=bhashini
+   TTS_PROVIDER=bhashini
+   STT_PROVIDER=bhashini
 
-   # LangSmith Tracing & Observability
-   LANGCHAIN_TRACING_V2=true
-   LANGCHAIN_ENDPOINT=https://api.smith.langchain.com
-   LANGCHAIN_API_KEY=your_langsmith_api_key
-   LANGCHAIN_PROJECT=sanjeevani
-
-   # Qdrant Vector Store (Leave URL blank for local on-disk mode)
-   QDRANT_PATH=./qdrant_data
-   QDRANT_COLLECTION_NAME=sanjeevani_remedies
-   QDRANT_URL=
-   QDRANT_API_KEY=
-
-   # Database Paths
+   # Database & Vector Storage (Neon PostgreSQL or local SQLite; Qdrant or LOW_MEMORY_MODE BM25)
    DATABASE_URL=sqlite:///./sanjeevani.db
    CHECKPOINT_DB_PATH=sqlite:///./sessions.db
+   QDRANT_PATH=./qdrant_data
+   QDRANT_COLLECTION_NAME=sanjeevani_remedies
    ```
 
 3. **Install Dependencies & Start the Backend**:
@@ -618,23 +597,29 @@ The application automatically seeds three role accounts upon database initializa
 
 | Group | Method | Endpoint | Description |
 |---|---|---|---|
-| **System** | `GET` | `/health` | Application status, active LLM provider, and vector DB info |
-| **Auth** | `POST` | `/auth/register` | Register citizen or frontline worker |
-| **Auth** | `POST` | `/auth/login` | Authenticate via username, phone, or email |
-| **Auth** | `POST` | `/auth/otp/send` | Dispatch OTP to email or mobile SMS |
-| **Auth** | `POST` | `/auth/otp/verify` | Verify OTP code |
-| **Consultation** | `POST` | `/chat/message` | Submit message to LangGraph clinical state machine |
-| **Consultation** | `GET` | `/chat/history/{id}` | Retrieve past consultation turns |
-| **Voice** | `POST` | `/voice/stt` | Transcribe spoken audio using Sarvam Saaras v3 |
-| **Voice** | `POST` | `/voice/tts` | Synthesize natural Indic audio |
-| **Voice** | `POST` | `/voice/tts/stream`| Stream synthesized audio chunks (progressive playback) |
-| **Vision Diagnostics** | `POST` | `/screen/anemia` | CIELAB Erythema Index evaluation on conjunctiva |
-| **Vision Diagnostics** | `POST` | `/screen/jaundice` | Scleral icterus chromatic shift evaluation |
-| **Vision Diagnostics** | `POST` | `/screen/oral` | Oral cavity leukoplakia and mucosal screening |
-| **Vision Diagnostics** | `POST` | `/screen/skin` | Dermatological lesion and fungal pattern analysis |
-| **Elder Companion** | `POST` | `/companion/chat` | Empathetic conversation with village elder companion |
-| **Elder Companion** | `GET` | `/companion/stories` | Comforting Himalayan folk tales (*Pahadi Kisse*) |
-| **Admin** | `GET` | `/admin/metrics` | System latency, active sessions, and triage distribution |
+| **System** | `GET` | `/health` | DB, Qdrant, LLM & voice readiness diagnostics |
+| **Auth** | `POST` | `/auth/register`, `/auth/login`, `/auth/refresh` | Registration, login & JWT refresh token rotation |
+| **Auth** | `POST` | `/auth/google`, `/auth/otp/send`, `/auth/login-with-otp` | Google OAuth & zero-cost multi-channel OTP auth |
+| **Auth** | `GET/PUT` | `/auth/me`, `/auth/profile` | Profile retrieval & health/preferences updates |
+| **Consultation** | `POST` | `/chat/message`, `/chat/message/stream` | LangGraph clinical triage dialogue & SSE streaming |
+| **Consultation** | `POST` | `/chat/scan-medical-image`, `/chat/sync-offline` | Multimodal medical scan + MCP & offline queue sync |
+| **Consultation** | `GET/DELETE` | `/chat/history`, `/chat/history/{id}` | Retrieve or delete consultation sessions |
+| **Voice** | `POST` | `/voice/stt`, `/voice/tts`, `/voice/tts/stream` | Dual-engine Indic ASR & streaming TTS |
+| **Voice** | `GET/POST` | `/voice/provider`, `/voice/settings` | Live provider switching & voice persona settings |
+| **Notifications** | `GET/POST` | `/notifications/schedules`, `/notifications/schedules/sync` | Scheduled reminders with due-window & rollover logic |
+| **Notifications** | `POST` | `/notifications/schedules/{id}/ack`, `/notifications/schedules/mark-notified` | Acknowledge/snooze & per-occurrence notification dedup |
+| **Notifications** | `GET/PUT/POST` | `/notifications/preferences`, `/notifications/dispatch-due` | `ntfy.sh` mobile push preferences & quiet-hours dispatch |
+| **Activity** | `GET/POST` | `/activity/daily-state`, `/activity/daily-checkin` | Server-synced daily wellness tracker & streaks |
+| **Activity** | `GET/POST` | `/activity/emergency-config`, `/activity/emergency-dispatch` | Safe demo SOS config & multi-channel emergency dispatch |
+| **Vision** | `POST/GET` | `/screen/{modality}`, `/screen/history` | Edge CV (`anemia`, `jaundice`, `oral`, `skin`) & audit history |
+| **Reports** | `POST` | `/reports/consultation-summary`, `/reports/consultation-summary.pdf` | Generate downloadable `.docx` / `.pdf` summaries |
+| **Elder Companion** | `POST/GET` | `/companion/chat`, `/companion/stories`, `/companion/daily-thought` | Village elder chat, folk tales & time-aware blessings |
+| **ASHA** | `POST/GET` | `/asha/sync-batch`, `/asha/encounters`, `/asha/alerts` | Offline encounter batch sync & Red-tier alerts |
+| **AI Care Agent** | `GET/POST` | `/ai-care/overview`, `/ai-care/plan`, `/ai-care/documents/upload`, `/ai-care/reminders` | Document intelligence, voice planning & care coordinator |
+| **Admin** | `GET/POST` | `/admin/stats`, `/admin/config`, `/admin/broadcast`, `/admin/surveillance/*` | Telemetry, runtime AI config, broadcasts & outbreak GIS |
+| **MCP** | `GET/POST` | `/mcp/tools`, `/mcp` | Medical Vision MCP JSON-RPC tool server |
+
+For full payloads and schemas, see [`Documentation/11_API_REFERENCE_AND_ENDPOINTS.md`](file:///d:/Sanjeevani/Documentation/11_API_REFERENCE_AND_ENDPOINTS.md).
 
 ---
 
@@ -655,8 +640,19 @@ uv run pytest tests/test_agent_workflow.py -v
 # Run Computer Vision screening pipeline tests
 uv run pytest tests/test_cv_pipeline.py -v
 
+# Run notification schedule & auth JWT tests
+uv run pytest tests/test_notifications.py -v
+
 # Run Sarvam AI voice integration tests
 uv run pytest tests/test_sarvam_integrations.py -v
+```
+
+Frontend unit and build checks from `frontend/`:
+```bash
+npm run lint
+npm run build
+node tests/notification-engine.test.mjs
+node tests/yoga-measurement.mjs
 ```
 
 ---

@@ -38,6 +38,8 @@ VALID_STATUSES = {"active", "paused", "completed", "dismissed"}
 VALID_ACTIONS = {"taken", "done", "snooze", "better", "same", "worse", "dismiss"}
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 NTFY_TOPIC_RE = re.compile(r"^[a-zA-Z0-9_-]{4,120}$")
+DAILY_DUE_GRACE_MINUTES = 30
+ONCE_DUE_GRACE_HOURS = 6
 
 
 def _utc_now_naive() -> datetime:
@@ -126,6 +128,81 @@ def _compute_next_due_utc(
     return now + timedelta(hours=12)
 
 
+def _is_schedule_due(row: Dict[str, Any], now_utc: datetime) -> bool:
+    """
+    A schedule is due only when active, past next_due_at, and still inside its active window
+    (30 min for daily tasks, 6 hours for one-time follow-ups) so missed old reminders do not
+    re-fire hours later when the user opens the app.
+    """
+    if row.get("status") != "active":
+        return False
+    next_due = _coerce_utc_naive(row.get("next_due_at"))
+    if next_due is None or next_due > now_utc:
+        return False
+    kind = (row.get("schedule_kind") or "daily").strip().lower()
+    grace = timedelta(minutes=DAILY_DUE_GRACE_MINUTES) if kind == "daily" else timedelta(hours=ONCE_DUE_GRACE_HOURS)
+    return now_utc <= next_due + grace
+
+
+def _roll_forward_stale_daily_rows(conn, rows: List[Dict[str, Any]], now_utc: datetime) -> List[Dict[str, Any]]:
+    """
+    Advances any active daily schedule whose due window has already elapsed (> 30 min past next_due_at)
+    to its next upcoming occurrence so stale past-due tasks never linger or fire out-of-window.
+    """
+    grace = timedelta(minutes=DAILY_DUE_GRACE_MINUTES)
+    updated_rows: List[Dict[str, Any]] = []
+    for row in rows:
+        if row.get("status") == "active" and (row.get("schedule_kind") or "daily").strip().lower() == "daily":
+            next_due = _coerce_utc_naive(row.get("next_due_at"))
+            if next_due is None or next_due + grace < now_utc:
+                tz_offset = row.get("timezone_offset_minutes")
+                if tz_offset is None:
+                    tz_offset = 330
+                new_due = _compute_next_due_utc(
+                    schedule_kind="daily",
+                    time_of_day=row.get("time_of_day"),
+                    timezone_offset_minutes=int(tz_offset),
+                    now_utc=now_utc,
+                    force_tomorrow=False,
+                )
+                conn.execute(
+                    notification_schedules_table.update()
+                    .where(notification_schedules_table.c.id == row["id"])
+                    .values(next_due_at=new_due, updated_at=now_utc)
+                )
+                row = dict(row)
+                row["next_due_at"] = new_due
+                row["updated_at"] = now_utc
+        updated_rows.append(row)
+    return updated_rows
+
+
+def _is_in_quiet_hours(pref: Optional[Dict[str, Any]], now_utc: datetime) -> bool:
+    """Returns True if the user's local time falls inside configured quiet_start..quiet_end."""
+    if not pref:
+        return False
+    q_start = (pref.get("quiet_start") or "").strip()
+    q_end = (pref.get("quiet_end") or "").strip()
+    if not q_start or not q_end:
+        return False
+    try:
+        sh, sm = _parse_hhmm(q_start)
+        eh, em = _parse_hhmm(q_end)
+    except HTTPException:
+        return False
+    tz_offset = pref.get("timezone_offset_minutes")
+    offset = int(tz_offset) if tz_offset is not None else 330
+    local_now = now_utc + timedelta(minutes=offset)
+    cur_min = local_now.hour * 60 + local_now.minute
+    start_min = sh * 60 + sm
+    end_min = eh * 60 + em
+    if start_min == end_min:
+        return False
+    if start_min < end_min:
+        return start_min <= cur_min < end_min
+    return cur_min >= start_min or cur_min < end_min
+
+
 def _serialize_schedule(row: Dict[str, Any], now_utc: Optional[datetime] = None) -> Dict[str, Any]:
     now = now_utc or _utc_now_naive()
     meta: Dict[str, Any] = {}
@@ -135,7 +212,7 @@ def _serialize_schedule(row: Dict[str, Any], now_utc: Optional[datetime] = None)
         except Exception:
             meta = {}
     next_due = _coerce_utc_naive(row.get("next_due_at"))
-    due_now = bool(row.get("status") == "active" and next_due is not None and next_due <= now)
+    due_now = _is_schedule_due(row, now)
     return {
         "id": row["id"],
         "user_id": row["user_id"],
@@ -220,6 +297,11 @@ class TestPushRequest(BaseModel):
     message: Optional[str] = Field("Live reminder check — your dosage, yoga & health alerts are connected!", max_length=400)
 
 
+class MarkNotifiedRequest(BaseModel):
+    schedule_ids: List[int] = Field(default_factory=list)
+    client_uids: List[str] = Field(default_factory=list)
+
+
 def _validate_category_kind_status(category: str, schedule_kind: str, status: Optional[str]) -> str:
     cat = (category or "").strip().lower()
     if cat not in VALID_CATEGORIES:
@@ -233,16 +315,30 @@ def _validate_category_kind_status(category: str, schedule_kind: str, status: Op
     return st
 
 
-def _upsert_schedule_conn(conn, user_id: int, req: ScheduleCreateRequest, now_utc: datetime) -> Dict[str, Any]:
+def _upsert_schedule_conn(
+    conn,
+    user_id: int,
+    req: ScheduleCreateRequest,
+    now_utc: datetime,
+    *,
+    from_sync: bool = False,
+) -> Dict[str, Any]:
     st = _validate_category_kind_status(req.category, req.schedule_kind, req.status)
     cat = req.category.strip().lower()
     kind = req.schedule_kind.strip().lower()
     default_url, _ = _category_defaults(cat)
+    explicit_due = req.next_due_at
+    if kind == "daily" and explicit_due:
+        parsed_explicit = _coerce_utc_naive(explicit_due)
+        if parsed_explicit is None or parsed_explicit < now_utc - timedelta(minutes=DAILY_DUE_GRACE_MINUTES):
+            # Reject expired timestamps on daily schedules and recompute next valid time_of_day slot
+            explicit_due = None
+
     next_due = _compute_next_due_utc(
         schedule_kind=kind,
         time_of_day=req.time_of_day,
         timezone_offset_minutes=req.timezone_offset_minutes,
-        explicit_next_due_at=req.next_due_at,
+        explicit_next_due_at=explicit_due,
         delay_minutes=req.delay_minutes,
         now_utc=now_utc,
     )
@@ -271,6 +367,17 @@ def _upsert_schedule_conn(conn, user_id: int, req: ScheduleCreateRequest, now_ut
             )
         ).fetchone()
         if existing:
+            existing_dict = row_to_dict(existing)
+            if from_sync:
+                # Never overwrite a server-acknowledged, completed, or newer schedule with stale client cache
+                existing_due = _coerce_utc_naive(existing_dict.get("next_due_at"))
+                if existing_dict.get("status") in ("completed", "dismissed"):
+                    return _serialize_schedule(existing_dict, now_utc)
+                if existing_dict.get("last_acked_at") and existing_due and existing_due >= next_due:
+                    return _serialize_schedule(existing_dict, now_utc)
+            old_due = _coerce_utc_naive(existing_dict.get("next_due_at"))
+            if old_due != next_due:
+                values["last_notified_at"] = None
             conn.execute(
                 notification_schedules_table.update()
                 .where(notification_schedules_table.c.id == existing.id)
@@ -319,7 +426,9 @@ def list_schedules(
             .where(and_(*conditions))
             .order_by(notification_schedules_table.c.next_due_at.asc())
         ).fetchall()
-    schedules = [_serialize_schedule(r, now) for r in rows_to_dicts(rows)]
+        rolled = _roll_forward_stale_daily_rows(conn, rows_to_dicts(rows), now)
+    rolled.sort(key=lambda r: _coerce_utc_naive(r.get("next_due_at")) or now)
+    schedules = [_serialize_schedule(r, now) for r in rolled]
     return {"schedules": schedules, "server_time": _iso_utc(now)}
 
 
@@ -342,16 +451,18 @@ def sync_schedules(
     now = _utc_now_naive()
     with get_db_connection() as conn:
         for item in req.schedules[:50]:
-            if not item.timezone_offset_minutes:
+            if item.timezone_offset_minutes is None:
                 item.timezone_offset_minutes = req.timezone_offset_minutes
-            _upsert_schedule_conn(conn, user["id"], item, now)
+            _upsert_schedule_conn(conn, user["id"], item, now, from_sync=True)
         rows = conn.execute(
             select(notification_schedules_table)
             .where(notification_schedules_table.c.user_id == user["id"])
             .order_by(notification_schedules_table.c.next_due_at.asc())
         ).fetchall()
+        rolled = _roll_forward_stale_daily_rows(conn, rows_to_dicts(rows), now)
+    rolled.sort(key=lambda r: _coerce_utc_naive(r.get("next_due_at")) or now)
     return {
-        "schedules": [_serialize_schedule(r, now) for r in rows_to_dicts(rows)],
+        "schedules": [_serialize_schedule(r, now) for r in rolled],
         "server_time": _iso_utc(now),
     }
 
@@ -414,6 +525,18 @@ def update_schedule(
                 delay_minutes=req.delay_minutes,
                 now_utc=now,
             )
+            updates["last_notified_at"] = None
+        elif updates.get("status") == "active" and existing.get("status") != "active":
+            existing_due = _coerce_utc_naive(existing.get("next_due_at"))
+            grace = timedelta(minutes=DAILY_DUE_GRACE_MINUTES) if kind == "daily" else timedelta(hours=ONCE_DUE_GRACE_HOURS)
+            if existing_due is None or existing_due + grace < now:
+                updates["next_due_at"] = _compute_next_due_utc(
+                    schedule_kind=kind,
+                    time_of_day=updates.get("time_of_day", existing.get("time_of_day")),
+                    timezone_offset_minutes=tz_offset,
+                    now_utc=now,
+                )
+                updates["last_notified_at"] = None
 
         if req.meta is not None:
             existing_meta = {}
@@ -499,6 +622,7 @@ def acknowledge_schedule(
         if action == "snooze":
             updates["next_due_at"] = now + timedelta(minutes=req.snooze_minutes or 30)
             updates["status"] = "active"
+            updates["last_notified_at"] = None
         elif action == "dismiss":
             updates["status"] = "dismissed"
         elif item["schedule_kind"] == "daily" and action in ("taken", "done"):
@@ -510,6 +634,7 @@ def acknowledge_schedule(
                 force_tomorrow=True,
             )
             updates["status"] = "active"
+            updates["last_notified_at"] = None
         else:
             updates["status"] = "completed"
 
@@ -626,6 +751,46 @@ def send_test_push(
     return {"ok": delivered, "delivered": delivered, "topic": topic}
 
 
+@router.post("/schedules/mark-notified")
+def mark_schedules_notified(
+    req: MarkNotifiedRequest,
+    user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Records last_notified_at on due schedules after browser/PWA notification delivery
+    so reopening the app on another tab, browser, or device never re-fires the same occurrence.
+    """
+    now = _utc_now_naive()
+    ids = [int(i) for i in (req.schedule_ids or []) if i is not None][:50]
+    uids = [str(u).strip() for u in (req.client_uids or []) if u and str(u).strip()][:50]
+    if not ids and not uids:
+        return {"marked": 0, "checked_at": _iso_utc(now)}
+
+    marked = 0
+    with get_db_connection() as conn:
+        rows = rows_to_dicts(
+            conn.execute(
+                select(notification_schedules_table).where(
+                    and_(
+                        notification_schedules_table.c.user_id == user["id"],
+                        notification_schedules_table.c.status == "active",
+                    )
+                )
+            ).fetchall()
+        )
+        for row in rows:
+            if row["id"] in ids or (row.get("client_uid") and row["client_uid"] in uids):
+                next_due = _coerce_utc_naive(row.get("next_due_at"))
+                if next_due and next_due <= now:
+                    conn.execute(
+                        notification_schedules_table.update()
+                        .where(notification_schedules_table.c.id == row["id"])
+                        .values(last_notified_at=now, updated_at=now)
+                    )
+                    marked += 1
+    return {"marked": marked, "checked_at": _iso_utc(now)}
+
+
 @router.post("/dispatch-due")
 def dispatch_due_notifications(
     x_cron_secret: Optional[str] = Header(None, alias="X-Cron-Secret"),
@@ -634,6 +799,7 @@ def dispatch_due_notifications(
     """
     Dispatches due notifications to users' configured ntfy.sh topics.
     Callable by the logged-in user or by an external free cron using X-Cron-Secret.
+    Enforces due grace windows, per-occurrence deduplication, and user quiet hours.
     """
     cron_expected = (settings.JWT_SECRET_KEY or "")[:16]
     is_cron_authorized = bool(x_cron_secret and cron_expected and x_cron_secret == cron_expected)
@@ -653,19 +819,29 @@ def dispatch_due_notifications(
         if not is_cron_authorized and user:
             conds.append(notification_schedules_table.c.user_id == user["id"])
 
-        due_rows = rows_to_dicts(
+        candidate_rows = rows_to_dicts(
             conn.execute(select(notification_schedules_table).where(and_(*conds))).fetchall()
         )
+        due_rows = _roll_forward_stale_daily_rows(conn, candidate_rows, now)
         prefs_rows = rows_to_dicts(conn.execute(select(user_notification_prefs_table)).fetchall())
         prefs_by_user = {p["user_id"]: p for p in prefs_rows}
 
         for row in due_rows:
+            if not _is_schedule_due(row, now):
+                skipped_count += 1
+                continue
+
+            next_due = _coerce_utc_naive(row.get("next_due_at"))
             last_sent = _coerce_utc_naive(row.get("last_notified_at"))
-            if last_sent and last_sent > cooldown_cutoff:
+            if last_sent and ((next_due and last_sent >= next_due) or last_sent > cooldown_cutoff):
                 skipped_count += 1
                 continue
 
             pref = prefs_by_user.get(row["user_id"])
+            if _is_in_quiet_hours(pref, now):
+                skipped_count += 1
+                continue
+
             topic = (pref or {}).get("ntfy_topic") if (pref or {}).get("push_enabled", True) else None
             if not topic:
                 skipped_count += 1

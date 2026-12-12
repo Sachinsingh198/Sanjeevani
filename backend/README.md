@@ -18,19 +18,20 @@ FastAPI backend orchestrating a **deterministic clinical triage system**, **Lang
                           │  CORS, JWT & Rate Limits │
                           └─────────────┬────────────┘
                                         │
-        ┌───────────────────┬───────────┴───────────┬────────────────────┐
-        ▼                   ▼                       ▼                    ▼
-┌───────────────┐   ┌───────────────┐       ┌───────────────┐    ┌───────────────┐
-│ Voice Router  │   │ Vision Router │       │ Chat Router   │    │ Auth & Admin  │
-│ (/voice)      │   │ (/screen)     │       │ (/chat)       │    │ (/auth, /admin│
-└───────┬───────┘   └───────┬───────┘       └───────┬───────┘    └───────┬───────┘
-        │                   │                       │                    │
-        ▼                   ▼                       ▼                    ▼
-┌───────────────┐   ┌───────────────┐       ┌───────────────┐    ┌───────────────┐
-│ Sarvam STT/TTS│   │ OpenCV Vision │       │ LangGraph     │    │ SQLite DB     │
-│ Edge-TTS /    │   │ CIELAB & HSV  │       │ State Machine │    │ users, otps,  │
-│ AI4Bharat     │   │ Algorithms    │       │ (sessions.db) │    │ audit logs    │
-└───────────────┘   └───────────────┘       └───────┬───────┘    └───────────────┘
+        ┌───────────────────┬───────────┴───────────┬────────────────────────┐
+        ▼                   ▼                       ▼                        ▼
+┌───────────────┐   ┌───────────────┐       ┌───────────────┐        ┌───────────────┐
+│ Voice Router  │   │ Vision & MCP  │       │ Chat & Care   │        │ Auth, Admin & │
+│ (/voice)      │   │ (/screen,/mcp)│       │ (/chat,       │        │ Notifications │
+│               │   │               │       │  /ai-care)    │        │ (/auth,/admin,│
+└───────┬───────┘   └───────┬───────┘       └───────┬───────┘        │ /notifications│
+        │                   │                       │                └───────┬───────┘
+        ▼                   ▼                       ▼                        ▼
+┌───────────────┐   ┌───────────────┐       ┌───────────────┐        ┌───────────────┐
+│ Bhashini /    │   │ OpenCV Vision │       │ LangGraph     │        │ Neon Postgres │
+│ Sarvam /      │   │ + RapidOCR +  │       │ State Machine │        │ + SQLite WAL  │
+│ Edge-TTS      │   │ Medical MCP   │       │ (sessions.db) │        │ Fallback DB   │
+└───────────────┘   └───────────────┘       └───────┬───────┘        └───────────────┘
                                                     │
                                                     ▼
                                             ┌───────────────┐
@@ -45,51 +46,60 @@ FastAPI backend orchestrating a **deterministic clinical triage system**, **Lang
 
 ```
 backend/
+├── Dockerfile                      # Production container (Python 3.13 slim, port 10000)
+├── .env.example                    # Complete backend environment configuration template
+├── alembic/                        # Alembic schema migrations
 ├── app/
-│   ├── main.py                     # FastAPI entry point, lifespan, CORS, and router mounting
+│   ├── main.py                     # FastAPI entry point, lifespan, CORS, rate limits & routers
 │   ├── config.py                   # Pydantic Settings & environment variable synchronization
-│   ├── models.py                   # SQLite schema, WAL mode, migrations, and demo account seeding
+│   ├── models.py                   # DB connection adapter, schema init & dev account seeding
+│   ├── db/                         # SQLAlchemy Core engine, schema & Postgres/SQLite fallback
 │   ├── agents/                     # LangGraph Clinical State Machine
 │   │   ├── state.py                # AgentState TypedDict definition
 │   │   ├── graph.py                # StateGraph structure, checkpointer, and conditional router
 │   │   └── nodes/
 │   │       ├── triage_node.py      # MTS triage discriminator and dialect normalization
 │   │       ├── emergency_node.py   # Red-tier 108 emergency short-circuit handler
-│   │       ├── retriever_node.py   # Qdrant AYUSH formulation retriever
+│   │       ├── retriever_node.py   # Qdrant / BM25 AYUSH formulation retriever
 │   │       └── responder_node.py   # Multi-turn doctor consultation node (Groq/Gemini/Sarvam)
 │   ├── api/                        # HTTP Route Handlers
-│   │   ├── auth_api.py             # User registration, login, OTP dispatch, and JWT issuance
-│   │   ├── admin_api.py            # System metrics, active sessions, and database analytics
-│   │   ├── chat.py                 # Clinical consultation message intake & history
+│   │   ├── auth_api.py             # Registration, login, JWT refresh, Google OAuth & free OTP
+│   │   ├── admin_api.py            # System metrics, config, CMO broadcasts & surveillance GIS
+│   │   ├── activity_api.py         # Activity audit logs, SOS dispatch & daily wellness tracker
+│   │   ├── asha.py                 # Offline ASHA encounter batch sync & Red-tier alerts
+│   │   ├── chat.py                 # Clinical consultation, streaming, offline sync & vision scan
 │   │   ├── voice.py                # Audio STT transcription, TTS synthesis, and audio streaming
-│   │   ├── screen.py               # Vision endpoints for Anemia, Jaundice, Oral, and Skin
+│   │   ├── screen.py               # Vision endpoints for Anemia, Jaundice, Oral, Skin & history
+│   │   ├── notifications.py        # Scheduled reminders, due-window rollover & ntfy.sh push
 │   │   ├── companion.py            # Village companion (Sanjeevani Saathi) chat & folk tales
-│   │   └── reports.py              # Downloadable clinical PDF referral generator
+│   │   └── reports.py              # Downloadable clinical DOCX & PDF summary generator
+│   ├── care_agent/                 # Sanjeevani AI Care Agent (/ai-care & /care-agent)
+│   │   ├── routes.py               # Document intelligence, voice planning & coordinator routes
+│   │   ├── workflow.py             # Deterministic planning, safety gates & dependency graph
+│   │   ├── document_intelligence.py # Prescription & lab report parsing
+│   │   └── openrouter_service.py   # Optional user-configured OpenRouter LLM integration
+│   ├── mcp/                        # Medical Vision MCP server (/mcp & stdio transport)
 │   ├── core/                       # Core Algorithms & Service Connectors
 │   │   ├── triage_engine.py        # Deterministic Manchester Triage with bi-directional negation
-│   │   ├── hybrid_rag.py           # FastEmbed + Qdrant similarity store for AYUSH remedies
+│   │   ├── hybrid_rag.py           # FastEmbed + Qdrant + OkapiBM25 store (LOW_MEMORY_MODE)
 │   │   ├── ayush_docx_extractor.py # Classical Ayurveda treatise .docx parser
 │   │   ├── sarvam_stt.py           # Sarvam Saaras v3 multipart audio STT client
-│   │   ├── tts_engine.py           # IndicTTSEngine (Sarvam Bulbul v3 + Edge-TTS fallback)
+│   │   ├── tts_engine.py           # IndicTTSEngine (Bhashini, Sarvam Bulbul v3 & Edge-TTS)
 │   │   ├── bhashini_engine.py      # Speech cleaner (strips markdown & technical formatting)
-│   │   ├── ai4bharat_tts.py        # Offline local PyTorch neural TTS engine
-│   │   └── notification_service.py # Real-world Gmail SMTP & mobile SMS (Twilio / Fast2SMS)
+│   │   ├── vision_service.py       # RapidOCR packaging OCR & multimodal vision analysis
+│   │   ├── emergency_call_service.py # Safe demo 108 routing & Webhook/CallMeBot/Plivo bridges
+│   │   └── notification_service.py # Free Gmail SMTP, Resend/Brevo, ntfy.sh, Telegram & Fast2SMS
 │   ├── cv/                         # Computer Vision Diagnostic Algorithms
 │   │   ├── preprocessor.py         # CLAHE illumination correction & bilateral filtering
 │   │   └── screening.py            # CIELAB Erythema Index & HSV Scleral Icterus algorithms
 │   └── schemas/                    # Pydantic Request & Response Schemas
 ├── DATA/                           # Datasets & Botanical Corpus
 │   ├── remedies_dataset.json       # Standard CCRAS Ayurvedic remedy dataset
-│   ├── Ayush/ayurveda_1.docx       # Classical Ayurvedic clinical reference document
+│   ├── Ayush/                      # Classical Ayurvedic clinical reference documents
 │   └── Garhwali/                   # Garhwali dialect glossary and phrases
-├── tests/                          # Automated Pytest Test Suite
-│   ├── test_clinical_triage.py     # Deterministic safety rule tests
-│   ├── test_agent_workflow.py      # Multi-turn LangGraph integration tests
-│   ├── test_cv_pipeline.py         # Image diagnostic algorithm tests
-│   ├── test_sarvam_integrations.py # Sarvam STT, TTS, and Indic LLM tests
-│   └── test_hybrid_rag.py          # Vector similarity retrieval tests
-├── pyproject.toml                  # Python package configuration
-└── requirements.txt                # Pip dependency freeze
+├── tests/                          # Automated Pytest Test Suite (48+ test modules)
+├── pyproject.toml                  # Python package & pytest configuration
+└── requirements.txt                # Pip dependency specification
 ```
 
 ---
@@ -205,33 +215,38 @@ The backend is configured with **LangSmith** for full execution tracing:
 
 ---
 
+### 7. Live Health Notifications & Scheduled Reminders (`app/api/notifications.py`)
+
+Persists user reminder schedules (`medicine`, `yoga`, `meditation`, `followup`) and notification preferences (`ntfy_topic`, `quiet_start`, `quiet_end`, `timezone_offset_minutes`) in PostgreSQL/SQLite:
+- **Grace Windows & Auto-Rollover**: Daily schedules are only `due_now` within a 30-minute window (`DAILY_DUE_GRACE_MINUTES = 30`); once passed, `_roll_forward_stale_daily_rows` advances `next_due_at` to the next upcoming `time_of_day` slot in the user's timezone. One-time follow-ups stay due within a 6-hour window (`ONCE_DUE_GRACE_HOURS = 6`).
+- **Per-Occurrence Deduplication**: Tracks `last_notified_at` via `/notifications/schedules/mark-notified` and `/notifications/dispatch-due` so reopening the app or syncing across devices never re-fires an already-notified occurrence.
+- **Sync Safety & Quiet Hours**: `/notifications/schedules/sync` refuses to overwrite completed, dismissed, or more-recently-acknowledged server rows with stale client caches, and `/notifications/dispatch-due` respects configured quiet hours.
+
+---
+
 ## ⚙️ Environment Variables Reference (`.env`)
+
+See [`backend/.env.example`](file:///d:/Sanjeevani/backend/.env.example) for the complete annotated list. Key variables:
 
 | Variable Name | Default / Sample | Required | Purpose |
 |---|---|:---:|---|
-| `APP_ENV` | `development` | Yes | Application environment mode |
-| `DEFAULT_LANGUAGE` | `hi` | Yes | Default fallback locale (`hi` for Hindi, `en` for English) |
+| `APP_ENV` | `development` | Yes | Application mode (`production` enforces non-default `JWT_SECRET_KEY` & JSON logs) |
+| `DEFAULT_LANGUAGE` | `hi` | Yes | Default fallback locale (`hi`, `en`, `garhwali`) |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,...` | In Prod | Comma-separated allowed CORS origins |
+| `JWT_SECRET_KEY` / `JWT_REFRESH_SECRET_KEY` | *(random 32+ bytes)* | In Prod | Signing keys for access & 30-day refresh tokens |
 | `PRIMARY_LLM_PROVIDER` | `groq` | Yes | Active LLM (`groq`, `gemini`, or `sarvam`) |
-| `GROQ_API_KEY` | `gsk_...` | Yes | API key for ultra-fast Groq Llama-3.1 inference |
-| `GROQ_MODEL` | `llama-3.1-8b-instant` | Yes | Groq model slug |
-| `GEMINI_API_KEY` | `AIza...` | Optional | Google Gemini API key (secondary fallback) |
-| `GEMINI_MODEL` | `gemini-1.5-flash` | Optional | Gemini model name |
-| `SARVAM_API_KEY` | `sk_...` | Yes | Sarvam AI key for Saaras STT & Bulbul TTS |
-| `TTS_PROVIDER` | `sarvam` | Yes | Active TTS provider (`sarvam`, `neural`, `ai4bharat`) |
-| `LANGCHAIN_TRACING_V2`| `true` | Yes | Enable LangSmith tracing |
-| `LANGCHAIN_ENDPOINT` | `https://api.smith.langchain.com` | Yes | LangSmith API endpoint |
-| `LANGCHAIN_API_KEY` | `lsv2_...` | Yes | LangSmith workspace API key |
-| `LANGCHAIN_PROJECT` | `sanjeevani` | Yes | Project name in LangSmith dashboard |
-| `QDRANT_PATH` | `./qdrant_data` | Yes | Path to local on-disk Qdrant storage |
-| `QDRANT_COLLECTION_NAME`| `sanjeevani_remedies` | Yes | Vector collection name |
-| `QDRANT_URL` | *(blank or cloud url)* | Optional | Qdrant Cloud cluster endpoint |
-| `QDRANT_API_KEY` | *(blank or cloud key)* | Optional | Qdrant Cloud API token |
-| `DATABASE_URL` | `sqlite:///./sanjeevani.db`| Yes | SQLite path for user and authentication tables |
-| `CHECKPOINT_DB_PATH` | `sqlite:///./sessions.db`| Yes | SQLite path for LangGraph checkpointer |
-| `SMTP_HOST` | `smtp.gmail.com` | Optional | SMTP server for email OTP dispatch |
-| `SMTP_USER` | `trustsnare@gmail.com` | Optional | Email account for OTP delivery |
-| `SMTP_PASSWORD` | *(App Password)* | Optional | Google App Password |
-| `FAST2SMS_API_KEY` | *(API Key)* | Optional | Mobile SMS gateway for OTP delivery in India |
+| `GROQ_API_KEY` / `GROQ_MODEL` | `openai/gpt-oss-120b` | Yes | Primary Groq inference API key and model |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | `gemini-2.5-flash` | Optional | Google Gemini API key & fallback model |
+| `SARVAM_API_KEY` / `SARVAM_CHAT_MODEL` | `sarvam-30b` | Optional | Sarvam AI key for STT, TTS & Indic LLM fallback |
+| `PRIMARY_VOICE_PROVIDER` / `TTS_PROVIDER` / `STT_PROVIDER` | `bhashini` | Yes | Voice routing (`bhashini` or `sarvam`, plus `neural` TTS) |
+| `LOW_MEMORY_MODE` | `false` | Optional | Set `true` on 512 MB containers (Render Free) to use pure-Python OkapiBM25 |
+| `GOOGLE_CLIENT_ID` | *(OAuth Web Client ID)* | Optional | Enables "Continue with Google" sign-in |
+| `LANGCHAIN_TRACING_V2` / `LANGCHAIN_API_KEY` | `true` / `lsv2_...` | Optional | LangSmith distributed tracing |
+| `QDRANT_PATH` / `QDRANT_URL` / `QDRANT_API_KEY` | `./qdrant_data` | Optional | Local disk Qdrant or Qdrant Cloud endpoint |
+| `DATABASE_URL` | `sqlite:///./sanjeevani.db` | Yes | Neon PostgreSQL URL in prod or local SQLite WAL |
+| `CHECKPOINT_DB_PATH` | `sqlite:///./sessions.db` | Yes | SQLite / Postgres path for LangGraph checkpoints |
+| `SMTP_USER` / `SMTP_PASSWORD` / `RESEND_API_KEY` / `BREVO_API_KEY` | *(optional)* | Optional | Zero-cost email OTP & SOS delivery |
+| `NTFY_SERVER` / `NTFY_TOPIC` / `TELEGRAM_BOT_TOKEN` | `https://ntfy.sh` | Optional | Zero-cost mobile/desktop OTP, reminder & SOS push |
 
 ---
 
@@ -263,6 +278,9 @@ uv run pytest tests/test_cv_pipeline.py -v
 
 # Test Sarvam STT, TTS, and Indic LLM
 uv run pytest tests/test_sarvam_integrations.py -v
+
+# Test Live Notification Schedules & JWT Claims
+uv run pytest tests/test_notifications.py -v
 
 # Test AYUSH Hybrid Vector RAG
 uv run pytest tests/test_hybrid_rag.py -v

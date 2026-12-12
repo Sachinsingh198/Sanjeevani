@@ -45,6 +45,9 @@ The central dashboard for rural families and individuals:
 - **Visual Vision Screening Hub**: Direct camera upload cards for eye and skin evaluations.
 - **Himalayan Wellness Section**: Quick access to Yoga, Meditation, and Village Companion.
 - **Nearby Medical Facility Finder**: Displays closest Primary Health Centers (PHCs) with telephone numbers and driving distance.
+- **User Profile & Preferences (`/profile`)**: Manage comorbidities, allergies, blood group, emergency contacts, Dhoop high-contrast mode, reduced motion, font scaling, and sound/haptic cues.
+- **Live Health Notification Center (`NotificationCenter.jsx`)**: Bell drawer and non-intrusive toast alerts for Medicine Dosage, Yoga, Meditation, and Health Follow-Ups, powered by PWA Service Worker notifications (`sw-notifications.js`) and optional `ntfy.sh` mobile push. Daily tasks strictly evaluate within a 30-minute active grace window and roll forward once elapsed so missed morning schedules never re-fire at night.
+- **Sanjeevani AI Care Agent (`/ai-care`)**: Accessible document intelligence (prescription/lab parsing), voice-to-action planning, and care coordinator checklist with `.ics` export (`AICareAgent.jsx`).
 
 ---
 
@@ -150,12 +153,12 @@ Database-backed persistent health advisory system (`cmo_broadcasts`):
 
 ---
 
-## 6. Authentication Architecture & OTP Verification
+## 6. Authentication Architecture, Google OAuth & Free Multi-Channel OTP
 
-Implemented in [`backend/app/api/auth_api.py`](file:///d:/Sanjeevani/backend/app/api/auth_api.py):
-- **Flexible Identification**: Users can log in using their **mobile phone number**, **email address**, or **username**.
-- **Password Security**: Passwords hashed using standard `bcrypt` algorithms.
-- **Real-World OTP Dispatch**:
-  - **Email**: Dispatched via **Gmail SMTP** (`trustsnare@gmail.com`).
-  - **SMS**: Dispatched via Indian mobile SMS gateways (**Fast2SMS** or **Twilio**).
-- **Session Tokens**: Issues standards-compliant **JSON Web Tokens (JWT)** with configurable expiration stored in browser `localStorage`.
+Implemented in [`backend/app/api/auth_api.py`](file:///d:/Sanjeevani/backend/app/api/auth_api.py) and [`backend/app/core/notification_service.py`](file:///d:/Sanjeevani/backend/app/core/notification_service.py):
+- **Flexible Identification**: Users can log in using their **mobile phone number**, **email address**, **username**, or **Continue with Google** (`/auth/google`, powered by `GOOGLE_CLIENT_ID`).
+- **Password Security**: Passwords hashed using `bcrypt`; optional CAPTCHA protection via `/auth/captcha` (`REQUIRE_AUTH_CAPTCHA`).
+- **Zero-Cost Multi-Channel OTP Dispatch (Zero Twilio)**:
+  - **Email**: **Gmail SMTP** (STARTTLS port 587), with free HTTPS API fallbacks (**Resend** / **Brevo**).
+  - **Mobile / Push**: **ntfy.sh** mobile/browser push, **Telegram Bot API**, or optional **Fast2SMS** domestic gateway.
+- **Cold-Start Resilient Session Tokens**: Issues 2-hour JWT access tokens paired with 30-day rotating refresh tokens (`/auth/refresh`, `token_version` revocation) so browser/PWA sessions stay signed in across server cold starts.

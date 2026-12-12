@@ -95,6 +95,28 @@ The Phase 5 automated verification suite (`frontend/run-phase5-verification.mjs`
 
 ---
 
+## 4. December 2026 — Platform Capabilities & Hardening Updates
+
+### A. Live Health Notifications & Scheduled Reminder Engine (Fixed Dec 2026)
+- **Four Customizable Reminder Categories (`NotificationCenter.jsx`, `notificationEngine.js`, `api/notifications.py`)**: Medicine Dosage, Daily Yoga, Meditation & Pranayama, and Post-Consultation Health Follow-Ups backed by PostgreSQL/SQLite persistence, PWA Service Worker notifications (`public/sw-notifications.js`), and optional free `ntfy.sh` mobile push.
+- **Window-Bounded Firing & Auto-Rollover Fix**:
+  - Added strict grace windows (`DAILY_DUE_GRACE_MINUTES = 30` for recurring daily tasks, `ONCE_DUE_GRACE_HOURS = 6` for one-time follow-ups) so tasks scheduled for earlier times (e.g., 10:00 AM) never fire notifications hours later when opening the deployed app.
+  - Expired daily schedules automatically roll forward to the next upcoming `time_of_day` slot on both backend (`/notifications/schedules`, `/notifications/schedules/sync`, `/notifications/dispatch-due`) and frontend (`rollForwardExpiredSchedules`).
+  - Added per-occurrence deduplication (`last_notified_at >= next_due_at`, `/notifications/schedules/mark-notified`), persisted toast dismissal per occurrence, quiet-hours enforcement, and sync protection so stale browser caches cannot overwrite newer server state or re-fire on every app open.
+
+### B. Persistent Auth, Google OAuth & Zero-Cost Multi-Channel Delivery
+- **Cold-Start Resilient Authentication (`AuthContext.jsx`, `authClient.js`)**: 2-hour access tokens paired with 30-day rotating refresh tokens (`token_version` revocation), keeping users signed in across Render free-tier cold starts while only clearing sessions on terminal `401/403/404` responses.
+- **Google OAuth & Free OTP (`auth_api.py`, `notification_service.py`)**: Added "Continue with Google" Sign-In alongside zero-cost multi-channel OTP delivery (Gmail SMTP, Resend/Brevo HTTP APIs, `ntfy.sh`, Telegram Bot, and optional Fast2SMS — zero Twilio dependency).
+- **Safe Demo SOS Dispatch (`activity_api.py`, `emergency_call_service.py`)**: Added `EMERGENCY_BLOCK_REAL_108` safe routing and multi-channel emergency alerts via `ntfy.sh`, Telegram, email, and optional Webhook/CallMeBot/Plivo bridges.
+
+### C. Sanjeevani AI Care Agent, Medical Vision MCP & Daily Wellness Sync
+- **Sanjeevani AI Care Agent (`/ai-care`, `backend/app/care_agent/`)**: Added Document Intelligence (prescription/lab parsing), Voice-to-Action planning, Care Coordinator task/dependency tracking, `.ics` calendar export, and optional OpenRouter configuration.
+- **Medical Vision MCP & Multimodal Scan (`app/mcp/medical_vision_mcp.py`, `/chat/scan-medical-image`)**: Integrated NLM RxNav brand/salt resolution, openFDA drug labels, and herb-drug interaction checks into multimodal image scanning.
+- **Server-Synced Daily Wellness & Midnight Rollover (`dailyWellnessStore.js`, `/activity/daily-state`, `/activity/daily-checkin`)**: Replaced static demo stats with PostgreSQL/SQLite-backed daily streaks, 7-day history, mood check-ins, and automatic midnight rollover.
+- **Production Cloud Topology**: Deployed frontend on Vercel (`sanjeevani-weld.vercel.app`), containerized FastAPI backend on Render (`LOW_MEMORY_MODE` OkapiBM25 support in `backend/Dockerfile`), and Neon PostgreSQL (`DATABASE_URL`) with automatic `sanjeevani_local.db` offline SQLite fallback.
+
+---
+
 ## 3. Migration & Backwards Compatibility Notes
 
 1. **Primitive Re-Exports:**

@@ -5,9 +5,9 @@ This document records architectural decisions, deferred items, and known operati
 ---
 
 ### 1. Relational Database Scaling & Postgres Production Benchmarking
-- **Status:** Scaffolded & Supported; Production Load Testing Deferred.
-- **Details:** The codebase fully supports both SQLite (default for edge/local dev) and PostgreSQL (via `psycopg` and `DATABASE_URL` / `CHECKPOINT_DB_PATH`). Schema tables (`consultations`, `users`, `refresh_tokens`, `emergency_alerts`, `access_audit_logs`) use SQLAlchemy `BigInteger`, `JSON`, and ISO strings compatible with Postgres. 
-- **Next Step:** Perform high-concurrency load testing against an AWS RDS / Supabase managed PostgreSQL cluster before broad multi-district state rollout.
+- **Status:** Cloud PostgreSQL Active (`Neon`); High-Scale Load Testing Deferred.
+- **Details:** Production runs on **Neon Cloud PostgreSQL** via SQLAlchemy Core (`backend/app/db/engine.py`) with automatic offline fallback to local WAL-mode SQLite (`sanjeevani_local.db`) whenever remote DNS/connectivity is unavailable.
+- **Next Step:** Perform high-concurrency load testing against a dedicated managed PostgreSQL cluster before broad multi-district state rollout.
 
 ### 2. Distributed Rate Limiting & Session Storage (Redis)
 - **Status:** In-Memory Active; Distributed Cache Deferred.
@@ -20,8 +20,8 @@ This document records architectural decisions, deferred items, and known operati
 - **Next Step:** Finalize direct binary WebRTC media gateway for extreme low-bandwidth 2G/3G mountain corridors.
 
 ### 4. Computer Vision Diagnostic Screening & Edge OCR Pipeline
-- **Status:** Edge Medicine OCR Integrated (`RapidOCR`); Clinical Dataset Retraining Deferred.
-- **Details:** Completed edge document and medicine blister pack recognition via `rapidocr-onnxruntime` in `vision_service.py` to extract brand names, active salts, strengths, batch, and expiry dates locally without cloud dependency. The non-invasive color-space optical screening algorithms (CIELAB Erythema Index for anemia, scleral icterus for jaundice, oral cavity screening) run deterministically on edge CPU.
+- **Status:** Edge Medicine OCR (`RapidOCR`) + Medical Vision MCP Integrated; Clinical Dataset Retraining Deferred.
+- **Details:** Completed edge document and medicine blister pack recognition via `rapidocr-onnxruntime` in `vision_service.py` paired with `app/mcp/medical_vision_mcp.py` (RxNav / openFDA / herb-drug interaction grounding). The non-invasive color-space optical screening algorithms (CIELAB Erythema Index for anemia, scleral icterus for jaundice, oral cavity and skin screening) run deterministically on edge CPU.
 - **Next Step:** Retrain CV classifiers and fine-tune erythema calibration curves with larger multicentric clinical validation datasets from regional Uttarakhand district hospitals.
 
 ### 5. UI/UX, Rural Accessibility & Mobile Client Status
@@ -33,6 +33,7 @@ This document records architectural decisions, deferred items, and known operati
   - **Rural Family Use:** Integrated multi-generational household profile switching (Self, Dadi Ji, Child) and audio remedy dosage reminder chimes.
   - **First-Time User Onboarding:** Added a 3-step voice-guided interactive tutorial introducing Voice Consultations, Triage Severity, and AYUSH Remedies.
 - **Future Client Enhancements:**
+  - **PWA & Push Alerts Released (December 2026):** Live Service Worker notifications (`sw-notifications.js`) and zero-cost `ntfy.sh` mobile background push reminders are active with window-bounded scheduling and per-occurrence deduplication.
   - **Native Wrapper:** Package the PWA via Capacitor / React Native wrapper for Google Play Store and Apple App Store distribution with native audio push notifications.
   - **Offline Indic Voice Model Preloading:** Pre-cache lightweight quantized ONNX models for offline text-to-speech without relying on cloud neural endpoints.
 

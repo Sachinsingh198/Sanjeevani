@@ -97,6 +97,7 @@ The **Wellness Studio** consolidates physical posturology, pranayama breath paci
 ```
 
 ### Technical Implementation:
-- **Pose Detection**: Client-side geometry engine using HTML5 canvas and joint landmark vectors (`lib/poseDetection.js`).
-- **Audio Synthesizer**: Web Audio API oscillator nodes and noise buffers with high-precision gain ramps (`lib/audioSynthesizer.js`), ensuring complete offline reliability in remote hills.
-- **Unified State**: Stored in `localStorage` under `sanjeevani_wellness_stats`.
+- **Pose Detection**: Client-side MediaPipe + joint geometry engine using HTML5 canvas and landmark vectors ([`poseDetection.js`](file:///d:/Sanjeevani/frontend/src/lib/poseDetection.js) and [`mediapipePoseClient.js`](file:///d:/Sanjeevani/frontend/src/lib/mediapipePoseClient.js)).
+- **Audio Synthesizer**: Web Audio API oscillator nodes and noise buffers with high-precision gain ramps ([`audioSynthesizer.js`](file:///d:/Sanjeevani/frontend/src/lib/audioSynthesizer.js)), ensuring complete offline reliability in remote hills.
+- **Server-Synced Daily Wellness State**: Managed by [`dailyWellnessStore.js`](file:///d:/Sanjeevani/frontend/src/lib/dailyWellnessStore.js) with automatic midnight rollover and PostgreSQL/SQLite persistence via `GET /activity/daily-state` and `POST /activity/daily-checkin` (with per-user `localStorage` offline caching under `sanjeevani_daily_wellness_v2_<userId>`).
+- **Scheduled Wellness Reminders**: `WellnessReminderStrip` inside `WellnessStudio.jsx` lets users schedule daily Yoga and Meditation reminders through `NotificationContext.jsx` with strict 30-minute due windows and per-occurrence deduplication.

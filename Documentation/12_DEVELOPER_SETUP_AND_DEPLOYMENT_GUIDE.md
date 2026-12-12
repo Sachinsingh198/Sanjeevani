@@ -6,7 +6,7 @@ Before configuring Project Sanjeevani locally, ensure the following software is 
 
 | Component | Minimum Version | Recommended Tool / Distribution | Notes |
 |---|---|---|---|
-| **Python** | `>= 3.11` | Managed via [`uv`](https://docs.astral.sh/uv/) (or standard `python.org`) | Fast virtual environment & dependency management |
+| **Python** | `>= 3.13` | Managed via [`uv`](https://docs.astral.sh/uv/) (matching `pyproject.toml` and `Dockerfile`) | Fast virtual environment & dependency management |
 | **Node.js** | `>= 20.x` | LTS Release (`node -v`) | Required for React 19 + Vite |
 | **npm** | `>= 10.x` | Bundled with Node.js (`npm -v`) | |
 | **Git** | Any modern version | Git CLI | |
@@ -39,7 +39,7 @@ cd Sanjeevani
    ```
 
 2. **Configure Environment Variables**:
-   Create a `.env` file in `backend/.env` with your API keys:
+   Copy `backend/.env.example` to `backend/.env` and configure your API keys:
    ```ini
    APP_ENV=development
    DEFAULT_LANGUAGE=hi
@@ -47,22 +47,18 @@ cd Sanjeevani
    # Primary LLM Configuration
    PRIMARY_LLM_PROVIDER=groq
    GROQ_API_KEY=your_groq_api_key
-   GROQ_MODEL=llama-3.1-8b-instant
+   GROQ_MODEL=openai/gpt-oss-120b
 
-   # Secondary Fallback LLM
+   # Secondary Fallback LLMs
    GEMINI_API_KEY=your_gemini_api_key
-   GEMINI_MODEL=gemini-1.5-flash
-
-   # Speech & Voice Subsystem
-   # Providers: sarvam | bhashini | edge
-   TTS_PROVIDER=sarvam
+   GEMINI_MODEL=gemini-2.5-flash
    SARVAM_API_KEY=your_sarvam_api_key
+   SARVAM_CHAT_MODEL=sarvam-30b
 
-   # Bhashini Government Indic AI Credentials (Optional / Mutual Failover)
-   BHASHINI_USER_ID=your_bhashini_user_id
-   BHASHINI_API_KEY=your_bhashini_api_key
-   BHASHINI_INFERENCE_KEY=your_bhashini_inference_key
-   BHASHINI_PIPELINE_ENDPOINT=https://dhruva-api.bhashini.gov.in/services/inference/pipeline
+   # Speech & Voice Subsystem (Mutual failover: bhashini <-> sarvam, plus neural Edge-TTS)
+   PRIMARY_VOICE_PROVIDER=bhashini
+   TTS_PROVIDER=bhashini
+   STT_PROVIDER=bhashini
 
    # LangSmith Observability & Tracing
    LANGCHAIN_TRACING_V2=true
@@ -70,7 +66,7 @@ cd Sanjeevani
    LANGCHAIN_API_KEY=your_langsmith_api_key
    LANGCHAIN_PROJECT=sanjeevani
 
-   # Vector Store & Databases
+   # Vector Store & Databases (Neon PostgreSQL in prod or local SQLite; Qdrant or LOW_MEMORY_MODE BM25)
    QDRANT_PATH=./qdrant_data
    QDRANT_COLLECTION_NAME=sanjeevani_remedies
    DATABASE_URL=sqlite:///./sanjeevani.db
@@ -155,8 +151,19 @@ uv run pytest tests/test_security.py -v
 # Run Edge Vision Diagnostic pipeline tests
 uv run pytest tests/test_cv_pipeline.py -v
 
+# Run Live Notifications & JWT Claims tests
+uv run pytest tests/test_notifications.py -v
+
 # Run AYUSH Hybrid RAG vector retrieval tests
 uv run pytest tests/test_hybrid_rag.py -v
+```
+
+From the `frontend/` folder:
+```bash
+npm run lint
+npm run build
+node tests/notification-engine.test.mjs
+node tests/yoga-measurement.mjs
 ```
 
 > [!TIP]
@@ -167,7 +174,7 @@ uv run pytest tests/test_hybrid_rag.py -v
 
 ## 5. Database Architecture & Concurrency Safeguards
 
-Project Sanjeevani uses an embedded SQLite database (`sanjeevani.db`) with Write-Ahead Logging (WAL) for rapid local execution and offline tolerance.
+Project Sanjeevani uses SQLAlchemy Core (`backend/app/db/engine.py`) supporting **Neon Cloud PostgreSQL** in production (`DATABASE_URL=postgresql://...`) with automatic DNS/connection health probing and seamless offline fallback to **SQLite WAL** (`sanjeevani_local.db` / `sanjeevani.db`).
 
 ### SQLite Connection Sharing in Transactions
 To prevent SQLite thread deadlocks (`database is locked`) during bulk batch processing:
@@ -178,38 +185,34 @@ To prevent SQLite thread deadlocks (`database is locked`) during bulk batch proc
 
 ## 6. Production Deployment Guidelines
 
-### Containerized Deployment (Docker)
+### Containerized Backend (`backend/Dockerfile`, Render)
 ```dockerfile
-# Dockerfile for Backend
-FROM python:3.11-slim
-
-# Install system dependencies for OpenCV and MediaPipe headless execution
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libegl1 \
-    libgl1 \
-    libglib2.0-0 \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+FROM python:3.13-slim
 
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libglib2.0-0 libgomp1 curl \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+EXPOSE 10000
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]
 ```
+- On memory-constrained 512 MB containers (such as Render Free Tier), set `LOW_MEMORY_MODE=true` so `HybridRemedyStore` bypasses ONNX dense embedding loads and uses pure-Python OkapiBM25 retrieval.
 
-### Production Frontend Build
+### Production Frontend Build (Vercel / PWA)
 ```bash
 cd frontend
 npm run build
-# Distributable static files are output to frontend/dist/
+# Distributable static PWA + Service Worker files are output to frontend/dist/
 ```
-Static assets can be served via **Nginx**, **Cloudflare Pages**, or **Caddy** with reverse proxy rules pointing `/api`, `/voice`, and `/chat` to the FastAPI backend at port `8000`.
+Vercel SPA routing is configured via [`frontend/vercel.json`](file:///d:/Sanjeevani/frontend/vercel.json) (`/(.*) -> /index.html`), and `VITE_API_BASE_URL` points to the Render API origin.
 
 ### Production Security Checklist
-- [ ] Replace default demo passwords (`sanjeevani2026`).
-- [ ] Set `APP_ENV=production` in `backend/.env`.
-- [ ] Configure HTTPS / SSL certificates via Let's Encrypt / Certbot.
-- [ ] Enforce CORS origins matching your production domain.
-- [ ] Configure Qdrant Cloud cluster with production API keys for high-availability vector queries.
+- [ ] Set strong unique `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` (`APP_ENV=production` refuses to boot with default `JWT_SECRET_KEY`).
+- [ ] Set `ENABLE_DEV_OTP_HINT=false` and `APP_ENV=production` (automatically disables dev account reseeding).
+- [ ] Configure `ALLOWED_ORIGINS` with your exact Vercel/production frontend domains.
+- [ ] Configure Neon PostgreSQL (`DATABASE_URL`) and Qdrant Cloud (or `LOW_MEMORY_MODE=true`).
+- [ ] Optional: configure `GOOGLE_CLIENT_ID`, `SENTRY_DSN`, and free OTP channels (Gmail SMTP / Resend / Brevo / `ntfy.sh` / Telegram).

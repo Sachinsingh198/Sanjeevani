@@ -38,8 +38,10 @@ attachAuthRefreshInterceptor(notifApi);
 
 const SCHEDULES_STORAGE_PREFIX = 'sanjeevani_notification_schedules_v1';
 const LAST_FIRED_STORAGE_KEY = 'sanjeevani_notif_last_fired_v1';
+const DISMISSED_TOASTS_STORAGE_KEY = 'sanjeevani_notif_dismissed_v1';
 const PREFS_STORAGE_KEY = 'sanjeevani_notification_prefs_v1';
-const FIRE_COOLDOWN_MS = 20 * 60 * 1000;
+export const DAILY_DUE_GRACE_MS = 30 * 60 * 1000;
+export const ONCE_DUE_GRACE_MS = 6 * 60 * 60 * 1000;
 
 export const NOTIFICATION_CATEGORIES = {
   medicine: {
@@ -125,12 +127,21 @@ export function computeNextDueIso({
   delayMinutes = null,
   explicitDueAt = null,
   forceTomorrow = false,
+  nowMs = null,
 }) {
+  const nowTime = nowMs != null ? Number(nowMs) : Date.now();
+  const now = new Date(nowTime);
+
   if (explicitDueAt && !forceTomorrow) {
     const dt = new Date(explicitDueAt);
-    if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+    if (!Number.isNaN(dt.getTime())) {
+      const isExpiredDaily =
+        (scheduleKind || 'daily') === 'daily' && nowTime - dt.getTime() > DAILY_DUE_GRACE_MS;
+      if (!isExpiredDaily) {
+        return dt.toISOString();
+      }
+    }
   }
-  const now = new Date();
   if (delayMinutes != null && !forceTomorrow) {
     const clamped = Math.max(1, Number(delayMinutes) || 60);
     return new Date(now.getTime() + clamped * 60 * 1000).toISOString();
@@ -184,10 +195,54 @@ export function normalizeScheduleInput(input) {
   };
 }
 
+export function rollForwardExpiredSchedules(items, nowMs = Date.now()) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { items: Array.isArray(items) ? items : [], changed: false };
+  }
+  let changed = false;
+  const rolled = items.map((item) => {
+    if (!item || item.status !== 'active') return item;
+    if ((item.schedule_kind || 'daily') !== 'daily') return item;
+    const dueMs = item.next_due_at ? new Date(item.next_due_at).getTime() : NaN;
+    if (!Number.isFinite(dueMs) || nowMs - dueMs > DAILY_DUE_GRACE_MS) {
+      changed = true;
+      return {
+        ...item,
+        next_due_at: computeNextDueIso({
+          scheduleKind: 'daily',
+          timeOfDay: item.time_of_day,
+          nowMs,
+        }),
+      };
+    }
+    return item;
+  });
+  return { items: rolled, changed };
+}
+
 export function isScheduleDue(item, nowMs = Date.now()) {
   if (!item || item.status !== 'active' || !item.next_due_at) return false;
   const dueMs = new Date(item.next_due_at).getTime();
-  return Number.isFinite(dueMs) && dueMs <= nowMs;
+  if (!Number.isFinite(dueMs) || dueMs > nowMs) return false;
+  const graceMs = (item.schedule_kind || 'daily') === 'daily' ? DAILY_DUE_GRACE_MS : ONCE_DUE_GRACE_MS;
+  return nowMs - dueMs <= graceMs;
+}
+
+export function isWithinQuietHours(prefs, nowMs = Date.now()) {
+  const startStr = (prefs?.quiet_start || '').trim();
+  const endStr = (prefs?.quiet_end || '').trim();
+  if (!/^\d{2}:\d{2}$/.test(startStr) || !/^\d{2}:\d{2}$/.test(endStr)) return false;
+  const [sh, sm] = startStr.split(':').map(Number);
+  const [eh, em] = endStr.split(':').map(Number);
+  const startMin = sh * 60 + sm;
+  const endMin = eh * 60 + em;
+  if (startMin === endMin) return false;
+  const now = new Date(nowMs);
+  const curMin = now.getHours() * 60 + now.getMinutes();
+  if (startMin < endMin) {
+    return curMin >= startMin && curMin < endMin;
+  }
+  return curMin >= startMin || curMin < endMin;
 }
 
 export function getLastFiredMap() {
@@ -199,10 +254,13 @@ export function getLastFiredMap() {
   }
 }
 
-export function recordScheduleFired(schedule) {
+export function recordScheduleFired(schedule, nowMs = Date.now()) {
   const key = schedule.client_uid || String(schedule.id);
   const map = getLastFiredMap();
-  map[key] = Date.now();
+  map[key] = {
+    dueAt: schedule.next_due_at || null,
+    firedAt: nowMs,
+  };
   try {
     localStorage.setItem(LAST_FIRED_STORAGE_KEY, JSON.stringify(map));
   } catch {}
@@ -217,13 +275,69 @@ export function clearScheduleCooldown(schedule) {
       localStorage.setItem(LAST_FIRED_STORAGE_KEY, JSON.stringify(map));
     } catch {}
   }
+  clearDismissedToast(schedule);
 }
 
-export function canFireBrowserNotification(schedule, nowMs = Date.now()) {
+export function canFireBrowserNotification(schedule, nowMs = Date.now(), prefs = null) {
+  if (!isScheduleDue(schedule, nowMs)) return false;
+  if (isWithinQuietHours(prefs, nowMs)) return false;
+
+  if (schedule.last_notified_at && schedule.next_due_at) {
+    const serverLastMs = new Date(schedule.last_notified_at).getTime();
+    const dueMs = new Date(schedule.next_due_at).getTime();
+    if (Number.isFinite(serverLastMs) && Number.isFinite(dueMs) && serverLastMs >= dueMs) {
+      return false;
+    }
+  }
+
   const key = schedule.client_uid || String(schedule.id);
   const map = getLastFiredMap();
-  const last = Number(map[key] || 0);
-  return !last || nowMs - last >= FIRE_COOLDOWN_MS;
+  const entry = map[key];
+  if (entry && typeof entry === 'object') {
+    if (entry.dueAt && schedule.next_due_at && entry.dueAt === schedule.next_due_at) {
+      return false;
+    }
+    const firedAt = Number(entry.firedAt || 0);
+    if (firedAt && nowMs - firedAt < DAILY_DUE_GRACE_MS) {
+      return false;
+    }
+    return true;
+  }
+
+  const last = Number(entry || 0);
+  return !last || nowMs - last >= DAILY_DUE_GRACE_MS;
+}
+
+export function loadDismissedToastMap() {
+  try {
+    const raw = localStorage.getItem(DISMISSED_TOASTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function recordDismissedToast(schedule) {
+  const key = schedule?.client_uid || (schedule?.id != null ? String(schedule.id) : '');
+  if (!key) return;
+  const map = loadDismissedToastMap();
+  map[key] = schedule.next_due_at || String(Date.now());
+  try {
+    localStorage.setItem(DISMISSED_TOASTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function clearDismissedToast(schedule) {
+  const key = schedule?.client_uid || (schedule?.id != null ? String(schedule.id) : '');
+  if (!key) return;
+  const map = loadDismissedToastMap();
+  if (map[key]) {
+    delete map[key];
+    try {
+      localStorage.setItem(DISMISSED_TOASTS_STORAGE_KEY, JSON.stringify(map));
+    } catch {}
+  }
 }
 
 export function getNotificationPermission() {
@@ -391,5 +505,14 @@ export async function sendTestPushApi(payload = {}) {
 
 export async function dispatchDuePushApi() {
   const res = await notifApi.post('/notifications/dispatch-due');
+  return res.data;
+}
+
+export async function markSchedulesNotifiedApi(scheduleIds = [], clientUids = []) {
+  if (scheduleIds.length === 0 && clientUids.length === 0) return { marked: 0 };
+  const res = await notifApi.post('/notifications/schedules/mark-notified', {
+    schedule_ids: scheduleIds,
+    client_uids: clientUids,
+  });
   return res.data;
 }

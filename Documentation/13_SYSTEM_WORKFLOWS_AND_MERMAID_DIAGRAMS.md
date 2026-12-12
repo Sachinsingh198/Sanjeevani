@@ -73,10 +73,10 @@ Sanjeevani is architected into 7 decoupled, highly resilient micro-modules desig
 ```mermaid
 graph TB
     subgraph Layer1 ["Client Presentation Layer (React 19 + Vite + Tailwind v4)"]
-        UI_Chat["Voice & Text Consultation\n(VoiceConsultationPage.jsx)"]
+        UI_Chat["Voice & Text Consultation\n(Chat.jsx)"]
         UI_Voice["Low-Latency Audio Stream\n(LiveVoiceRoom.jsx)"]
-        UI_CV["Edge Vision Diagnostics\n(VisionDiagnosticsPage.jsx)"]
-        UI_Offline["Offline Storage & Sync\n(IndexedDB / Service Worker)"]
+        UI_CV["Edge Vision Diagnostics\n(Screening.jsx)"]
+        UI_Offline["Offline Sync & Notifications\n(IndexedDB / sw-notifications.js)"]
     end
 
     subgraph Layer2 ["API Gateway & Security Layer (FastAPI 0.115+)"]
@@ -595,3 +595,4 @@ graph TD
 | **Elder Accessibility** | Dense English text forms; difficult navigation | **Sarvam Saaras/Bulbul voice loop** in Garhwali/Hindi (<1.5s latency) |
 | **Objective Diagnostic Screening** | None; pure subjective patient text | **Edge OpenCV optical suite** for Anemia, Jaundice, Oral, and Skin screening on CPU |
 | **Enterprise Governance** | Black-box opacity; no traceability | **LangSmith distributed tracing** with audit-logged clinical decision paths |
+| **Scheduled Care Reminders** | Unbounded past-due popups on every app open | **Window-bounded scheduler (30m daily / 6h one-time)** with auto-rollover & per-occurrence dedup |

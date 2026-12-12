@@ -62,7 +62,7 @@ config = {
   ├─▶ route_clinical_flow [Chain] - 1ms
   │     - Decision: "doctor_consultation_node"
   ├─▶ doctor_consultation_node [Chain] - 598ms
-  │     ├─▶ ChatGroq (llama-3.1-8b-instant) [LLM] - 420ms
+  │     ├─▶ ChatGroq (openai/gpt-oss-120b) [LLM] - 420ms
   │     │     - Prompt Tokens: 840
   │     │     - Completion Tokens: 48
   │     │     - Total Tokens: 888

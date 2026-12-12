@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
 import { useLanguage } from '../context/LanguageContext';
-import { NOTIFICATION_CATEGORIES } from '../lib/notificationEngine';
+import { isScheduleDue, NOTIFICATION_CATEGORIES } from '../lib/notificationEngine';
 import toast from 'react-hot-toast';
 
 const CATEGORY_META = {
@@ -198,7 +198,7 @@ export function LiveNotificationBanner() {
                       snoozeToastLocally(activeItem);
                       navigate(
                         activeItem.target_url ||
-                          NOTIFICATION_CATEGORIES[activeItem.category].defaultUrl
+                        NOTIFICATION_CATEGORIES[activeItem.category].defaultUrl
                       );
                     }}
                     className="px-2.5 py-1.5 rounded-lg bg-sage-wash text-forest dark:text-sage text-xs font-bold cursor-pointer"
@@ -300,9 +300,9 @@ export function WellnessReminderStrip({ category = 'yoga', defaultTitle, default
             {existing
               ? l(`दैनिक रिमाइंडर: ${existing.time_of_day || timeVal}`, `Daily Alert: ${existing.time_of_day || timeVal}`)
               : l(
-                  `दैनिक ${category === 'yoga' ? 'योग' : 'ध्यान'} समय चुनें`,
-                  `Set Daily ${category === 'yoga' ? 'Yoga' : 'Meditation'} Reminder`
-                )}
+                `दैनिक ${category === 'yoga' ? 'योग' : 'ध्यान'} समय चुनें`,
+                `Set Daily ${category === 'yoga' ? 'Yoga' : 'Meditation'} Reminder`
+              )}
           </p>
         </div>
       </div>
@@ -424,9 +424,8 @@ export function ConsultationReminderBar({
             <button
               type="button"
               onClick={handleSaveMedicine}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                medSaved ? 'bg-emerald-600 text-white' : 'bg-forest text-white hover:opacity-90'
-              }`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${medSaved ? 'bg-emerald-600 text-white' : 'bg-forest text-white hover:opacity-90'
+                }`}
             >
               {medSaved ? l('सेट ✓', 'Set ✓') : l('दवा अलर्ट', 'Set Dose')}
             </button>
@@ -469,9 +468,8 @@ export function ConsultationReminderBar({
           <button
             type="button"
             onClick={() => handleSaveFollowUp(followDelayMin)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-              followSaved ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white hover:opacity-90'
-            }`}
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${followSaved ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white hover:opacity-90'
+              }`}
           >
             {followSaved ? l('निर्धारित ✓', 'Scheduled ✓') : l('अलर्ट सेट करें', 'Remind Me')}
           </button>
@@ -721,11 +719,10 @@ export default function NotificationCenter() {
                     key={key}
                     type="button"
                     onClick={() => handleCategoryPick(key)}
-                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      active
-                        ? 'bg-forest text-white border-forest shadow-xs'
-                        : 'bg-surface-secondary/50 text-secondary border-border-subtle hover:border-border-strong'
-                    }`}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${active
+                      ? 'bg-forest text-white border-forest shadow-xs'
+                      : 'bg-surface-secondary/50 text-secondary border-border-subtle hover:border-border-strong'
+                      }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{isHindi ? meta.labelHi : meta.labelEn.split(' ')[0]}</span>
@@ -856,11 +853,10 @@ export default function NotificationCenter() {
                     key={f}
                     type="button"
                     onClick={() => setFilterCat(f)}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                      filterCat === f
-                        ? 'bg-forest text-white'
-                        : 'bg-surface-secondary text-muted hover:text-primary'
-                    }`}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${filterCat === f
+                      ? 'bg-forest text-white'
+                      : 'bg-surface-secondary text-muted hover:text-primary'
+                      }`}
                   >
                     {f === 'all' ? l('सभी', 'All') : (isHindi ? CATEGORY_META[f].labelHi : CATEGORY_META[f].labelEn.split(' ')[0])}
                   </button>
@@ -880,15 +876,14 @@ export default function NotificationCenter() {
                 {filtered.map((item) => {
                   const meta = CATEGORY_META[item.category] || CATEGORY_META.medicine;
                   const Icon = meta.icon;
-                  const dueNow = item.status === 'active' && new Date(item.next_due_at).getTime() <= nowTick;
+                  const dueNow = isScheduleDue(item, nowTick);
                   return (
                     <div
                       key={item.client_uid || item.id}
-                      className={`p-3 rounded-2xl border transition-all ${
-                        dueNow
-                          ? 'bg-rose-500/5 border-rose-500/40'
-                          : 'bg-surface border-border-subtle'
-                      }`}
+                      className={`p-3 rounded-2xl border transition-all ${dueNow
+                        ? 'bg-rose-500/5 border-rose-500/40'
+                        : 'bg-surface border-border-subtle'
+                        }`}
                     >
                       <div className="flex items-start gap-2.5">
                         <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${meta.accent}`}>
@@ -898,15 +893,14 @@ export default function NotificationCenter() {
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-xs font-bold text-primary truncate">{item.title}</p>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                                item.status === 'completed'
-                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                  : item.status === 'paused'
-                                    ? 'bg-gray-500/15 text-gray-500'
-                                    : dueNow
-                                      ? 'bg-rose-600 text-white'
-                                      : 'bg-surface-secondary text-secondary'
-                              }`}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${item.status === 'completed'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : item.status === 'paused'
+                                  ? 'bg-gray-500/15 text-gray-500'
+                                  : dueNow
+                                    ? 'bg-rose-600 text-white'
+                                    : 'bg-surface-secondary text-secondary'
+                                }`}
                             >
                               {item.status === 'completed'
                                 ? l('पूर्ण', 'Done')
