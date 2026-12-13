@@ -4,10 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="description"
     content="Sanjeevani — AI-powered multilingual health triage, AYUSH remedies, and voice consultation for rural Himalayan communities. Hindi & Garhwali supported." />
-  <meta name="theme-color" content="#F7F4EC" />
+  <meta name="theme-color" content="#F8F7F2" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#070C0B" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -30,6 +31,35 @@
   <a href="#main-content"
     class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[9999] focus:bg-white focus:text-black focus:px-4 focus:py-2 focus:rounded-lg focus:shadow-lg focus:text-sm focus:font-bold">Skip
     to main content</a>
+  <div id="initial-pwa-splash" aria-hidden="true"
+    style="position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;background:#F8F7F2;">
+    <div style="width:96px;height:96px;border-radius:26px;background:radial-gradient(circle at 50% 35%,#226B58 0%,#164E41 68%,#0F372E 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 20px 35px rgba(15,55,46,0.22);">
+      <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 56 56" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 33 20 21l7 8 7-12 12 16" stroke="#EFFBF2" stroke-width="2.8" />
+        <path d="M10 39h10l3-4 4 7 4-6 3 3h12" stroke="#95EAB5" stroke-width="2.6" />
+        <circle cx="19" cy="14" r="2.6" fill="#FFCC85" />
+      </svg>
+    </div>
+  </div>
+  <script>
+    (function () {
+      try {
+        var el = document.getElementById('initial-pwa-splash');
+        if (!el) return;
+        var theme = localStorage.getItem('theme');
+        if (theme === 'dark' || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          el.style.background = '#070C0B';
+        }
+        if (sessionStorage.getItem('sanjeevani_splash_seen') === '1' ||
+            location.search.indexOf('notification') !== -1 ||
+            location.search.indexOf('skipSplash=1') !== -1) {
+          el.style.display = 'none';
+        } else {
+          setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 4000);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

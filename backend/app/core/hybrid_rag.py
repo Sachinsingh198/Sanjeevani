@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from typing import List, Dict, Any, Optional
+from urllib.parse import urlparse
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from fastembed import TextEmbedding
@@ -89,44 +90,49 @@ class HybridRemedyStore:
         cache_dir = os.path.join(base_dir, "models_cache")
 
         low_mem = os.getenv("LOW_MEMORY_MODE", "false").strip().lower() in ("1", "true", "yes")
+        self.low_memory_mode = low_mem
+        self.storage_mode = "bm25_low_memory"
         self.embedding_model = None
         self.client = None
 
         if not low_mem:
-            self.embedding_model = TextEmbedding(
-                model_name="sentence-transformers/all-MiniLM-L6-v2",
-                cache_dir=cache_dir,
-            )
+            try:
+                self.embedding_model = TextEmbedding(
+                    model_name="sentence-transformers/all-MiniLM-L6-v2",
+                    cache_dir=cache_dir,
+                )
+            except Exception as emb_err:
+                logger.warning(f"[RAG] Embedding model unavailable ({emb_err}); continuing with BM25 lexical index.")
+                self.embedding_model = None
+                self.storage_mode = "bm25_fallback"
 
-            qdrant_url = os.getenv("QDRANT_URL")
-            qdrant_api_key = os.getenv("QDRANT_API_KEY")
+            if self.embedding_model is not None:
+                qdrant_url = os.getenv("QDRANT_URL")
+                qdrant_api_key = os.getenv("QDRANT_API_KEY")
 
-            if qdrant_url and qdrant_url.strip():
-                try:
-                    candidate_client = QdrantClient(url=qdrant_url, api_key=qdrant_api_key, timeout=5)
-                    # Actively verify remote cluster connectivity
-                    candidate_client.collection_exists(self.collection_name)
-                    self.client = candidate_client
-                    logger.info(f"[Qdrant] Connected to Qdrant Cloud cluster at {qdrant_url}")
-                except Exception as cloud_err:
-                    logger.warning(f"[Qdrant] Cloud cluster unreachable ({cloud_err}). Falling back to local storage.")
-                    self.client = None
+                if qdrant_url and qdrant_url.strip():
+                    self.client = self._connect_qdrant_cloud(qdrant_url.strip(), qdrant_api_key)
+                    if self.client is not None:
+                        self.storage_mode = "qdrant_cloud"
 
-            if self.client is None:
-                resolved_qdrant_path = qdrant_path or os.getenv("QDRANT_PATH", ":memory:")
-                if resolved_qdrant_path == ":memory:":
-                    self.client = QdrantClient(":memory:")
-                else:
-                    full_qdrant_path = (
-                        resolved_qdrant_path
-                        if os.path.isabs(resolved_qdrant_path)
-                        else os.path.join(base_dir, resolved_qdrant_path)
-                    )
-                    try:
-                        self.client = QdrantClient(path=full_qdrant_path)
-                    except Exception as lock_err:
-                        logger.warning(f"[Qdrant] Storage locked or unavailable ({lock_err}). Using :memory: client.")
+                if self.client is None:
+                    resolved_qdrant_path = qdrant_path or os.getenv("QDRANT_PATH", ":memory:")
+                    if resolved_qdrant_path == ":memory:":
                         self.client = QdrantClient(":memory:")
+                        self.storage_mode = "qdrant_memory"
+                    else:
+                        full_qdrant_path = (
+                            resolved_qdrant_path
+                            if os.path.isabs(resolved_qdrant_path)
+                            else os.path.join(base_dir, resolved_qdrant_path)
+                        )
+                        try:
+                            self.client = QdrantClient(path=full_qdrant_path)
+                            self.storage_mode = "qdrant_local"
+                        except Exception as lock_err:
+                            logger.warning(f"[Qdrant] Storage locked or unavailable ({lock_err}). Using :memory: client.")
+                            self.client = QdrantClient(":memory:")
+                            self.storage_mode = "qdrant_memory"
         else:
             logger.info("[RAG] LOW_MEMORY_MODE enabled: skipping dense ONNX embeddings; running pure-Python OkapiBM25.")
 
@@ -135,6 +141,32 @@ class HybridRemedyStore:
         self.herbs_lookup: Dict[str, Any] = {}
         self.garhwali_data_dir = os.path.join(base_dir, "DATA", "Garhwali")
         self._initialize_and_seed()
+
+    def _connect_qdrant_cloud(self, qdrant_url: str, qdrant_api_key: Optional[str]) -> Optional[QdrantClient]:
+        """Connects to Qdrant Cloud, falling back to HTTPS port 443 if default port 6333 is blocked."""
+        parsed = urlparse(qdrant_url)
+        candidate_ports: List[Optional[int]] = [None]
+        if parsed.scheme == "https" and parsed.port is None:
+            candidate_ports.append(443)
+
+        last_err: Optional[Exception] = None
+        for port in candidate_ports:
+            try:
+                kwargs: Dict[str, Any] = {"url": qdrant_url, "api_key": qdrant_api_key, "timeout": 4}
+                if port is not None:
+                    kwargs["port"] = port
+                candidate_client = QdrantClient(**kwargs)
+                candidate_client.collection_exists(self.collection_name)
+                logger.info(f"[Qdrant] Connected to Qdrant Cloud cluster at {qdrant_url}")
+                return candidate_client
+            except Exception as cloud_err:
+                last_err = cloud_err
+                err_msg = str(cloud_err).lower()
+                if "getaddrinfo" in err_msg or "name or service not known" in err_msg or "could not resolve" in err_msg:
+                    break
+
+        logger.warning(f"[Qdrant] Cloud cluster unreachable ({last_err}). Falling back to local storage.")
+        return None
 
     def _build_searchable_text(self, item: Dict[str, Any]) -> str:
         """Builds a rich composite document for both Dense Embedding and Sparse BM25."""
@@ -296,7 +328,10 @@ class HybridRemedyStore:
 
         # Fallback if client or embedding model is disabled/None (e.g. LOW_MEMORY_MODE)
         if self.client is None or self.embedding_model is None:
-            logger.info("[RAG] Running BM25 lexical remedy retrieval (client/embeddings inactive)")
+            if self.low_memory_mode:
+                logger.info("[RAG] Running BM25 lexical remedy retrieval (LOW_MEMORY_MODE active)")
+            else:
+                logger.warning("[RAG] Qdrant search timed out / failed, falling back to BM25 / keyword search (client/embeddings inactive)")
             return self.keyword_search_fallback(query, limit=limit)
 
         # 1. Dense Vector Search via Qdrant (fetch top 25 candidates)

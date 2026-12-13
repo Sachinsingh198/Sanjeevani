@@ -1,21 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { MotionConfig, motion } from 'framer-motion';
-import { motionVariables, pageTransition, pageTransitionReduced } from './design-system/motion';
+import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
+import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
+import { PhoneCall } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { EmergencyProvider } from './context/EmergencyContext';
 import ProtectedRoute from './components/ProtectedRoute';
-import './experience.css';
 import Navbar from './components/Navbar';
 import NotificationCenter, { LiveNotificationBanner } from './components/NotificationCenter';
 import { NotificationProvider } from './context/NotificationContext';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineBanner from './components/OfflineBanner';
+import SanjeevaniOrb from './components/SanjeevaniOrb';
 import ErrorBoundary from './components/ErrorBoundary';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
+import AppSplashScreen from './components/AppSplashScreen';
 import Skeleton from './design-system/primitives/Skeleton';
+
+function shouldShowLaunchSplash() {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.location.search.includes('notification') || window.location.search.includes('skipSplash=1')) {
+      return false;
+    }
+    return window.sessionStorage.getItem('sanjeevani_splash_seen') !== '1';
+  } catch {
+    return false;
+  }
+}
 import NamasteFooter from './components/NamasteFooter';
 
 // Public pages (lazy loaded)
@@ -57,13 +70,9 @@ function AppContent() {
   const location = useLocation();
   const { isAuthenticated } = useAuth();
   const { reducedMotion } = useTheme();
-  const isChatPage = /^\/mitra\/chat\/?$/.test(location.pathname);
-  const pageKey = /^\/mitra\/saathi(?:\/|$)/.test(location.pathname) ? '/mitra/saathi' : location.pathname;
+  const [showLaunchSplash, setShowLaunchSplash] = useState(() => shouldShowLaunchSplash());
+  const isChatPage = location.pathname.includes('/chat');
   const isMitraHome = location.pathname === '/mitra' || location.pathname === '/mitra/';
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pageKey]);
-
   const [chatViewportBox, setChatViewportBox] = useState(null);
 
   useEffect(() => {
@@ -102,6 +111,7 @@ function AppContent() {
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+      <AppSplashScreen visible={showLaunchSplash} onComplete={() => setShowLaunchSplash(false)} />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:bg-sage focus:text-white focus:font-semibold focus:rounded-xl focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -109,15 +119,14 @@ function AppContent() {
         मुख्य सामग्री पर जाएं (Skip to main content)
       </a>
       <div
-        className={`flex flex-col bg-mist text-primary transition-colors duration-300 ${
-          isChatPage ? 'fixed inset-x-0 overflow-hidden' : 'min-h-screen'
-        }`}
+        className={`flex flex-col bg-mist text-primary transition-colors duration-300 ${isChatPage ? 'fixed inset-x-0 overflow-hidden' : 'min-h-screen'
+          }`}
         style={
           isChatPage
             ? {
-                height: chatViewportBox ? `${chatViewportBox.height}px` : '100dvh',
-                top: chatViewportBox ? `${chatViewportBox.top}px` : '0px',
-              }
+              height: chatViewportBox ? `${chatViewportBox.height}px` : '100dvh',
+              top: chatViewportBox ? `${chatViewportBox.top}px` : '0px',
+            }
             : undefined
         }
       >
@@ -125,134 +134,141 @@ function AppContent() {
         <Navbar />
         <LiveNotificationBanner />
         <NotificationCenter />
-        <main style={motionVariables} id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 lg:pb-0 focus:outline-none'}>
-
+        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
+          <AnimatePresence mode="wait">
             <motion.div
-              key={pageKey}
-              data-route={pageKey}
-              {...(reducedMotion || isChatPage || pageKey === '/' || pageKey === '/asha' || pageKey === '/admin' ? pageTransitionReduced : pageTransition)}
+              key={location.pathname}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
               className={isChatPage ? 'h-full flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 flex flex-col'}
             >
               <ErrorBoundary>
                 <React.Suspense fallback={<RouteLoadingFallback />}>
                   <Routes location={location}>
-              {/* ── Public Routes ──────────────────────────────────── */}
-              <Route path="/" element={<Home />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/design-system" element={<DesignSystemShowcase />} />
+                    {/* ── Public Routes ──────────────────────────────────── */}
+                    <Route path="/" element={<Home />} />
+                    <Route path="/about" element={<About />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/register" element={<Register />} />
+                    <Route path="/design-system" element={<DesignSystemShowcase />} />
 
-              {/* ── Sanjeevani Mitra / Citizen Wellness Routes ─────── */}
-              {/* Canonical Mitra Hub (Dashboard) */}
-              <Route path="/mitra" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <PatientDashboard />
-                </ProtectedRoute>
-              } />
+                    {/* ── Sanjeevani Mitra / Citizen Wellness Routes ─────── */}
+                    {/* Canonical Mitra Hub (Dashboard) */}
+                    <Route path="/mitra" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <PatientDashboard />
+                      </ProtectedRoute>
+                    } />
 
-              {/* Unified Wellness Studio (आरोग्यशाला) & Dedicated Sub-Pages */}
-              <Route path="/mitra/wellness" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <WellnessStudio />
-                </ProtectedRoute>
-              } />
-              <Route path="/mitra/wellness/:section" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <WellnessStudio />
-                </ProtectedRoute>
-              } />
+                    {/* Unified Wellness Studio (आरोग्यशाला) & Dedicated Sub-Pages */}
+                    <Route path="/mitra/wellness" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <WellnessStudio />
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/mitra/wellness/:section" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <WellnessStudio />
+                      </ProtectedRoute>
+                    } />
 
-              {/* Backward-Compatible Dhyan Guru & Yogashala Deep Links */}
-              <Route path="/mitra/meditation" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <WellnessStudio defaultTab="dhyan" />
-                </ProtectedRoute>
-              } />
-              <Route path="/mitra/yoga" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <WellnessStudio defaultTab="yoga" />
-                </ProtectedRoute>
-              } />
+                    {/* Backward-Compatible Dhyan Guru & Yogashala Deep Links */}
+                    <Route path="/mitra/meditation" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <WellnessStudio defaultTab="dhyan" />
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/mitra/yoga" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <WellnessStudio defaultTab="yoga" />
+                      </ProtectedRoute>
+                    } />
 
-              {/* Village Companion (Sanjeevani Saathi) & Dedicated Sub-Pages */}
-              <Route path="/mitra/saathi/:subpage?" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <Companion />
-                </ProtectedRoute>
-              } />
+                    {/* Village Companion (Sanjeevani Saathi) & Dedicated Sub-Pages */}
+                    <Route path="/mitra/saathi" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <Companion />
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/mitra/saathi/:subpage" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <Companion />
+                      </ProtectedRoute>
+                    } />
 
-              {/* Clinical Triage Chat & Eye Screening */}
-              <Route path="/mitra/chat" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <Chat />
-                </ProtectedRoute>
-              } />
-              <Route path="/mitra/screen" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <Screening />
-                </ProtectedRoute>
-              } />
+                    {/* Clinical Triage Chat & Eye Screening */}
+                    <Route path="/mitra/chat" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <Chat />
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/mitra/screen" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <Screening />
+                      </ProtectedRoute>
+                    } />
 
-              {/* ── Legacy Redirects (Redirect all /patient/* and /companion aliases to /mitra/*) ── */}
-              <Route path="/patient" element={<Navigate to="/mitra" replace />} />
-              <Route path="/patient/chat" element={<Navigate to="/mitra/chat" replace />} />
-              <Route path="/patient/screen" element={<Navigate to="/mitra/screen" replace />} />
-              <Route path="/patient/wellness" element={<Navigate to="/mitra/wellness" replace />} />
-              <Route path="/patient/wellness/:section" element={<Navigate to="/mitra/wellness" replace />} />
-              <Route path="/patient/meditation" element={<Navigate to="/mitra/meditation" replace />} />
-              <Route path="/patient/yoga" element={<Navigate to="/mitra/yoga" replace />} />
-              <Route path="/patient/saathi" element={<Navigate to="/mitra/saathi" replace />} />
-              <Route path="/patient/saathi/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
-              <Route path="/patient/companion" element={<Navigate to="/mitra/saathi" replace />} />
-              <Route path="/patient/companion/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
-              <Route path="/mitra/companion" element={<Navigate to="/mitra/saathi" replace />} />
-              <Route path="/mitra/companion/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
+                    {/* ── Legacy Redirects (Redirect all /patient/* and /companion aliases to /mitra/*) ── */}
+                    <Route path="/patient" element={<Navigate to="/mitra" replace />} />
+                    <Route path="/patient/chat" element={<Navigate to="/mitra/chat" replace />} />
+                    <Route path="/patient/screen" element={<Navigate to="/mitra/screen" replace />} />
+                    <Route path="/patient/wellness" element={<Navigate to="/mitra/wellness" replace />} />
+                    <Route path="/patient/wellness/:section" element={<Navigate to="/mitra/wellness" replace />} />
+                    <Route path="/patient/meditation" element={<Navigate to="/mitra/meditation" replace />} />
+                    <Route path="/patient/yoga" element={<Navigate to="/mitra/yoga" replace />} />
+                    <Route path="/patient/saathi" element={<Navigate to="/mitra/saathi" replace />} />
+                    <Route path="/patient/saathi/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
+                    <Route path="/patient/companion" element={<Navigate to="/mitra/saathi" replace />} />
+                    <Route path="/patient/companion/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
+                    <Route path="/mitra/companion" element={<Navigate to="/mitra/saathi" replace />} />
+                    <Route path="/mitra/companion/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
 
-              {/* ── ASHA Worker Routes ─────────────────────────────── */}
-              <Route path="/asha" element={
-                <ProtectedRoute allowedRoles={['asha', 'admin']}>
-                  <AshaDashboard />
-                </ProtectedRoute>
-              } />
+                    {/* ── ASHA Worker Routes ─────────────────────────────── */}
+                    <Route path="/asha" element={
+                      <ProtectedRoute allowedRoles={['asha', 'admin']}>
+                        <AshaDashboard />
+                      </ProtectedRoute>
+                    } />
 
-              {/* ── Admin Routes ───────────────────────────────────── */}
-              <Route path="/admin" element={
-                <ProtectedRoute allowedRoles={['admin']}>
-                  <AdminDashboard />
-                </ProtectedRoute>
-              } />
+                    {/* ── Admin Routes ───────────────────────────────────── */}
+                    <Route path="/admin" element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AdminDashboard />
+                      </ProtectedRoute>
+                    } />
 
-              {/* ── Profile & Account Settings (Mitra, ASHA & Admin) ── */}
-              <Route path="/profile" element={
-                <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                  <Profile />
-                </ProtectedRoute>
-              } />
+                    {/* ── Profile & Account Settings (Mitra, ASHA & Admin) ── */}
+                    <Route path="/profile" element={
+                      <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
+                        <Profile />
+                      </ProtectedRoute>
+                    } />
 
-              {/* ── Sanjeevani AI Care Agent (Isolated Agentic Module) ── */}
-              <Route path="/ai-care" element={<AICareAgent />} />
-              <Route path="/care-agent" element={<AICareAgent />} />
-              <Route path="/mitra/care-agent" element={<AICareAgent />} />
+                    {/* ── Sanjeevani AI Care Agent (Isolated Agentic Module) ── */}
+                    <Route path="/ai-care" element={<AICareAgent />} />
+                    <Route path="/care-agent" element={<AICareAgent />} />
+                    <Route path="/mitra/care-agent" element={<AICareAgent />} />
 
-              {/* ── Catch-all redirect ─────────────────────────────── */}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </React.Suspense>
-        </ErrorBoundary>
-      </motion.div>
+                    {/* ── Catch-all redirect ─────────────────────────────── */}
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </React.Suspense>
+              </ErrorBoundary>
+            </motion.div>
+          </AnimatePresence>
+        </main>
+        {!isChatPage && <MobileBottomNav />}
+        <PwaInstallPrompt />
 
-  </main>
-      {!isChatPage && <MobileBottomNav />}
-      <PwaInstallPrompt />
-
-      {isAuthenticated ? (
-        isMitraHome && <NamasteFooter compact />
-      ) : (
-        !isChatPage && !location.pathname.startsWith('/admin') && <NamasteFooter />
-      )}
-    </div>
-  </MotionConfig>
+        {isAuthenticated ? (
+          isMitraHome && <NamasteFooter compact />
+        ) : (
+          !isChatPage && !location.pathname.startsWith('/admin') && <NamasteFooter />
+        )}
+      </div>
+    </MotionConfig>
   );
 }
 

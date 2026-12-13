@@ -185,15 +185,28 @@ def health_check():
 
     # 2. Probe Qdrant / Remedy Store (non-critical, degrades gracefully)
     qdrant_status = "unreachable"
+    vector_engine = "qdrant"
+    remedies_count = 0
     try:
         from app.core.hybrid_rag import get_shared_remedy_store
         store = getattr(app.state, "remedy_store", None)
         if store is None:
             store = get_shared_remedy_store()
-        if store and hasattr(store, "client") and store.client:
+        remedies_list = getattr(store, "remedies", None)
+        if isinstance(remedies_list, list):
+            remedies_count = len(remedies_list)
+        if store and getattr(store, "client", None) is not None:
             col_name = getattr(store, "collection_name", settings.QDRANT_COLLECTION_NAME)
             if store.client.collection_exists(col_name):
                 qdrant_status = "ok"
+                mode_label = getattr(store, "storage_mode", None)
+                if isinstance(mode_label, str) and mode_label:
+                    vector_engine = mode_label
+        elif store and getattr(store, "low_memory_mode", False) is True and remedies_count > 0:
+            # LOW_MEMORY_MODE intentionally skips dense Qdrant/ONNX and serves OkapiBM25 cleanly
+            qdrant_status = "ok"
+            mode_label = getattr(store, "storage_mode", None)
+            vector_engine = mode_label if isinstance(mode_label, str) and mode_label else "bm25_low_memory"
     except Exception as e:
         logger.warning(f"[HealthCheck] Qdrant probe error: {e}")
         qdrant_status = "unreachable"
@@ -233,7 +246,9 @@ def health_check():
             "vector_store": {
                 "status": qdrant_status,
                 "collection": settings.QDRANT_COLLECTION_NAME,
-                "mode": "hybrid_rag"
+                "mode": "hybrid_rag",
+                "engine": vector_engine,
+                "remedies_indexed": remedies_count,
             },
             "llm_providers": {
                 "status": "ok" if available_llms else "none_configured",
