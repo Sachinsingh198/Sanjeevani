@@ -49,6 +49,7 @@ dependencies = [
     "cryptography",
     "google-auth",
     "python-dotenv",
+    "av>=14,<18",
 ]
 
 [tool.pytest.ini_options]
