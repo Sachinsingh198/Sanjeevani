@@ -1,3 +1,5 @@
+import FluidSelection from '../components/visuals/FluidSelection';
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical, AlertCircle, Sparkles, Upload, Volume2, PhoneCall, Download, Activity, Layers, Sun, Copy, Check, Timer, Film } from 'lucide-react';
@@ -433,7 +435,8 @@ export default function Screening() {
       </div>
 
       {/* ── Compact Header & Mode Switcher Bar ────────────────────────── */}
-      <div className="clean-card p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+      <div className="flow-panel sky clean-card p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+        <Liquid />
         <div>
           <div className="inline-flex items-center gap-1.5 bg-sage-wash text-forest dark:text-sage border border-forest/15 px-3 py-1 rounded-full text-xs font-bold mb-2">
             <Eye className="w-3.5 h-3.5 shrink-0" />
@@ -448,13 +451,14 @@ export default function Screening() {
         </div>
 
         {/* 4-Modality Segmented Switcher */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-surface-secondary p-1.5 rounded-2xl border border-border-subtle shrink-0">
+        <div className="fluid-tabs modality-tabs grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-surface-secondary p-1.5 rounded-2xl border border-border-subtle shrink-0">
           {Object.entries(modalities).map(([key, mod]) => {
             const ModIcon = mod.icon;
             const isSelected = screeningType === key;
             return (
               <button
                 key={key}
+                aria-pressed={isSelected}
                 type="button"
                 onClick={() => {
                   handleReset();
@@ -469,7 +473,8 @@ export default function Screening() {
                     : 'text-secondary hover:text-primary hover:bg-surface'
                 }`}
               >
-                <ModIcon className="w-4 h-4 shrink-0" />
+                {isSelected && <FluidSelection group="Screening" />}
+                  <ModIcon className="w-4 h-4 shrink-0" />
                 <span className="truncate text-left leading-tight">{mod.title}</span>
               </button>
             );
@@ -478,7 +483,7 @@ export default function Screening() {
       </div>
 
       {/* ── 4-Step Guided Progress Stepper ──────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="screen-progress grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[
           { step: 1, label: l('1. जांच का प्रकार', '1. Category'), desc: modalities[screeningType].title },
           { step: 2, label: l('2. तस्वीर कैप्चर', '2. Capture'), desc: selectedImage ? l('तस्वीर तैयार', 'Image Ready') : l('कैमरा या गैलरी', 'Camera / Gallery') },

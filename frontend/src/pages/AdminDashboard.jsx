@@ -1,3 +1,4 @@
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
@@ -189,7 +190,7 @@ export default function AdminDashboard() {
       if (analyticsData) setAnalyticsSummary(analyticsData);
       if (healthRes?.data) setHealthData(healthRes.data);
     } catch {
-      toast.error('Failed to load admin data');
+      toast.error('Failed to load admin data', { id: 'admin-data' });
     } finally {
       setLoadingUsers(false);
     }
@@ -441,7 +442,7 @@ export default function AdminDashboard() {
   return (
     <div className="min-h-screen bg-mist text-primary transition-colors duration-200 flex flex-col lg:flex-row pb-20 lg:pb-0 safe-bottom-nav">
       {/* ── Desktop Left-Hand Vertical Sidebar ────────────────────────── */}
-      <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 flex-col justify-between border-r border-border-subtle bg-surface sticky top-16 h-[calc(100vh-4rem)] z-30 overflow-y-auto">
+      <aside className="hidden lg:flex w-72 xl:w-80 shrink-0 flex-col justify-between border-r border-border-subtle bg-surface sticky top-[78px] h-[calc(100dvh-78px)] z-30 overflow-y-auto">
         {/* Top Header */}
         <div className="p-5 pb-4 border-b border-border-subtle">
           <div className="flex items-center gap-3">
@@ -462,7 +463,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Sidebar Nav Items */}
-        <div className="p-4 space-y-5 flex-1 overflow-y-auto">
+        <div className="admin-sections p-4 space-y-5 flex-1 overflow-y-auto">
           {navItems.map((group, gIdx) => (
             <div key={gIdx} className="space-y-1.5">
               <p className="px-3 text-xs font-bold tracking-wider uppercase text-muted">
@@ -476,7 +477,7 @@ export default function AdminDashboard() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => handleTabSelect(item.id)}
+                      aria-current={isActive ? "page" : undefined} onClick={() => handleTabSelect(item.id)}
                       className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-left transition-colors group cursor-pointer ${isActive
                         ? 'bg-forest text-white shadow-xs font-bold'
                         : 'text-secondary hover:text-primary hover:bg-surface-secondary'
@@ -665,7 +666,8 @@ export default function AdminDashboard() {
       {/* ── Main Viewport Container ──────────────────────────────────── */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen overflow-y-auto">
         {/* Top Header Bar inside Main Viewport */}
-        <header className="bg-surface border-b border-border-subtle px-4 sm:px-8 py-4 sm:py-5">
+        <header className="flow-panel iris bg-surface border-b border-border-subtle px-4 sm:px-8 py-4 sm:py-5">
+        <Liquid />
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-xs text-muted font-medium mb-1">
@@ -731,8 +733,7 @@ export default function AdminDashboard() {
 
         {/* Inner Content Area */}
         <div className="p-4 sm:p-6 lg:p-8 space-y-6 flex-1">
-          {/* Page Voice Guide */}
-          <PageVoiceGuide pageKey="admin" />
+
 
           {/* Active Red-Tier Emergency Alerts (Shown across tabs if active) */}
           {unacknowledgedAlerts.length > 0 && (
@@ -786,6 +787,7 @@ export default function AdminDashboard() {
           {/* ══════════════════════════════════════════════════════════════ */}
           {/* TAB 1: DISTRICT DISEASE SURVEILLANCE & HEATMAP               */}
           {/* ══════════════════════════════════════════════════════════════ */}
+          <PageVoiceGuide pageKey="admin" />
           {activeTab === 'surveillance' && (
             <div className="animate-fadeIn">
               <AdminSurveillanceHub onSwitchToBroadcastTab={() => handleTabSelect('broadcast')} />

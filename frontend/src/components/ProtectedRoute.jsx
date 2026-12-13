@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ShieldCheck, Home } from 'lucide-react';
 
@@ -18,6 +18,7 @@ import { ShieldCheck, Home } from 'lucide-react';
  * with no explanation.
  */
 export default function ProtectedRoute({ allowedRoles = [], children }) {
+  const location = useLocation();
   const { user, loading, isAuthenticated } = useAuth();
 
   // Still loading auth state — show gentle spinner
@@ -34,7 +35,7 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
 
   // Not authenticated → redirect to login
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ careTool: location.pathname + location.search }} replace />;
   }
 
   // Authenticated but wrong role → genuinely show the access-denied message

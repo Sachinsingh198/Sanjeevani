@@ -86,7 +86,7 @@ export default defineConfig(({ mode }) => {
         '/screen': 'http://localhost:8000',
         '/auth': 'http://localhost:8000',
         '/chat': 'http://localhost:8000',
-        '/admin': 'http://localhost:8000',
+        '^/admin/': 'http://localhost:8000',
         '/reports': 'http://localhost:8000',
         '/voice': 'http://localhost:8000',
         '/notifications': 'http://localhost:8000',

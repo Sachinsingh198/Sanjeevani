@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -24,10 +24,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from '../design-system/primitives/Dialog';
+import Valley from '../components/visuals/Valley';
 import { pageTransition } from '../design-system/motion';
 
 export default function Login() {
   const navigate = useNavigate();
+  const requested = useLocation().state?.careTool;
+  const careTool = ['/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
   const { login, loginWithOtp } = useAuth();
   const { l, isHindi } = useLanguage();
   const { reducedMotion } = useTheme();
@@ -96,7 +99,8 @@ export default function Login() {
   }, [resetResendTimer]);
 
   const navigateByRole = (user) => {
-    if (user.role === 'admin') navigate('/admin', { replace: true });
+    if (careTool) navigate(careTool, { replace: true });
+    else if (user.role === 'admin') navigate('/admin', { replace: true });
     else if (user.role === 'asha') navigate('/asha', { replace: true });
     else navigate('/mitra', { replace: true });
   };
@@ -322,17 +326,18 @@ export default function Login() {
             </div>
 
             <h1 className="font-serif font-bold text-3xl text-white leading-tight">
-              {l('संजीवनी 2.0 में आपका स्वागत है', 'Welcome back to Sanjeevani Sanctuary')}
+              {l('संजीवनी 2.0 में आपका स्वागत है', 'Welcome back to Sanjeevani')}
             </h1>
 
             <p className="text-sm text-[#C8D7D1] leading-relaxed">
               {l(
                 'अपने परिवार की परामर्श हिस्ट्री, नेत्र/त्वचा जांच रिपोर्ट और आशा फील्ड वर्कस्पेस तक सुरक्षित पहुंच पाएं। अब पासवर्ड या निःशुल्क OTP दोनों से तुरंत प्रवेश करें।',
-                'Sign in with your password or a quick zero-cost OTP via Gmail/push to access saved consultations, screening reports, and ASHA/CMO portals.'
+                'Access your consultations, screening reports and care tools with a password or a one-time code.'
               )}
             </p>
           </div>
 
+          <div className="login-landscape"><Valley still /></div>
           <div className="space-y-3 pt-8 border-t border-white/10 text-xs text-[#D5E6DE]">
             {[
               l('नागरिक / मित्र: परामर्श, स्क्रीनिंग, वेलनेस और साथी', 'Citizen / Mitra: Consultations, screening & wellness'),
@@ -348,7 +353,7 @@ export default function Login() {
         </aside>
 
         {/* ── Right Login Form Card ── */}
-        <div className="lg:col-span-7 clean-card p-6 sm:p-8 lg:p-10 shadow-elevated space-y-6">
+        <div className="lg:col-span-7 min-w-0 auth-card clean-card p-6 sm:p-8 lg:p-10 shadow-elevated space-y-6">
           <div className="space-y-1.5">
             <span className="text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
               {l('प्रवेश पोर्टल • Sign In', 'Account Portal')}
@@ -368,7 +373,7 @@ export default function Login() {
           <div
             role="tablist"
             aria-label={l('लॉगिन विकल्प चुनें', 'Choose sign in method')}
-            className="grid grid-cols-2 p-1 rounded-2xl bg-surface-secondary border border-border-subtle gap-1"
+            className="auth-switch grid grid-cols-2 p-1 rounded-2xl bg-surface-secondary border border-border-subtle gap-1"
           >
             <button
               type="button"
@@ -379,12 +384,13 @@ export default function Login() {
                 setCaptchaError('');
                 setCaptchaRefresh((n) => n + 1);
               }}
-              className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+              className={`relative z-10 min-h-[48px] rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                 authMode === 'password'
-                  ? 'bg-surface text-primary shadow-sm border border-border-subtle'
+                  ? 'text-primary'
                   : 'text-secondary hover:text-primary'
               }`}
             >
+              {authMode === 'password' && <motion.span layoutId="sign-method" className="method-pill" />}
               <Lock className="w-4 h-4 text-forest dark:text-sage" />
               <span>{l('पासवर्ड से लॉगिन', 'Password Sign In')}</span>
             </button>
@@ -397,12 +403,13 @@ export default function Login() {
                 setCaptchaError('');
                 setCaptchaRefresh((n) => n + 1);
               }}
-              className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+              className={`relative z-10 min-h-[48px] rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                 authMode === 'otp'
-                  ? 'bg-surface text-primary shadow-sm border border-border-subtle'
+                  ? 'text-primary'
                   : 'text-secondary hover:text-primary'
               }`}
             >
+              {authMode === 'otp' && <motion.span layoutId="sign-method" className="method-pill" />}
               <MailCheck className="w-4 h-4 text-terracotta" />
               <span>{l('OTP से लॉगिन (निःशुल्क)', 'OTP Sign In (Free)')}</span>
             </button>
@@ -682,7 +689,7 @@ export default function Login() {
               <div className="border-t border-border-subtle w-full" />
             </div>
 
-            <GoogleSignInButton mode="login" />
+            <GoogleSignInButton mode="login" careTool={careTool} />
           </div>
 
           <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
@@ -693,8 +700,8 @@ export default function Login() {
               </Link>
             </span>
 
-            <Link to="/mitra/chat" className="text-xs font-semibold text-muted hover:text-primary underline">
-              {l('बिना लॉगिन अतिथि परामर्श देखें', 'Continue as Guest')}
+            <Link to="/#video-walkthroughs" className="text-xs font-semibold text-muted hover:text-primary underline">
+              {l('बिना लॉगिन वीडियो गाइड देखें', 'Watch guides without signing in')}
             </Link>
           </div>
         </div>

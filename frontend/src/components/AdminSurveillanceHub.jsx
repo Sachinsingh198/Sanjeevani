@@ -83,7 +83,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
       setTrendsData(safeTrends);
     } catch (err) {
       console.error('Surveillance data load error', err);
-      toast.error('Failed to load district epidemiological surveillance data');
+      toast.error('District surveillance data is unavailable.', { id: 'district-data' });
     } finally {
       setLoading(false);
     }

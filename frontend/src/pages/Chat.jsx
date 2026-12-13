@@ -1,3 +1,5 @@
+import './consultation.css';
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
@@ -123,7 +125,7 @@ const getInitialBotMessage = (lang) => {
   if (lang === 'en') {
     return {
       sender: 'bot',
-      text: 'Hello! I am Dr. Sanjeevani — your calm clinical health companion.\n\nPlease describe what symptoms you are experiencing by typing or speaking. Take your time, there is no hurry.',
+      text: 'Hello! I’m Sanjeevani, your AI health assistant.\n\nPlease describe what symptoms you are experiencing by typing or speaking. Take your time, there is no hurry.',
       tier: 'Green',
       remedies: [],
       phase: 'GREETING',
@@ -132,7 +134,7 @@ const getInitialBotMessage = (lang) => {
   if (lang === 'hi') {
     return {
       sender: 'bot',
-      text: 'नमस्ते! मैं डॉ. संजीवनी हूँ — आपकी शांत स्वास्थ्य सहायक।\n\nआप अपनी तकलीफ या लक्षण यहाँ बोलकर या लिखकर बता सकते हैं। आराम से, जल्दबाज़ी की कोई बात नहीं है।',
+      text: 'नमस्ते! मैं संजीवनी हूँ, आपकी AI स्वास्थ्य सहायक।\n\nआप अपनी तकलीफ या लक्षण यहाँ बोलकर या लिखकर बता सकते हैं। आराम से, जल्दबाज़ी की कोई बात नहीं है।',
       tier: 'Green',
       remedies: [],
       phase: 'GREETING',
@@ -140,7 +142,7 @@ const getInitialBotMessage = (lang) => {
   }
   return {
     sender: 'bot',
-    text: 'Namaste! Main Dr. Sanjeevani hoon — aapki shaant swasthya sahayak.\n\nAap apni takleef ya lakshan yahan bolkar ya likhkar bata sakte hain. Aaram se, jaldi ki koi baat nahi.',
+    text: 'Namaste! Main Sanjeevani hoon, aapki AI swasthya sahayak.\n\nAap apni takleef ya lakshan yahan bolkar ya likhkar bata sakte hain. Aaram se, jaldi ki koi baat nahi.',
     tier: 'Green',
     remedies: [],
     phase: 'GREETING',
@@ -1183,6 +1185,11 @@ export default function Chat() {
   const handleKeyDown = useCallback(e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) handleSend(e); }, [handleSend]);
 
   /* ── Derived UI ──────────────────────────────────────────────── */
+  function addDraft(text) {
+    setInputText(previous => previous.trim() ? previous.trim() + ', ' + text : text);
+    inputRef.current?.focus();
+  }
+
   const isEmptyChat = messages.length === 1 && messages[0].sender === 'bot';
 
   const orbState = loading ? 'thinking'
@@ -1224,7 +1231,7 @@ export default function Chat() {
   const renderClinicalContextCards = () => (
     <div className="space-y-4">
       {/* 1. Patient & Family Context */}
-      <div className="clean-card p-4 sm:p-5">
+      <div className="consult-family">
         <FamilyProfileSelector onProfileChange={handleFamilyMemberChange} />
       </div>
 
@@ -1233,7 +1240,7 @@ export default function Chat() {
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
             <Stethoscope className="w-4 h-4 text-forest dark:text-sage" />
-            <span>{l('परामर्श प्रगति', 'Consultation Progress')}</span>
+            <span>{l('परामर्श प्रगति', 'Progress')}</span>
           </h3>
           <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-forest-subtle text-forest dark:text-sage border border-border-subtle uppercase tracking-wider">
             {currentPhase}
@@ -1290,7 +1297,7 @@ export default function Chat() {
           <span>
             {l(
               'सक्रिय स्थितियां नेटवर्क-एक्स सुरक्षा ग्राफ द्वारा अनुचित जड़ी-बूटियों को स्वतः हटा देती हैं।',
-              'Active conditions automatically filter out contraindicated herbs via the NetworkX Safety Graph.'
+              'Select any conditions that apply to the person in this chat.'
             )}
           </span>
         </p>
@@ -1412,7 +1419,7 @@ export default function Chat() {
   return (
     <div
       ref={chatContainerRef}
-      className="max-w-[1380px] mx-auto px-0 sm:px-4 lg:px-6 pt-0 sm:pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:pb-3 h-full flex-1 w-full overflow-hidden flex flex-col min-h-0"
+      className="consult-room max-w-[1520px] mx-auto px-0 sm:px-4 lg:px-6 pt-0 sm:pt-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:pb-3 h-full flex-1 w-full overflow-hidden flex flex-col min-h-0"
       style={{ fontSize: `${textScale}rem` }}
     >
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,25%)] grid-rows-[minmax(0,1fr)] gap-4 h-full overflow-hidden flex-1 min-h-0">
@@ -1420,7 +1427,7 @@ export default function Chat() {
         {/* ════════════════════════════════════════════════════════
             LEFT / PRIMARY CONVERSATION STUDIO (8 COLS)
             ════════════════════════════════════════════════════ */}
-        <div className="flex min-w-0 flex-col h-full bg-surface rounded-none sm:rounded-3xl border-0 sm:border border-border-subtle shadow-none sm:shadow-card overflow-hidden relative min-h-0">
+        <div className="consult-thread flex min-w-0 flex-col h-full bg-surface rounded-none sm:rounded-3xl border-0 sm:border border-border-subtle shadow-none sm:shadow-card overflow-hidden relative min-h-0">
 
           {/* Calm Unified Consultation Header Bar (Frosted Glass + Status Indicator) */}
           <header className={`px-2.5 sm:px-5 ${(isKeyboardOpen || isComposerFocused) ? 'py-1 sm:py-3' : 'py-1.5 sm:py-3'} border-b border-border-subtle flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 bg-surface/92 backdrop-blur-md z-10`}>
@@ -1436,12 +1443,12 @@ export default function Chat() {
                 <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
 
-              <img src="/favicon.svg" alt="" width="40" height="40" className="hidden md:block size-10 shrink-0" />
+              <span className="doctor-mark hidden md:grid"><Stethoscope size={22}/></span>
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <h1 className="font-sans font-bold text-sm sm:text-lg text-primary leading-tight">
-                    {l('परामर्श', 'Consultation')}
+                    {l('संजीवनी AI', 'Sanjeevani AI')}
                   </h1>
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
@@ -1487,7 +1494,7 @@ export default function Chat() {
                 <button
                   type="button"
                   onClick={() => setShowLiveRoom(true)}
-                  className="btn-secondary min-h-12 text-sm px-2 sm:px-3 rounded-xl cursor-pointer"
+                  className={`${searchParams.get('voice') === 'true' ? 'btn-primary voice-invite' : 'btn-secondary'} min-h-12 text-sm px-2 sm:px-3 rounded-xl cursor-pointer`}
                   title={l('हाथ-मुक्त लाइव आवाज़ कॉल', 'Hands-free Live Voice Call')}
                 >
                   <Mic className="w-3.5 h-3.5 shrink-0" />
@@ -1561,16 +1568,16 @@ export default function Chat() {
 
             <FollowUpBanner onEscalate={handleFollowUpEscalation} />
             {isEmptyChat ? (
-              <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
+              <div className="consult-start max-w-3xl mx-auto">
                 <section className="chat-welcome rounded-2xl sm:rounded-3xl border border-border-subtle p-4 sm:px-8 sm:py-6">
-                  <img src="/favicon.svg" alt="" width="56" height="56" className="size-10 sm:size-12 mb-3" />
+                  <Liquid orb />
                   <h2 className="font-serif font-semibold text-2xl sm:text-4xl text-primary tracking-tight leading-tight">
                     {l('आज आपकी सेहत कैसी है?', 'How are you feeling today?', 'Aaj aapki sehat kaisi hai?')}
                   </h2>
                   <p className="mt-2 max-w-lg text-base text-secondary leading-relaxed">
                     {l(
-                      'अपने लक्षण लिखें, बोलकर बताएं या दवा, पर्चे या त्वचा की फोटो जोड़ें।',
-                      'Type your symptoms, speak them aloud, or add a photo of a medicine, prescription, or skin concern.'
+                      'संजीवनी एक AI सहायक है। अपने लक्षण लिखें, बोलें या फ़ोटो जोड़ें।',
+                      'I’m Sanjeevani, your AI health assistant. Tell me what’s bothering you by typing, speaking or adding a photo.'
                     )}
                   </p>
                   {knownConditions.length > 0 && (
@@ -1581,134 +1588,28 @@ export default function Chat() {
                   )}
                 </section>
 
-                <div className="space-y-1.5 sm:space-y-2.5">
-                  <h3 className="text-sm sm:text-base font-bold text-primary">
-                    {l('किस बारे में मदद चाहिए?', 'Choose a topic')}
-                  </h3>
-
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendText(
-                          isEnglish
-                            ? 'I have a sudden fever, body fatigue and severe headache'
-                            : 'मुझे तेज़ बुखार, बदन दर्द और सिर में दर्द (मुंड पीड़) हो रहा है'
-                        )
-                      }
-                      className="clean-card-interactive p-3 sm:p-4 text-left flex items-center sm:items-start gap-2 sm:gap-3 cursor-pointer group min-h-[52px] sm:min-h-[74px]"
-                    >
-                      <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-tier-red-bg text-tier-red-text border border-tier-red-border flex items-center justify-center shrink-0">
-                        <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-sans font-bold text-sm sm:text-base leading-snug text-primary group-hover:text-forest dark:group-hover:text-sage">
-                            {l('बुखार व सिर दर्द', 'Fever & Headache')}
-                          </h4>
-                        </div>
-                        <p className="hidden sm:block text-sm text-muted mt-1">
-                          {l('तुरंत लाल झंडा व ट्राइएज मूल्यांकन', 'Immediate red-flag & fever triage')}
-                        </p>
-                      </div>
+                <div className="consult-topics">
+                  {[
+                    [Stethoscope, l('बुखार या सिर दर्द', 'Fever or headache'), l('मुझे बुखार या सिर दर्द के बारे में पूछना है। ', 'I have a question about fever or headache. ')],
+                    [Leaf, l('खांसी या गला', 'Cough or sore throat'), l('मुझे खांसी या गले के बारे में पूछना है। ', 'I have a question about a cough or sore throat. ')],
+                    [HeartPulse, l('रक्तचाप', 'Blood pressure'), l('मुझे रक्तचाप के बारे में पूछना है। ', 'I have a question about my blood pressure. ')],
+                  ].map(([Icon, label, draft]) => (
+                    <button key={label} type="button" onClick={() => addDraft(draft)}>
+                      <Icon size={21}/>{label}
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendText(
-                          isEnglish
-                            ? 'Please suggest AYUSH home remedy for dry cough and throat congestion'
-                            : 'गले में खराश और सूखी खांसी के लिए आयुष प्रमाणित काढ़ा बताएं'
-                        )
-                      }
-                      className="clean-card-interactive p-3 sm:p-4 text-left flex items-center sm:items-start gap-2 sm:gap-3 cursor-pointer group min-h-[52px] sm:min-h-[74px]"
-                    >
-                      <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-tier-green-bg text-tier-green-text border border-tier-green-border flex items-center justify-center shrink-0">
-                        <Leaf className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-sans font-bold text-sm sm:text-base leading-snug text-primary group-hover:text-forest dark:group-hover:text-sage">
-                            {l('खांसी व गला', 'Cough & Throat')}
-                          </h4>
-                        </div>
-                        <p className="hidden sm:block text-sm text-muted mt-1">
-                          {l('CCRAS फॉर्म्युलरी आधारित घरेलू उपचार', 'CCRAS verified herbal remedies')}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendText(
-                          isEnglish
-                            ? 'My blood pressure is fluctuating and I feel anxious'
-                            : 'मेरा बीपी घट-बढ़ रहा है और घबराहट हो रही है'
-                        )
-                      }
-                      className="clean-card-interactive p-3 sm:p-4 text-left flex items-center sm:items-start gap-2 sm:gap-3 cursor-pointer group min-h-[52px] sm:min-h-[74px]"
-                    >
-                      <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border flex items-center justify-center shrink-0">
-                        <HeartPulse className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-sans font-bold text-sm sm:text-base leading-snug text-primary group-hover:text-forest dark:group-hover:text-sage">
-                            {l('बीपी व घबराहट', 'Blood Pressure')}
-                          </h4>
-                        </div>
-                        <p className="hidden sm:block text-sm text-muted mt-1">
-                          {l('रक्तचाप सुरक्षा व भ्रामरी शांत सलाह', 'Calming pranayama & BP guidance')}
-                        </p>
-                      </div>
-                    </button>
-
-                    <Link
-                      to="/mitra/screen"
-                      className="clean-card-interactive p-3 sm:p-4 text-left flex items-center sm:items-start gap-2 sm:gap-3 group min-h-[52px] sm:min-h-[74px]"
-                    >
-                      <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-info-bg text-info-text border border-info-border flex items-center justify-center shrink-0">
-                        <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-sans font-bold text-sm sm:text-base leading-snug text-primary group-hover:text-forest dark:group-hover:text-sage">
-                            {l('नेत्र स्कैन जांच', 'Eye Screening')}
-                          </h4>
-                        </div>
-                        <p className="hidden sm:block text-sm text-muted mt-1">
-                          {l('बिना सुई के पलक-स्कैन द्वारा प्रारंभिक जांच', 'Non-invasive ocular biomarker scan')}
-                        </p>
-                      </div>
-                    </Link>
-                  </div>
+                  ))}
+                  <Link to="/mitra/screen"><Eye size={21}/>{l('आंखों की जांच', 'Eye screening')}</Link>
                 </div>
-
-                {/* Common Symptom Tap Chips */}
-                <div className="space-y-1.5 sm:space-y-2">
-                  <p className="text-sm sm:text-base font-bold text-primary">
-                    {l('सामान्य लक्षण', 'Common symptoms')}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                    {getQuickSymptoms(lang).map((sym, sIdx) => (
-                      <button
-                        key={sIdx}
-                        type="button"
-                        onClick={() => sendText(sym.value)}
-                        disabled={loading}
-                        className="min-h-12 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-surface border border-border-subtle hover:border-forest text-sm font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                      >
-                        <span>{sym.emoji}</span>
-                        <span>{sym.label}</span>
-                      </button>
-                    ))}
-                  </div>
+                <div className="symptom-row" aria-label={l('सामान्य लक्षण','Common symptoms')}>
+                  {getQuickSymptoms(lang).map(sym => (
+                    <button key={sym.value} type="button" onClick={() => addDraft(sym.value)}>
+                      {sym.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             ) : (
-              <div className="max-w-3xl mx-auto w-full space-y-3 sm:space-y-4 pb-3 sm:pb-6">
+              <div className="consult-log max-w-3xl mx-auto w-full space-y-3 sm:space-y-4 pb-3 sm:pb-6">
                 {messages.map((msg, idx) => (
                   <div key={idx} ref={idx === lastBotIdx ? latestBotRef : undefined} className="scroll-mt-2">
                     <MessageBubble
@@ -1774,7 +1675,7 @@ export default function Chat() {
           </div>
 
           {/* Grounded Unified Multimodal Composer (Sleek Floating Dock) */}
-          <div className="shrink-0 px-3 sm:px-6 py-2 sm:py-3 bg-surface border-t border-border-subtle z-10 space-y-2">
+          <div className="consult-dock shrink-0 px-3 sm:px-6 py-2 sm:py-3 bg-surface border-t border-border-subtle z-10 space-y-2">
             {/* Dynamic Question-Driven Quick Replies during Consultation */}
             {!isEmptyChat && contextualQuickReplies.length > 0 && (
               <div
@@ -1801,7 +1702,7 @@ export default function Chat() {
 
             <form
               onSubmit={handleSend}
-              className="max-w-3xl mx-auto rounded-2xl bg-surface border border-border-strong focus-within:border-sage focus-within:ring-2 focus-within:ring-sage/25 p-2 shadow-xs"
+              className="consult-composer max-w-3xl mx-auto rounded-2xl bg-surface border border-border-strong focus-within:border-sage focus-within:ring-2 focus-within:ring-sage/25 p-2 shadow-xs"
             >
               <textarea
                 ref={inputRef}
@@ -1815,7 +1716,7 @@ export default function Chat() {
                   }
                 }}
                 onBlur={() => setIsComposerFocused(false)}
-                aria-label={l('स्वास्थ्य लक्षण या प्रश्न लिखें', 'Describe symptoms or ask Dr. Sanjeevani')}
+                aria-label={l('स्वास्थ्य लक्षण या प्रश्न लिखें', 'Describe symptoms or ask Sanjeevani AI')}
                 placeholder={
                   isListening
                     ? l('सुन रहा हूँ… कृपया बोलें', 'Listening… please speak')
@@ -1866,7 +1767,7 @@ export default function Chat() {
                 <button
                   type="submit"
                   disabled={!inputText.trim() || loading}
-                  className="btn-primary ml-auto min-h-12 px-3 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-sm"
+                  aria-label={l('भेजें', 'Send')} className="btn-primary ml-auto min-h-12 px-3 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-sm"
                 >
                   {loading
                     ? <RefreshCw aria-hidden="true" className="size-4 animate-spin shrink-0" />
@@ -1883,7 +1784,7 @@ export default function Chat() {
             ════════════════════════════════════════════════════ */}
         <aside
           aria-label={l('मरीज व नैदानिक संदर्भ', 'Patient & Clinical Context')}
-          className="hidden lg:block h-full overflow-y-auto no-scrollbar pr-0.5"
+          className="consult-info hidden lg:block h-full overflow-y-auto pr-0.5"
         >
           {renderClinicalContextCards()}
         </aside>
@@ -2116,7 +2017,7 @@ function MessageBubble({
       )}
 
       <div
-        className={`min-w-0 rounded-2xl px-3.5 sm:px-5 ${
+        className={`consult-bubble ${isUser ? "mine" : "reply"} min-w-0 rounded-2xl px-3.5 sm:px-5 ${
           isUser ? 'py-2 sm:py-2.5' : 'py-2.5 sm:py-3.5'
         } text-base leading-relaxed wrap-anywhere ${
           isUser
@@ -2145,7 +2046,7 @@ function MessageBubble({
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage text-[11px] sm:text-xs font-bold border border-forest/15 dark:border-sage/25">
                   <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage" />
-                  <span>{l('डॉ. संजीवनी', 'Dr. Sanjeevani')}</span>
+                  <span>{l('संजीवनी AI', 'Sanjeevani AI')}</span>
                 </span>
                 {(msg.tier === 'Yellow' || msg.remedies?.length > 0 || msg.phase === 'CONCLUDED') && (
                   <TierBadge tier={msg.tier} size="sm" />

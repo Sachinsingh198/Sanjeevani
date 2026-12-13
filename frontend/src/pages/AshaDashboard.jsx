@@ -1,3 +1,4 @@
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -292,7 +293,8 @@ export default function AshaDashboard() {
         </div>
 
         {/* ── Header Command Card ────────────────────────────────────────── */}
-        <div className="clean-card p-6 sm:p-8">
+        <div className="flow-panel ocean clean-card p-6 sm:p-8">
+        <Liquid />
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div>
               <div className="inline-flex items-center gap-1.5 bg-sage-wash text-forest dark:text-sage border border-forest/15 text-xs font-bold px-3.5 py-1 rounded-full uppercase tracking-wider mb-2">
@@ -370,8 +372,57 @@ export default function AshaDashboard() {
           </div>
         </div>
 
+        {/* ── Real-Time Red-Tier Emergency Alerts (Live Field Dispatch) ── */}
+        {alerts.filter(a => !a.acknowledged).length > 0 && (
+          <div className="bg-emergency/10 border-2 border-emergency/40 rounded-2xl p-5 sm:p-6 shadow-sm animate-pulse-gentle">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center font-bold text-sm shadow-md animate-bounce">
+                  🚨
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-serif font-bold text-base text-tier-red-text">
+                      {l('आपातकालीन अलर्ट', 'Emergency Alert')} • {l('सक्रिय लाल श्रेणी आपातकाल', 'Active Red-Tier Emergency')} ({toEnglishDigits(alerts.filter(a => !a.acknowledged).length)})
+                    </h3>
+                    <span className="text-xs bg-[#B42824] text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
+                      {l('कार्रवाई आवश्यक', 'Action Required')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-tier-red-text mt-0.5">
+                    {l('आपके क्षेत्र में गंभीर हाइपोक्सिया या लक्षण मिले हैं। 108 एम्बुलेंस से समन्वय करें।', 'Critical hypoxia or severe symptoms reported in your sector. Coordinate 108 ambulance dispatch.')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {alerts.filter(a => !a.acknowledged).slice(0, 4).map((alert) => (
+                <div key={alert.id} className="bg-surface p-4 rounded-xl border border-tier-red-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-primary">{alert.patient_name || (isHindi ? 'नागरिक मरीज़' : 'Citizen Patient')}</span>
+                      <span className="text-xs text-muted">• {alert.village || user?.village || (isHindi ? 'स्थानीय क्षेत्र' : 'Local Sector')}</span>
+                      {alert.phone && <span className="text-xs font-mono text-muted">• 📞 {toEnglishDigits(alert.phone)}</span>}
+                    </div>
+                    <p className="text-xs text-tier-red-text font-medium">
+                      {l('लक्षण:', 'Symptoms:')} {alert.symptoms}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleAcknowledgeAlert(alert.id)}
+                    className="min-h-[44px] bg-[#B42824] hover:bg-[#911E1B] text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
+                  >
+                    {l('108 भेजा / संभाल लिया ✓', '108 Dispatched / Handled ✓')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* ── 3 KPI Summary Cards ────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="field-metrics grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="clean-card p-5 sm:p-6 flex items-center justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-muted">
@@ -435,55 +486,6 @@ export default function AshaDashboard() {
         {/* ── Page Voice Guide Banner ────────────────────────────────────────── */}
         <PageVoiceGuide pageKey="asha" />
 
-        {/* ── Real-Time Red-Tier Emergency Alerts (Live Field Dispatch) ── */}
-        {alerts.filter(a => !a.acknowledged).length > 0 && (
-          <div className="bg-emergency/10 border-2 border-emergency/40 rounded-2xl p-5 sm:p-6 shadow-sm animate-pulse-gentle">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center font-bold text-sm shadow-md animate-bounce">
-                  🚨
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base text-tier-red-text">
-                      {l('आपातकालीन अलर्ट', 'Emergency Alert')} • {l('सक्रिय लाल श्रेणी आपातकाल', 'Active Red-Tier Emergency')} ({toEnglishDigits(alerts.filter(a => !a.acknowledged).length)})
-                    </h3>
-                    <span className="text-xs bg-[#B42824] text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
-                      {l('कार्रवाई आवश्यक', 'Action Required')}
-                    </span>
-                  </div>
-                  <p className="text-xs text-tier-red-text mt-0.5">
-                    {l('आपके क्षेत्र में गंभीर हाइपोक्सिया या लक्षण मिले हैं। 108 एम्बुलेंस से समन्वय करें।', 'Critical hypoxia or severe symptoms reported in your sector. Coordinate 108 ambulance dispatch.')}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              {alerts.filter(a => !a.acknowledged).slice(0, 4).map((alert) => (
-                <div key={alert.id} className="bg-surface p-4 rounded-xl border border-tier-red-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-primary">{alert.patient_name || (isHindi ? 'नागरिक मरीज़' : 'Citizen Patient')}</span>
-                      <span className="text-xs text-muted">• {alert.village || user?.village || (isHindi ? 'स्थानीय क्षेत्र' : 'Local Sector')}</span>
-                      {alert.phone && <span className="text-xs font-mono text-muted">• 📞 {toEnglishDigits(alert.phone)}</span>}
-                    </div>
-                    <p className="text-xs text-tier-red-text font-medium">
-                      {l('लक्षण:', 'Symptoms:')} {alert.symptoms}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleAcknowledgeAlert(alert.id)}
-                    className="min-h-[44px] bg-[#B42824] hover:bg-[#911E1B] text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
-                  >
-                    {l('108 भेजा / संभाल लिया ✓', '108 Dispatched / Handled ✓')}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* ── Emergency SOS Dispatcher Card (Collapsible) ──────────── */}
         {showSosCard && (
           <div className="bg-rose-soft/10 dark:bg-rose-soft/20 border-2 border-rose-soft rounded-2xl p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
@@ -529,10 +531,10 @@ export default function AshaDashboard() {
         )}
 
         {/* ── Tab Navigation for ASHA Workspace ─────────────────── */}
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-surface-secondary border border-border-subtle overflow-x-auto no-scrollbar">
+        <div className="fluid-tabs field-tabs flex items-center gap-1.5 p-1.5 rounded-2xl bg-surface-secondary border border-border-subtle overflow-x-auto no-scrollbar">
           <button
             type="button"
-            onClick={() => setActiveSection('overview')}
+            aria-pressed={activeSection === 'overview'} onClick={() => setActiveSection('overview')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeSection === 'overview'
                 ? 'bg-forest text-white shadow-xs'
@@ -544,7 +546,7 @@ export default function AshaDashboard() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveSection('patients')}
+            aria-pressed={activeSection === 'patients'} onClick={() => setActiveSection('patients')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeSection === 'patients'
                 ? 'bg-forest text-white shadow-xs'
@@ -556,7 +558,7 @@ export default function AshaDashboard() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveSection('followups')}
+            aria-pressed={activeSection === 'followups'} onClick={() => setActiveSection('followups')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeSection === 'followups'
                 ? 'bg-forest text-white shadow-xs'
@@ -568,7 +570,7 @@ export default function AshaDashboard() {
           </button>
           <button
             type="button"
-            onClick={() => { setActiveSection('new'); setShowAddForm(true); }}
+            aria-pressed={activeSection === 'new'} onClick={() => { setActiveSection('new'); setShowAddForm(true); }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
               activeSection === 'new'
                 ? 'bg-sage-wash text-forest dark:text-sage border border-forest/20'

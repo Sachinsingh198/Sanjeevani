@@ -10,7 +10,7 @@ import { fetchGoogleAuthConfig } from '../api/authClient';
  * Official Continue with Google button powered by Google Identity Services (free OAuth2 ID Token).
  * Loads Google GSI dynamically when GOOGLE_CLIENT_ID is configured; otherwise provides clear setup steps.
  */
-export default function GoogleSignInButton({ mode = 'login' }) {
+export default function GoogleSignInButton({ mode = 'login', careTool = null }) {
   const navigate = useNavigate();
   const { loginWithGoogle } = useAuth();
   const { l } = useLanguage();
@@ -48,7 +48,8 @@ export default function GoogleSignInButton({ mode = 'login' }) {
         toast.success(
           l(`नमस्ते, ${user.name}! Google खाता जुड़ा।`, `Welcome, ${user.name}! Signed in with Google.`)
         );
-        if (user.role === 'admin') navigate('/admin', { replace: true });
+        if (careTool) navigate(careTool, { replace: true });
+        else if (user.role === 'admin') navigate('/admin', { replace: true });
         else if (user.role === 'asha') navigate('/asha', { replace: true });
         else navigate('/mitra', { replace: true });
       } catch (err) {
@@ -95,7 +96,7 @@ export default function GoogleSignInButton({ mode = 'login' }) {
     script.defer = true;
     script.onload = initGoogleButton;
     document.head.appendChild(script);
-  }, [configLoaded, clientId, loginWithGoogle, navigate, l, mode]);
+  }, [configLoaded, clientId, loginWithGoogle, navigate, l, mode, careTool]);
 
   return (
     <div className="space-y-2.5">

@@ -1,3 +1,5 @@
+import FluidSelection from '../components/visuals/FluidSelection';
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -488,8 +490,7 @@ export default function PatientDashboard() {
         animate="animate"
         className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
       >
-        {/* Top Audio Overview */}
-        <PageVoiceGuide pageKey="mitra" />
+
 
         {/* District Advisory Banner (Only renders if genuine broadcast exists) */}
         {advisory && (
@@ -505,12 +506,13 @@ export default function PatientDashboard() {
         <FollowUpBanner onEscalate={() => navigate('/mitra/chat')} />
 
         {/* ── HERO CARE LAUNCHPAD ── */}
-        <section className="clean-card p-6 sm:p-8 space-y-6">
+        <section className="flow-panel ocean clean-card p-6 sm:p-8 space-y-6">
+        <Liquid />
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
-                  {l('व्यक्तिगत स्वास्थ्य कार्यक्षेत्र', 'Citizen Health Workspace')}
+                  {l('व्यक्तिगत स्वास्थ्य कार्यक्षेत्र', 'My health')}
                 </span>
                 {activeFamilyMember?.isPediatric && (
                   <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-info-bg text-info-text border border-info-border">
@@ -525,7 +527,7 @@ export default function PatientDashboard() {
               <p className="text-sm sm:text-base text-secondary max-w-2xl">
                 {l(
                   'आज आपकी तबीयत कैसी है? बोलकर या लिखकर डॉक्टर परामर्श शुरू करें, अथवा प्राथमिक जांच चुनें।',
-                  'Start a guided voice or text consultation, check eye/skin biomarkers, or review your daily care routine.'
+                  'Choose a family member, then start a consultation or review their care.'
                 )}
               </p>
             </div>
@@ -537,7 +539,7 @@ export default function PatientDashboard() {
           </div>
 
           {/* Unmistakable Dual Primary Consultation Actions */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+          <div className="care-actions grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
             <button
               type="button"
               onClick={() => navigate('/mitra/chat')}
@@ -549,7 +551,7 @@ export default function PatientDashboard() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm sm:text-base font-bold text-white">
-                    {l('डॉ. संजीवनी से परामर्श लें', 'Consult Dr. Sanjeevani')}
+                    {l('डॉ. संजीवनी से परामर्श लें', 'Chat with Sanjeevani AI')}
                   </p>
                   <p className="text-xs text-white/80 truncate">
                     {l('लक्षण लिखें, फोटो स्कैन करें व सलाह पाएं', 'Symptom triage chat, Rx vision scan & remedies')}
@@ -570,7 +572,7 @@ export default function PatientDashboard() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm sm:text-base font-bold text-white">
-                    {l('बोलकर बात करें (Live Voice)', 'Speak Directly (Live Voice)')}
+                    {l('बोलकर बात करें (Live Voice)', 'Start a voice call')}
                   </p>
                   <p className="text-xs text-white/90 truncate">
                     {l('बिना टाइप किए हिंदी या गढ़वाली में आवाज़ संवाद', 'Hands-free natural voice consultation room')}
@@ -582,7 +584,7 @@ export default function PatientDashboard() {
           </div>
 
           {/* 4 Quick Care Destinations */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="care-links grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Link
               to="/mitra/screen"
               className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
@@ -648,12 +650,12 @@ export default function PatientDashboard() {
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-primary truncate">
-                  {l('संजीवनी AI केयर एजेंट — स्वास्थ्य कार्य व अपॉइंटमेंट योजनाकार', 'Sanjeevani AI Care Agent — Goal & Task Planner')}
+                  {l('संजीवनी AI केयर एजेंट — स्वास्थ्य कार्य व अपॉइंटमेंट योजनाकार', 'Plan your care')}
                 </p>
                 <p className="text-xs text-secondary truncate">
                   {l(
                     'डॉक्टर अपॉइंटमेंट तैयारी, नींद सुधार, स्वास्थ्य चेकलिस्ट व रिमाइंडर चरणबद्ध ढंग से बनाएं',
-                    'Organize doctor visit prep, sleep routines, checklists, and approved reminders step by step'
+                    'Prepare for appointments, make a checklist or set reminders.'
                   )}
                 </p>
               </div>
@@ -662,6 +664,7 @@ export default function PatientDashboard() {
           </Link>
         </section>
 
+        <PageVoiceGuide pageKey="mitra" />
         {/* ── REAL ACTIVITY SNAPSHOT (Honest Tracked Data Only) ── */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatTile
@@ -776,6 +779,7 @@ export default function PatientDashboard() {
                     active ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary hover:bg-surface'
                   }`}
                 >
+                  {active && <FluidSelection group="PatientDashboard" />}
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{tab.label}</span>
                 </button>

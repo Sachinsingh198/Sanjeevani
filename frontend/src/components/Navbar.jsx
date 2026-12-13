@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { SPRING_SNAPPY } from '../design-system/motion';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useAuth } from '../context/AuthContext';
@@ -25,7 +26,7 @@ export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, isAdmin, isAsha, logout } = useAuth();
-  const { theme, toggleTheme, highContrast, toggleHighContrast } = useTheme();
+  const { theme, toggleTheme, highContrast, toggleHighContrast, reducedMotion, systemReduced, toggleReducedMotion } = useTheme();
   const { lang, setLang, l, textScale, setTextScale, toEnglishDigits } = useLanguage();
   const { openEmergencyModal } = useEmergency();
 
@@ -90,10 +91,19 @@ export default function Navbar() {
     : '';
 
   const navLang = lang === 'en' ? 'en' : 'hi';
+  const motionControl = (
+    <button type="button" role="switch" disabled={systemReduced} aria-checked={reducedMotion} onClick={toggleReducedMotion}
+      className="w-full min-h-12 flex items-center justify-between gap-2 rounded-xl bg-surface-secondary px-3 text-sm font-semibold cursor-pointer">
+      {systemReduced ? l('कम एनिमेशन (सिस्टम)', 'Reduce motion (system)') : l('कम एनिमेशन', 'Reduce motion')}
+      <span className={`w-11 h-6 shrink-0 rounded-full p-1 ${reducedMotion ? 'bg-forest' : 'bg-secondary'}`}>
+        <span className={`block size-4 rounded-full bg-white transition-transform ${reducedMotion ? 'translate-x-5' : ''}`} />
+      </span>
+    </button>
+  );
   const isChatPage = location.pathname.includes('/chat');
 
   return (
-    <header className="sticky top-0 z-40 glass-header transition-colors duration-200 shrink-0">
+    <header data-scaled={textScale > 1 || undefined} className="sticky top-0 z-40 glass-header transition-colors duration-200 shrink-0">
       <div className={`max-w-[1380px] mx-auto px-2.5 sm:px-5 lg:px-6 ${isChatPage ? 'h-12 sm:h-16' : 'h-16'} flex items-center justify-between gap-1.5 sm:gap-2`}>
         {/* ── Brand Wordmark ── */}
         <Link
@@ -107,9 +117,8 @@ export default function Navbar() {
         </Link>
 
         {/* ── Desktop Primary Links ── */}
-        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-surface-secondary/75 p-1 rounded-2xl border border-border-subtle">
+        <nav aria-label="Primary navigation" className="hidden min-[1260px]:flex items-center gap-0.5 xl:gap-1 bg-surface-secondary/75 p-1 rounded-2xl border border-border-subtle">
           {navLinks.map((item) => {
-            const Icon = item.icon;
             const active = isRouteActive(item.to);
             return (
               <Link
@@ -117,12 +126,12 @@ export default function Navbar() {
                 to={item.to}
                 className={`relative px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   active
-                    ? 'text-white bg-forest shadow-xs'
+                    ? 'text-primary'
                     : 'text-secondary hover:text-primary hover:bg-surface'
                 }`}
                 aria-current={active ? 'page' : undefined}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                {active && <motion.span className="nav-line" layoutId="top-navigation" transition={SPRING_SNAPPY} />}
                 <span>{item.label}</span>
               </Link>
             );
@@ -184,7 +193,7 @@ export default function Navbar() {
               <DropdownMenu.Content
                 align="end"
                 sideOffset={8}
-                className="z-[70] w-72 rounded-2xl bg-surface border border-border-subtle shadow-elevated p-4 space-y-3 animate-fadeIn text-primary"
+                className="z-[70] max-h-[75dvh] overflow-y-auto w-72 rounded-2xl bg-surface border border-border-subtle shadow-elevated p-4 space-y-3 animate-fadeIn text-primary"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted">
@@ -206,6 +215,8 @@ export default function Navbar() {
                     {l('बदलें', 'Switch')}
                   </button>
                 </div>
+
+                {motionControl}
 
                 {/* High Contrast Sunlight Toggle */}
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-surface-secondary">
@@ -373,7 +384,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl bg-surface border border-border-subtle flex items-center justify-center text-primary cursor-pointer"
+            className="menu-toggle min-[1260px]:hidden min-w-[44px] min-h-[44px] rounded-xl bg-surface border border-border-subtle flex items-center justify-center text-primary cursor-pointer"
             aria-label={mobileOpen ? l('मेनू बंद करें', 'Close menu') : l('मेनू खोलें', 'Open navigation menu')}
             aria-expanded={mobileOpen}
           >
@@ -390,9 +401,9 @@ export default function Navbar() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="lg:hidden border-t border-border-subtle bg-surface overflow-hidden"
+            className="mobile-drawer min-[1260px]:hidden border-t border-border-subtle bg-surface overflow-hidden"
           >
-            <div className="px-4 py-4 space-y-4 max-h-[82vh] overflow-y-auto">
+            <div className="px-4 py-4 space-y-4 max-h-[calc(100dvh-10rem)] overflow-y-auto">
               {/* Mobile Nav List */}
               <div className="grid grid-cols-1 gap-1.5">
                 {navLinks.map((item) => {
@@ -429,6 +440,7 @@ export default function Navbar() {
                   </button>
                 </div>
                 <AccessibilityBar />
+                {motionControl}
                 <div className="pt-2 border-t border-border-subtle flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-secondary">{l('वॉइस मॉडल', 'Voice Model')}</span>
                   <VoiceProviderSwitcher mode="compact" />

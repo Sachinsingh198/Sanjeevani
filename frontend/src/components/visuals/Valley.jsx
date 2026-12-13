@@ -1,0 +1,85 @@
+import { useEffect, useRef } from 'react'
+
+// Deterministic silhouettes keep the landscape identical across renders.
+const noise = i => (Math.sin(i * 431.92) + Math.sin(i * 17.3) + 2) / 4
+function ridge(points, roughness) {
+  return points.slice(1).map(([x,y],i) => {
+    const [a,b] = points[i]
+    const count = Math.ceil(Math.abs(x-a)/3)
+    return Array.from({length:count}, (_,j) => {
+      const t = (j+1)/count
+      return 'L'+Math.round(a+(x-a)*t)+' '+Math.round(b+(y-b)*t+(1-t)*roughness*(noise(j+a)-.5))
+    }).join('')
+  }).join('')
+}
+
+function Peak({x,y,w,h}) {
+  const left = [[-w,h],[-w*.57,h*.43],[-w*.45,h*.45],[-w*.24,h*.19],[-w*.17,h*.21],[0,0]]
+  const right = [[0,0],[w*.16,h*.14],[w*.21,h*.13],[w*.4,h*.39],[w*.47,h*.34],[w,h]]
+  return <g transform={`translate(${x} ${y})`}>
+    <path fill="url(#rock)" d={`M${-w} ${h}`+ridge([...left,...right.slice(1)],16)+'Z'}/>
+    <path fill="#fdf8e9" d={`M${-w} ${h}`+ridge(left,16)+ridge([[0,0],[-w*.12,h*.33],[-w*.08,h*.29],[-w*.27,h*.64],[-w*.24,h*.43],[-w*.5,h*.69],[-w*.4,h*.5],[-w*.68,h*.77]],22)+'Z'}/>
+    <path fill="#dbe9e5" d={'M0 0'+ridge(right,16)+ridge([[w,h],[w*.48,h*.49],[w*.59,h*.69],[w*.23,h*.24],[w*.34,h*.55]],15)+'Z'}/>
+    <path fill="#517987" opacity=".7" d={`M0 0 l${w*.08} ${h*.37} -20 -10 -45 120 35 -130Z`}/>
+  </g>
+}
+
+function Forest({height, size, color, count}) {
+  const trees = Array.from({length:count},(_,i)=>{
+    const x = i*920/count
+    const y = height(x)
+    return <use key={i} href="#deodar" transform={`translate(${x},${y+4}) scale(${size*(.22+noise(i+size))})`}/>
+  })
+  const line = Array.from({length:93},(_,i)=>[i*10,height(i*10)])
+  return <g fill={color}><path d={'M0 600 L'+line.join(' L')+' V600Z'}/>{trees}</g>
+}
+
+const panorama = <svg viewBox="0 0 900 580" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stopColor="#aed7d9"/><stop offset=".47" stopColor="#fff2d6"/></linearGradient>
+    <linearGradient id="rock" x2="0" y2="1"><stop stopColor="#5b8292"/><stop offset="1" stopColor="#d5e5df"/></linearGradient>
+    <linearGradient id="misty" x2="0" y2="1"><stop stopColor="#40837e"/><stop offset="1" stopColor="#cee1cc"/></linearGradient>
+    <path id="deodar" d="M0 -100L-6 -76L-3 -78L-10 -62L-5 -65L-13 -48L-7 -51L-16 -34L-9 -38L-20 -17L-12 -20L-22 -6L-2 -9V2H2V-9L20 -5L11 -21L18 -18L8 -39L15 -35L6 -54L12 -49L5 -68L9 -64L3 -80L6 -76Z"/>
+    <g id="cottage">
+      <path fill="#ffeec5" d="M0 0V-29L20 -50L40 -29V0Z"/>
+      <path fill="#ceab7d" d="M40 0V-29H83V0Z"/>
+      <path fill="#b95534" d="M20 -50H64L89 -26H42Z"/>
+      <path stroke="#673b2b" strokeWidth="4" fill="none" d="M-5 -25L20 -50L42 -26H89"/>
+      <path fill="#283f3b" d="M14 0V-19H26V0M49 -19H58V-8H49ZM66 -19H75V-8H66Z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H900V580H0Z"/>
+  <circle cx="482" cy="149" r="103" fill="#ffefc8" opacity=".28"/>
+  <circle cx="482" cy="149" r="76" fill="#ffda95"/>
+  <path fill="#fff9ed" opacity=".6" d="M120 142Q232 132 325 135Q360 106 410 134L532 143ZM625 77Q680 66 730 68Q760 48 820 68L900 76Z"/>
+  <Peak x={331} y={162} w={218} h={210}/>
+  <Peak x={825} y={118} w={220} h={240}/>
+  <Peak x={615} y={77} w={304} h={293}/>
+  <Forest height={x=>310+32*Math.sin(x/75)+8*Math.cos(x/21)} size={.13} color="#85aaa5" count={220}/>
+  <Forest height={x=>355+44*Math.sin(x/85+2)+9*Math.cos(x/25)} size={.26} color="url(#misty)" count={210}/>
+  <Forest height={x=>403+57*Math.cos(x/112+2)} size={.48} color="#37746a" count={170}/>
+  <path fill="#9db570" d="M0 451Q260 365 460 441T900 390V580H0Z"/>
+  <path fill="#d1ca79" d="M225 496Q390 422 510 449T900 410V580H0Z"/>
+  <Forest height={x=>535-136*Math.exp(-(((x-835)/205)**2))} size={.67} color="#1b574c" count={100}/>
+  <path fill="#7d9f50" d="M0 570Q280 465 435 490C613 521 617 369 900 440V580H0Z"/>
+  <use href="#cottage" transform="translate(560 476) scale(.54)"/>
+  <use href="#cottage" transform="translate(704 436) scale(.72)"/>
+  <use href="#cottage" transform="translate(642 453) scale(.96)"/>
+  <path fill="#f6d89b" d="M660 450C555 476 795 462 525 520Q435 537 466 580H582C431 527 826 488 668 467Q617 462 665 450Z"/>
+  <Forest height={x=>615-205*Math.exp(-(((x-914)/174)**2))-150*Math.exp(-(((x-130)/218)**2))} size={1.04} color="#103f39" count={75}/>
+  <g fill="#0d3531"><use href="#deodar" transform="translate(870 499) scale(2.55)"/><use href="#deodar" transform="translate(815 525) scale(1.76)"/></g>
+</svg>
+
+export default function Valley({still}) {
+  const canvas = useRef(null)
+  useEffect(()=>{
+    if (still || navigator.connection?.saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const layer = canvas.current
+    let disposed = false, stop
+    import('./flight').then(({startFlight})=>{
+      if (!disposed) stop = startFlight(layer)
+    }).catch(error => console.warn('Landscape animation unavailable', error)) // The static panorama also works offline.
+    return ()=>{ disposed = true; stop?.() }
+  },[still])
+  return <div className="valley" aria-hidden="true">{panorama}<canvas ref={canvas} width="1350" height="870"/></div>
+}

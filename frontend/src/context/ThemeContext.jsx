@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const ThemeContext = createContext();
@@ -20,15 +21,22 @@ export const ThemeProvider = ({ children }) => {
     return localStorage.getItem('sanjeevani_high_contrast') === 'true';
   });
 
+  const [systemReduced, setSystemReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setSystemReduced(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
   // Low-end device & reduced-motion auto detection
   const [reducedMotion, setReducedMotion] = useState(() => {
     const saved = localStorage.getItem('sanjeevani_reduced_motion');
     if (saved !== null) return saved === 'true';
-    const osPrefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isLowEndDevice =
       (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 3) ||
       (typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
-    return Boolean(osPrefersReduced || isLowEndDevice);
+    return Boolean(isLowEndDevice);
   });
 
   useEffect(() => {
@@ -58,7 +66,7 @@ export const ThemeProvider = ({ children }) => {
       if (highContrast) {
         metaThemeColor.setAttribute('content', '#FFFFFF');
       } else if (theme === 'dark') {
-        metaThemeColor.setAttribute('content', '#070C0B');
+        metaThemeColor.setAttribute('content', '#0b1120');
       } else {
         metaThemeColor.setAttribute('content', '#F7F4EC');
       }
@@ -67,12 +75,27 @@ export const ThemeProvider = ({ children }) => {
 
   useEffect(() => {
     const root = window.document.documentElement;
-    root.classList.toggle('reduce-motion', Boolean(reducedMotion));
+    root.classList.toggle('reduce-motion', Boolean(reducedMotion || systemReduced));
     localStorage.setItem('sanjeevani_reduced_motion', String(reducedMotion));
-  }, [reducedMotion]);
+  }, [reducedMotion, systemReduced]);
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  const toggleTheme = (event) => {
+    const switchPalette = () => setTheme(previous => previous === 'light' ? 'dark' : 'light');
+    if (!document.startViewTransition || systemReduced || reducedMotion || highContrast) {
+      switchPalette();
+      return;
+    }
+    const x = event?.clientX || window.innerWidth * .85;
+    const y = event?.clientY || 45;
+    const radius = Math.hypot(Math.max(x, window.innerWidth-x), Math.max(y, window.innerHeight-y));
+    const transition = document.startViewTransition(() => flushSync(switchPalette));
+    transition.ready.then(() => {
+      document.documentElement.animate({
+        clipPath: [0, radius].map(size => 'circle(' + size + 'px at ' + x + 'px ' + y + 'px)')
+      }, {
+        duration: 520, easing: 'cubic-bezier(.25,.8,.2,1)', pseudoElement: '::view-transition-new(root)'
+      });
+    }).catch(() => {}); // A subsequent theme switch can supersede this one.
   };
 
   const toggleHighContrast = () => {
@@ -89,7 +112,8 @@ export const ThemeProvider = ({ children }) => {
       toggleTheme,
       highContrast,
       toggleHighContrast,
-      reducedMotion,
+      reducedMotion: reducedMotion || systemReduced,
+      systemReduced,
       setReducedMotion,
       toggleReducedMotion
     }}>

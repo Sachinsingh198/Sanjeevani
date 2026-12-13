@@ -1,3 +1,4 @@
+import Liquid from '../components/visuals/Liquid';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Stethoscope, Eye, Users, Leaf, MapPin, ArrowRight, HeartPulse, PhoneCall } from 'lucide-react';
@@ -57,7 +58,8 @@ export default function About() {
         </DisclaimerBanner>
 
         {/* Platform Overview Walkthrough Video */}
-        <section className="clean-card p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <section className="flow-panel lagoon clean-card p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <Liquid />
           <div className="lg:col-span-7">
             <VideoGuidePlayer
               src="/videos/sanjeevani-overview.mp4"

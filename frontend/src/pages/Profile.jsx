@@ -1,3 +1,5 @@
+import FluidSelection from '../components/visuals/FluidSelection';
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -62,7 +64,7 @@ const INDIC_LANGUAGES = [
 
 export default function Profile() {
   const { user, updateUser, isAdmin, isAsha, isPatient, logout } = useAuth();
-  const { theme, toggleTheme, highContrast, toggleHighContrast, reducedMotion, toggleReducedMotion } = useTheme();
+  const { theme, toggleTheme, highContrast, toggleHighContrast, reducedMotion, systemReduced, toggleReducedMotion } = useTheme();
   const { language, setLanguage, l, toEnglishDigits, textScale, setTextScale } = useLanguage();
 
   const [activeTab, setActiveTab] = useState('personal');
@@ -351,9 +353,8 @@ export default function Profile() {
       <div className="max-w-5xl mx-auto space-y-6">
         <PageHeader
           backTo={roleBack}
-          eyebrow={roleLabel}
-          title={profileForm.name || l('मेरी प्रोफ़ाइल', 'My Profile')}
-          subtitle={l('अपना व्यक्तिगत, स्वास्थ्य एवं आवाज़ प्राथमिकता विवरण संभालें।', 'Manage personal identity, medical safeguards, accessibility settings, and account security.')}
+          title={l('मेरी प्रोफ़ाइल', 'My profile')}
+          subtitle={l('अपना व्यक्तिगत, स्वास्थ्य एवं आवाज़ प्राथमिकता विवरण संभालें।', 'Manage your details, health information and display preferences.')}
           actions={
             <Button variant="emergency" size="sm" leftIcon={LogOut} onClick={logout}>
               {l('लॉग आउट', 'Sign Out')}
@@ -362,7 +363,8 @@ export default function Profile() {
         />
 
         {/* Identity Summary Strip */}
-        <div className="clean-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flow-panel sky clean-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <Liquid />
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-forest text-white flex items-center justify-center text-xl font-serif font-bold shrink-0">
               {(profileForm.name || 'U')[0].toUpperCase()}
@@ -376,10 +378,10 @@ export default function Profile() {
                 </span>
               </div>
               <p className="text-xs text-secondary mt-0.5">
-                {profileForm.village || 'Chamoli'}, {profileForm.district || 'Chamoli'} •{' '}
-                {String(profileForm.phone || '').startsWith('g_')
-                  ? l('Google से जुड़ा खाता', 'Linked via Google')
-                  : profileForm.phone}
+                {[...new Set([profileForm.village, profileForm.district].filter(Boolean)),
+                  String(profileForm.phone || '').startsWith('g_')
+                    ? l('Google से जुड़ा खाता', 'Linked via Google')
+                    : profileForm.phone].filter(Boolean).join(' · ')}
               </p>
             </div>
           </div>
@@ -411,7 +413,8 @@ export default function Profile() {
                   active ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary hover:bg-surface'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                {active && <FluidSelection group="Profile" />}
+                  <Icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -670,7 +673,7 @@ export default function Profile() {
                       <p className="text-xs text-secondary">{l('धीमे फ़ोन व शांत दृश्य हेतु', 'Calmer transitions on budget devices')}</p>
                     </div>
                   </div>
-                  <Switch checked={reducedMotion} onChange={toggleReducedMotion} aria-label="Toggle reduced motion" />
+                  <Switch checked={reducedMotion} disabled={systemReduced} onChange={toggleReducedMotion} aria-label="Toggle reduced motion" />
                 </div>
 
                 <div className="p-4 rounded-2xl bg-surface-secondary flex items-center justify-between gap-3">

@@ -1,3 +1,5 @@
+import FluidSelection from '../components/visuals/FluidSelection';
+import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -121,10 +123,10 @@ export default function AICareAgent() {
   const pendingApprovalTasks = tasks.filter((t) => ['pending', 'proposed', 'awaiting_approval'].includes(t.status));
 
   const tabs = [
-    { id: 'home', label: l('AI केयर होम', 'AI Care Home'), icon: LayoutDashboard },
-    { id: 'documents', label: l('दस्तावेज़ इंटेलिजेंस', 'Document Intelligence'), icon: FileText },
-    { id: 'voice', label: l('वॉइस-टू-एक्शन', 'Voice-to-Action'), icon: Mic },
-    { id: 'coordinator', label: l('केयर कोऑर्डिनेटर', 'Care Coordinator'), icon: ListChecks },
+    { id: 'home', label: l('होम', 'Overview'), icon: LayoutDashboard },
+    { id: 'documents', label: l('दस्तावेज़', 'Documents'), icon: FileText },
+    { id: 'voice', label: l('आवाज़', 'Voice notes'), icon: Mic },
+    { id: 'coordinator', label: l('देखभाल', 'Care tasks'), icon: ListChecks },
   ];
 
   const motionProps = reducedMotion ? {} : pageTransition;
@@ -136,14 +138,15 @@ export default function AICareAgent() {
     >
       <div className="max-w-7xl mx-auto space-y-6">
         {/* ── COMMAND CENTER HEADER ── */}
-        <header className="clean-card p-5 sm:p-6 space-y-4">
+        <header className="flow-panel iris clean-card p-5 sm:p-6 space-y-4">
+        <Liquid />
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <BackButton to="/mitra" label={l('वापस', 'Back')} />
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sage-wash text-forest dark:text-sage text-xs font-bold border border-border-subtle">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Sanjeevani AI Care • Isolated Multimodal Agent Command Center</span>
+                  <span>{l('देखभाल की योजना', 'Care planning')}</span>
                 </span>
                 {demoMode && (
                   <span className="px-2.5 py-0.5 rounded-full bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border text-xs font-bold">
@@ -153,12 +156,12 @@ export default function AICareAgent() {
               </div>
 
               <h1 className="font-serif font-bold text-2xl sm:text-3xl text-primary tracking-tight">
-                {l('संजीवनी AI केयर — एजेंटिक कमांड सेंटर', 'Sanjeevani AI Care — Multimodal Agentic Command Center')}
+                {l('संजीवनी AI केयर', 'Sanjeevani AI Care')}
               </h1>
               <p className="text-xs sm:text-sm text-secondary max-w-3xl">
                 {l(
                   'मेडिकल दस्तावेज़ विश्लेषण, वॉइस-टू-एक्शन मल्टी-गोल प्लानिंग और स्वायत्त देखभाल समन्वयक — स्वतंत्र OpenRouter LLM व आपकी स्पष्ट सहमति के साथ।',
-                  'Medical Document Intelligence, Voice-to-Action orchestration, and Persistent Care Coordination — strictly isolated from the clinical chatbot and powered exclusively by OpenRouter.'
+                  'Review documents, turn voice notes into tasks and plan follow-ups. AI features use OpenRouter.'
                 )}
               </p>
             </div>
@@ -223,6 +226,7 @@ export default function AICareAgent() {
                     active ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary hover:bg-surface'
                   }`}
                 >
+                  {active && <FluidSelection group="AICareAgent" />}
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{tab.label}</span>
                 </button>
@@ -265,7 +269,6 @@ export default function AICareAgent() {
                     <FileText className="w-5 h-5" />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[11px] font-mono font-bold text-muted">AGENT 1</span>
                     <h2 className="font-serif font-bold text-base text-primary group-hover:text-forest dark:group-hover:text-sage">
                       {l('मेडिकल दस्तावेज़ विश्लेषण', 'Document Intelligence')}
                     </h2>
@@ -277,7 +280,7 @@ export default function AICareAgent() {
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-forest dark:text-sage">
-                    <span>Open Workspace</span> <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{l('दस्तावेज़ खोलें', 'Open documents')}</span> <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </button>
 
@@ -290,7 +293,6 @@ export default function AICareAgent() {
                     <Mic className="w-5 h-5" />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[11px] font-mono font-bold text-muted">AGENT 2</span>
                     <h2 className="font-serif font-bold text-base text-primary group-hover:text-forest dark:group-hover:text-sage">
                       {l('वॉइस-टू-एक्शन एजेंट', 'Voice-to-Action Agent')}
                     </h2>
@@ -302,7 +304,7 @@ export default function AICareAgent() {
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-forest dark:text-sage">
-                    <span>Open Voice Studio</span> <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{l('आवाज़ से शुरू करें', 'Open voice studio')}</span> <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </button>
 
@@ -315,7 +317,6 @@ export default function AICareAgent() {
                     <ListChecks className="w-5 h-5" />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[11px] font-mono font-bold text-muted">AGENT 3</span>
                     <h2 className="font-serif font-bold text-base text-primary group-hover:text-forest dark:group-hover:text-sage">
                       {l('केयर कोऑर्डिनेटर', 'Care Coordinator')}
                     </h2>
@@ -327,7 +328,7 @@ export default function AICareAgent() {
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-forest dark:text-sage">
-                    <span>Manage Tasks</span> <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{l('कार्य देखें', 'Manage tasks')}</span> <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </button>
               </div>

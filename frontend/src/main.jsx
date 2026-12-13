@@ -70,6 +70,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <App />
       <Toaster
         position="top-right"
+        containerStyle={{ top: 'calc(5.5rem + env(safe-area-inset-top))' }}
         toastOptions={{
           style: {
             borderRadius: '14px',

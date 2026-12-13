@@ -296,7 +296,7 @@ export default function Register() {
         variants={pageTransition}
         initial={reducedMotion ? false : 'initial'}
         animate="animate"
-        className="w-full max-w-xl clean-card p-6 sm:p-8 lg:p-10 shadow-elevated space-y-6"
+        className="w-full max-w-xl auth-card clean-card p-6 sm:p-8 lg:p-10 shadow-elevated space-y-6"
       >
         {/* Header & Step Progress */}
         <div className="space-y-3">

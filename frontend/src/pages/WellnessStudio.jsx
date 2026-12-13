@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import Liquid from '../components/visuals/Liquid';
+import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Sparkles, Wind, Activity, Music, Play, Pause, RotateCcw,
@@ -1162,7 +1163,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
     }
   };
 
-  useEffect(() => () => { stopCamera(); }, [activeTab]);
+  const releasePracticeCamera = useEffectEvent(stopCamera);
+  useEffect(() => () => { releasePracticeCamera(); }, [activeTab]);
 
   useEffect(() => {
     if (!isCameraActive) return;
@@ -1240,7 +1242,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         {activeTab === 'hub' && (
           <div className="space-y-6 animate-fadeIn">
             {/* Top Hero Banner & Interactive Hydration Bar */}
-            <div className="clean-card p-5 sm:p-7 space-y-4">
+            <div className="flow-panel lagoon clean-card p-5 sm:p-7 space-y-4">
+        <Liquid />
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2 mb-1.5 flex-wrap">
@@ -1253,7 +1256,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     </span>
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-serif font-bold text-primary tracking-tight">
-                    {l('आरोग्यशाला', 'Interactive Wellness Sanctuary')}
+                    {l('आरोग्यशाला', 'Wellness studio')}
                   </h1>
                   <p className="text-xs sm:text-sm text-secondary mt-1 leading-relaxed">
                     {l('वैदिक श्वास चक्र, त्रिदोष परीक्षण, मर्म चिकित्सा एवं हिमालयी जड़ी-बूटी ज्ञान।', 'Sacred Breathing Mandala, Tri-Dosha Scanner, Marma Acupressure & Alpine Tea Herbalist.')}
@@ -1334,11 +1337,12 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               </div>
 
               {/* Interactive Himalayan Spring Water Tracker */}
-              <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="hydration flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <Liquid level={wellnessStats.waterGlassesToday / 8} />
                 <div className="flex items-center gap-2">
                   <Droplet className="w-4 h-4 text-sky-500 animate-bounce" />
                   <span className="text-xs font-bold text-primary">
-                    {l('दैनिक जल साधना:', 'Daily Mountain Hydration:')}
+                    {l('दैनिक जल साधना:', 'Water today')}
                   </span>
                   <span className="text-xs font-semibold text-muted">
                     {wellnessStats.waterGlassesToday}/8 {l('गिलास', 'Glasses')} ({wellnessStats.waterGlassesToday * 250}ml)
@@ -1423,6 +1427,77 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
 
             {/* Page Voice Guide Banner */}
             <PageVoiceGuide pageKey="wellness" />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-serif text-2xl font-bold">{l('अपना अभ्यास चुनें', 'Choose a practice')}</h2>
+              <button onClick={() => handleTabChange('flow')} className="btn-secondary min-h-12 rounded-full px-5">
+                <Sparkles size={18} /> {l('दैनिक यात्रा', 'Daily flow')}
+              </button>
+            </div>
+
+            {/* 7 Interactive Pillar Cards Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              {WELLNESS_PILLARS.map((pillar) => {
+                const Icon = pillar.icon;
+                return (
+                  <div
+                    key={pillar.id}
+                    className="practice-card group relative bg-white/95 dark:bg-[#131E2B] border border-gray-200/80 dark:border-gray-800 hover:border-sage/50 dark:hover:border-sage/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Top Badges & Icon */}
+                      <div className="flex items-start justify-between gap-2 mb-4">
+                        <div className="w-12 h-12 rounded-2xl bg-sage/10 dark:bg-sage/20 text-sage dark:text-booti-glow flex items-center justify-center group-hover:scale-110 group-hover:bg-sage group-hover:text-white transition-all shadow-2xs">
+                          <Icon className="w-6 h-6" />
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (pillar.speakPrompt) speakCue(pillar.speakPrompt, 'hi-IN');
+                            }}
+                            className="relative z-10 min-h-12 min-w-12 grid place-items-center rounded-full bg-gold-warm/15 hover:bg-gold-warm/25 text-gold-warm transition-all cursor-pointer"
+                            title={l('आवाज़ में सुनें', 'Listen to Audio')}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                          <div className="flex flex-col items-end gap-1">
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${pillar.badgeColor}`}>
+                              {isHindi ? pillar.badge : (pillar.badgeEn || pillar.badge)}
+                            </span>
+                            <span className="text-xs font-mono text-muted flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-gold-warm" /> {pillar.duration}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Titles & Subtitle */}
+                      <span className="text-xs font-bold uppercase tracking-wider text-sage dark:text-booti-glow">
+                        {isHindi ? pillar.tag : (pillar.tagEn || pillar.tag)}
+                      </span>
+                      <h3 className="font-serif font-bold text-base sm:text-lg text-primary mt-0.5 leading-snug group-hover:text-sage dark:group-hover:text-booti-glow transition-colors">
+                        {isHindi ? pillar.title : (pillar.titleEn || pillar.title)}
+                      </h3>
+                      <p className="text-xs text-muted mt-2 line-clamp-3 leading-relaxed">
+                        {isHindi ? pillar.description : (pillar.descriptionEn || pillar.description)}
+                      </p>
+                    </div>
+
+                    {/* Bottom Action CTA */}
+                    <div className="mt-5 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-sage dark:text-booti-glow transition-colors">
+                      <button type="button" onClick={() => handleTabChange(pillar.id)} className="practice-action">
+                        {isHindi ? pillar.actionText : (pillar.actionTextEn || pillar.actionText)}
+                      </button>
+                      <div className="w-7 h-7 rounded-full bg-sage/10 dark:bg-sage/20 flex items-center justify-center group-hover:bg-sage group-hover:text-white transition-all">
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
 
             {/* ── Screen 6 Concept: Breathe. Balance. Be Well. Hero Card + Guided Pranayama Video ── */}
             <div className="clean-card overflow-hidden">
@@ -1575,7 +1650,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => toggleAmbientSound('river')}
                   className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${ambientTrack === 'river' ? 'bg-forest text-white shadow-xs' : 'bg-surface text-secondary border border-border-subtle hover:bg-forest-subtle'}`}
@@ -1607,99 +1682,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               </div>
             </div>
 
-            {/* Hub Practice Selector Intro */}
-            <div className="bg-gradient-to-r from-sage/15 via-gold-warm/10 to-sage/15 dark:from-sage/20 dark:via-[#131E2B] dark:to-sage/20 border border-sage/25 rounded-3xl p-5 sm:p-6 shadow-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="text-xs sm:text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-forest text-white">
-                      {l('🌿 7 दिव्य स्तंभ', '🌿 7 Wellness Pillars')}
-                    </span>
-                    <span className="text-xs text-muted font-medium">{l('समर्पित कक्ष', 'Dedicated Spaces')}</span>
-                  </div>
-                  <h2 className="text-lg sm:text-xl font-serif font-bold text-primary">
-                    {l('आरोग्यशाला कक्ष चुनें', 'Select Wellness Practice')}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-muted mt-1 leading-relaxed max-w-2xl">
-                    {l('प्रत्येक स्तंभ एक स्वतंत्र आरोग्य कक्ष है। किसी भी अभ्यास पर टैप करें और समर्पित पृष्ठ पर अभ्यास करें।', 'Each pillar is an independent wellness sanctuary. Tap any practice to enter its dedicated focus space.')}
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-muted font-bold">{l('त्वरित यात्रा:', 'Quick Journey:')}</span>
-                  <button
-                    onClick={() => handleTabChange('flow')}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#9A3F1A] text-white font-bold text-xs shadow-xs hover:bg-[#823415] transition-all cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{l('दैनिक यात्रा', 'Daily Flow')}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 7 Interactive Pillar Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {WELLNESS_PILLARS.map((pillar) => {
-                const Icon = pillar.icon;
-                return (
-                  <div
-                    key={pillar.id}
-                    onClick={() => handleTabChange(pillar.id)}
-                    className="group bg-white/95 dark:bg-[#131E2B] border border-gray-200/80 dark:border-gray-800 hover:border-sage/50 dark:hover:border-sage/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
-                  >
-                    <div>
-                      {/* Top Badges & Icon */}
-                      <div className="flex items-start justify-between gap-2 mb-4">
-                        <div className="w-12 h-12 rounded-2xl bg-sage/10 dark:bg-sage/20 text-sage dark:text-booti-glow flex items-center justify-center group-hover:scale-110 group-hover:bg-sage group-hover:text-white transition-all shadow-2xs">
-                          <Icon className="w-6 h-6" />
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (pillar.speakPrompt) speakCue(pillar.speakPrompt, 'hi-IN');
-                            }}
-                            className="p-1.5 rounded-full bg-gold-warm/15 hover:bg-gold-warm/25 text-gold-warm transition-all cursor-pointer"
-                            title={l('आवाज़ में सुनें', 'Listen to Audio')}
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                          </button>
-                          <div className="flex flex-col items-end gap-1">
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${pillar.badgeColor}`}>
-                              {isHindi ? pillar.badge : (pillar.badgeEn || pillar.badge)}
-                            </span>
-                            <span className="text-xs font-mono text-muted flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-gold-warm" /> {pillar.duration}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Titles & Subtitle */}
-                      <span className="text-xs font-bold uppercase tracking-wider text-sage dark:text-booti-glow">
-                        {isHindi ? pillar.tag : (pillar.tagEn || pillar.tag)}
-                      </span>
-                      <h3 className="font-serif font-bold text-base sm:text-lg text-primary mt-0.5 leading-snug group-hover:text-sage dark:group-hover:text-booti-glow transition-colors">
-                        {isHindi ? pillar.title : (pillar.titleEn || pillar.title)}
-                      </h3>
-                      <p className="text-xs text-muted mt-2 line-clamp-3 leading-relaxed">
-                        {isHindi ? pillar.description : (pillar.descriptionEn || pillar.description)}
-                      </p>
-                    </div>
-
-                    {/* Bottom Action CTA */}
-                    <div className="mt-5 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-sage dark:text-booti-glow group-hover:translate-x-0.5 transition-transform">
-                      <span>{isHindi ? pillar.actionText : (pillar.actionTextEn || pillar.actionText)}</span>
-                      <div className="w-7 h-7 rounded-full bg-sage/10 dark:bg-sage/20 flex items-center justify-center group-hover:bg-sage group-hover:text-white transition-all">
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         )}
 

@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { PhoneCall } from 'lucide-react';
+import { pageTransition, pageTransitionReduced } from './design-system/motion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { EmergencyProvider } from './context/EmergencyContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import './experience.css';
 import Navbar from './components/Navbar';
 import NotificationCenter, { LiveNotificationBanner } from './components/NotificationCenter';
 import { NotificationProvider } from './context/NotificationContext';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineBanner from './components/OfflineBanner';
-import SanjeevaniOrb from './components/SanjeevaniOrb';
 import ErrorBoundary from './components/ErrorBoundary';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import Skeleton from './design-system/primitives/Skeleton';
@@ -60,6 +60,10 @@ function AppContent() {
   const isChatPage = /^\/mitra\/chat\/?$/.test(location.pathname);
   const pageKey = /^\/mitra\/saathi(?:\/|$)/.test(location.pathname) ? '/mitra/saathi' : location.pathname;
   const isMitraHome = location.pathname === '/mitra' || location.pathname === '/mitra/';
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pageKey]);
+
   const [chatViewportBox, setChatViewportBox] = useState(null);
 
   useEffect(() => {
@@ -121,14 +125,12 @@ function AppContent() {
         <Navbar />
         <LiveNotificationBanner />
         <NotificationCenter />
-        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
+        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 lg:pb-0 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
               key={pageKey}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              data-route={pageKey}
+              {...(reducedMotion ? pageTransitionReduced : pageTransition)}
               className={isChatPage ? 'h-full flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 flex flex-col'}
             >
               <ErrorBoundary>

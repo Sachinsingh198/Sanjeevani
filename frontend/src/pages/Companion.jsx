@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import Liquid from '../components/visuals/Liquid';
+import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { Link, useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -325,11 +326,13 @@ export default function Companion() {
     };
   }, [activeTab, lang]);
 
+  const listeningNow = useEffectEvent(() => isListening);
+
   // Voice room auto-trigger when ?voice=1 query param is present
   useEffect(() => {
     if (searchParams.get('voice') === '1' && activeTab === 'baat') {
       const timer = setTimeout(() => {
-        if (!isListening && recognitionRef.current && !isMobileAudioDevice()) {
+        if (!listeningNow() && recognitionRef.current && !isMobileAudioDevice()) {
           try {
             recognitionRef.current.start();
             setIsListening(true);
@@ -480,12 +483,13 @@ export default function Companion() {
     <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav transition-colors duration-300">
 
       {/* ── Top Bar ──────────────── */}
-      <div className="glass-header py-3 px-4 sm:px-6">
+      <div className="flow-panel rose glass-header py-3 px-4 sm:px-6">
+        <Liquid />
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BackButton fallback="/mitra" />
             <div className="min-w-0">
-              <h1 className="font-serif text-lg sm:text-xl font-bold text-primary truncate flex items-center gap-2">
+              <h1 className="font-serif text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
                 <span>{l('संजीवनी साथी', 'Sanjeevani Saathi')}</span>
 
               </h1>
@@ -531,7 +535,7 @@ export default function Companion() {
       </div>
 
       {/* ── Sub-Nav Tabs ─────────────── */}
-      <div className="relative z-10 bg-surface border-b border-border-subtle shadow-2xs">
+      <div className="companion-nav relative z-10 bg-surface border-b border-border-subtle shadow-2xs">
         <div className="saathi-sections relative max-w-3xl mx-auto flex">
           <span aria-hidden="true" className="saathi-section-marker" style={{
             width: (100 / TABS.length) + '%',
