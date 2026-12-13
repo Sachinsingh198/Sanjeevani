@@ -1,4 +1,5 @@
 import io
+import wave
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
@@ -51,6 +52,15 @@ async def test_sarvam_stt_client_transcribe_success():
         assert result["language_probability"] == 0.98
 
 
+def recording(seconds=1):
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as wav:
+        wav.setparams((1, 2, 16000, 0, 'NONE', 'NONE'))
+        wav.writeframes(b'\x10\x00' * 16000 * seconds)
+    buf.seek(0)
+    return buf
+
+
 def test_api_voice_stt_endpoint():
     from unittest.mock import PropertyMock
     from app.api.voice import _indic_tts_engine
@@ -61,7 +71,7 @@ def test_api_voice_stt_endpoint():
             "language_code": "hi-IN",
             "language_probability": 0.95,
         })):
-            audio_file = io.BytesIO(b"RIFF....WAVEfmt ...." + b"0" * 200)
+            audio_file = recording()
             res = client.post(
                 "/voice/stt",
                 files={"file": ("test.wav", audio_file, "audio/wav")},
@@ -71,11 +81,12 @@ def test_api_voice_stt_endpoint():
             assert body["transcript"] == "मुझे सर दर्द और बुखार है"
             assert body["language_code"] == "hi-IN"
             assert body["provider"] == "sarvam"
+            assert body["confidence"] is None
 
 
 def test_api_voice_stt_unconfigured():
-    with patch("app.api.voice.sarvam_stt_client.transcribe_audio", new=AsyncMock(side_effect=SarvamNotConfiguredError("Not configured"))):
-        audio_file = io.BytesIO(b"RIFF....WAVEfmt ...." + b"0" * 200)
+    with patch("app.api.voice.sarvam_stt_client", is_configured=False), patch("app.api.voice.bhashini_client", is_configured=False):
+        audio_file = recording()
         res = client.post(
             "/voice/stt",
             files={"file": ("test.wav", audio_file, "audio/wav")},

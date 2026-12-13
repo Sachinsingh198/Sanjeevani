@@ -117,7 +117,7 @@ class SarvamSTTClient:
                 headers=headers,
                 files=files,
                 data=data,
-                max_retries=2,
+                max_retries=0,
                 base_delay=0.5,
                 max_delay=3.0,
                 caller_name="Sarvam_STT",
@@ -127,7 +127,7 @@ class SarvamSTTClient:
 
         if response.status_code == 400:
             # Sarvam returns 400 when audio format cannot be parsed (e.g. empty or corrupted opus chunks)
-            logger.warning(f"[Sarvam STT] Audio format unreadable by Sarvam (status 400): {response.text}")
+            logger.warning("Sarvam could not decode audio")
             return {
                 "transcript": "",
                 "language_code": language_code or "hi-IN",

@@ -5,6 +5,14 @@ from app.core.logger import logger
 
 metadata = MetaData()
 
+# Unique across workers. No patient text, audio or answer is stored in this receipt.
+chat_receipts = Table(
+    "chat_receipts", metadata,
+    Column("key", String(64), primary_key=True),
+    Column("created_at", DateTime, nullable=False, index=True),
+)
+
+
 # 1. Users Table
 users_table = Table(
     "users",

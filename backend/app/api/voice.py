@@ -1,4 +1,11 @@
+import asyncio
 import base64
+import io
+import wave
+from copy import copy
+from time import monotonic
+from fastapi import Form
+from starlette.concurrency import run_in_threadpool
 from typing import Optional
 from fastapi import APIRouter, HTTPException, UploadFile, File, Request
 from fastapi.responses import StreamingResponse
@@ -11,7 +18,7 @@ from app.schemas.voice_schemas import (
 from app.core.bhashini_engine import BhashiniVoiceEngine
 from app.core.tts_engine import (
     IndicTTSEngine, get_shared_tts_engine,
-    load_persisted_app_settings, save_persisted_app_settings
+    load_persisted_app_settings
 )
 from app.core.limiter import limiter
 from app.core.logger import logger
@@ -32,17 +39,19 @@ _indic_tts_engine = get_shared_tts_engine()
 
 async def _synthesize_fallback(clean_text: str, req: TTSRequest) -> TTSResponse:
     try:
-        audio_bytes, content_type = await _indic_tts_engine.synthesize(
+        # Isolate per-request provider reporting from simultaneous requests.
+        engine = copy(_indic_tts_engine)
+        audio_bytes, content_type = await asyncio.wait_for(engine.synthesize(
             text=clean_text,
             language=req.language,
             gender=req.gender,
             provider=req.provider,
             model=req.model,
             speaker=req.speaker,
-        )
+        ), timeout=15)
         fmt = "wav" if "wav" in content_type else "mp3"
         provider = getattr(
-            _indic_tts_engine,
+            engine,
             "last_provider",
             req.provider or _indic_tts_engine.get_primary_provider(),
         )
@@ -52,10 +61,10 @@ async def _synthesize_fallback(clean_text: str, req: TTSRequest) -> TTSResponse:
             language=req.language,
             provider=provider,
         )
-    except Exception as fallback_err:
+    except Exception:
         raise HTTPException(
             status_code=503,
-            detail=f"TTS synthesis and fallback both failed: {fallback_err}",
+            detail="Speech synthesis and fallback both failed.",
         )
 
 
@@ -70,22 +79,16 @@ async def get_voice_provider():
 
 @router.post("/provider", response_model=VoiceProviderConfigResponse)
 async def set_voice_provider(req: VoiceProviderConfigRequest):
-    """
-    Switches the primary voice provider between 'bhashini' and 'sarvam',
-    and allows customizing models and speakers for each provider.
-    """
-    try:
-        return _indic_tts_engine.set_provider_config(
-            provider=req.provider,
-            sarvam_model=req.sarvam_model,
-            sarvam_speaker=req.sarvam_speaker,
-            bhashini_model=req.bhashini_model,
-            bhashini_gender=req.bhashini_gender,
-            tts_speed=req.tts_speed,
-            clear_cache=req.clear_cache,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    """Validate client overrides without reconfiguring other sessions."""
+    config = _indic_tts_engine.get_provider_status().copy()
+    overrides = req.model_dump(exclude_none=True, exclude={"clear_cache"})
+    provider = overrides.get("provider", config["primary"])
+    if provider not in ("sarvam", "bhashini"):
+        raise HTTPException(400, "Unknown speech provider.")
+    config.update(overrides)
+    config.update(primary=provider, provider=provider,
+                  fallback="sarvam" if provider == "bhashini" else "bhashini")
+    return config
 
 
 @router.get("/settings", response_model=AppSettingsResponse)
@@ -94,7 +97,7 @@ async def get_app_settings():
     Returns persisted general application settings (audio speed, dialect assistance,
     health alerts, default language) that survive backend restarts.
     """
-    data = load_persisted_app_settings()
+    data = await run_in_threadpool(load_persisted_app_settings)
     current_speed = getattr(_indic_tts_engine, "tts_speed", 1.0)
     return AppSettingsResponse(
         tts_speed=float(data.get("tts_speed", current_speed)),
@@ -106,29 +109,9 @@ async def get_app_settings():
 
 @router.post("/settings", response_model=AppSettingsResponse)
 async def set_app_settings(req: AppSettingsRequest):
-    """
-    Persists general application settings to disk across restarts.
-    Also synchronizes tts_speed with the active IndicTTSEngine.
-    """
-    update_dict = {}
-    if req.tts_speed is not None:
-        update_dict["tts_speed"] = float(req.tts_speed)
-        _indic_tts_engine.set_provider_config(tts_speed=req.tts_speed)
-    if req.dialect_assistance is not None:
-        update_dict["dialect_assistance"] = bool(req.dialect_assistance)
-    if req.health_alerts is not None:
-        update_dict["health_alerts"] = bool(req.health_alerts)
-    if req.language_preference is not None:
-        update_dict["language_preference"] = str(req.language_preference).strip()
-
-    saved = save_persisted_app_settings(update_dict)
-    return AppSettingsResponse(
-        tts_speed=float(saved.get("tts_speed", 1.0)),
-        dialect_assistance=bool(saved.get("dialect_assistance", True)),
-        health_alerts=bool(saved.get("health_alerts", True)),
-        language_preference=str(saved.get("language_preference", "hi")),
-    )
-
+    """Return the resolved settings to the client for account-local storage."""
+    defaults = await get_app_settings()
+    return defaults.model_copy(update=req.model_dump(exclude_none=True))
 
 
 @router.post("/tts", response_model=TTSResponse)
@@ -142,7 +125,7 @@ async def synthesize_speech(request: Request, req: TTSRequest):
     return await _synthesize_fallback(clean, req)
 
 
-def _create_tts_stream_response(
+async def _create_tts_stream_response(
     clean_text: str,
     language: str,
     gender: str,
@@ -161,23 +144,27 @@ def _create_tts_stream_response(
     if speaker:
         stream_kwargs["speaker"] = speaker
 
-    return StreamingResponse(
-        _indic_tts_engine.synthesize_stream(
-            text=clean_text,
-            language=language,
-            gender=gender,
-            **stream_kwargs,
-        ),
-        media_type="audio/mpeg",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-TTS-Provider": getattr(
-                _indic_tts_engine,
-                "last_provider",
-                provider or _indic_tts_engine.get_primary_provider(),
-            ),
-        },
+    source = copy(_indic_tts_engine).synthesize_stream(
+        text=clean_text, language=language, gender=gender, **stream_kwargs
     )
+    deadline = monotonic() + 18
+    try:
+        first = await asyncio.wait_for(anext(source), 14)
+    except Exception as err:
+        raise HTTPException(503, "Speech playback is temporarily unavailable.") from err
+
+    async def chunks():
+        try:
+            yield first
+            while True:
+                yield await asyncio.wait_for(anext(source), max(0, deadline - monotonic()))
+        except StopAsyncIteration:
+            return
+        finally:
+            await source.aclose()
+
+    mime = "audio/wav" if first.startswith(b"RIFF") else "audio/mpeg"
+    return StreamingResponse(chunks(), media_type=mime, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/tts/stream")
@@ -187,7 +174,7 @@ async def synthesize_speech_stream(request: Request, req: TTSRequest):
     Streams synthesized audio chunks directly from active provider for low-latency playback.
     """
     clean = _voice_engine.format_tts_payload(req.text, target_lang=req.language)["clean_text"]
-    return _create_tts_stream_response(
+    return await _create_tts_stream_response(
         clean,
         req.language,
         req.gender,
@@ -197,29 +184,34 @@ async def synthesize_speech_stream(request: Request, req: TTSRequest):
     )
 
 
-@router.get("/tts/stream")
-@limiter.limit("60/minute")
-async def synthesize_speech_stream_get(
-    request: Request,
-    text: str = "Namaste",
-    language: str = "hi",
-    gender: str = "female",
-    provider: Optional[str] = None,
-    model: Optional[str] = None,
-    speaker: Optional[str] = None,
-):
-    """
-    GET variant allowing native browser <audio> progressive stream buffering.
-    """
-    clean = _voice_engine.format_tts_payload(text, target_lang=language)["clean_text"]
-    return _create_tts_stream_response(
-        clean,
-        language,
-        gender,
-        provider=provider,
-        model=model,
-        speaker=speaker,
-    )
+MAX_RECORDING_BYTES = 6 * 1024 * 1024
+MAX_SECONDS = 60
+
+
+def _normalize_audio(data: bytes) -> bytes:
+    """Bound decoded duration, including WebM recordings without duration metadata."""
+    import av
+    output = io.BytesIO()
+    try:
+        with av.open(io.BytesIO(data), options={"protocol_whitelist": "pipe"}) as source, wave.open(output, "wb") as dest:
+            if not source.streams.audio or source.streams.video:
+                raise HTTPException(415, "An audio recording is required.")
+            dest.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+            converter = av.AudioResampler(format="s16", layout="mono", rate=16000)
+            duration = 0.0
+            for frame in source.decode(audio=0):
+                duration += frame.samples / frame.sample_rate
+                if duration > MAX_SECONDS:
+                    raise HTTPException(413, "Record up to 60 seconds at a time.")
+                for part in converter.resample(frame):
+                    dest.writeframesraw(bytes(part.planes[0])[:part.samples * 2])
+            if not duration:
+                raise HTTPException(422, "No audio frames found.")
+            for part in converter.resample(None):
+                dest.writeframesraw(bytes(part.planes[0])[:part.samples * 2])
+    except (av.error.FFmpegError, ValueError, EOFError, OSError) as err:
+        raise HTTPException(422, "Unreadable recording. Please record again.") from err
+    return output.getvalue()
 
 
 @router.post("/stt", response_model=STTResponse)
@@ -227,114 +219,49 @@ async def synthesize_speech_stream_get(
 async def transcribe_speech(
     request: Request,
     file: UploadFile = File(...),
+    language: str = Form("auto"),
+    provider: Optional[str] = Form(None),
 ):
-    """
-    Transcribes spoken audio into text using active Primary Voice Provider
-    with automatic mutual fallback.
-    Handles code-mixed Hindi, Garhwali, and Indian-accented English.
-    """
-    try:
-        audio_bytes = await file.read()
-        if not audio_bytes or len(audio_bytes) < 10:
-            return STTResponse(
-                transcript="",
-                language_code="hi-IN",
-                confidence=0.0,
-                provider="empty",
-            )
-
-        raw_ct = file.content_type or "audio/wav"
-        clean_content_type = raw_ct.split(";")[0].strip().lower()
-        if not clean_content_type or clean_content_type == "application/octet-stream":
-            clean_content_type = "audio/webm" if (file.filename and file.filename.endswith(".webm")) else "audio/wav"
-
-        primary = _indic_tts_engine.get_primary_provider()
-
-        if primary == "sarvam":
-            # 1. Primary: Sarvam STT
-            if sarvam_stt_client.is_configured:
-                try:
-                    result = await sarvam_stt_client.transcribe_audio(
-                        audio_bytes=audio_bytes,
-                        content_type=clean_content_type,
-                        model="saaras:v3",
-                        mode="codemix",
-                    )
-                    return STTResponse(
-                        transcript=result.get("transcript", ""),
-                        language_code=result.get("language_code", "hi-IN"),
-                        confidence=result.get("language_probability"),
-                        provider="sarvam",
-                    )
-                except Exception as sarvam_err:
-                    logger.warning(f"[Sarvam STT Primary Error]: {sarvam_err}. Falling back to Bhashini ASR.")
-
-            # 2. Automatic Fallback 1: Bhashini ASR
-            if bhashini_client.is_configured:
-                try:
-                    bhashini_res = await bhashini_client.transcribe(
-                        audio_bytes=audio_bytes,
-                        content_type=clean_content_type,
-                        language="hi",
-                    )
-                    if bhashini_res.get("transcript"):
-                        return STTResponse(
-                            transcript=bhashini_res.get("transcript", ""),
-                            language_code=bhashini_res.get("language_code", "hi"),
-                            confidence=bhashini_res.get("confidence", 0.95),
-                            provider="bhashini",
-                        )
-                except Exception as bhashini_err:
-                    logger.error(f"[Bhashini ASR Fallback Error]: {bhashini_err}")
-
-        else:
-            # 1. Primary: Bhashini ASR
-            if bhashini_client.is_configured:
-                try:
-                    bhashini_res = await bhashini_client.transcribe(
-                        audio_bytes=audio_bytes,
-                        content_type=clean_content_type,
-                        language="hi",
-                    )
-                    if bhashini_res.get("transcript"):
-                        return STTResponse(
-                            transcript=bhashini_res.get("transcript", ""),
-                            language_code=bhashini_res.get("language_code", "hi"),
-                            confidence=bhashini_res.get("confidence", 0.95),
-                            provider="bhashini",
-                        )
-                except Exception as bhashini_err:
-                    logger.warning(f"[Bhashini ASR Primary Error]: {bhashini_err}. Falling back to Sarvam AI STT.")
-
-            # 2. Automatic Fallback 1: Sarvam AI STT
-            if sarvam_stt_client.is_configured:
-                try:
-                    result = await sarvam_stt_client.transcribe_audio(
-                        audio_bytes=audio_bytes,
-                        content_type=clean_content_type,
-                        model="saaras:v3",
-                        mode="codemix",
-                    )
-                    return STTResponse(
-                        transcript=result.get("transcript", ""),
-                        language_code=result.get("language_code", "hi-IN"),
-                        confidence=result.get("language_probability"),
-                        provider="sarvam",
-                    )
-                except Exception as sarvam_err:
-                    logger.error(f"[Sarvam STT Fallback Error]: {sarvam_err}")
-
-        raise HTTPException(
-            status_code=503,
-            detail="Speech recognition service is not configured: neither primary nor fallback service is available.",
-        )
-    except HTTPException:
-        raise
-    except Exception as general_err:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Unexpected error in speech recognition: {general_err}",
-        )
+    data = await file.read(MAX_RECORDING_BYTES + 1)
+    if len(data) > MAX_RECORDING_BYTES:
+        raise HTTPException(413, "Recording exceeds 6 MiB.")
+    if not data:
+        raise HTTPException(422, "Empty recording.")
+    audio = await run_in_threadpool(_normalize_audio, data)
+    primary = provider or _indic_tts_engine.get_primary_provider()
+    order = ("sarvam", "bhashini") if primary == "sarvam" else ("bhashini", "sarvam")
+    language = language.lower()
+    hint = "en-IN" if language.startswith("en") else "hi-IN"
+    deadline = monotonic() + 18
+    configured = False
+    empty = False
+    for name in order:
+        client = sarvam_stt_client if name == "sarvam" else bhashini_client
+        if not client.is_configured:
+            continue
+        configured = True
+        try:
+            if name == "sarvam":
+                call = client.transcribe_audio(
+                    audio_bytes=audio, content_type="audio/wav", model="saaras:v3",
+                    mode="codemix", language_code=None if language == "auto" else hint,
+                )
+            else:
+                call = client.transcribe(audio_bytes=audio, content_type="audio/wav", language=hint[:2])
+            result = await asyncio.wait_for(call, max(0, min(10, deadline - monotonic())))
+            transcript = (result.get("transcript") or "").strip()
+            if not transcript:
+                empty = True
+                continue
+            return STTResponse(transcript=transcript, language_code=result.get("language_code") or hint,
+                               confidence=result.get("confidence"), provider=name)
+        except Exception as err:
+            logger.warning(f"Transcription provider {name} failed ({type(err).__name__})")
+    if empty:
+        return STTResponse(status="no_speech", transcript="", language_code=hint, provider="empty")
+    if not configured:
+        raise HTTPException(503, "Speech recognition is not configured.")
+    raise HTTPException(503, "Speech recognition is temporarily unavailable.")
 
 
 @router.get("/tts/health")

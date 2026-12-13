@@ -263,7 +263,7 @@ export async function convertBlobToWav(blob) {
  * Calls Sarvam AI Speech-to-Text (/voice/stt) to transcribe recorded audio.
  * Accepts any audio Blob recorded from MediaRecorder (auto-converts to 16kHz WAV).
  */
-export const transcribeAudio = async (blob) => {
+export const transcribeAudio = async (blob, {language = 'auto', signal} = {}) => {
   if (!blob || blob.size < 150) {
     return { transcript: '', language_code: 'hi-IN' };
   }
@@ -284,13 +284,16 @@ export const transcribeAudio = async (blob) => {
     ? 'ogg'
     : 'wav';
 
+  formData.append('language', language);
+  formData.append('provider', getActiveVoiceSettings().provider);
   formData.append('file', audioToSend, `voice_input.${ext}`);
 
   const res = await voiceApi.post('/voice/stt', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
-    timeout: 55000,
+    timeout: 23000,
+    signal,
   });
   return res.data; // { transcript: string, language_code: string, confidence: number, provider: string }
 };
@@ -363,6 +366,12 @@ export function cleanTextForTTS(text, language = 'hi') {
   return t;
 }
 
+export function voiceStorageKey(key) {
+  const raw = localStorage.getItem('sanjeevani_user_profile');
+  const account = raw ? JSON.parse(raw)?.id : null;
+  return key + ':' + (account ?? 'guest');
+}
+
 export const VOICE_CONFIG_STORAGE_KEY = 'sanjeevani_voice_provider_config';
 export const APP_SETTINGS_STORAGE_KEY = 'sanjeevani_app_settings';
 export const TTS_SPEED_STORAGE_KEY = 'sanjeevani_tts_speed';
@@ -372,7 +381,7 @@ export const TTS_SPEED_STORAGE_KEY = 'sanjeevani_tts_speed';
  */
 export function getPlaybackRate() {
   try {
-    const saved = localStorage.getItem(TTS_SPEED_STORAGE_KEY);
+    const saved = localStorage.getItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY));
     if (saved) {
       const parsed = parseFloat(saved);
       if (!isNaN(parsed) && parsed >= 0.5 && parsed <= 2.5) {
@@ -400,7 +409,7 @@ export function applyPlaybackRate(audio) {
  */
 export const getCachedVoiceConfig = () => {
   try {
-    const raw = localStorage.getItem(VOICE_CONFIG_STORAGE_KEY);
+    const raw = localStorage.getItem(voiceStorageKey(VOICE_CONFIG_STORAGE_KEY));
     if (raw) {
       return JSON.parse(raw);
     }
@@ -416,11 +425,14 @@ export const getVoiceProviderConfig = async () => {
   const cached = getCachedVoiceConfig();
   try {
     const res = await voiceApi.get('/voice/provider');
-    const backendData = res.data;
+    const backendData = { ...res.data };
+    for (const key of ['primary','provider','fallback','sarvam_speaker','sarvam_model','bhashini_gender','bhashini_model','tts_speed']) {
+      if (cached?.[key] != null) backendData[key] = cached[key];
+    }
     try {
-      localStorage.setItem(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(backendData));
+      localStorage.setItem(voiceStorageKey(VOICE_CONFIG_STORAGE_KEY), JSON.stringify(backendData));
       if (backendData.tts_speed) {
-        localStorage.setItem(TTS_SPEED_STORAGE_KEY, backendData.tts_speed.toString());
+        localStorage.setItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY), backendData.tts_speed.toString());
       }
     } catch {}
     return backendData;
@@ -445,7 +457,7 @@ export const getVoiceProviderConfig = async () => {
 
 /**
  * Dynamically switches the primary voice provider between 'bhashini' and 'sarvam',
- * and saves model, speaker, and speech rate choices both to backend disk and localStorage.
+ * and saves model, speaker, and speech rate choices in account-local browser storage.
  */
 export const setVoiceProviderConfig = async (payload) => {
   clearAudioCache();
@@ -455,7 +467,7 @@ export const setVoiceProviderConfig = async (payload) => {
 
   if (req.tts_speed !== undefined) {
     try {
-      localStorage.setItem(TTS_SPEED_STORAGE_KEY, req.tts_speed.toString());
+      localStorage.setItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY), req.tts_speed.toString());
     } catch {}
   }
 
@@ -474,15 +486,19 @@ export const setVoiceProviderConfig = async (payload) => {
           }
         : {}),
     };
-    localStorage.setItem(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(optimistic));
+    localStorage.setItem(voiceStorageKey(VOICE_CONFIG_STORAGE_KEY), JSON.stringify(optimistic));
   } catch {}
 
-  const res = await voiceApi.post('/voice/provider', req);
+  const local = getCachedVoiceConfig() || {};
+  const res = await voiceApi.post('/voice/provider', {
+    provider:local.primary, sarvam_model:local.sarvam_model, sarvam_speaker:local.sarvam_speaker,
+    bhashini_model:local.bhashini_model, bhashini_gender:local.bhashini_gender, tts_speed:local.tts_speed,
+  });
   clearAudioCache();
   try {
-    localStorage.setItem(VOICE_CONFIG_STORAGE_KEY, JSON.stringify(res.data));
+    localStorage.setItem(voiceStorageKey(VOICE_CONFIG_STORAGE_KEY), JSON.stringify(res.data));
     if (res.data.tts_speed) {
-      localStorage.setItem(TTS_SPEED_STORAGE_KEY, res.data.tts_speed.toString());
+      localStorage.setItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY), res.data.tts_speed.toString());
     }
   } catch {}
   return res.data;
@@ -494,17 +510,17 @@ export const setVoiceProviderConfig = async (payload) => {
 export const getPersistedAppSettings = async () => {
   let local = null;
   try {
-    const raw = localStorage.getItem(APP_SETTINGS_STORAGE_KEY);
+    const raw = localStorage.getItem(voiceStorageKey(APP_SETTINGS_STORAGE_KEY));
     if (raw) local = JSON.parse(raw);
   } catch {}
 
   try {
     const res = await voiceApi.get('/voice/settings');
-    const merged = { ...(local || {}), ...res.data };
+    const merged = { ...res.data, ...(local || {}), tts_speed:getPlaybackRate() };
     try {
-      localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+      localStorage.setItem(voiceStorageKey(APP_SETTINGS_STORAGE_KEY), JSON.stringify(merged));
       if (merged.tts_speed) {
-        localStorage.setItem(TTS_SPEED_STORAGE_KEY, merged.tts_speed.toString());
+        localStorage.setItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY), merged.tts_speed.toString());
       }
     } catch {}
     return merged;
@@ -519,16 +535,16 @@ export const getPersistedAppSettings = async () => {
 };
 
 /**
- * Persists general application settings to disk across restarts and to localStorage.
+ * Persists application settings for this account in this browser.
  */
 export const savePersistedAppSettings = async (settings) => {
   try {
-    const raw = localStorage.getItem(APP_SETTINGS_STORAGE_KEY);
+    const raw = localStorage.getItem(voiceStorageKey(APP_SETTINGS_STORAGE_KEY));
     const prev = raw ? JSON.parse(raw) : {};
     const merged = { ...prev, ...settings };
-    localStorage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+    localStorage.setItem(voiceStorageKey(APP_SETTINGS_STORAGE_KEY), JSON.stringify(merged));
     if (merged.tts_speed) {
-      localStorage.setItem(TTS_SPEED_STORAGE_KEY, merged.tts_speed.toString());
+      localStorage.setItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY), merged.tts_speed.toString());
     }
   } catch {}
 
@@ -795,6 +811,23 @@ export const streamSpeech = (text, { language = 'hi', gender, provider, model, s
     gender,
   });
 
+  let url;
+  function stop() {
+    cancelled = true;
+    abortController.abort();
+    if (audioEl) {
+      audioEl.onplaying = audioEl.onended = audioEl.onerror = null;
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+    }
+    if (url) URL.revokeObjectURL(url);
+  }
+  const fail = error => {
+    if (cancelled) return;
+    stop();
+    onError?.(error);
+  };
+
   (async () => {
     try {
       const response = await fetch(`${API_BASE}/voice/tts/stream`, {
@@ -815,109 +848,49 @@ export const streamSpeech = (text, { language = 'hi', gender, provider, model, s
         throw new Error(`TTS Stream returned status ${response.status}`);
       }
 
-      // Check if MediaSource is supported for streaming audio/mpeg
-      const canMediaSource = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/mpeg');
-
-      if (canMediaSource) {
-        const mediaSource = new MediaSource();
-        const objectUrl = URL.createObjectURL(mediaSource);
-        audioEl = new Audio(objectUrl);
-        applyPlaybackRate(audioEl);
-
-        audioEl.onplay = () => { if (!cancelled) onStart?.(); };
-        audioEl.onended = () => {
-          URL.revokeObjectURL(objectUrl);
-          onEnd?.();
-        };
-        audioEl.onerror = () => {
-          URL.revokeObjectURL(objectUrl);
-          onError?.(new Error('Audio playback error'));
-        };
-
-        mediaSource.addEventListener('sourceopen', async () => {
-          try {
-            const sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
-            const reader = response.body.getReader();
-            let startedPlaying = false;
-
-            while (!cancelled) {
-              const { done, value } = await reader.read();
-              if (done) {
-                if (mediaSource.readyState === 'open') {
-                  mediaSource.endOfStream();
-                }
-                break;
-              }
-
-              // Append chunk when buffer is not updating
-              await new Promise((resolve) => {
-                if (!sourceBuffer.updating) {
-                  sourceBuffer.appendBuffer(value);
-                  resolve();
-                } else {
-                  sourceBuffer.addEventListener('updateend', () => {
-                    sourceBuffer.appendBuffer(value);
-                    resolve();
-                  }, { once: true });
-                }
-              });
-
-              // Start playback as soon as the first chunk is buffered
-              if (!startedPlaying && !cancelled) {
-                startedPlaying = true;
-                audioEl.play().catch((playErr) => {
-                  console.warn('[Sanjeevani Stream] Autoplay prevented:', playErr);
-                });
-              }
-            }
-          } catch (streamErr) {
-            if (!cancelled) {
-              console.warn('[Sanjeevani Stream MediaSource Error]:', streamErr);
-              onError?.(streamErr);
-            }
-          }
-        });
-      } else {
-        // Progressive buffer fallback for browsers lacking audio/mpeg MediaSource
-        const reader = response.body.getReader();
-        const chunks = [];
-        while (!cancelled) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) chunks.push(value);
-        }
+      const mime = response.headers.get('content-type')?.split(';')[0] || 'audio/mpeg';
+      const streamable = mime === 'audio/mpeg' && typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(mime);
+      const source = streamable ? new MediaSource() : await response.blob();
+      if (cancelled) return;
+      url = URL.createObjectURL(source);
+      audioEl = new Audio();
+      applyPlaybackRate(audioEl);
+      audioEl.onplaying = () => { if (!cancelled) onStart?.(audioEl); };
+      audioEl.onended = () => {
         if (cancelled) return;
-
-        const blob = new Blob(chunks, { type: 'audio/mpeg' });
-        const blobUrl = URL.createObjectURL(blob);
-        audioEl = new Audio(blobUrl);
-        applyPlaybackRate(audioEl);
-        audioEl.onplay = () => { if (!cancelled) onStart?.(); };
-        audioEl.onended = () => {
-          URL.revokeObjectURL(blobUrl);
-          onEnd?.();
-        };
-        audioEl.onerror = () => {
-          URL.revokeObjectURL(blobUrl);
-          onError?.(new Error('Audio playback error'));
-        };
-        audioEl.play().catch((err) => onError?.(err));
+        stop();
+        onEnd?.();
+      };
+      audioEl.onerror = () => fail(new Error('Speech playback failed'));
+      if (streamable) {
+        source.addEventListener('sourceopen', async () => {
+          try {
+            const buffer = source.addSourceBuffer(mime);
+            const reader = response.body.getReader();
+            while (!cancelled) {
+              const {done, value} = await reader.read();
+              if (done) break;
+              await new Promise((resolve, reject) => {
+                const cleanup = () => {
+                  buffer.removeEventListener('updateend', finish);
+                  abortController.signal.removeEventListener('abort', finish);
+                };
+                function finish() { cleanup(); resolve(); }
+                buffer.addEventListener('updateend', finish);
+                abortController.signal.addEventListener('abort', finish);
+                try { buffer.appendBuffer(value); } catch (error) { cleanup(); reject(error); }
+              });
+            }
+            if (!cancelled && source.readyState === 'open') source.endOfStream();
+          } catch (error) { fail(error); }
+        }, {once:true});
       }
-    } catch (err) {
-      if (!cancelled) {
-        onError?.(err);
-      }
-    }
+      audioEl.src = url;
+      await audioEl.play();
+    } catch (error) { fail(error); }
   })();
 
-  return () => {
-    cancelled = true;
-    abortController.abort();
-    if (audioEl) {
-      audioEl.pause();
-      audioEl.src = '';
-    }
-  };
+  return stop;
 };
 
 /**
@@ -986,7 +959,7 @@ function pickBestHindiVoice(voices, language) {
  *
  * Returns a cleanup function you can call to stop playback early.
  */
-export const speakText = (text, { language = 'hi', gender, provider, model, speaker, onStart, onEnd } = {}) => {
+export const speakText = (text, { language = 'hi', gender, provider, model, speaker, browserOnly = false, onStart, onEnd } = {}) => {
   stopAllVoiceAudio();
   let audioEl = null;
   let cancelled = false;
@@ -1089,6 +1062,10 @@ export const speakText = (text, { language = 'hi', gender, provider, model, spea
     window.speechSynthesis.speak(utterance);
   };
 
+  if (browserOnly) {
+    fallbackToBrowserTTS();
+    return cancelFn;
+  }
   synthesizeSpeech(clean, language, activeSettings.gender, {
     provider: activeSettings.provider,
     model: activeSettings.model,

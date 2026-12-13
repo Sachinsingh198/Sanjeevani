@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PhoneOff, Volume2, VolumeX, Mic, X, AlertCircle, Sparkles, PhoneCall, CheckCircle2, BookOpen } from 'lucide-react';
-import { sendChatMessage, getOrCreateConversationId } from '../api/client';
+
 import {
+  streamSpeech,
   speakText,
-  preloadSpeech,
   base64ToAudioUrl,
   transcribeAudio,
   applyPlaybackRate,
@@ -26,7 +26,6 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useEmergency } from '../context/EmergencyContext';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 /* ─── Tier colour mapping ──────────────────────────────────────────────── */
 const TIER_COLOR = {
@@ -37,19 +36,24 @@ const TIER_COLOR = {
 
 const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aap kaisa mehsoos kar rahe hain? Baat karein…';
 
-export default function LiveVoiceRoom({ onClose }) {
-  const { l } = useLanguage();
+export default function LiveVoiceRoom({ onClose, onTurn }) {
+  const { lang, l } = useLanguage();
+  const turnHandler = useRef(onTurn);
+  turnHandler.current = onTurn;
+  const greeting = useRef(lang === 'en' ? 'Hello, I’m Sanjeevani. How are you feeling?' : INITIAL_GREETING).current;
+  const playbackLanguage = useRef(lang === 'en' ? 'en' : 'hi');
+  const transcription = useRef(null);
   const { openEmergencyModal } = useEmergency();
   const [convState, setConvState] = useState('idle'); // idle | listening | thinking | speaking
   const [latestUserText, setLatestUserText] = useState('');
   const [interimUserText, setInterimUserText] = useState('');
-  const [latestReply, setLatestReply] = useState(INITIAL_GREETING);
+  const [latestReply, setLatestReply] = useState(greeting);
   const [tier, setTier] = useState('Green');
   const [isRedAlert, setIsRedAlert] = useState(false);
   const [isLiveActive, setIsLiveActive] = useState(true);
   const [transcript, setTranscript] = useState([]);
   const [micNotice, setMicNotice] = useState('');
-  const [detectedLanguage, setDetectedLanguage] = useState('hindi');
+  const [detectedLanguage, setDetectedLanguage] = useState(lang === 'en' ? 'english' : 'hindi');
   const [sttLangOverride, setSttLangOverride] = useState(null);
   const [isTextExpanded, setIsTextExpanded] = useState(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState(false);
@@ -64,12 +68,10 @@ export default function LiveVoiceRoom({ onClose }) {
   const latestAudioRef = useRef(null);
   const latestVoiceTextRef = useRef('');
 
-  const effectiveLang = sttLangOverride || (detectedLanguage === 'english' ? 'en-IN' : 'hi-IN');
+  const effectiveLang = sttLangOverride || (/^en/i.test(detectedLanguage) ? 'en-IN' : 'hi-IN');
   const effectiveLangRef = useRef(effectiveLang);
   effectiveLangRef.current = effectiveLang;
 
-  const [sessionId] = useState(() => 'live-session-' + Date.now());
-  const sessionIdRef = useRef(sessionId);
   const convStateRef = useRef('idle');
   convStateRef.current = convState;
   const isLiveActiveRef = useRef(true);
@@ -134,6 +136,7 @@ export default function LiveVoiceRoom({ onClose }) {
 
   /* ── In-flight Request Canceller ─────────────────────────────────────── */
   const abortInFlightRequest = useCallback(() => {
+    transcription.current?.abort();
     currentRequestIdRef.current++;
     if (currentAbortControllerRef.current) {
       try {
@@ -311,7 +314,11 @@ export default function LiveVoiceRoom({ onClose }) {
       updateConvState('thinking');
       setInterimUserText(l('आवाज़ समझ रहे हैं…', 'Understanding your voice…'));
       try {
-        const sarvamRes = await transcribeAudio(audioBlob);
+        transcription.current?.abort();
+        const stt = new AbortController();
+        transcription.current = stt;
+        const sarvamRes = await transcribeAudio(audioBlob, {language:effectiveLangRef.current, signal:stt.signal});
+        if (stt.signal.aborted) return;
         if (!isLiveActiveRef.current) {
           isFlushingRef.current = false;
           return;
@@ -323,7 +330,7 @@ export default function LiveVoiceRoom({ onClose }) {
           return;
         }
       } catch (sttErr) {
-        console.warn('[LiveVoiceRoom] STT error:', sttErr);
+        if (sttErr.code === 'ERR_CANCELED') { isFlushingRef.current = false; return; }
         if (!isLiveActiveRef.current) {
           isFlushingRef.current = false;
           return;
@@ -461,7 +468,7 @@ export default function LiveVoiceRoom({ onClose }) {
 
   startListeningRef.current = startListening;
 
-  const fallbackToVoiceClient = useCallback((text, reqId) => {
+  const fallbackToVoiceClient = useCallback((text, reqId, browserOnly = false) => {
     if (!isLiveActiveRef.current) return;
     if (reqId !== undefined && currentRequestIdRef.current !== reqId) return;
 
@@ -471,8 +478,8 @@ export default function LiveVoiceRoom({ onClose }) {
     }
 
     stopSpeakRef.current = speakText(text, {
-      language: 'hi',
-      gender: 'female',
+      browserOnly,
+      language: playbackLanguage.current,
       onStart: () => {
         if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
           stopAllVoiceAudio();
@@ -554,54 +561,25 @@ export default function LiveVoiceRoom({ onClose }) {
       }
     }
 
-    // 2. Progressive streaming via Sarvam streaming endpoint
-    try {
-      const streamUrl = `${API_BASE}/voice/tts/stream?text=${encodeURIComponent(fallbackText)}&language=hi&gender=female`;
-      const streamAudio = new Audio(streamUrl);
-      applyPlaybackRate(streamAudio);
-      currentAudioRef.current = streamAudio;
-
-      streamAudio.onplay = () => {
-        if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-          try { streamAudio.pause(); streamAudio.src = ''; } catch { /* ignore */ }
-          return;
-        }
+    const valid = () => isLiveActiveRef.current && (reqId === undefined || currentRequestIdRef.current === reqId);
+    stopSpeakRef.current = streamSpeech(fallbackText, {
+      language: playbackLanguage.current,
+      onStart: audio => {
+        if (!valid()) return;
+        currentAudioRef.current = audio;
         stopActiveRecorderQuietly();
         updateConvState('speaking');
-      };
-
-      streamAudio.onended = () => {
-        if (currentAudioRef.current === streamAudio) currentAudioRef.current = null;
-        if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-          return;
-        }
+      },
+      onEnd: () => {
+        if (!valid()) return;
+        currentAudioRef.current = null;
         updateConvState('idle');
-        if (isLiveActiveRef.current) {
-          setTimeout(() => startListeningRef.current?.(), 200);
-        }
-      };
-
-      streamAudio.onerror = (e) => {
-        if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-          return;
-        }
-        console.warn('[Sanjeevani Voice] Streaming TTS error, falling back to local TTS:', e);
-        fallbackToVoiceClient(fallbackText, reqId);
-      };
-
-      streamAudio.play().catch((playErr) => {
-        if (playErr?.name === 'AbortError' || !isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-          return;
-        }
-        console.warn('[Sanjeevani Voice] Stream play blocked by autoplay policy:', playErr);
-        fallbackToVoiceClient(fallbackText, reqId);
-      });
-      return;
-    } catch (streamErr) {
-      console.warn('[Sanjeevani Voice] Streaming init failed:', streamErr);
-    }
-
-    fallbackToVoiceClient(fallbackText, reqId);
+        setTimeout(() => { if (valid()) startListeningRef.current?.(); }, 200);
+      },
+      onError: () => {
+        if (valid()) fallbackToVoiceClient(fallbackText, reqId, true);
+      },
+    });
   }, [stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, fallbackToVoiceClient]);
 
   /* ── Dispatch User Query ────────────────────────────────────────────── */
@@ -615,6 +593,7 @@ export default function LiveVoiceRoom({ onClose }) {
     stopCurrentAudio();
     await stopActiveRecorderQuietly();
 
+    if (!isLiveActiveRef.current) return;
     const requestId = ++currentRequestIdRef.current;
     const abortController = new AbortController();
     currentAbortControllerRef.current = abortController;
@@ -635,23 +614,23 @@ export default function LiveVoiceRoom({ onClose }) {
     isRecognizingRef.current = false;
 
     try {
-      // High-speed combined call: returns triage text AND inline Sarvam TTS audio
-      const res = await sendChatMessage(
-        sessionIdRef.current,
-        cleanText,
-        [],
-        'auto',
-        true,
-        'female',
-        [],
-        { signal: abortController.signal }
-      );
+      const res = await turnHandler.current(cleanText, {
+        signal: abortController.signal,
+        language: sttLangOverride ? sttLangOverride.slice(0,2) : lang,
+        onEmergency: () => setIsRedAlert(true),
+      });
 
       // Verify call is still active and this request was not superseded by a newer one
       if (!isLiveActiveRef.current || currentRequestIdRef.current !== requestId) {
         return;
       }
 
+      if (!res) {
+        updateConvState('idle');
+        setLatestReply(l('उत्तर नहीं मिला। परामर्श इतिहास देखें।', 'No reply received. Check consultation history.'));
+        return;
+      }
+      playbackLanguage.current = /^en/i.test(res.detected_language || effectiveLangRef.current) ? 'en' : 'hi';
       if (res.detected_language) {
         setDetectedLanguage(res.detected_language);
       }
@@ -659,15 +638,7 @@ export default function LiveVoiceRoom({ onClose }) {
       const resTier = res.tier || 'Green';
       setTier(resTier);
       tierRef.current = resTier;
-      if (resTier === 'Red') {
-        setIsRedAlert(true);
-        openEmergencyModal({
-          source: 'live_voice_red_auto',
-          reason: cleanText || 'Red-tier emergency detected during voice consultation',
-          flags: Array.isArray(res.flags) ? res.flags : ['Voice emergency escalation'],
-          autoTriggered: true,
-        });
-      }
+      if (resTier === 'Red' || res.escalation_triggered) setIsRedAlert(true);
       setTranscript(prev => [...prev, { role: 'ai', text: res.reply_text }]);
 
       const voiceText = res.spoken_reply_text || res.reply_text;
@@ -686,12 +657,12 @@ export default function LiveVoiceRoom({ onClose }) {
         return;
       }
       console.error('[Sanjeevani Live] Pipeline Error:', err);
-      const fallback = 'Kshama karein, kuch takneeki samasya aayi. Kripya dobara boliye.';
+      const fallback = l('कृपया दोबारा बोलें।', 'Something went wrong. Please speak again.');
       setLatestReply(fallback);
       setTranscript(prev => [...prev, { role: 'ai', text: fallback }]);
       fallbackToVoiceClient(fallback, requestId);
     }
-  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, fallbackToVoiceClient, openEmergencyModal]);
+  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, fallbackToVoiceClient, l, lang, sttLangOverride]);
 
   dispatchUserMessageRef.current = dispatchUserMessage;
 
@@ -699,7 +670,6 @@ export default function LiveVoiceRoom({ onClose }) {
   useEffect(() => {
     isLiveActiveRef.current = true;
     warmVoiceBackend();
-    preloadSpeech(INITIAL_GREETING, 'hi', 'female');
 
     // Only use concurrent WebSpeech on non-mobile browsers that support it;
     // mobile OSes (Android/iOS) lock the hardware mic exclusively to one API.
@@ -792,12 +762,13 @@ export default function LiveVoiceRoom({ onClose }) {
 
     // Pre-acquire microphone permission cleanly on mount, then open listening if greeting hasn't started playing
     ensureMicrophoneStream();
-    fallbackToVoiceClient(INITIAL_GREETING);
+    fallbackToVoiceClient(greeting);
 
     // Safety timer: if backend TTS greeting takes >1.8s (cold start) or autoplay blocks,
     // allow immediate listening instead of stalling the screen on idle.
     const bootTimer = setTimeout(() => {
       if (isLiveActiveRef.current && convStateRef.current === 'idle') {
+        stopSpeakRef.current?.();
         startListeningRef.current?.();
       }
     }, 1800);
@@ -972,7 +943,7 @@ export default function LiveVoiceRoom({ onClose }) {
           />
           <button
             type="button"
-            onClick={() => setSttLangOverride(prev => (prev === 'en-IN' || (!prev && detectedLanguage === 'english')) ? 'hi-IN' : 'en-IN')}
+            onClick={() => setSttLangOverride(prev => (prev === 'en-IN' || (!prev && /^en/i.test(detectedLanguage))) ? 'hi-IN' : 'en-IN')}
             className="px-3 py-1.5 rounded-xl text-xs font-bold border border-white/20 bg-white/10 hover:bg-white/20 text-white min-h-[40px] cursor-pointer"
             title="Switch Voice Language (Hindi / English)"
           >
@@ -1117,7 +1088,7 @@ export default function LiveVoiceRoom({ onClose }) {
                   <VolumeX className="w-3.5 h-3.5" />
                   <span>{l('आवाज़ रोकें', 'Pause Audio')}</span>
                 </button>
-              ) : latestReply && latestReply !== INITIAL_GREETING ? (
+              ) : latestReply && latestReply !== greeting ? (
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"

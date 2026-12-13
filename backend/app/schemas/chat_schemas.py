@@ -8,6 +8,8 @@ class PatientContext(BaseModel):
     known_conditions: List[str] = Field(default_factory=list)
 
 class ChatRequest(BaseModel):
+    message_id: Optional[str] = Field(None, min_length=8, max_length=128)
+    voice_mode: bool = False
     conversation_id: str = Field(..., min_length=1, max_length=128)
     message: str = Field(..., min_length=1, max_length=2000)
     language_hint: str = Field("auto", max_length=30)

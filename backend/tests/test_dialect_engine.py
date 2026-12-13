@@ -57,7 +57,12 @@ def test_auto_detect_hindi(engine):
 async def test_indic_tts_synthesis():
     """Synthesizes speech using the Indic TTS engine and verifies MP3 stream."""
     tts = IndicTTSEngine()
-    audio_bytes, media_type = await tts.synthesize("Namaste! Main Sanjeevani hoon.", language="hi")
+    from unittest.mock import AsyncMock, patch
+    from tests.test_sarvam_integrations import recording
+    with patch.object(tts, "_synthesize_sarvam", new=AsyncMock(return_value=None)), \
+         patch.object(tts, "_synthesize_bhashini", new=AsyncMock(return_value=None)), \
+         patch.object(tts, "_synthesize_neural_indic", new=AsyncMock(return_value=recording().getvalue())):
+        audio_bytes, media_type = await tts.synthesize("Namaste! Main Sanjeevani hoon.", language="hi")
     assert media_type in ("audio/mpeg", "audio/wav")
     assert len(audio_bytes) > 500  # Valid audio data
 

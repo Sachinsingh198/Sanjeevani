@@ -93,6 +93,20 @@ export const checkBackendHealth = async () => {
   }
 };
 
+function newMessageId() {
+  return crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('')
+}
+
+function patientDetails(input, conditions) {
+  const context = input?.patient_context || input || {}
+  return {
+    known_conditions: conditions,
+    age: context.age === '' ? undefined : context.age,
+    gender: context.gender,
+    pregnancy: context.pregnancy,
+  }
+}
+
 export const sendChatMessage = async (
   arg1,
   arg2,
@@ -130,13 +144,7 @@ export const sendChatMessage = async (
       conversationHistory = arg7 || [];
     }
 
-    const patientContext = {
-      known_conditions: patientConditions,
-      age: (typeof arg1 === 'object' && arg1?.patient_context?.age) || (typeof arg1 === 'object' && arg1?.age) || undefined,
-      gender: (typeof arg1 === 'object' && arg1?.patient_context?.gender) || (typeof arg1 === 'object' && arg1?.gender) || undefined,
-      pregnancy: (typeof arg1 === 'object' && arg1?.patient_context?.pregnancy) || (typeof arg1 === 'object' && arg1?.pregnancy) || undefined,
-    };
-
+    const patientContext = patientDetails(arg1, patientConditions);
     const requestConfig = (typeof arg1 === 'object' && arg1?.options) || (typeof arg8 === 'object' ? arg8 : {});
     if (typeof arg1 === 'object' && arg1?.signal && !requestConfig.signal) {
       requestConfig.signal = arg1.signal;
@@ -147,6 +155,8 @@ export const sendChatMessage = async (
       message: message,
       language_hint: languageHint,
       patient_context: patientContext,
+      message_id: arg1?.message_id || newMessageId(),
+      voice_mode: Boolean(arg1?.voice_mode),
       include_audio: includeAudio,
       voice_gender: voiceGender,
     }, requestConfig);
@@ -157,6 +167,7 @@ export const sendChatMessage = async (
       throw err;
     }
 
+    if (err.response || err.code === 'ECONNABORTED') throw err;
     // If backend is unreachable, times out, network is offline, or database throws a 500 error:
     // Seamlessly engage On-Device Clinical Triage & AYUSH Engine so the patient is NEVER left stranded!
     console.warn('[Sanjeevani] Backend unavailable or encountering network/database issue — engaging On-Device Clinical Triage & AYUSH Engine.');
@@ -231,80 +242,67 @@ export const streamChatMessage = async (
     }
   }
 
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('sanjeevani_token') : null;
-  const headers = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  const options = typeof arg2 === 'object' && arg2 ? arg2 : callbacks;
+  const signal = arg1?.signal;
+  let token = localStorage.getItem('sanjeevani_token');
+  if (token && isJwtExpiredOrMalformed(token) && localStorage.getItem('sanjeevani_refresh_token')) {
+    token = await refreshAccessToken();
   }
-
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
   const requestBody = {
     conversation_id: conversationId,
-    message: message,
+    message_id: arg1?.message_id || newMessageId(),
+    message,
     language_hint: languageHint,
-    patient_context: { known_conditions: patientConditions },
+    patient_context: patientDetails(arg1, patientConditions),
+    voice_mode: Boolean(arg1?.voice_mode),
     include_audio: includeAudio,
     voice_gender: voiceGender,
   };
-
+  // Only use the legacy endpoint if this deployment has no SSE route.
+  // A lost response does not imply that the server failed to save the turn.
+  let reader;
   try {
-    const response = await fetch(`${API_BASE}/chat/message/stream`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(requestBody),
+    const response = await fetch(API_BASE + '/chat/message/stream', {
+      method: 'POST', headers, body: JSON.stringify(requestBody), signal,
     });
-
-    if (!response.ok) {
-      throw new Error(`Streaming failed with status ${response.status}`);
+    if ([404, 405].includes(response.status)) {
+      const answer = await sendChatMessage({ ...requestBody, signal });
+      onComplete(answer);
+      return answer;
     }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder('utf-8');
+    if (!response.ok) throw Object.assign(new Error('Chat request failed'), {status: response.status});
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
     let buffer = '';
-    let completedResponse = null;
-
     while (true) {
-      const { done, value } = await reader.read();
+      const {done, value} = await reader.read();
       if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n\n');
-      buffer = lines.pop() || '';
-
+      buffer += decoder.decode(value, {stream:true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
       for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) continue;
-        const rawData = trimmed.replace(/^data:\s*/, '').trim();
-        if (rawData === '[DONE]') continue;
-
-        try {
-          const parsed = JSON.parse(rawData);
-          if (parsed.type === 'token' && parsed.token) {
-            onToken(parsed.token);
-          } else if (parsed.type === 'complete' && parsed.response) {
-            completedResponse = parsed.response;
-          } else if (parsed.type === 'error') {
-            throw new Error(parsed.error || 'Streaming error');
-          }
-        } catch {
-          // ignore chunk parse note
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        const event = JSON.parse(data);
+        if (event.type === 'emergency') options.onEmergency?.(event);
+        if (event.type === 'progress') options.onProgress?.(event.stage);
+        if (event.type === 'token') onToken(event.token);
+        if (event.type === 'error') throw Object.assign(new Error(event.error), {status:event.status});
+        if (event.type === 'complete') {
+          onComplete(event.response);
+          return event.response;
         }
       }
     }
-
-    if (completedResponse) {
-      onComplete(completedResponse);
-      return completedResponse;
-    }
-
-    return await sendChatMessage(conversationId, message, patientConditions, languageHint, includeAudio, voiceGender);
+    throw new Error('Response interrupted. Check your consultation history.');
   } catch (err) {
-    console.warn('[streamChatMessage] Stream error, falling back to standard sendChatMessage:', err);
-    onError(err);
-    const fallbackRes = await sendChatMessage(conversationId, message, patientConditions, languageHint, includeAudio, voiceGender);
-    onComplete(fallbackRes);
-    return fallbackRes;
+    if (!signal?.aborted) onError(err);
+    throw err;
+  } finally {
+    await reader?.cancel().catch(() => {});
   }
 };
 

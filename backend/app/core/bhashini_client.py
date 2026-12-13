@@ -214,7 +214,7 @@ class BhashiniClient:
                         "transcript": transcript,
                         "language_code": lang,
                         "provider": "bhashini",
-                        "confidence": 0.95
+                        "confidence": None
                     }
                 raise BhashiniRequestError(f"Unexpected Bhashini ASR structure: {data}")
             else:

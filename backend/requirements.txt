@@ -65,3 +65,4 @@ pypdfium2
 cryptography
 google-auth
 python-dotenv
+av>=14,<18

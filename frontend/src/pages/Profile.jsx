@@ -26,7 +26,7 @@ import {
   getPersistedAppSettings,
   savePersistedAppSettings,
   setVoiceProviderConfig,
-  TTS_SPEED_STORAGE_KEY
+  TTS_SPEED_STORAGE_KEY, voiceStorageKey
 } from '../api/voiceClient';
 
 const COMMON_CONDITIONS = [
@@ -102,7 +102,7 @@ export default function Profile() {
 
   const [ttsSpeed, setTtsSpeed] = useState(() => {
     try {
-      return localStorage.getItem(TTS_SPEED_STORAGE_KEY) || localStorage.getItem('sanjeevani_tts_speed') || '1.0';
+      return localStorage.getItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY)) || '1.0';
     } catch {
       return '1.0';
     }
@@ -270,8 +270,8 @@ export default function Profile() {
         language_preference: profileForm.language_preference,
       };
 
-      localStorage.setItem(TTS_SPEED_STORAGE_KEY, ttsSpeed.toString());
-      localStorage.setItem('sanjeevani_tts_speed', ttsSpeed.toString());
+      localStorage.setItem(voiceStorageKey(TTS_SPEED_STORAGE_KEY), ttsSpeed.toString());
+
       localStorage.setItem('sanjeevani_dialect_assistance', dialectAssistance.toString());
       localStorage.setItem('sanjeevani_health_alerts', healthAlerts.toString());
 

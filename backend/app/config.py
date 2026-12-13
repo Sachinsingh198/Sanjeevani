@@ -68,12 +68,12 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "@groq-prod/openai/gpt-oss-120b"
 
     # Observability & Tracing (LangSmith / LangChain)
-    LANGCHAIN_TRACING_V2: bool = True
+    LANGCHAIN_TRACING_V2: bool = False
     LANGCHAIN_ENDPOINT: str = "https://api.smith.langchain.com"
     LANGCHAIN_API_KEY: Optional[str] = None
     LANGCHAIN_PROJECT: str = "sanjeevani"
 
-    LANGSMITH_TRACING: bool = True
+    LANGSMITH_TRACING: bool = False
     LANGSMITH_PROJECT: str = "sanjeevani"
     LANGSMITH_API_KEY: Optional[str] = None
 

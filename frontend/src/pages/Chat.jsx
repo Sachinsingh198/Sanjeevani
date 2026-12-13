@@ -159,6 +159,7 @@ const CHRONIC_SAFEGUARD_KEYS = new Set([
    Main Chat Component
    ══════════════════════════════════════════════════════════════════ */
 export default function Chat() {
+  const { user } = useAuth();
   const { lang, setLang, l, t, isHindi, isEnglish, isHinglish, toEnglishDigits, formatDate, textScale, setTextScale } = useLanguage();
   const { openEmergencyModal } = useEmergency();
   const { scheduleReminder } = useNotifications();
@@ -177,20 +178,29 @@ export default function Chat() {
   );
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(null);
   const [showVisionModal, setShowVisionModal] = useState(false);
   const [visionModalScanType, setVisionModalScanType] = useState('auto');
-  const [showLiveRoom, setShowLiveRoom] = useState(false);
-  const [showJanAushadhiModal, setShowJanAushadhiModal] = useState(false);
+  const [showLiveRoom, setShowLiveRoom] = useState(() => searchParams.get('live') === 'true');
   const [currentFamilyMember, setCurrentFamilyMember] = useState(getActiveFamilyMember);
+  const activeTurn = useRef(null);
+  const transcription = useRef(null);
+  useEffect(() => () => {
+    activeTurn.current?.abort();
+    transcription.current?.abort();
+  }, [user?.id, convQueryParam, currentFamilyMember?.id]);
+  const [showJanAushadhiModal, setShowJanAushadhiModal] = useState(false);
   const [knownConditions, setKnownConditions] = useState(() => {
+    const initial = currentFamilyMember?.knownConditions || [];
+    if (currentFamilyMember?.id !== 'self') return initial;
     try {
-      const saved = localStorage.getItem('sanjeevani_conditions') || localStorage.getItem('sanjeevani_known_conditions');
+      const saved = localStorage.getItem('sanjeevani_conditions:' + user?.id);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed.filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
+        if (Array.isArray(parsed)) return [...new Set([...initial, ...parsed.filter(c => CHRONIC_SAFEGUARD_KEYS.has(c))])];
       }
     } catch { }
-    return [];
+    return initial;
   });
   const [currentPhase, setCurrentPhase] = useState('GREETING');
   const [error, setError] = useState(null);
@@ -214,12 +224,12 @@ export default function Chat() {
 
   /* Persist only canonical chronic health safeguards across sessions (never transient acute symptoms) */
   useEffect(() => {
+    if (currentFamilyMember?.id !== "self" || !user?.id) return;
     try {
       const persistent = (knownConditions || []).filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
-      localStorage.setItem('sanjeevani_conditions', JSON.stringify(persistent));
-      localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(persistent));
+      localStorage.setItem('sanjeevani_conditions:' + user.id, JSON.stringify(persistent));
     } catch { }
-  }, [knownConditions]);
+  }, [knownConditions, currentFamilyMember, user?.id]);
 
   const [correctingIdx, setCorrectingIdx] = useState(null);
   const [correctionText, setCorrectionText] = useState('');
@@ -351,7 +361,7 @@ export default function Chat() {
   }, []);
 
   /* Load session history scoped per user */
-  const { user } = useAuth();
+
   const prevUserIdRef = useRef(user?.id);
   useEffect(() => {
     const prevUid = prevUserIdRef.current;
@@ -390,11 +400,19 @@ export default function Chat() {
   }, [user, refreshSessions]);
 
   const handleFamilyMemberChange = useCallback((member) => {
-    setCurrentFamilyMember(member);
-    if (member?.knownConditions?.length) {
-      setKnownConditions(prev => Array.from(new Set([...prev, ...member.knownConditions])));
+    if (member?.id !== currentFamilyMember?.id) {
+      activeTurn.current?.abort();
+      transcription.current?.abort();
+      conversationIdRef.current = createFreshConversationId();
+      setMessages([getInitialBotMessage(lang)]);
+      setKnownConditions(member?.knownConditions || []);
+      setCurrentPhase('GREETING');
+      setError(null);
+    } else if (member?.knownConditions?.length) {
+      setKnownConditions(prev => [...new Set([...prev, ...member.knownConditions])]);
     }
-  }, []);
+    setCurrentFamilyMember(member);
+  }, [currentFamilyMember?.id, lang]);
 
   const handleVisionScanComplete = useCallback((scanResult) => {
     if (!scanResult) return;
@@ -472,6 +490,8 @@ export default function Chat() {
   const handleSelectSession = useCallback(async (session) => {
     if (!session?.conversationId) return;
     try {
+      activeTurn.current?.abort();
+      transcription.current?.abort();
       setStoredConversationId(session.conversationId);
       conversationIdRef.current = session.conversationId;
       setVisionModalScanType('auto');
@@ -615,17 +635,19 @@ export default function Chat() {
   }, [convQueryParam, handleSelectSession, lang]);
 
   const handleNewSession = useCallback(() => {
+    activeTurn.current?.abort();
+    transcription.current?.abort();
     conversationIdRef.current = createFreshConversationId();
     setMessages([getInitialBotMessage(lang)]);
     setCurrentPhase('GREETING');
     setVisionModalScanType('auto');
     setDetectedLanguage(lang === 'en' ? 'english' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hindi');
-    setKnownConditions([]);
+    setKnownConditions(currentFamilyMember?.knownConditions || []);
     setError(null);
     inputRef.current?.focus();
     refreshSessions();
     toast.success(l('नया परामर्श सत्र शुरू हुआ', 'New consultation started', 'Naya paramarsh session shuru hua'));
-  }, [lang, l, refreshSessions]);
+  }, [lang, l, refreshSessions, currentFamilyMember]);
 
   const handleDeleteSession = useCallback((conversationId, e) => {
     e?.stopPropagation();
@@ -738,9 +760,12 @@ export default function Chat() {
       return;
     }
 
-    const loadingToast = toast.loading(l('आवाज़ समझ रहे हैं (Sarvam AI)...', 'Transcribing voice (Sarvam AI)...'));
+    const loadingToast = toast.loading(l('आवाज़ समझ रहे हैं…', 'Transcribing voice…'));
+    transcription.current?.abort();
+    const controller = new AbortController();
+    transcription.current = controller;
     try {
-      const data = await transcribeAudio(audioBlob);
+      const data = await transcribeAudio(audioBlob, { language: lang, signal:controller.signal });
       toast.dismiss(loadingToast);
       if (data?.transcript && data.transcript.trim()) {
         setInputText(data.transcript.trim());
@@ -750,16 +775,17 @@ export default function Chat() {
       }
     } catch (err) {
       toast.dismiss(loadingToast);
-      console.warn('[Chat STT error]:', err);
+      if (controller.signal.aborted) return;
       toast.error(
         err?.code === 'ECONNABORTED'
           ? l('आवाज़ सर्वर जागने में समय लगा। कृपया 1 बार पुनः बोलकर प्रयास करें।', 'Voice server was waking up and timed out. Please speak again.')
           : l('आवाज़ पहचानने में समस्या आई। कृपया पुनः बोलें या टाइप करें।', 'Could not transcribe audio right now. Please try again or type.')
       );
     }
-  }, [l]);
+  }, [l, lang]);
 
   const startRecordingStream = useCallback(async () => {
+    transcription.current?.abort();
     warmVoiceBackend();
     stopSpeakingRef.current?.();
     stopAllVoiceAudio();
@@ -890,36 +916,48 @@ export default function Chat() {
     return deriveContextualQuickReplies(lastBotMessage, lang, detectedLanguage);
   }, [currentPhase, loading, lastBotMessage, lang, detectedLanguage]);
 
-  const sendText = useCallback(async rawText => {
+  const patientContext = {
+    known_conditions: knownConditions,
+    age: currentFamilyMember?.age ?? (currentFamilyMember?.id === "self" ? user?.age : undefined),
+    gender: currentFamilyMember?.gender ?? (currentFamilyMember?.id === "self" ? user?.gender : undefined),
+    pregnancy: currentFamilyMember?.pregnancy ?? (knownConditions.includes('pregnancy') ? true : undefined),
+  };
+  const sendText = useCallback(async (rawText, voice = null) => {
     const trimmed = rawText.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || activeTurn.current) return;
     setInputText(''); setError(null);
     isNearBottomRef.current = true;
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'instant' }), 50);
     setMessages(p => [...p, { sender: 'user', text: trimmed, timestamp: new Date().toISOString() }]);
     setLoading(true);
+    setProgress(null);
 
+    const controller = new AbortController();
+    activeTurn.current = controller;
+    const cancel = () => controller.abort();
+    voice?.signal?.addEventListener('abort', cancel, {once:true});
+    const timeout = setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), 45000);
+    let urgent = false;
+    const showUrgency = event => {
+      if (urgent || controller.signal.aborted) return;
+      urgent = true;
+      voice?.onEmergency?.();
+      setCurrentPhase('EMERGENCY');
+      openEmergencyModal({
+        source: voice ? 'live_voice_red_auto' : 'chat_red_triage_auto',
+        reason: trimmed, flags: event.flags || [], autoTriggered:true,
+      });
+    };
     try {
       let streamedText = '';
-      let placeholderAdded = false;
-
-      // Enforce client-side timeout (~45s) aligned with axios timeout
-      const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => {
-          reject(new Error('REQUEST_TIMEOUT: AI paramarsh mein 45 second se zyada samay laga. Network slow ho sakta hai.'));
-        }, 45000);
-      });
-
-      const streamingPromise = streamChatMessage(
+      const res = await streamChatMessage(
         {
+          signal: controller.signal,
+          voice_mode: Boolean(voice),
           conversation_id: conversationIdRef.current,
           message: trimmed,
-          patient_context: {
-            known_conditions: knownConditions,
-            age: currentFamilyMember?.age,
-            gender: currentFamilyMember?.gender,
-          },
-          language_hint: /\b(?:hindi|devanagari)\b/i.test(trimmed)
+          patient_context: patientContext,
+          language_hint: voice?.language || (/\b(?:hindi|devanagari)\b/i.test(trimmed)
             ? 'hi'
             : /\b(?:garhwali|pahadi)\b/i.test(trimmed)
               ? 'garhwali'
@@ -929,7 +967,7 @@ export default function Chat() {
                   ? 'en'
                   : lang === 'hinglish'
                     ? 'hinglish'
-                    : 'hi',
+                    : 'hi'),
 
           include_audio: false,
           voice_gender: 'female',
@@ -940,7 +978,12 @@ export default function Chat() {
         false,
         'female',
         {
+          onEmergency: showUrgency,
+          onProgress: stage => {
+            if (!controller.signal.aborted) setProgress(stage);
+          },
           onToken: (chunk) => {
+            if (controller.signal.aborted) return;
             streamedText += chunk;
             setMessages(p => {
               const last = p[p.length - 1];
@@ -951,21 +994,19 @@ export default function Chat() {
                   text: streamedText,
                 };
                 return updated;
-              } else if (!placeholderAdded) {
-                placeholderAdded = true;
+              } else {
                 return [
                   ...p,
                   {
                     sender: 'bot',
                     text: streamedText,
                     isLiveStreaming: true,
-                    tier: 'Green',
-                    phase: 'CONSULTATION',
+                    tier: urgent ? 'Red' : undefined,
+                    phase: urgent ? 'EMERGENCY' : 'CONSULTATION',
                     remedies: [],
                   }
                 ];
               }
-              return p;
             });
           },
           onComplete: () => {
@@ -977,7 +1018,11 @@ export default function Chat() {
         }
       );
 
-      const res = await Promise.race([streamingPromise, timeoutPromise]);
+      if (controller.signal.aborted) return;
+      if (res.conversation_id && res.conversation_id !== conversationIdRef.current) {
+        conversationIdRef.current = res.conversation_id;
+        setStoredConversationId(res.conversation_id);
+      }
 
       if (res.detected_language) setDetectedLanguage(res.detected_language);
       const phase = (res.phase !== undefined && res.phase !== null && res.phase !== '') ? res.phase : inferPhase(res);
@@ -987,11 +1032,7 @@ export default function Chat() {
         setKnownConditions(prev => {
           const updated = Array.from(new Set([...prev, ...res.detected_conditions]));
           const persistent = updated.filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
-          try {
-            localStorage.setItem('sanjeevani_conditions', JSON.stringify(persistent));
-            localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(persistent));
-          } catch { }
-          if (user?.id && localStorage.getItem('sanjeevani_token') && persistent.length > 0) {
+          if (currentFamilyMember?.id === 'self' && user?.id && localStorage.getItem('sanjeevani_token') && persistent.length > 0) {
             import('../api/authClient').then(({ updateUserProfile }) => {
               updateUserProfile({ comorbidities: persistent.join(', ') }).catch(() => {});
             }).catch(() => {});
@@ -1064,12 +1105,7 @@ export default function Chat() {
       }
 
       if (phase === 'EMERGENCY' || res.escalation_triggered || res.tier === 'Red') {
-        openEmergencyModal({
-          source: 'chat_red_triage_auto',
-          reason: trimmed,
-          flags: Array.isArray(res.flags) ? res.flags : ['Red-tier emergency detected in consultation'],
-          autoTriggered: true,
-        });
+        showUrgency(res);
       }
 
       if (phase === 'CONCLUDED' && res.remedies?.length > 0) {
@@ -1099,7 +1135,15 @@ export default function Chat() {
           },
         });
       }
+      return res;
     } catch (err) {
+      setMessages(items => items.filter(item => !item.isLiveStreaming));
+      if (controller.signal.aborted && controller.signal.reason?.name !== 'TimeoutError') return;
+      if (urgent) return { tier:'Red', phase:'EMERGENCY', reply_text:l('आपातकालीन सहायता लें', 'Seek emergency help') };
+      if ((err.status === 409 || err.status === 504 || controller.signal.aborted) && !evaluateLocalRedFlags(trimmed).isRed) {
+        setError(l('उत्तर नहीं मिला। फिर से भेजने से पहले इतिहास देखें।', 'No reply received. Check history before resending.'));
+        return;
+      }
       setError(err?.response?.data?.detail ?? err.message ?? 'Unknown error');
       // Deliberately conservative fail-safe check to prevent emergency downgrade during network dropouts; not a full triage replacement.
       const fallbackCheck = evaluateLocalRedFlags(trimmed);
@@ -1135,8 +1179,10 @@ export default function Chat() {
           });
           return nextEmergencyMsgs;
         });
+        return { tier: "Red", phase: "EMERGENCY", reply_text: l("आपातकालीन सहायता लें", "Seek emergency help") };
       } else {
         const offlineRes = processOfflineConsultation(trimmed, knownConditions, conversationIdRef.current, messages);
+        offlineRes.raw_user_message = trimmed;
         const resolvedPhase = offlineRes.phase || 'CONCLUDED';
         setCurrentPhase(resolvedPhase);
         setMessages(p => {
@@ -1163,14 +1209,23 @@ export default function Chat() {
         });
         refreshSessions();
         try {
-          queueOfflineChat(offlineRes);
+          if (!navigator.onLine) queueOfflineChat(offlineRes);
         } catch (qErr) {
           console.warn('[OfflineSync] Failed to queue chat encounter:', qErr);
         }
+        return offlineRes;
       }
-    } finally { setLoading(false); if (!isMobileAudioDevice()) inputRef.current?.focus(); }
+    } finally {
+      clearTimeout(timeout);
+      voice?.signal?.removeEventListener('abort', cancel);
+      if (activeTurn.current === controller) {
+        activeTurn.current = null;
+        setLoading(false);
+        if (!voice && !isMobileAudioDevice()) inputRef.current?.focus();
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, knownConditions, currentPhase, refreshSessions, messages]);
+  }, [loading, knownConditions, currentPhase, refreshSessions, messages, currentFamilyMember, lang, user]);
 
   const handleCorrectionSubmit = useCallback((e) => {
     e?.preventDefault();
@@ -1492,7 +1547,7 @@ export default function Chat() {
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setShowLiveRoom(true)}
+                  disabled={loading} onClick={() => setShowLiveRoom(true)}
                   className={`${searchParams.get('voice') === 'true' ? 'btn-primary voice-invite' : 'btn-secondary'} min-h-12 text-sm px-2 sm:px-3 rounded-xl cursor-pointer`}
                   title={l('हाथ-मुक्त लाइव आवाज़ कॉल', 'Hands-free Live Voice Call')}
                 >
@@ -1650,7 +1705,11 @@ export default function Chat() {
                 ))}
                 {loading && !messages.at(-1)?.isLiveStreaming && (
                   <div role="status" className="py-2">
-                    <CalmLoader label={l('संजीवनी आपका संदेश पढ़ रही है…', 'Sanjeevani is reviewing your message…')} />
+                    <CalmLoader label={progress === 'generating'
+                      ? l('उत्तर तैयार हो रहा है…', 'Preparing your reply…')
+                      : progress === 'triage_node'
+                        ? l('जानकारी जाँची जा रही है…', 'Checking your information…')
+                        : l('संजीवनी आपका संदेश पढ़ रही है…', 'Sanjeevani is reviewing your message…')} />
                   </div>
                 )}
                 <div ref={chatEndRef} />
@@ -1854,11 +1913,7 @@ export default function Chat() {
         preferredLanguage={chatScanLanguage}
         onClose={() => { setShowVisionModal(false); setVisionModalScanType('auto'); }}
         conversationId={conversationIdRef.current}
-        patientContext={{
-          known_conditions: knownConditions,
-          age: user?.age || currentFamilyMember?.age,
-          gender: user?.gender || currentFamilyMember?.gender,
-        }}
+        patientContext={patientContext}
         onScanComplete={handleVisionScanComplete}
       />
 
@@ -1870,7 +1925,7 @@ export default function Chat() {
             {l('आवाज़ कक्ष खुल रहा है… रद्द करें', 'Opening voice room… Cancel')}
           </button>
         }>
-          <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />
+          <LiveVoiceRoom onTurn={sendText} onClose={() => setShowLiveRoom(false)} />
         </React.Suspense>
       )}
 

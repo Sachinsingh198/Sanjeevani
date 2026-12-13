@@ -377,7 +377,7 @@ def get_sarvam_llm():
             base_url="https://api.sarvam.ai/v1",
             temperature=0.3,
             max_retries=0,
-            timeout=15.0,
+            timeout=10.0,
         )
     except Exception as e:
         logger.error(f"[LLM] Sarvam init failed: {e}")
@@ -418,7 +418,7 @@ def get_llm():
                 temperature=temp,
                 max_tokens=max_tok,
                 max_retries=0,
-                timeout=15.0,
+                timeout=10.0,
             )
         except Exception as e:
             logger.error(f"[LLM] Groq init failed: {e}")
@@ -447,7 +447,7 @@ def get_llm():
                 temperature=temp,
                 max_tokens=max_tok,
                 max_retries=0,
-                timeout=15.0,
+                timeout=10.0,
             )
         except Exception:
             pass
@@ -482,7 +482,7 @@ def _try_llm(llm, messages) -> Optional[str]:
         res = retry_sync(
             llm.invoke,
             messages,
-            max_retries=1,
+            max_retries=0,
             base_delay=0.3,
             max_delay=1.5,
             caller_name="LLM_Inference"
@@ -508,12 +508,12 @@ def _try_llm(llm, messages) -> Optional[str]:
                     model="sarvam-105b",
                     api_key=settings.SARVAM_API_KEY,
                     base_url="https://api.sarvam.ai/v1",
-                    temperature=0.3,
+                    temperature=0.3, timeout=10.0, max_retries=0,
                 )
                 res = retry_sync(
                     retry_sarvam.invoke,
                     messages,
-                    max_retries=1,
+                    max_retries=0,
                     base_delay=0.4,
                     caller_name="Sarvam_Fallback_Retry"
                 )

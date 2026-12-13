@@ -6,6 +6,7 @@ from unittest.mock import patch
 from app.main import app
 from app.core.tts_engine import (
     get_shared_tts_engine,
+    IndicTTSEngine,
     seed_audio_cache,
     get_audio_cache_key,
     PRECACHED_SNIPPETS,
@@ -14,8 +15,20 @@ from app.core.tts_engine import (
 client = TestClient(app)
 
 
-def test_precached_snippets_available_at_startup():
-    engine = get_shared_tts_engine()
+@pytest.fixture
+def prompt_engine(tmp_path, monkeypatch):
+    from tests.test_sarvam_integrations import recording
+    engine = IndicTTSEngine()
+    path = tmp_path / "sample.wav"
+    monkeypatch.setattr(engine, "_get_cache_path", lambda *args, **kwargs: path)
+    assert seed_audio_cache(engine) == 0
+    path.write_bytes(recording().getvalue())
+    monkeypatch.setattr("app.api.voice._indic_tts_engine", engine)
+    return engine
+
+
+def test_precached_snippets_available_at_startup(prompt_engine):
+    engine = prompt_engine
     count = seed_audio_cache(engine)
     assert count > 0
 
@@ -24,7 +37,9 @@ def test_precached_snippets_available_at_startup():
         cache_key = get_audio_cache_key(
             text=item["text"],
             language=item["language"],
-            gender=item["gender"]
+            gender=item["gender"], provider=engine.get_primary_provider(),
+            model=engine.sarvam_model if engine.get_primary_provider() == "sarvam" else engine.bhashini_model,
+            speaker=engine.sarvam_speaker if engine.get_primary_provider() == "sarvam" else engine.bhashini_gender,
         )
         assert cache_key in engine.memory_cache
         cached_val = engine.memory_cache.get(cache_key)
@@ -35,8 +50,8 @@ def test_precached_snippets_available_at_startup():
 
 
 @pytest.mark.asyncio
-async def test_audio_cache_hits_return_under_50ms():
-    engine = get_shared_tts_engine()
+async def test_audio_cache_hits_return_under_50ms(prompt_engine):
+    engine = prompt_engine
     seed_audio_cache(engine)
 
     test_item = PRECACHED_SNIPPETS[0]
@@ -90,7 +105,8 @@ def test_benchmark_tts_latency():
 
     # Pre-seed cache entry or measure end-to-end cache retrieval
     cache_key = get_audio_cache_key(sample_hindi_text, language="hi", gender="female")
-    dummy_wav = b"RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00D\xac\x00\x00\x88X\x01\x00\x02\x00\x10\x00data\x00\x00\x00\x00"
+    from tests.test_sarvam_integrations import recording
+    dummy_wav = recording().getvalue()
     engine.memory_cache.set(cache_key, (dummy_wav, "audio/wav"))
 
     t0 = time.perf_counter()

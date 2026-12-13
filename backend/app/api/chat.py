@@ -2,6 +2,13 @@ import io
 import json
 import re
 import asyncio
+import hashlib
+from datetime import datetime, timedelta, timezone
+from threading import BoundedSemaphore, Lock
+from concurrent.futures import ThreadPoolExecutor
+from sqlalchemy.exc import IntegrityError
+from app.db.schema import chat_receipts
+from app.db.session import get_db_connection as receipt_connection
 import traceback
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel, Field
@@ -121,10 +128,11 @@ def _delete_thread_checkpoints(conversation_ids: List[str]) -> None:
                     pass
 
 
-async def _execute_chat_pipeline(
+def _run_consultation(
     req: ChatRequest,
     user: Optional[Dict[str, Any]] = None,
     client_ip: Optional[str] = None,
+    emit=lambda event: None,
 ) -> ChatResponse:
     """
     Executes the LangGraph persistent triage state machine,
@@ -159,7 +167,7 @@ async def _execute_chat_pipeline(
             "patient_age": req.patient_context.age,
             "patient_gender": req.patient_context.gender,
             "patient_pregnancy": req.patient_context.pregnancy,
-            "voice_mode": req.include_audio,
+            "voice_mode": req.voice_mode or req.include_audio,
             "language_hint": req.language_hint,
         }
 
@@ -190,6 +198,9 @@ async def _execute_chat_pipeline(
                 for k in ("consultation_notes", "vision_analysis", "dialogue_phase", "turn_count", "detected_tier", "clinical_flags", "retrieved_remedies", "structured_symptoms", "dialogue_history", "blocked_remedies", "symptom_profile"):
                     if prior_vals.get(k) is not None:
                         initial_state[k] = prior_vals[k]
+                for field in ("patient_age", "patient_gender", "patient_pregnancy"):
+                    if initial_state[field] is None:
+                        initial_state[field] = prior_vals.get(field)
                 if prior_vals.get("patient_conditions"):
                     existing_conds = list(initial_state.get("patient_conditions") or [])
                     for c in prior_vals["patient_conditions"]:
@@ -266,8 +277,32 @@ async def _execute_chat_pipeline(
             except Exception as db_seed_err:
                 logger.debug(f"[Chat] DB seeding notice: {db_seed_err}")
 
+        def report_triage(state):
+            if state.get("detected_tier") == "Red" or state.get("escalation_triggered"):
+                emit({"type": "emergency", "tier": "Red", "flags": state.get("clinical_flags") or []})
+
         try:
-            result = sanjeevani_workflow.invoke(initial_state, config=config)
+            # Stream real graph events. Intermediate model output contains internal
+            # control tags and must first pass the existing responder checks.
+            result = None
+            generating = False
+            for mode, event in sanjeevani_workflow.stream(
+                initial_state, config=config, stream_mode=["messages", "updates", "values"]
+            ):
+                if mode == "messages" and not generating:
+                    # Model chunks may include internal instructions. Only publish
+                    # their arrival until the complete response has been checked.
+                    generating = True
+                    emit({"type": "progress", "stage": "generating"})
+                elif mode == "values":
+                    result = event
+                elif mode == "updates":
+                    for node, state in event.items():
+                        if node == "triage_node":
+                            report_triage(state or {})
+                        emit({"type": "progress", "stage": node})
+            if result is None:
+                raise RuntimeError("Workflow returned no state")
 
         except Exception as invoke_err:
             logger.warning(f"[Chat] Workflow invoke with checkpointer failed ({invoke_err}). Retrying with in-memory execution.")
@@ -285,7 +320,12 @@ async def _execute_chat_pipeline(
                 base_state = {**prior_values, **initial_state}
                 t_state = triage_node(base_state)
                 curr_state = {**base_state, **t_state}
-                d_state = doctor_consultation_node(curr_state)
+                report_triage(curr_state)
+                if curr_state.get("detected_tier") == "Red":
+                    from app.agents.graph import emergency_node
+                    d_state = emergency_node(curr_state)
+                else:
+                    d_state = doctor_consultation_node(curr_state)
                 curr_state = {**curr_state, **d_state}
                 if curr_state.get("dialogue_phase") == "CONCLUDED" and not curr_state.get("retrieved_remedies") and not curr_state.get("vision_analysis"):
                     try:
@@ -317,8 +357,11 @@ async def _execute_chat_pipeline(
                 result = curr_state
             except Exception as fallback_err:
                 logger.error(f"[Chat] Fallback execution failed: {fallback_err}")
-                result = initial_state
-                result["final_reply_text"] = "Maine aapke lakshan note kar liye hain. Kripya batayein yeh takleef kab se hai aur kya koi anya pareshani bhi hai?"
+                raise HTTPException(503, "Consultation temporarily unavailable.") from fallback_err
+
+        report_triage(result)
+        if result.get("final_reply_text"):
+            emit({"type": "token", "token": result["final_reply_text"]})
 
         # Format remedies matching the API contract
         formatted_remedies = [
@@ -336,21 +379,6 @@ async def _execute_chat_pipeline(
         detected_lang = result.get("detected_language") or req.language_hint or "hi"
 
         spoken = result.get("spoken_reply_text") or result.get("final_reply_text", "")
-        audio_b64 = None
-        audio_fmt = None
-        if req.include_audio and spoken:
-            try:
-                import base64
-                audio_bytes, media_type = await tts_engine.synthesize(
-                    text=spoken,
-                    language=detected_lang,
-                    gender=req.voice_gender
-                )
-                audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
-                audio_fmt = "wav" if "wav" in media_type else "mp3"
-            except Exception as tts_err:
-                logger.warning(f"[ProcessChatMessage Voice Error]: {tts_err}")
-
         # Upsert lightweight consultation summary into conversation_index
         summary_clean = ""
         try:
@@ -496,10 +524,9 @@ async def _execute_chat_pipeline(
             escalation_triggered=result.get("escalation_triggered", False),
             requires_immediate_doctor=(tier == "Red"),
             phase=result.get("dialogue_phase", "GREETING"),
-            detected_language=result.get("detected_language", "hindi"),
+            detected_language=detected_lang,
             disclaimer=result.get("disclaimer"),
-            audio_base64=audio_b64,
-            audio_format=audio_fmt,
+
             consultation_summary=result.get("consultation_summary"),
             blocked_remedies=result.get("blocked_remedies", []),
             detected_conditions=result.get("patient_conditions", []),
@@ -509,12 +536,71 @@ async def _execute_chat_pipeline(
             quick_replies=list(result.get("quick_replies") or []),
         )
 
-    except Exception as e:
-        logger.error(f"Triage Pipeline Error: {type(e).__name__}: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Triage Pipeline Error: {type(e).__name__}: {str(e)}"
-        )
+    except HTTPException:
+        raise
+    except Exception as err:
+        logger.error("Consultation failed (%s)", type(err).__name__)
+        raise HTTPException(503, "Consultation temporarily unavailable.") from err
+
+
+# Checkpoint drivers and graph nodes use synchronous APIs. Keep them off the
+# ASGI loop and cap queued work even when clients abandon their connections.
+_workers = ThreadPoolExecutor(max_workers=6, thread_name_prefix="consultation")
+_capacity = BoundedSemaphore(18)
+_thread_locks = [Lock() for _ in range(256)]
+
+
+def _claim_turn(req, user):
+    if not req.message_id:
+        return  # Legacy clients without an idempotency key
+    identity = [user.get("id") if user else None, req.conversation_id, req.message_id]
+    key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    try:
+        with receipt_connection() as conn:
+            conn.execute(chat_receipts.delete().where(chat_receipts.c.created_at < now - timedelta(days=1)))
+            conn.execute(chat_receipts.insert().values(key=key, created_at=now))
+    except IntegrityError as err:
+        raise HTTPException(409, "Turn already submitted. Check consultation history.") from err
+    except Exception as err:
+        raise HTTPException(503, "Could not register consultation turn.") from err
+
+
+async def _execute_chat_pipeline(req, user=None, client_ip=None, emit=lambda event: None):
+    def run():
+        # Serialize checkpoint writes to a conversation, even across text/voice.
+        with _thread_locks[hash(req.conversation_id) % len(_thread_locks)]:
+            _claim_turn(req, user)
+            return _run_consultation(req, user, client_ip, emit)
+
+    if not _capacity.acquire(blocking=False):
+        raise HTTPException(503, "Consultation service busy.")
+    try:
+        work = _workers.submit(run)
+    except Exception:
+        _capacity.release()
+        raise
+    work.add_done_callback(lambda _: _capacity.release())
+    try:
+        # Cancellation removes queued work. Once triage starts, finish recording
+        # the turn (including any urgent alert) even if the client disconnects.
+        response = await asyncio.wait_for(asyncio.wrap_future(work), timeout=42)
+    except asyncio.TimeoutError as err:
+        raise HTTPException(504, "Consultation timed out. Check history before retrying.") from err
+
+    # Legacy clients can request inline audio. Never delay an urgent reply.
+    if req.include_audio and response.tier != "Red" and not response.escalation_triggered and response.phase != "EMERGENCY":
+        import base64
+        try:
+            audio, mime = await asyncio.wait_for(tts_engine.synthesize(
+                text=response.spoken_reply_text or response.reply_text,
+                language=response.detected_language, gender=req.voice_gender,
+            ), timeout=8)
+            response.audio_base64 = base64.b64encode(audio).decode("ascii")
+            response.audio_format = "wav" if "wav" in mime else "mp3"
+        except Exception:
+            logger.warning("Inline speech unavailable")
+    return response
 
 
 @router.post("/message", response_model=ChatResponse)
@@ -541,43 +627,56 @@ async def stream_chat_message(
 ):
     """
     Streaming endpoint returning Server-Sent Events (SSE).
-    Emits token events as the clinical response is generated and delivered,
+    Emits workflow progress, urgent flags and the checked reply,
     followed by a final 'complete' event containing the rich ChatResponse structure.
     """
     client_ip = request.client.host if request.client else None
 
     async def event_generator():
+        loop = asyncio.get_running_loop()
+        queue = asyncio.Queue()
+        def emit(event):
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(queue.put_nowait, event)
+
+        async def produce():
+            try:
+                answer = await _execute_chat_pipeline(req, user, client_ip, emit)
+                await queue.put({"type": "complete", "response": answer.model_dump(mode="json")})
+            except HTTPException as err:
+                await queue.put({"type": "error", "status": err.status_code, "error": err.detail})
+            except Exception:
+                await queue.put({"type": "error", "status": 503, "error": "Consultation unavailable."})
+
+        yield 'data: {"type":"start"}\n\n'
+        task = asyncio.create_task(produce())
+        urgent = False
         try:
-            # First notify client that triage analysis has begun
-            yield f"data: {json.dumps({'type': 'start', 'conversation_id': req.conversation_id})}\n\n"
-
-            chat_response = await _execute_chat_pipeline(req, user, client_ip)
-            full_text = chat_response.reply_text or ""
-
-            # Stream words/tokens smoothly
-            tokens = re.findall(r"\S+|\s+", full_text)
-            for i, chunk in enumerate(tokens):
-                payload = json.dumps({"type": "token", "token": chunk}, ensure_ascii=False)
-                yield f"data: {payload}\n\n"
-                if i % 3 == 0:
-                    await asyncio.sleep(0.015)
-
-            # Emit final complete payload with all remedies, flags, and tier
-            complete_dict = chat_response.model_dump() if hasattr(chat_response, "model_dump") else chat_response.dict()
-            complete_payload = json.dumps({"type": "complete", "response": complete_dict}, ensure_ascii=False)
-            yield f"data: {complete_payload}\n\n"
-            yield "data: [DONE]\n\n"
-        except Exception as e:
-            logger.error(f"[ChatStream Error]: {e}", exc_info=True)
-            err_payload = json.dumps({"type": "error", "error": str(e)})
-            yield f"data: {err_payload}\n\n"
-            yield "data: [DONE]\n\n"
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=5)
+                except asyncio.TimeoutError:
+                    if await request.is_disconnected():
+                        break
+                    yield ": keep-alive\n\n"
+                    continue
+                if event["type"] == "emergency":
+                    if urgent:
+                        continue
+                    urgent = True
+                yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+                if event["type"] in ("complete", "error"):
+                    yield "data: [DONE]\n\n"
+                    break
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            "Cache-Control": "no-store",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         }
@@ -1003,24 +1102,22 @@ async def generate_speech(req: TTSRequest):
     Returns audio/mpeg binary stream.
     """
     try:
-        audio_bytes, media_type = await tts_engine.synthesize(
-            text=req.text,
-            language=req.language,
-            gender=req.gender
-        )
+        audio_bytes, media_type = await asyncio.wait_for(tts_engine.synthesize(
+            text=req.text, language=req.language, gender=req.gender
+        ), timeout=15)
         return Response(
             content=audio_bytes,
             media_type=media_type,
             headers={
                 "Content-Disposition": "inline; filename=speech.mp3",
-                "Cache-Control": "public, max-age=86400"
+                "Cache-Control": "no-store"
             }
         )
     except Exception as e:
-        logger.exception("TTS Synthesis Failed: %s", str(e))
+        logger.warning("Speech playback failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"TTS Synthesis Failed: {str(e)}"
+            detail="Speech playback is temporarily unavailable."
         )
 
 

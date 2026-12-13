@@ -30,7 +30,6 @@ import {
   WELLNESS_UPDATED_EVENT,
 } from '../lib/dailyWellnessStore';
 
-const LiveVoiceRoom = React.lazy(() => import('../components/LiveVoiceRoom'));
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder';
 import JanAushadhiCard from '../components/JanAushadhiCard';
 import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
@@ -87,7 +86,6 @@ export default function PatientDashboard() {
     return 'overview';
   }); // overview | remedies | facilities | firstaid
   const { scheduleReminder, schedules, openDrawer } = useNotifications();
-  const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [selectedReferral, setSelectedReferral] = useState(null);
   const [activeFamilyMember, setActiveFamilyMember] = useState(getActiveFamilyMember);
@@ -478,16 +476,7 @@ export default function PatientDashboard() {
 
   return (
     <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav">
-      {showLiveRoom && (
-        <React.Suspense fallback={
-          <button type="button" role="button" className="fixed bottom-24 z-50 left-1/2 -translate-x-1/2 rounded-xl bg-card text-primary shadow-lg p-4"
-            onClick={() => setShowLiveRoom(false)}>
-            {l('आवाज़ कक्ष खुल रहा है… रद्द करें', 'Opening voice room… Cancel')}
-          </button>
-        }>
-          <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />
-        </React.Suspense>
-      )}
+
 
       <div
         className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
@@ -565,7 +554,7 @@ export default function PatientDashboard() {
 
             <button
               type="button"
-              onClick={() => setShowLiveRoom(true)}
+              onClick={() => navigate('/mitra/chat?live=true')}
               className="btn-accent min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
             >
               <div className="flex items-center gap-3.5 min-w-0">

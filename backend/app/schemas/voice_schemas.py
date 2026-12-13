@@ -1,9 +1,9 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 
 class TTSRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=10000)
     # "hi" | "hindi" | "garhwali" | "en" — garhwali is transparently
     # mapped to the Hindi voice since there's no dedicated Garhwali model.
     language: str = "hi"
@@ -32,6 +32,7 @@ class STTRequest(BaseModel):
 
 
 class STTResponse(BaseModel):
+    status: str = "ok"
     transcript: str
     language_code: str = "hi-IN"
     confidence: Optional[float] = None
@@ -44,7 +45,7 @@ class VoiceProviderConfigRequest(BaseModel):
     sarvam_speaker: Optional[str] = None
     bhashini_model: Optional[str] = None
     bhashini_gender: Optional[str] = None
-    tts_speed: Optional[float] = None
+    tts_speed: Optional[float] = Field(None, ge=0.25, le=4)
     clear_cache: Optional[bool] = False
 
 
@@ -69,7 +70,7 @@ class VoiceProviderConfigResponse(BaseModel):
 
 
 class AppSettingsRequest(BaseModel):
-    tts_speed: Optional[float] = None
+    tts_speed: Optional[float] = Field(None, ge=0.25, le=4)
     dialect_assistance: Optional[bool] = None
     health_alerts: Optional[bool] = None
     language_preference: Optional[str] = None
