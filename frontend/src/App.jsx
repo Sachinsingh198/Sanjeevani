@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { pageTransition, pageTransitionReduced } from './design-system/motion';
+import { MotionConfig, motion } from 'framer-motion';
+import { motionVariables, pageTransition, pageTransitionReduced } from './design-system/motion';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
@@ -125,12 +125,12 @@ function AppContent() {
         <Navbar />
         <LiveNotificationBanner />
         <NotificationCenter />
-        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 lg:pb-0 focus:outline-none'}>
-          <AnimatePresence mode="wait">
+        <main style={motionVariables} id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 lg:pb-0 focus:outline-none'}>
+
             <motion.div
               key={pageKey}
               data-route={pageKey}
-              {...(reducedMotion ? pageTransitionReduced : pageTransition)}
+              {...(reducedMotion || isChatPage || pageKey === '/' || pageKey === '/asha' || pageKey === '/admin' ? pageTransitionReduced : pageTransition)}
               className={isChatPage ? 'h-full flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 flex flex-col'}
             >
               <ErrorBoundary>
@@ -241,7 +241,7 @@ function AppContent() {
           </React.Suspense>
         </ErrorBoundary>
       </motion.div>
-    </AnimatePresence>
+
   </main>
       {!isChatPage && <MobileBottomNav />}
       <PwaInstallPrompt />

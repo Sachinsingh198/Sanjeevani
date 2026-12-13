@@ -35,7 +35,23 @@ export const MOTION_DURATION = {
   normal: 0.32,
   slow: 0.5,
   breath: 4.0,
+  press: 0.15,
+  dialog: 0.24,
+  status: 0.18,
+  loading: 1.6,
+  atmosphere: 22,
 };
+
+export const STAGGER = { item: 0.055, start: 0.04 };
+export const messageArrival = {
+  initial: { opacity: 0.72, y: 6 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: MOTION_DURATION.status, ease: EASE_OUT_EXPO },
+};
+
+// Shared timings for CSS-only controls. CSS owns hover and press feedback.
+export const motionVariables = Object.fromEntries(Object.entries(MOTION_DURATION)
+  .map(([key, value]) => ['--motion-' + key, value + 's']));
 
 export const durations = MOTION_DURATION;
 export const easings = {
@@ -50,7 +66,7 @@ export const VIEWPORT_ONCE = {
 };
 
 export const pageTransition = {
-  initial: { opacity: 0, y: 10 },
+  initial: { opacity: 0.85, y: 6 },
   animate: {
     opacity: 1,
     y: 0,
@@ -64,9 +80,8 @@ export const pageTransition = {
 };
 
 export const pageTransitionReduced = {
-  initial: { opacity: 1 },
-  animate: { opacity: 1, transition: { duration: 0.05 } },
-  exit: { opacity: 1, transition: { duration: 0.05 } },
+  initial: false,
+  animate: { opacity: 1, y: 0, transition: { duration: 0 } },
 };
 
 export const fadeIn = {
@@ -95,8 +110,8 @@ export const staggerContainer = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.055,
-      delayChildren: 0.04,
+      staggerChildren: STAGGER.item,
+      delayChildren: STAGGER.start,
     },
   },
 };
@@ -126,7 +141,7 @@ export const hoverLift = {
 
 export const tapScale = {
   scale: 0.975,
-  transition: { duration: 0.1 },
+  transition: { duration: MOTION_DURATION.press },
 };
 
 export const modalVariants = {
@@ -135,7 +150,7 @@ export const modalVariants = {
     opacity: 1,
     scale: 1,
     y: 0,
-    transition: { duration: 0.24, ease: EASE_OUT_EXPO },
+    transition: { duration: MOTION_DURATION.dialog, ease: EASE_OUT_EXPO },
   },
   exit: {
     opacity: 0,

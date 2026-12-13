@@ -36,6 +36,16 @@ function Forest({height, size, color, count}) {
 
 const panorama = <svg viewBox="0 0 900 580" preserveAspectRatio="none">
   <defs>
+    <radialGradient id="daylight">
+      <stop stopColor="#fff9cb" stopOpacity=".95"/>
+      <stop offset=".46" stopColor="#ffce83" stopOpacity=".45"/>
+      <stop offset="1" stopColor="#ffd699" stopOpacity="0"/>
+    </radialGradient>
+    <radialGradient id="cloud">
+      <stop stopColor="#fff9e7" stopOpacity=".92"/>
+      <stop offset="1" stopColor="#fbfffa" stopOpacity="0"/>
+    </radialGradient>
+    <linearGradient id="pasture" x2=".15" y2="1"><stop stopColor="#d8c078"/><stop offset="1" stopColor="#638763"/></linearGradient>
     <linearGradient id="sky" x2="0" y2="1"><stop stopColor="#aed7d9"/><stop offset=".47" stopColor="#fff2d6"/></linearGradient>
     <linearGradient id="rock" x2="0" y2="1"><stop stopColor="#5b8292"/><stop offset="1" stopColor="#d5e5df"/></linearGradient>
     <linearGradient id="misty" x2="0" y2="1"><stop stopColor="#40837e"/><stop offset="1" stopColor="#cee1cc"/></linearGradient>
@@ -49,37 +59,75 @@ const panorama = <svg viewBox="0 0 900 580" preserveAspectRatio="none">
     </g>
   </defs>
   <path fill="url(#sky)" d="M0 0H900V580H0Z"/>
-  <circle cx="482" cy="149" r="103" fill="#ffefc8" opacity=".28"/>
-  <circle cx="482" cy="149" r="76" fill="#ffda95"/>
+  <circle className="daylight" cx="482" cy="149" r="268" fill="url(#daylight)"/>
+  <circle cx="482" cy="149" r="61" fill="#fff4c3"/>
   <path fill="#fff9ed" opacity=".6" d="M120 142Q232 132 325 135Q360 106 410 134L532 143ZM625 77Q680 66 730 68Q760 48 820 68L900 76Z"/>
+  <g className="summits">
   <Peak x={331} y={162} w={218} h={210}/>
   <Peak x={825} y={118} w={220} h={240}/>
   <Peak x={615} y={77} w={304} h={293}/>
-  <Forest height={x=>310+32*Math.sin(x/75)+8*Math.cos(x/21)} size={.13} color="#85aaa5" count={220}/>
-  <Forest height={x=>355+44*Math.sin(x/85+2)+9*Math.cos(x/25)} size={.26} color="url(#misty)" count={210}/>
-  <Forest height={x=>403+57*Math.cos(x/112+2)} size={.48} color="#37746a" count={170}/>
-  <path fill="#9db570" d="M0 451Q260 365 460 441T900 390V580H0Z"/>
-  <path fill="#d1ca79" d="M225 496Q390 422 510 449T900 410V580H0Z"/>
+  </g>
+  <g fill="url(#cloud)" className="high-mist">
+    <ellipse cx="533" cy="301" rx="365" ry="87"/>
+    <ellipse cx="802" cy="265" rx="190" ry="42"/>
+  </g>
+  <Forest height={x=>310+32*Math.sin(x/75)+8*Math.cos(x/21)} size={.13} color="#85aaa5" count={108}/>
+  <Forest height={x=>355+44*Math.sin(x/85+2)+9*Math.cos(x/25)} size={.26} color="url(#misty)" count={116}/>
+  <g className="low-mist" fill="url(#cloud)">
+    <ellipse cx="465" cy="354" rx="350" ry="55"/>
+    <ellipse cx="741" cy="326" rx="222" ry="48"/>
+  </g>
+  <Forest height={x=>403+57*Math.cos(x/112+2)} size={.48} color="#37746a" count={124}/>
+  <path fill="#84a777" d="M0 451Q260 365 460 441T900 390V580H0Z"/>
+  <path fill="url(#pasture)" d="M225 496Q390 422 510 449T900 410V580H0Z"/>
   <Forest height={x=>535-136*Math.exp(-(((x-835)/205)**2))} size={.67} color="#1b574c" count={100}/>
-  <path fill="#7d9f50" d="M0 570Q280 465 435 490C613 521 617 369 900 440V580H0Z"/>
+  <path fill="#81a062" d="M0 570Q280 465 435 490C613 521 617 369 900 440V580H0Z"/>
   <use href="#cottage" transform="translate(560 476) scale(.54)"/>
   <use href="#cottage" transform="translate(704 436) scale(.72)"/>
   <use href="#cottage" transform="translate(642 453) scale(.96)"/>
   <path fill="#f6d89b" d="M660 450C555 476 795 462 525 520Q435 537 466 580H582C431 527 826 488 668 467Q617 462 665 450Z"/>
+  <g className="near-pines">
   <Forest height={x=>615-205*Math.exp(-(((x-914)/174)**2))-150*Math.exp(-(((x-130)/218)**2))} size={1.04} color="#103f39" count={75}/>
   <g fill="#0d3531"><use href="#deodar" transform="translate(870 499) scale(2.55)"/><use href="#deodar" transform="translate(815 525) scale(1.76)"/></g>
+  </g>
 </svg>
 
 export default function Valley({still}) {
   const canvas = useRef(null)
   useEffect(()=>{
-    if (still || navigator.connection?.saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const desktop = matchMedia('(min-width:901px) and (prefers-reduced-motion: no-preference)')
+    if (still || navigator.connection?.saveData) return
     const layer = canvas.current
-    let disposed = false, stop
-    import('./flight').then(({startFlight})=>{
-      if (!disposed) stop = startFlight(layer)
-    }).catch(error => console.warn('Landscape animation unavailable', error)) // The static panorama also works offline.
-    return ()=>{ disposed = true; stop?.() }
+    const scene = layer.parentElement
+    let visible = false, active = false, stop, disposed = false
+    function sync() {
+      const run = !disposed && visible && desktop.matches && !document.hidden
+      if (run === active) return
+      active = run
+      scene.classList.toggle('atmospheric',run)
+      if (!run) {
+        stop?.()
+        stop = null
+        return
+      }
+      import('./flight').then(({startFlight}) => {
+        if (active && !stop) stop = startFlight(layer)
+      }).catch(() => scene.classList.remove('atmospheric'))
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      sync()
+    })
+    observer.observe(scene)
+    desktop.addEventListener('change',sync)
+    document.addEventListener('visibilitychange',sync)
+    return () => {
+      disposed = true
+      sync()
+      observer.disconnect()
+      desktop.removeEventListener('change',sync)
+      document.removeEventListener('visibilitychange',sync)
+    }
   },[still])
-  return <div className="valley" aria-hidden="true">{panorama}<canvas ref={canvas} width="1350" height="870"/></div>
+  return <div className="valley" aria-hidden="true">{panorama}<canvas ref={canvas} width="1080" height="270"/></div>
 }

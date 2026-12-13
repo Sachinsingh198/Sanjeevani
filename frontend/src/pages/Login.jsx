@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
 import { sendOtp, resetPasswordWithOtp, fetchOtpCapabilities } from '../api/authClient';
 import { getOtpChannelLabel, buildActiveFreeChannelsList } from '../lib/otpHelpers';
 import {
@@ -25,7 +24,6 @@ import {
   DialogDescription,
 } from '../design-system/primitives/Dialog';
 import Valley from '../components/visuals/Valley';
-import { pageTransition } from '../design-system/motion';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -33,7 +31,6 @@ export default function Login() {
   const careTool = ['/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
   const { login, loginWithOtp } = useAuth();
   const { l, isHindi } = useLanguage();
-  const { reducedMotion } = useTheme();
 
   // Mode switch: 'password' | 'otp'
   const [authMode, setAuthMode] = useState('password');
@@ -311,10 +308,7 @@ export default function Login() {
 
   return (
     <div className="min-h-[calc(100dvh-4rem)] bg-mist bg-topo-pattern text-primary flex items-center justify-center px-4 py-8 sm:py-12">
-      <motion.div
-        variants={pageTransition}
-        initial={reducedMotion ? false : 'initial'}
-        animate="animate"
+      <div
         className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch"
       >
         {/* ── Left Context Sanctuary Panel (Desktop) ── */}
@@ -705,7 +699,7 @@ export default function Login() {
             </Link>
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {/* ── Forgot Password / Set New Password OTP Dialog ── */}
       <Dialog open={showResetModal} onOpenChange={setShowResetModal}>

@@ -8,14 +8,21 @@ export function startFlight(canvas) {
   camera.position.z = 700
   const point = new Vector3()
   const hero = canvas.closest('section')
-  let frame, last = 0, time = 0, target = 0, visible = false
+  const valley = canvas.parentElement
+  const peaks = valley.querySelector('.summits')
+  const trees = valley.querySelector('.near-pines')
+  let frame, last = 0, time = 0, target = 0
+  context.scale(.8,.8)
   function steer(event) {
     const box = hero.getBoundingClientRect()
-    target = ((event.clientX-box.left)/box.width-.5)*65
+    const offset = (event.clientX-box.left)/box.width-.5
+    target = offset*65
+    peaks.style.translate = (offset*6)+'px 0'
+    trees.style.translate = (offset*-16)+'px 0'
   }
   function draw(now) {
     frame = requestAnimationFrame(draw)
-    if (now-last < 33) return
+    if (now-last < 48) return
     time += Math.min(50,now-last)/1000
     last = now
     camera.position.x += (target-camera.position.x)*.08
@@ -36,18 +43,13 @@ export function startFlight(canvas) {
       context.fill()
     }
   }
-  const observer = new IntersectionObserver(([entry])=>{
-    if (entry.isIntersecting === visible) return
-    visible = entry.isIntersecting
-    if (visible) frame = requestAnimationFrame(draw)
-    else cancelAnimationFrame(frame)
-  })
-  observer.observe(canvas)
+  frame = requestAnimationFrame(draw)
   hero.addEventListener('pointermove',steer)
   return ()=>{
-    observer.disconnect()
     hero.removeEventListener('pointermove',steer)
     cancelAnimationFrame(frame)
-    context.clearRect(0,0,1350,870)
+    peaks.style.translate = trees.style.translate = ''
+    context.setTransform(1,0,0,1,0,0)
+    context.clearRect(0,0,canvas.width,canvas.height)
   }
 }

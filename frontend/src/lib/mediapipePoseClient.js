@@ -1,4 +1,4 @@
-import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
+
 
 /**
  * MediaPipe Pose Landmarker Singleton Client
@@ -28,6 +28,7 @@ export async function initPoseLandmarker() {
   }
 
   initPromise = (async () => {
+    const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
     let vision = null;
 
     // 1. Resolve WASM binaries (try local self-hosted first, fallback to CDN)

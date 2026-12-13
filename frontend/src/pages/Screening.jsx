@@ -36,8 +36,34 @@ export default function Screening() {
   const [screeningError, setScreeningError] = useState(null);
 
   // Live camera enhancements: lighting meter & capture countdown
-  const [lightingStatus, setLightingStatus] = useState('good'); // 'low' | 'good' | 'harsh'
-  const [lightingBrightness, setLightingBrightness] = useState(65);
+  const cameraRequest = useRef(0);
+  const meter = useRef(null);
+  const [brightness, setBrightness] = useState(null);
+  const lightingLabel = brightness == null ? l('रोशनी का माप उपलब्ध नहीं', 'Brightness unavailable')
+    : brightness < 65 ? l('कम रोशनी', 'Low brightness')
+    : brightness > 215 ? l('तेज़ रोशनी', 'High brightness')
+    : l('मध्यम रोशनी', 'Moderate brightness');
+
+  function sampleImage(image) {
+    try {
+      if (!meter.current) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 48;
+        canvas.height = 36;
+        meter.current = canvas.getContext('2d', { willReadFrequently: true });
+      }
+      const ctx = meter.current;
+      ctx.drawImage(image, 0, 0, 48, 36);
+      const { data } = ctx.getImageData(0, 0, 48, 36);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        sum += data[i] * .299 + data[i+1] * .587 + data[i+2] * .114;
+      }
+      setBrightness(Math.round(sum / (data.length / 4)));
+    } catch {
+      setBrightness(null);
+    }
+  }
   const [countdown, setCountdown] = useState(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [showCaptureVideo, setShowCaptureVideo] = useState(false);
@@ -83,10 +109,14 @@ export default function Screening() {
 
   // Stop webcam stream when unmounting or toggling off
   useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && streamRef.current) stopCamera();
+      else if (document.hidden) cameraRequest.current++;
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       stopCamera();
-      if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
-      if (countdownTimerRef.current) clearTimeout(countdownTimerRef.current);
     };
   }, []);
 
@@ -102,30 +132,7 @@ export default function Screening() {
       if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
       lightingIntervalRef.current = setInterval(() => {
         if (!videoRef.current || videoRef.current.readyState < 2) return;
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = 48;
-          canvas.height = 36;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(videoRef.current, 0, 0, 48, 36);
-          const data = ctx.getImageData(0, 0, 48, 36).data;
-          let sum = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
-          }
-          const avg = Math.round(sum / (data.length / 4));
-          const pct = Math.round((avg / 255) * 100);
-          setLightingBrightness(pct);
-          if (avg < 65) {
-            setLightingStatus('low');
-          } else if (avg > 215) {
-            setLightingStatus('harsh');
-          } else {
-            setLightingStatus('good');
-          }
-        } catch {
-          // Cross-origin or read error fallback
-        }
+        sampleImage(videoRef.current);
       }, 600);
     } else {
       if (lightingIntervalRef.current) clearInterval(lightingIntervalRef.current);
@@ -133,6 +140,8 @@ export default function Screening() {
   }, [isCameraActive]);
 
   const stopCamera = () => {
+    cameraRequest.current++;
+    setBrightness(null);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -144,18 +153,25 @@ export default function Screening() {
   };
 
   const startCamera = async () => {
+    const id = ++cameraRequest.current;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
       });
+      if (id !== cameraRequest.current || document.hidden) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      stream.getVideoTracks()[0]?.addEventListener('ended', stopCamera, { once: true });
       streamRef.current = stream;
       setIsCameraActive(true);
       setSelectedImage(null);
       setSelectedFile(null);
       setResult(null);
-      setActiveStep(1);
+      setActiveStep(2);
       toast.success(l('कैमरा सक्रिय हुआ', 'Camera activated', 'Camera sakriya hua'));
     } catch (err) {
+      if (id !== cameraRequest.current) return;
       console.error('Camera access error:', err);
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         toast.error(l('कैमरा अनुमति नहीं मिली। कृपया ब्राउज़र सेटिंग्स में कैमरा अनुमति दें।', 'Camera permission denied. Please allow camera in browser settings.', 'Camera permission nahi mili. Kripya browser settings mein camera allow karein.'));
@@ -169,7 +185,8 @@ export default function Screening() {
   };
 
   const executeCapture = () => {
-    if (!videoRef.current) return;
+    if (videoRef.current?.readyState < 2 || !videoRef.current) return;
+    const id = cameraRequest.current;
     const v = videoRef.current;
     const width = v.videoWidth || 640;
     const height = v.videoHeight || 480;
@@ -180,7 +197,7 @@ export default function Screening() {
     ctx.drawImage(v, 0, 0, width, height);
 
     canvas.toBlob((blob) => {
-      if (blob) {
+      if (blob && id === cameraRequest.current) {
         setSelectedFile(blob);
         setSelectedImage(URL.createObjectURL(blob));
         setIsDemoSample(false);
@@ -492,6 +509,7 @@ export default function Screening() {
         ].map((s) => (
           <div
             key={s.step}
+            aria-current={activeStep === s.step ? 'step' : undefined}
             className={`p-3 rounded-2xl border transition-all ${
               activeStep === s.step
                 ? 'bg-surface border-forest shadow-xs'
@@ -565,31 +583,15 @@ export default function Screening() {
 
                   {/* Live Ambient Lighting Meter Overlay */}
                   <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-20">
-                    <div className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md backdrop-blur-md ${
-                      lightingStatus === 'good'
-                        ? 'bg-forest/90 text-white'
-                        : lightingStatus === 'low'
-                          ? 'bg-warning/95 text-warning-contrast'
-                          : 'bg-emergency/90 text-white'
-                    }`}>
-                      <Sun className="w-3.5 h-3.5 animate-pulse" />
-                      <span>
-                        {lightingStatus === 'good'
-                          ? l('रोशनी: उत्तम (Optimal Light)', 'Lighting: Optimal')
-                          : lightingStatus === 'low'
-                            ? l('रोशनी कम है (Low Light)', 'Lighting: Low')
-                            : l('रोशनी बहुत तेज है (Harsh Glare)', 'Lighting: Harsh Glare')}
-                      </span>
+                    <div role="status" className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 bg-black/75 text-white">
+                      <Sun size={15} /> {lightingLabel}
                     </div>
-
-                    <span className="px-2 py-0.5 rounded-full bg-black/60 text-white/90 text-[11px] font-mono backdrop-blur-xs">
-                      {lightingBrightness}%
-                    </span>
+                    {brightness != null && <span className="px-2 py-1 rounded-full bg-black/75 text-white text-xs tabular-nums">{Math.round(brightness / 2.55)}%</span>}
                   </div>
 
                   {/* Countdown Overlay Animation */}
                   {countdown !== null && (
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white z-30 animate-pulse">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white z-30" role="status">
                       <span className="text-6xl font-black font-serif text-white drop-shadow-lg">
                         {toEnglishDigits(countdown)}
                       </span>
@@ -601,7 +603,7 @@ export default function Screening() {
 
                   {/* Reticle Viewfinder & Anatomical Contour Mask */}
                   <div className="absolute inset-0 pointer-events-none flex items-center justify-center p-4">
-                    <div className="relative w-64 h-44 border-2 border-dashed border-forest/80 rounded-[45%] flex items-center justify-center shadow-lg bg-forest/5">
+                    <div className="relative w-[78%] h-[60%] border-2 border-white/80 rounded-[45%] flex items-center justify-center shadow-lg bg-forest/5">
                       <span className="absolute -top-1 -left-1 w-6 h-6 border-t-3 border-l-3 border-forest rounded-tl-xl" />
                       <span className="absolute -top-1 -right-1 w-6 h-6 border-t-3 border-r-3 border-forest rounded-tr-xl" />
                       <span className="absolute -bottom-1 -left-1 w-6 h-6 border-b-3 border-l-3 border-forest rounded-bl-xl" />
@@ -661,13 +663,14 @@ export default function Screening() {
                 <div className="flex items-center justify-between px-3.5 py-2 bg-success/10 border border-success/20 rounded-xl text-xs text-success font-bold">
                   <div className="flex items-center gap-2">
                     <SuccessCheckmark size={18} strokeWidth={3.5} />
-                    <span>{l('तस्वीर कैप्चर पूर्ण • जांच हेतु तैयार', 'Photo Captured • Ready for Scan')}</span>
+                    <span role="status">{isDemoSample ? l('नमूना', 'Sample photo') : l('तस्वीर तैयार', 'Photo ready') + ' · ' + lightingLabel}</span>
                   </div>
                 </div>
                 <div className="relative inline-block max-w-full">
                   <img
                     src={result && showAnnotated && result.annotated_image ? result.annotated_image : selectedImage}
-                    alt="Screening Preview"
+                    alt={l('चुनी हुई तस्वीर', 'Screening preview')}
+                    onLoad={e => { if (!result && !isDemoSample) sampleImage(e.currentTarget); }}
                     className="max-h-64 rounded-2xl object-contain mx-auto shadow-md border border-border-subtle"
                   />
 
@@ -762,7 +765,7 @@ export default function Screening() {
                     onClick={handleReset}
                     className="min-h-[44px] px-3 text-xs text-emergency font-bold hover:underline cursor-pointer"
                   >
-                    {l('तस्वीर बदलें (Upload Another)', 'Change Photo / Upload Another')}
+                    {l('फिर से तस्वीर लें या बदलें', 'Retake or replace photo')}
                   </button>
                 </div>
               </div>
@@ -838,7 +841,7 @@ export default function Screening() {
                     className="min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
-                    <span>{l('कैमरा से फोटो लें', 'Take Eye Photo')}</span>
+                    <span>{l('कैमरा से फोटो लें', 'Take photo')}</span>
                   </Button>
 
                   <label className="btn-secondary min-h-[48px] px-4 py-2.5 text-xs flex items-center gap-2 shadow-xs cursor-pointer rounded-2xl font-bold border border-border-subtle bg-surface hover:bg-surface-secondary">

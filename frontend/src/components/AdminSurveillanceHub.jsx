@@ -8,7 +8,7 @@ import {
 } from '../api/authClient';
 import DistrictHeatmapMap from './DistrictHeatmapMap';
 import SkeletonLoader from './SkeletonLoader';
-import CountUp from './CountUp';
+import { useLanguage } from '../context/LanguageContext';
 import {
   Activity, AlertTriangle, ShieldAlert, BarChart3, TrendingUp,
   Download, Send, Megaphone, Users, MapPin, RefreshCw,
@@ -31,6 +31,9 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
   const [heatmapData, setHeatmapData] = useState(null);
   const [outbreakAlerts, setOutbreakAlerts] = useState([]);
   const [trendsData, setTrendsData] = useState(null);
+  const { l } = useLanguage();
+  const request = React.useRef(0);
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Dispatch Modal State
@@ -44,7 +47,9 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
   const [broadcasting, setBroadcasting] = useState(false);
 
   const loadSurveillanceData = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true);
+    setUnavailable(false);
     try {
       const [heatRes, alertsRes, trendsRes] = await Promise.all([
         fetchSurveillanceHeatmap({
@@ -55,15 +60,8 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         fetchOutbreakAlerts(timeframeDays),
         fetchSurveillanceTrends(timeframeDays),
       ]);
-      const safeHeat = heatRes && Array.isArray(heatRes.sectors)
-        ? heatRes
-        : {
-            ...(heatRes && typeof heatRes === 'object' ? heatRes : {}),
-            sectors: Array.isArray(heatRes?.sectors) ? heatRes.sectors : [],
-            total_cases: heatRes?.total_cases ?? 0,
-            high_risk_count: heatRes?.high_risk_count ?? 0,
-            active_clusters: heatRes?.active_clusters ?? 0,
-          };
+      if (id !== request.current) return;
+      if (!Array.isArray(heatRes?.sectors)) throw new Error('Missing sector data');
       const safeAlerts = Array.isArray(alertsRes)
         ? alertsRes
         : Array.isArray(alertsRes?.data)
@@ -78,19 +76,23 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             daily_timeline: Array.isArray(trendsRes.daily_timeline) ? trendsRes.daily_timeline : [],
           }
         : null;
-      setHeatmapData(safeHeat);
+      setHeatmapData(heatRes);
       setOutbreakAlerts(safeAlerts);
       setTrendsData(safeTrends);
     } catch (err) {
+      if (id !== request.current) return;
+      setUnavailable(true);
       console.error('Surveillance data load error', err);
       toast.error('District surveillance data is unavailable.', { id: 'district-data' });
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
   }, [diseaseFilter, timeframeDays, tierFilter]);
 
   useEffect(() => {
     loadSurveillanceData();
+    const counter = request;
+    return () => { counter.current++; };
   }, [loadSurveillanceData]);
 
   const handleOpenDispatch = (sector) => {
@@ -188,7 +190,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
 
           <div className="flex flex-wrap items-center gap-2.5">
             <button
-              onClick={handleExportCSV}
+              disabled={loading || unavailable || !heatmapData?.sectors?.length} onClick={handleExportCSV}
               className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
               title="Download District Epidemiological Bulletin CSV"
             >
@@ -197,7 +199,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </button>
 
             <button
-              onClick={loadSurveillanceData}
+              disabled={loading} onClick={loadSurveillanceData}
               className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -268,8 +270,17 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         </div>
       </div>
 
+      {loading ? (
+        <div role="status" className="clean-card p-8 text-secondary">{l('आँकड़े लोड हो रहे हैं…', 'Loading district data…')}</div>
+      ) : unavailable || !heatmapData ? (
+        <div role="status" className="clean-card p-6 space-y-3">
+          <h3 className="text-lg font-semibold">{l('ज़िले के आँकड़े उपलब्ध नहीं हैं', 'District data unavailable')}</h3>
+          <p>{l('मामलों की संख्या और अलर्ट की पुष्टि नहीं हो सकी।', 'Case counts and alerts could not be confirmed.')}</p>
+          <button type="button" className="btn-secondary min-h-11 px-4" onClick={loadSurveillanceData}>{l('फिर प्रयास करें', 'Try again')}</button>
+        </div>
+      ) : <>
       {/* ── Top Surveillance KPIs ─────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 tabular-nums">
         <div className="clean-card p-5 border border-border-subtle shadow-xs">
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-xs shrink-0 bg-sky-500/15 text-sky-600">
@@ -277,7 +288,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-primary">
-                <CountUp to={heatmapData?.total_district_cases || 0} />
+                {heatmapData.total_district_cases ?? '—'}
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Total District Cases ({timeframeDays}d)
@@ -293,7 +304,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-tier-red-text">
-                <CountUp to={heatmapData?.total_red_cases || 0} />
+                {heatmapData.total_red_cases ?? '—'}
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Red-Tier Critical Cases
@@ -309,7 +320,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-tier-yellow-text">
-                <CountUp to={heatmapData?.active_hotspots_count || 0} />
+                {heatmapData.active_hotspots_count ?? '—'}
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
                 Active Outbreak Hotspots
@@ -325,10 +336,10 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
             </div>
             <div>
               <p className="text-2xl sm:text-3xl font-bold text-primary">
-                <CountUp to={124000} prefix="~" />
+                {heatmapData.sectors.length}
               </p>
               <p className="text-xs text-muted font-bold uppercase tracking-wider mt-0.5">
-                Monitored Mountain Population
+                {l('दिखाए गए क्षेत्र', 'Visible sectors')}
               </p>
             </div>
           </div>
@@ -336,19 +347,12 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
       </div>
 
       {/* ── Interactive Map & Heatmap Visualizer ──────────────────────── */}
-      {loading ? (
-        <div className="bg-slate-950 rounded-3xl h-[520px] flex flex-col items-center justify-center text-slate-400 gap-3 border border-slate-800">
-          <div className="w-8 h-8 border-3 border-rose-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-mono">Calibrating Chamoli epidemiological terrain coordinates...</p>
-        </div>
-      ) : (
-        <DistrictHeatmapMap
+      <DistrictHeatmapMap
           sectors={heatmapData?.sectors || []}
           selectedDisease={diseaseFilter}
           onQuickDispatch={handleOpenDispatch}
           onQuickBroadcast={handleOpenBroadcast}
         />
-      )}
 
       {/* ── Outbreak Early Warning System (EWS) Cluster Alerts ─────────── */}
       <div className="space-y-4">
@@ -487,18 +491,18 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
           <div className="pt-4">
             <div className="h-44 flex items-end gap-1.5 justify-between px-2 pt-4 border-b border-gray-200 dark:border-gray-800">
               {trendsData?.daily_timeline?.slice(-18).map((day, idx) => {
-                const maxVal = Math.max(...(trendsData?.daily_timeline?.map(d => d.total_cases) || [30]));
-                const barHeight = Math.max(12, Math.round((day.total_cases / maxVal) * 130));
+                const maxVal = Math.max(1, ...trendsData.daily_timeline.slice(-18).map(d => d.total_cases));
+                const barHeight = (day.total_cases / maxVal) * 130;
 
                 return (
-                  <div key={idx} className="flex-1 flex flex-col items-center gap-1 group relative">
+                  <div key={idx} tabIndex={0} role="img" aria-label={`${day.display_date} · ${day.total_cases} cases, ${day.red} red`} className="flex-1 h-full justify-end flex flex-col items-center gap-1 group relative">
                     {/* Tooltip */}
-                    <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-xs py-1 px-2 rounded-lg whitespace-nowrap z-20 pointer-events-none shadow-md">
+                    <div className="absolute -top-10 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity bg-slate-900 text-white text-xs py-1 px-2 rounded-lg whitespace-nowrap z-20 pointer-events-none shadow-md">
                       {day.display_date}: {day.total_cases} cases ({day.red} Red)
                     </div>
 
                     <div
-                      className="w-full rounded-t-lg transition-all duration-300 group-hover:brightness-125"
+                      className="w-full rounded-t-lg transition-colors duration-200 group-hover:brightness-125"
                       style={{
                         height: `${barHeight}px`,
                         backgroundColor: day.red > 2 ? '#EF4444' : (day.yellow > 5 ? '#F59E0B' : '#10B981'),
@@ -600,6 +604,8 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
           ))}
         </div>
       </div>
+
+      </>}
 
       {/* ── Dialog: Rapid Response ASHA Team Deployment ────────────────── */}
       <Dialog open={Boolean(dispatchModalSector)} onOpenChange={(open) => { if (!open) setDispatchModalSector(null); }}>

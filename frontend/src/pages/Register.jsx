@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
 import { checkUsernameAvailability, sendOtp, verifyOtp, fetchOtpCapabilities } from '../api/authClient';
 import { getOtpChannelLabel } from '../lib/otpHelpers';
 import {
@@ -16,13 +14,11 @@ import Input from '../design-system/primitives/Input';
 import OTPInput from '../design-system/primitives/OTPInput';
 import CaptchaWidget from '../components/CaptchaWidget';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import { pageTransition } from '../design-system/motion';
 
 export default function Register() {
   const navigate = useNavigate();
   const { register } = useAuth();
   const { l, toEnglishDigits } = useLanguage();
-  const { reducedMotion } = useTheme();
 
   const [currentStep, setCurrentStep] = useState(1); // 1: Role & Name, 2: Contact & Free OTP, 3: Account Security
   const [name, setName] = useState('');
@@ -292,10 +288,7 @@ export default function Register() {
 
   return (
     <div className="min-h-[calc(100dvh-4rem)] bg-mist bg-topo-pattern text-primary flex items-center justify-center px-4 py-8 sm:py-12">
-      <motion.div
-        variants={pageTransition}
-        initial={reducedMotion ? false : 'initial'}
-        animate="animate"
+      <div
         className="w-full max-w-xl auth-card clean-card p-6 sm:p-8 lg:p-10 shadow-elevated space-y-6"
       >
         {/* Header & Step Progress */}
@@ -680,7 +673,7 @@ export default function Register() {
             {l('लॉगिन करें', 'Sign In')}
           </Link>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }

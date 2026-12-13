@@ -832,7 +832,7 @@ export default function AdminDashboard() {
                       <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
                       <input
                         type="text"
-                        value={searchQuery}
+                        aria-label={l('उपयोगकर्ता खोजें', 'Search directory')} value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search users or village..."
                         className="bg-card border border-border-subtle text-primary rounded-xl pl-9 pr-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-full sm:w-60"
@@ -1204,7 +1204,7 @@ export default function AdminDashboard() {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <input
                       type="text"
-                      value={auditSearch}
+                      aria-label={l('ऑडिट लॉग खोजें', 'Search audit log')} value={auditSearch}
                       onChange={(e) => setAuditSearch(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') loadAuditTrail(); }}
                       placeholder="Search user, action, IP..."

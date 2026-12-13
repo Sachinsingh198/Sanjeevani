@@ -1,7 +1,6 @@
 import FluidSelection from '../components/visuals/FluidSelection';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
 import {
   Sparkles, FileText, Mic, ListChecks, KeyRound, ShieldCheck,
   RefreshCw, ArrowRight, LayoutDashboard, CalendarClock
@@ -9,8 +8,6 @@ import {
 import toast from 'react-hot-toast';
 
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
-import { pageTransition } from '../design-system/motion';
 import BackButton from '../components/BackButton';
 
 import AgentActivityLog from '../components/agent/AgentActivityLog';
@@ -28,7 +25,6 @@ import {
 
 export default function AICareAgent() {
   const { l } = useLanguage();
-  const { reducedMotion } = useTheme();
 
   const [sessionId] = useState(getOrCreateCareSessionId);
   const [activeTab, setActiveTab] = useState('home');
@@ -129,11 +125,9 @@ export default function AICareAgent() {
     { id: 'coordinator', label: l('देखभाल', 'Care tasks'), icon: ListChecks },
   ];
 
-  const motionProps = reducedMotion ? {} : pageTransition;
 
   return (
-    <motion.div
-      {...motionProps}
+    <div
       className="min-h-screen bg-mist text-primary py-6 sm:py-8 px-4 sm:px-6 lg:px-8 safe-bottom-nav"
     >
       <div className="max-w-7xl mx-auto space-y-6">
@@ -489,6 +483,6 @@ export default function AICareAgent() {
           </div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 }

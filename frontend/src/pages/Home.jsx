@@ -24,7 +24,7 @@ import { staggerContainer, staggerItem, VIEWPORT_ONCE } from '../design-system/m
 export default function Home() {
   const { isAuthenticated, isAdmin, isAsha } = useAuth();
   const { l } = useLanguage();
-  const { reducedMotion } = useTheme();
+  const { reducedMotion, highContrast, saveData } = useTheme();
   const { openEmergencyModal } = useEmergency();
   const [activeTriageTier, setActiveTriageTier] = useState('green');
   const [activeGuideId, setActiveGuideId] = useState('overview');
@@ -202,12 +202,12 @@ export default function Home() {
   return (
     <div className="home-page">
       <section className="horizon">
-        <Valley still={reducedMotion}/>
+        <Valley still={reducedMotion || highContrast || saveData}/>
         <div className="home-width">
           <div className="intro">
             <div className="region"><MountainSnow size={21}/>{l('हिमालयी समुदायों के लिए', 'For Himalayan communities')}</div>
-            <h1>{l('आपकी सेहत,', 'Your health,')}<br/><em>{l('आपकी भाषा में।', 'in your language.')}</em></h1>
-            <p>{l('हिंदी, गढ़वाली या अंग्रेज़ी में अपने लक्षण बताएं। संजीवनी से जानें कि आगे क्या करना है और कब डॉक्टर से मिलना है।', 'Describe your symptoms in Hindi, Garhwali or English. Sanjeevani helps you decide what to do next and when to see a doctor.')}</p>
+            <h1><span>{l('आपकी सेहत,', 'Your health,')}</span><br/><em>{l('आपकी भाषा में।', 'in your language.')}</em></h1>
+            <p>{l('हिंदी, गढ़वाली या अंग्रेज़ी में अपने लक्षण बताएं। संजीवनी से जानें कि आगे क्या करना है और कब डॉक्टर से मिलना है।', 'Tell Sanjeevani how you feel in Hindi, Garhwali or English. Get guidance on your next step and when to see a doctor.')}</p>
             <div className="hero-actions">
               <Link to="/mitra/chat?voice=true" className="btn-primary"><Mic size={21}/>{l('बोलकर सलाह लें', 'Start voice consult')}<ArrowRight size={18}/></Link>
               <Link to="/mitra/chat" className="btn-secondary"><MessageSquare size={19}/>{l('चैट करें', 'Start chat')}</Link>
@@ -399,7 +399,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div key={activeTriageTier} className={`stage p-5 sm:p-6 rounded-2xl border transition-all ${activeTier.cardClass}`}>
+          <div key={activeTriageTier} className={`p-5 sm:p-6 rounded-2xl border transition-all ${activeTier.cardClass}`}>
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-surface flex items-center justify-center shrink-0 border border-current/20">
                 <TierIcon className="w-6 h-6" />

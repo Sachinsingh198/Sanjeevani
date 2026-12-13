@@ -31,10 +31,10 @@
   background:none;
   padding:0;
 }
-.liquid-orb {
+.consult-orb {
   display:block;
   color:var(--sage);
-  width:clamp(80px,13dvh,138px);
+  width:fit-content;
   margin:0 auto .5rem;
   filter:drop-shadow(0 12px 24px #188da83b);
 }
@@ -115,7 +115,7 @@
   .consult-thread > header h1 { font-size:clamp(.78rem,3.6vw,1rem); }
   .consult-thread > header button { min-width:44px; min-height:44px; width:auto; height:44px; padding-inline:.5rem; }
   .consult-start { gap:1rem; }
-  .consult-start .liquid-orb { width:80px; margin-bottom:0; }
+  .consult-start .consult-orb { width:fit-content; margin-bottom:0; }
   .consult-topics { gap:.5rem; }
   .consult-topics > * { font-size:.875rem; padding:.65rem; border-radius:16px; }
   .consult-room .consult-dock { padding:.45rem .65rem; }
@@ -131,7 +131,7 @@
   .consult-thread > header > div:first-child { gap:3px; }
 }
 @media(max-height:550px) {
-  .consult-start .liquid-orb { display:none; }
+  .consult-start .consult-orb { display:none; }
   .consult-room .consult-dock { padding-block:3px; }
   .consult-composer .chat-input { max-height:64px; }
   .consult-thread > header { padding-block:2px; }

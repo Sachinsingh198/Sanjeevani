@@ -297,7 +297,8 @@ html.text-scale-xl {
 /* ─── REDUCED MOTION OVERRIDE ────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -307,6 +308,7 @@ html.text-scale-xl {
 .reduce-motion *,
 .reduce-motion *::before,
 .reduce-motion *::after {
+  animation-delay: 0s !important;
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
@@ -434,9 +436,7 @@ html.text-scale-xl {
   box-shadow: 0 6px 20px rgba(78, 227, 168, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
-.btn-primary:active:not(:disabled) {
-  transform: scale(0.985);
-}
+
 
 .btn-secondary {
   display: inline-flex;
@@ -583,7 +583,7 @@ html.text-scale-xl {
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, transparent, rgba(18, 59, 50, 0.06), transparent);
-  animation: shimmerSlide 1.6s infinite;
+  animation: shimmerSlide var(--motion-loading,1.6s) infinite;
 }
 
 .dark .animate-shimmer::after {
@@ -595,7 +595,7 @@ html.text-scale-xl {
 }
 
 .radix-dialog-content[data-state='open'] {
-  animation: dialogContentIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: dialogContentIn var(--motion-dialog,.24s) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* ─── SAFE AREAS & SCROLLBARS ────────────────────────────────────────────── */
@@ -603,7 +603,7 @@ html.text-scale-xl {
   padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .safe-bottom-nav {
     padding-bottom: 1.5rem;
   }
@@ -792,7 +792,8 @@ header.glass-header button.bg-tier-red-bg { min-height: 48px; }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.reduce-motion) {
     :where(main,header,nav) :where(a,button):not(:disabled) {
-      transition: color .18s, background-color .18s, border-color .18s, box-shadow .22s, scale .16s, translate .22s;
+      transition-property: color, background-color, border-color, box-shadow, scale, translate;
+      transition-duration: var(--motion-status,.18s), var(--motion-status,.18s), var(--motion-status,.18s), var(--motion-fast,.2s), var(--motion-press,.15s), var(--motion-fast,.2s);
     }
     :where(main,header,nav) :where(a,button):not(:disabled):active { scale: .97; }
     :is(a,button) > :is(.lucide-arrow-right,.lucide-chevron-right) { transition: translate .22s; }
@@ -853,4 +854,21 @@ header[data-scaled] .mobile-drawer { display: block; }
 @media(max-width: 345px) {
   header[data-scaled] .brand-mark { display: block; width: 34px; height: 34px; }
   header[data-scaled] .brand-wordmark { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+}
+
+:where(.radix-dialog-content) button[aria-label] { min-height:44px; min-width:44px; }
+:where(summary,button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline:3px solid var(--sage);
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  @supports (interpolate-size:allow-keywords) {
+    html:not(.reduce-motion) details::details-content {
+      interpolate-size:allow-keywords;
+      block-size:0;
+      overflow:clip;
+      transition:block-size var(--motion-fast,.2s) ease,content-visibility var(--motion-fast,.2s) allow-discrete;
+    }
+    html:not(.reduce-motion) details[open]::details-content { block-size:auto; }
+  }
 }

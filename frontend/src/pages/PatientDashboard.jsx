@@ -2,7 +2,6 @@ import FluidSelection from '../components/visuals/FluidSelection';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
   Mic, MessageSquare, Eye, Sparkles, HeartHandshake, PhoneCall,
   Building2, Pill, ShieldCheck, Clock, Plus, CheckCircle2, Trash2,
@@ -12,7 +11,6 @@ import {
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
 import { useEmergency } from '../context/EmergencyContext';
 import { listSessions, deleteSession, clearSessionHistory, fetchServerSessions } from '../lib/sessionStore';
 import { setStoredConversationId } from '../api/client';
@@ -32,7 +30,7 @@ import {
   WELLNESS_UPDATED_EVENT,
 } from '../lib/dailyWellnessStore';
 
-import LiveVoiceRoom from '../components/LiveVoiceRoom';
+const LiveVoiceRoom = React.lazy(() => import('../components/LiveVoiceRoom'));
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder';
 import JanAushadhiCard from '../components/JanAushadhiCard';
 import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
@@ -56,7 +54,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from '../design-system/primitives/Dialog';
-import { pageTransition } from '../design-system/motion';
 
 const REMEDIES_STORAGE_KEY = 'sanjeevani_patient_remedies_v1';
 const ADVISORY_STORAGE_KEY = 'sanjeevani_district_advisory';
@@ -80,7 +77,6 @@ export default function PatientDashboard() {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
   const { lang, l, toEnglishDigits } = useLanguage();
-  const { reducedMotion } = useTheme();
   const { openEmergencyModal } = useEmergency();
 
   const [activeTab, setActiveTab] = useState(() => {
@@ -482,12 +478,18 @@ export default function PatientDashboard() {
 
   return (
     <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav">
-      {showLiveRoom && <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />}
+      {showLiveRoom && (
+        <React.Suspense fallback={
+          <button type="button" role="button" className="fixed bottom-24 z-50 left-1/2 -translate-x-1/2 rounded-xl bg-card text-primary shadow-lg p-4"
+            onClick={() => setShowLiveRoom(false)}>
+            {l('आवाज़ कक्ष खुल रहा है… रद्द करें', 'Opening voice room… Cancel')}
+          </button>
+        }>
+          <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />
+        </React.Suspense>
+      )}
 
-      <motion.div
-        variants={pageTransition}
-        initial={reducedMotion ? false : 'initial'}
-        animate="animate"
+      <div
         className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
       >
 
@@ -730,12 +732,12 @@ export default function PatientDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 py-1">
             {(wellnessSummary.last7Days || []).map((dayItem) => (
               <div
                 key={dayItem.date}
                 title={`${dayItem.date}: ${dayItem.minutes}m • ${dayItem.remediesDone || 0} remedies • ${dayItem.waterGlasses} water`}
-                className={`px-2.5 py-1.5 rounded-xl border text-center min-w-[44px] transition-all ${
+                className={`py-2 rounded-xl border text-center min-w-0 transition-colors ${
                   dayItem.isToday
                     ? 'border-forest dark:border-sage bg-forest/10 dark:bg-sage/15 text-primary font-bold'
                     : dayItem.active
@@ -746,7 +748,7 @@ export default function PatientDashboard() {
                 <span className="block text-[10px] leading-tight">
                   {lang === 'hi' ? dayItem.dayShortHi : dayItem.dayShortEn}
                 </span>
-                <span className="block text-[10px] font-mono opacity-80">{dayItem.dayNum}</span>
+                <span className="block text-xs font-mono text-primary">{dayItem.dayNum}</span>
                 <span
                   className={`mt-1 mx-auto block w-2 h-2 rounded-full ${
                     dayItem.active ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'
@@ -895,7 +897,12 @@ export default function PatientDashboard() {
                             : ''}
                         </span>
                       </div>
-                      <p className="text-sm font-medium text-primary leading-snug line-clamp-2">{c.summary || l('स्वास्थ्य परामर्श सत्र', 'Health consultation session')}</p>
+                      {c.summary?.length > 84 ? <details className="text-sm text-primary">
+                        <summary className="cursor-pointer py-2 font-medium break-words">
+                          {c.summary?.slice(0, 84) || l('स्वास्थ्य परामर्श', 'Health consultation')}{c.summary?.length > 84 && '…'}
+                        </summary>
+                        <p className="whitespace-pre-line break-words text-secondary leading-relaxed">{c.summary || l('सारांश उपलब्ध नहीं है', 'No summary available')}</p>
+                      </details> : <p className="text-sm break-words text-primary">{c.summary || l('स्वास्थ्य परामर्श', 'Health consultation')}</p>}
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <Button size="sm" variant="primary" onClick={() => handleResumeConsultation(c)}>
                           {l('जारी रखें', 'Open Chat')}
@@ -1236,7 +1243,7 @@ export default function PatientDashboard() {
             </div>
           </div>
         )}
-      </motion.div>
+      </div>
 
       <SessionHistoryDrawer open={showHistoryDrawer} onClose={() => setShowHistoryDrawer(false)} />
 

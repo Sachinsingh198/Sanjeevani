@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sanjeevani • Design review</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1536px;padding:4vw;font:16px/1.5 system-ui;color:#103c35;background:#f8f5ed}
+h1,h2{font:600 clamp(1.6rem,4vw,3.5rem)/1.1 Georgia;margin:.35em 0}
+h2{font-size:1.55rem}p{max-width:70ch}header{border-bottom:1px solid #a1b7ae;padding-bottom:1em}
+label{display:grid;gap:.5em}select,a{color:inherit;font:inherit}select{background:#fff;border:1px solid #9ab8ad;border-radius:.7rem;padding:.75em;max-width:100%}
+nav,.pair,.states{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem auto}
+nav{max-width:45rem;margin-left:0}.states{grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));align-items:start}
+figure{margin:0;text-align:center}figcaption{padding:1rem;font-weight:600}
+img{display:block;max-width:100%;margin:auto;border-radius:1rem;box-shadow:0 10px 35px #123b321a}
+.states img{max-height:490px}section{padding-top:1.5rem}
+@media(max-width:640px){.pair,nav{grid-template-columns:1fr}}
+@media(prefers-color-scheme:dark){body,select{color:#ecf6ec;background:#0e1b26}}
+</style>
+<header> SANJEEVANI 2.0 &nbsp; / &nbsp; DESIGN REVIEW
+<h1>Himalayan Digital Sanctuary</h1>
+<p>Compare the production build of main at 167b484 with the working tree. These are Edge screenshots with test accounts and simulated service failures. Open a capture for full resolution.</p>
+<a href="implementation.md">Read the implementation report</a> · <a href="before/audit.json">Baseline data</a> · <a href="after/audit.json">Final data</a></header>
+<nav>
+<label>Screen<select id="route"></select></label>
+<label>Viewport<select id="size"><option value="1440">Desktop · 1440 px</option><option value="390">Phone · 390 px</option><option value="contrast">Hindi · 320 px · High contrast</option></select></label>
+</nav>
+<div class="pair" id="compare"></div>
+<section><h2>Interaction checks</h2><div class="states" id="states"></div></section>
+<script>
+const routes = {home:'Home','mitra-chat':'Consultation','mitra-screen':'Screening','mitra-wellness':'Wellness',mitra:'Patient dashboard',asha:'ASHA field log',admin:'Administration',profile:'Profile','mitra-saathi':'Saathi','ai-care':'AI Care',about:'About',login:'Sign in',register:'Register'}
+const route = document.querySelector('#route'), size = document.querySelector('#size')
+for(const [value,title] of Object.entries(routes)) route.add(new Option(title,value))
+function figure(path,caption){
+  const box=document.createElement('figure'), link=document.createElement('a'), img=new Image(), label=document.createElement('figcaption')
+  label.textContent=caption
+  img.src=link.href=path
+  img.alt=caption
+  link.append(img)
+  box.append(label,link)
+  return box
+}
+function update(){
+  size.options[2].disabled=!['home','mitra-chat'].includes(route.value)
+  if(size.selectedOptions[0].disabled) size.value='390'
+  document.querySelector('#compare').replaceChildren(...['before','after'].map(stage=>figure(stage+'/'+route.value+'-'+size.value+'.jpg',(stage==='before'?'Before':'After')+' · '+routes[route.value])))
+}
+route.onchange=size.onchange=update
+update()
+for(const [name,caption] of Object.entries({
+  "voice-denied": "Microphone permission denied",
+  "history": "Consultation history",
+  "thread": "Test message",
+  "preview": "Brightness sample using a UI screenshot",
+  "pause": "Paused breathing exercise",
+  "week": "Seven-day overview",
+  "priority": "Priority queue with sample patients",
+  "district-offline": "District service unavailable",
+  "reminders": "Health reminders"
+})){
+ document.querySelector('#states').append(figure('flows/'+name+'.png',caption))
+}
+</script>
+</html>

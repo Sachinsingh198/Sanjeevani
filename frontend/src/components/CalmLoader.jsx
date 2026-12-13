@@ -23,11 +23,6 @@ export default function CalmLoader({ label = 'Sanjeevani soch rahi hai…' }) {
     >
       <SanjeevaniOrb state="thinking" size={28} />
       <div className="bg-surface border border-border-subtle rounded-2xl rounded-tl-sm px-3.5 py-2.5 shadow-xs flex items-center gap-2.5">
-        <span className="flex items-center gap-1" aria-hidden="true">
-          <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage animate-bounce [animation-delay:-0.25s]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage animate-bounce [animation-delay:-0.12s]" />
-          <span className="w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage animate-bounce" />
-        </span>
         <span className="text-xs text-secondary font-medium">{label}</span>
       </div>
     </motion.div>

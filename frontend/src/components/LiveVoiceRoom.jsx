@@ -13,6 +13,7 @@ import {
   warmVoiceBackend,
   getMicErrorMessage,
 } from '../api/voiceClient';
+import { useTheme } from '../context/ThemeContext';
 import SanjeevaniOrb from './SanjeevaniOrb';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
@@ -52,7 +53,9 @@ export default function LiveVoiceRoom({ onClose }) {
   const [sttLangOverride, setSttLangOverride] = useState(null);
   const [isTextExpanded, setIsTextExpanded] = useState(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState(false);
+  const { reducedMotion } = useTheme();
   const [liveAmplitude, setLiveAmplitude] = useState(0);
+  const [disconnected, setDisconnected] = useState(false);
   const [vadMode, setVadMode] = useState(() => {
     const hasSR = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
     return !hasSR || isMobileAudioDevice();
@@ -92,6 +95,42 @@ export default function LiveVoiceRoom({ onClose }) {
   const dispatchUserMessageRef = useRef(null);
   const currentRequestIdRef = useRef(0);
   const currentAbortControllerRef = useRef(null);
+
+  // Read actual microphone or browser-exposed playback samples without rerouting audio.
+  useEffect(() => {
+    setLiveAmplitude(0);
+    if (reducedMotion || !['listening', 'speaking'].includes(convState)) return;
+    let analyser = vadAnalyserRef.current;
+    let source, playback;
+    if (convState === 'speaking') {
+      const ctx = vadCtxRef.current;
+      const audio = currentAudioRef.current;
+      if (!audio?.captureStream || ctx?.state !== 'running') return;
+      try {
+        playback = audio.captureStream();
+        source = ctx.createMediaStreamSource(playback);
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+      } catch {
+        playback?.getTracks().forEach(track => track.stop());
+        return;
+      }
+    }
+    if (!analyser) return;
+    const samples = new Float32Array(analyser.fftSize);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      analyser.getFloatTimeDomainData(samples);
+      const energy = samples.reduce((sum,v) => sum + v*v, 0);
+      setLiveAmplitude(Math.min(1, Math.sqrt(energy / samples.length) * 7));
+    }, 80);
+    return () => {
+      clearInterval(timer);
+      source?.disconnect();
+      playback?.getTracks().forEach(track => track.stop());
+    };
+  }, [convState, reducedMotion]);
 
   /* ── In-flight Request Canceller ─────────────────────────────────────── */
   const abortInFlightRequest = useCallback(() => {
@@ -183,6 +222,22 @@ export default function LiveVoiceRoom({ onClose }) {
         return null;
       }
       mediaStreamRef.current = stream;
+      setDisconnected(false);
+      stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+        if (!isLiveActiveRef.current || stream !== mediaStreamRef.current) return;
+        mediaStreamRef.current = null;
+        vadAnalyserRef.current = null;
+        vadCtxRef.current?.close().catch(() => {});
+        vadCtxRef.current = null;
+        setDisconnected(true);
+        setMicNotice(l('माइक कनेक्शन टूट गया। फिर से चालू करें।', 'Microphone disconnected. Reconnect and enable it again.'));
+        if (convStateRef.current === 'listening') {
+          updateConvState('idle');
+          stopVadMonitor();
+          recognitionRef.current?.abort();
+          stopActiveRecorderQuietly();
+        }
+      }, { once:true });
 
       // Setup reusable AudioContext + AnalyserNode for zero-contention mobile RMS VAD
       const AudioCtx = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
@@ -214,7 +269,7 @@ export default function LiveVoiceRoom({ onClose }) {
     } finally {
       isAcquiringMicRef.current = false;
     }
-  }, [l]);
+  }, [l, stopActiveRecorderQuietly, stopVadMonitor, updateConvState]);
 
   /* ── Flush Recorded Audio & Transcribe via /voice/stt ───────────────── */
   const flushAndTranscribeTurn = useCallback(async (localTranscriptFallback = '') => {
@@ -325,7 +380,7 @@ export default function LiveVoiceRoom({ onClose }) {
         sumSq += normalized * normalized;
       }
       const rms = Math.sqrt(sumSq / buf.length);
-      setLiveAmplitude(Math.min(1, rms * 6));
+
 
       if (!speechDetected && rms < 0.035) {
         noiseFloor = noiseFloor * 0.9 + rms * 0.1;
@@ -828,6 +883,14 @@ export default function LiveVoiceRoom({ onClose }) {
     onClose();
   };
 
+  // A backgrounded room must not keep the microphone or a pending auto-restart.
+  const closeHiddenRoom = React.useEffectEvent(handleEndCall);
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) closeHiddenRoom(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
   /* ── Lock background scroll while Live room is open ────────────────── */
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -853,9 +916,9 @@ export default function LiveVoiceRoom({ onClose }) {
 
   const statusLabel = {
     idle: l('तैयार हूँ…', 'Ready to listen…', 'Taiyar hoon…'),
-    listening: l('आपकी बात सुन रहा हूँ… बोलिए 🎙️', 'Listening to you… please speak 🎙️', 'Aapki baat sun raha hoon…'),
-    thinking: l('डॉ. संजीवनी समझ रही हैं… 💭', 'Dr. Sanjeevani is analyzing… 💭', 'Soch raha hoon…'),
-    speaking: l('डॉ. संजीवनी बोल रही हैं… 🔊', 'Dr. Sanjeevani is speaking… 🔊', 'Bol raha hoon…'),
+    listening: l('आपकी बात सुन रहा हूँ… बोलिए', 'Listening to you… please speak', 'Aapki baat sun raha hoon…'),
+    thinking: l('संजीवनी AI समझ रही हैं…', 'Sanjeevani AI is analyzing…', 'Soch raha hoon…'),
+    speaking: l('संजीवनी AI बोल रही हैं…', 'Sanjeevani AI is speaking…', 'Bol raha hoon…'),
   }[convState];
 
   const statusHint = {
@@ -879,15 +942,15 @@ export default function LiveVoiceRoom({ onClose }) {
       )}
 
       {/* Top Voice Room Bar */}
-      <header className="shrink-0 flex items-center justify-between px-4 sm:px-8 py-3 sm:py-4 border-b border-white/10 bg-black/25 backdrop-blur-md">
+      <header className="shrink-0 flex flex-wrap gap-2 items-center justify-between px-3 sm:px-8 py-3 sm:py-4 border-b border-white/10 bg-black/25 backdrop-blur-md">
         <div className="flex items-center gap-2.5 min-w-0">
           <SanjeevaniOrb state={convState === 'idle' ? 'idle' : convState} size={30} />
           <div className="min-w-0">
             <h2 className="font-serif font-bold text-white text-sm sm:text-base leading-tight truncate">
-              Dr. Sanjeevani Live
+              Sanjeevani AI
             </h2>
             <p className="text-xs text-[#9AB0A7] hidden sm:block truncate">
-              {l('हाथ-मुक्त आवाज़ परामर्श कक्ष', 'Hands-Free Clinical Voice Room')}
+              {l('हाथ-मुक्त आवाज़ परामर्श कक्ष', 'Hands-free voice consultation')}
             </p>
           </div>
         </div>
@@ -923,11 +986,11 @@ export default function LiveVoiceRoom({ onClose }) {
       </header>
 
       {/* Center Stage */}
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-3 min-h-0 overflow-y-auto">
-        <div className="w-full max-w-lg flex flex-col items-center">
+      <div className="flex-1 flex flex-col items-center px-4 py-3 min-h-0 overflow-y-auto">
+        <div className="w-full max-w-lg flex flex-col items-center my-auto">
           {/* Mic Notice if permission missing */}
           {micNotice && (
-            <div className="w-full mb-4 px-4 py-3 rounded-2xl bg-[#C97A24]/20 border border-[#F0CF94]/40 text-[#FEF7EA] text-xs flex items-center justify-between gap-2">
+            <div role="alert" className="w-full mb-4 px-4 py-3 rounded-2xl bg-[#C97A24]/20 border border-[#F0CF94]/40 text-[#FEF7EA] text-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-[#F0CF94]" />
                 <span>{micNotice}</span>
@@ -935,7 +998,7 @@ export default function LiveVoiceRoom({ onClose }) {
               <button
                 type="button"
                 onClick={startListening}
-                className="px-3 py-1.5 rounded-xl bg-[#D58B62] hover:opacity-90 text-white font-bold text-xs shrink-0 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[#F5C19E] min-h-11 hover:opacity-90 text-[#162920] font-bold text-xs shrink-0 cursor-pointer"
               >
                 {l('माइक चालू करें', 'Enable Mic')}
               </button>
@@ -969,9 +1032,9 @@ export default function LiveVoiceRoom({ onClose }) {
             />
 
             <SanjeevaniOrb
-              state={convState === 'idle' ? 'idle' : convState}
+              state={disconnected && convState === 'idle' ? 'disconnected' : convState}
               size={140}
-              amplitude={convState === 'speaking' ? 0.65 : convState === 'listening' ? Math.max(0.25, liveAmplitude) : 0}
+              amplitude={liveAmplitude}
             />
 
             <div className="absolute -bottom-1 flex items-center justify-center">
@@ -989,29 +1052,6 @@ export default function LiveVoiceRoom({ onClose }) {
                 {convState === 'speaking' ? <Volume2 className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </div>
             </div>
-          </div>
-
-          {/* Framer Motion Harmonic Amplitude Visualizer */}
-          <div className="flex items-center justify-center gap-1.5 h-8 mb-4" aria-hidden="true">
-            {[0.4, 0.75, 1.0, 0.85, 1.0, 0.7, 0.45].map((weight, barIdx) => {
-              const isActiveWave = convState === 'speaking' || convState === 'listening';
-              return (
-                <span
-                  key={barIdx}
-                  className={`w-1.5 rounded-full transition-all duration-300 ${
-                    convState === 'listening'
-                      ? 'bg-[#D58B62]'
-                      : convState === 'speaking'
-                      ? 'bg-[#6FD0A3]'
-                      : 'bg-white/25'
-                  } ${isActiveWave ? 'animate-pulse-gentle' : ''}`}
-                  style={{
-                    height: isActiveWave ? `${Math.round(weight * 28)}px` : '6px',
-                    animationDelay: `${barIdx * 110}ms`,
-                  }}
-                />
-              );
-            })}
           </div>
 
           {/* Explicit Turn-Taking State Pill */}
@@ -1039,10 +1079,10 @@ export default function LiveVoiceRoom({ onClose }) {
                   : 'bg-[#9AB0A7]'
               }`}
             />
-            <span>{statusLabel}</span>
+            <span>{micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}</span>
           </div>
 
-          <p className="text-xs text-[#9AB0A7] text-center mb-3">{statusHint}</p>
+          <p className="text-xs text-[#9AB0A7] text-center mb-3">{micNotice && convState === 'idle' ? l('फिर प्रयास करें या चैट में लिखें।', 'Retry or exit to type in chat.') : statusHint}</p>
 
           {/* Live Patient Speech Transcript */}
           <div className="my-2 min-h-[56px] max-h-32 overflow-y-auto w-full px-3 text-center flex items-center justify-center no-scrollbar">
@@ -1052,7 +1092,7 @@ export default function LiveVoiceRoom({ onClose }) {
               <p className="text-sm sm:text-lg font-semibold text-white/95 leading-snug">"{latestUserText}"</p>
             ) : (
               <p className="text-sm text-white/55 italic">
-                {l('अपनी तकलीफ या लक्षण बोलकर बताएं…', 'Speak naturally in Hindi, Garhwali, or English…')}
+                {!micNotice && l('अपनी तकलीफ या लक्षण बोलकर बताएं…', 'Speak naturally in Hindi, Garhwali, or English…')}
               </p>
             )}
           </div>

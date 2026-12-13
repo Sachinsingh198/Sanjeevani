@@ -7,7 +7,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useEmergency } from '../context/EmergencyContext';
 import FollowUpPanel from '../components/FollowUpPanel';
 import SkeletonLoader from '../components/SkeletonLoader';
-import CountUp from '../components/CountUp';
+const tierOrder = { Red: 0, Yellow: 1, Green: 2 };
 import {
   Users, WifiOff, RefreshCw, Plus, CheckCircle, Clock, MapPin,
   UserPlus, Leaf, PhoneCall, AlertTriangle, Search, Filter,
@@ -270,7 +270,7 @@ export default function AshaDashboard() {
               p.tier === tierFilter);
 
       return matchesSearch && matchesTier;
-    });
+    }).sort((a,b) => (tierOrder[a.tier] ?? 3) - (tierOrder[b.tier] ?? 3));
   }, [offlineQueue, searchQuery, tierFilter]);
 
   const handleCopySosDetails = () => {
@@ -358,7 +358,7 @@ export default function AshaDashboard() {
 
           {/* Inline Sync Status Bar (Replaces overlapping fixed bottom dock) */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">
-            <div className={`flex items-center gap-2 text-xs font-semibold ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
+            <div role="status" className={`flex items-center gap-2 text-xs font-semibold ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
               {pendingCount > 0 ? <WifiOff className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
               <span>
                 {pendingCount > 0
@@ -429,7 +429,7 @@ export default function AshaDashboard() {
                 {l('कुल फील्ड मरीज', 'Total Field Encounters')}
               </span>
               <h3 className="text-2xl sm:text-3xl font-bold text-primary font-serif mt-1">
-                <CountUp to={offlineQueue.length} />
+                {offlineQueue.length}
               </h3>
               <span className="text-xs text-tier-green-text font-semibold mt-0.5 block">
                 {l('ऑफ़लाइन लॉग में सुरक्षित', 'Stored in field log')}
@@ -448,7 +448,7 @@ export default function AshaDashboard() {
                 {l('सिंक प्रतीक्षित', 'Pending PHC Sync')}
               </span>
               <h3 className={`text-2xl sm:text-3xl font-bold font-serif mt-1 ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-primary'}`}>
-                <CountUp to={pendingCount} />
+                {pendingCount}
               </h3>
               <span className={`text-xs font-semibold mt-0.5 block ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
                 {pendingCount > 0 ? l('इंटरनेट मिलने पर सिंक करें', 'Awaiting network sync') : l('सभी सिंक पूर्ण', 'Fully synchronized')}
@@ -471,10 +471,15 @@ export default function AshaDashboard() {
                 {l('उच्च प्राथमिकता (लाल / पीली)', 'High-Priority Cases')}
               </span>
               <h3 className="text-2xl sm:text-3xl font-bold text-tier-red-text font-serif mt-1">
-                <CountUp to={priorityCount} />
+                {priorityCount}
               </h3>
               <span className="text-xs text-muted font-medium mt-0.5 block">
-                {l('फॉलो-अप व पीएचसी संदर्भ', 'Red/Yellow triage urgency')}
+                <button type="button" className="min-h-11 font-bold underline underline-offset-4 text-tier-red-text" onClick={() => {
+                  setSearchQuery('');
+                  setTierFilter('priority');
+                  setActiveSection('patients');
+                  requestAnimationFrame(() => document.getElementById('field-log')?.focus());
+                }}>{l('लाल और पीले मामले देखें', 'View red and yellow cases')}</button>
               </span>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-tier-red-bg text-tier-red-text flex items-center justify-center border border-tier-red-border">
@@ -827,7 +832,7 @@ export default function AshaDashboard() {
               <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-secondary/60">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base sm:text-lg text-primary">
+                    <h3 tabIndex={-1} id="field-log" className="scroll-mt-28 font-serif font-bold text-base sm:text-lg text-primary">
                       {l(`ऑफ़लाइन फील्ड लॉग (${toEnglishDigits(filteredPatients.length)} / ${toEnglishDigits(offlineQueue.length)})`, `Offline Field Log (${toEnglishDigits(filteredPatients.length)} of ${toEnglishDigits(offlineQueue.length)})`)}
                     </h3>
                     {offlineQueue === DEFAULT_PATIENTS && (
@@ -850,8 +855,8 @@ export default function AshaDashboard() {
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setTierFilter(tab.id)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${tierFilter === tab.id
+                        aria-pressed={tierFilter === tab.id} onClick={() => setTierFilter(tab.id)}
+                        className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${tierFilter === tab.id
                           ? 'bg-forest text-white shadow-xs'
                           : 'text-secondary hover:text-primary hover:bg-surface-secondary'
                           }`}
@@ -865,11 +870,11 @@ export default function AshaDashboard() {
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
                     <input
-                      type="text"
+                      type="search" aria-label={l('नाम, गाँव या लक्षण खोजें', 'Search by name, village or symptom')}
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder={l('नाम या गाँव...', 'Name or village...')}
-                      className="bg-surface border border-border-subtle rounded-xl pl-9 pr-3 py-2 text-xs text-primary focus:outline-none focus:ring-2 focus:ring-forest/30 w-full sm:w-64 min-h-[38px]"
+                      className="bg-surface border border-border-subtle rounded-xl pl-9 pr-3 py-2 text-xs text-primary focus:outline-none focus:ring-2 focus:ring-forest/30 w-full sm:w-64 min-h-11"
                     />
                   </div>
                 </div>

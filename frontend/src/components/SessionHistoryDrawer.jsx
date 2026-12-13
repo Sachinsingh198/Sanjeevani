@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -48,17 +49,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
     }
   }, [open, user?.id]);
 
-  React.useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && open) {
-        onClose?.();
-      }
-    };
-    if (open) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  const opener = React.useRef(null);
 
   // Swipe-to-delete with undo toast pattern
   const handleDeleteWithUndo = (sessionToDelete) => {
@@ -115,16 +106,21 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-xs h-full bg-surface border-l border-border-subtle text-primary shadow-card flex flex-col animate-slideInRight">
+    <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" />
+      <Dialog.Content aria-describedby={undefined}
+        onOpenAutoFocus={() => { opener.current = document.activeElement; }}
+        onCloseAutoFocus={event => { event.preventDefault(); opener.current?.focus(); }}
+        className="fixed inset-y-0 right-0 z-50 w-full max-w-sm h-full bg-surface border-l border-border-subtle text-primary shadow-card flex flex-col animate-slideInRight">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border-subtle">
-          <h3 className="font-serif font-bold text-lg flex items-center gap-2">
+          <Dialog.Title className="font-serif font-bold text-lg flex items-center gap-2">
             <Clock className="w-4 h-4 text-forest dark:text-sage" /> {l('पिछला परामर्श इतिहास', 'Previous Consultations')}
-          </h3>
+          </Dialog.Title>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-muted cursor-pointer"
+            className="min-h-12 min-w-12 grid place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-muted cursor-pointer"
             aria-label={l('बंद करें', 'Close')}
           >
             <X className="w-5 h-5" />
@@ -160,7 +156,11 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
                       handleDeleteWithUndo(s);
                     }
                   }}
-                  onClick={() => {
+                  className="clean-card p-3.5 hover:border-border-strong group relative select-none"
+                >
+                  <button type="button" className="absolute inset-0 rounded-2xl cursor-pointer"
+                    aria-label={l('परामर्श खोलें', 'Open consultation') + ' ' + (s.summary || index+1)}
+                    onClick={() => {
                     setStoredConversationId(s.conversationId);
                     if (onSelectSession) {
                       onSelectSession(s);
@@ -169,8 +169,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
                     }
                     onClose();
                   }}
-                  className="clean-card p-3.5 hover:border-border-strong group transition-all cursor-pointer relative select-none"
-                >
+                  />
                   <div className="flex items-center justify-between mb-1.5">
                     <span
                       className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
@@ -200,7 +199,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
                           e.stopPropagation();
                           handleDeleteWithUndo(s);
                         }}
-                        className="opacity-60 group-hover:opacity-100 p-1 rounded-md text-muted hover:text-emergency hover:bg-emergency/10 transition-all cursor-pointer"
+                        className="relative min-h-12 min-w-12 grid place-items-center p-1 rounded-md text-muted hover:text-emergency hover:bg-emergency/10 transition-all cursor-pointer"
                         title={l('हटाएं', 'Delete')}
                         aria-label={l('परामर्श हटाएं', 'Delete consultation')}
                       >
@@ -226,7 +225,8 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
             </button>
           </div>
         )}
-      </div>
+      </Dialog.Content>
+      </Dialog.Portal>
 
       <ConfirmModal
         isOpen={deleteModalConfig.isOpen}
@@ -238,6 +238,6 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
         cancelText={l('रद्द करें', 'Cancel')}
         isDestructive={true}
       />
-    </div>
+    </Dialog.Root>
   );
 }

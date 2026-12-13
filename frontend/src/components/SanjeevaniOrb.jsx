@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import { motion } from 'framer-motion';
 
 /**
@@ -8,6 +9,7 @@ import { motion } from 'framer-motion';
  * Respects reducedMotion & uses role="presentation"/aria-hidden unless interactive.
  */
 const STATE_PALETTE = {
+  disconnected: { core: ['#aebcc9', '#5b7182', '#2c3843'], ring: '#8799aa', halo: '#bac8cf' },
   idle: {
     core: ['#4A9B7F', '#1F5143', '#123B32'],
     ring: '#2C5E50',
@@ -50,7 +52,9 @@ export default function SanjeevaniOrb({
   className = '',
 }) {
   const palette = STATE_PALETTE[state] || STATE_PALETTE.idle;
-  const uid = `sanj-orb-${state}-${size}`;
+  const uid = useId();
+  const { reducedMotion, saveData } = useTheme();
+  const still = reducedMotion || saveData || size < 40;
 
   const isEmergency = state === 'emergency';
   const isListening = state === 'listening';
@@ -66,7 +70,7 @@ export default function SanjeevaniOrb({
   }, [isEmergency]);
 
   const amp = Math.min(Math.max(amplitude || 0, 0), 1);
-  const coreScale = isSpeaking ? 1 + amp * 0.18 : isListening ? 1 + amp * 0.12 : 1;
+  const coreScale = still ? 1 : isSpeaking ? 1 + amp * 0.18 : isListening ? 1 + amp * 0.12 : 1;
 
   const stateText = {
     idle: 'Taiyar',
@@ -127,15 +131,10 @@ export default function SanjeevaniOrb({
             fill="none"
             stroke={palette.halo}
             strokeWidth="1.5"
-            animate={{
-              scale: isEmergency ? [1, 1.14, 1] : isListening || isSpeaking ? [1, 1.08, 1] : [1, 1.03, 1],
-              opacity: isEmergency ? [0.65, 0.25, 0.65] : [0.38, 0.16, 0.38],
-            }}
-            transition={{
-              duration: isEmergency ? 1.1 : isSpeaking || isListening ? 1.8 : 3.6,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
+            animate={still || state !== 'idle' ? { opacity: .55, scale: coreScale } :
+              { opacity: [.35,.65,.35], scale: [1,1.04,1] }}
+            transition={still || state !== 'idle' ? { duration: .12 } :
+              { duration: 5, repeat: Infinity, ease: 'easeInOut' }}
             style={{ transformOrigin: '40px 40px' }}
           />
 
@@ -149,13 +148,13 @@ export default function SanjeevaniOrb({
             strokeWidth="1.5"
             strokeDasharray="6 6"
             opacity={0.5}
-            animate={isThinking ? { rotate: 360 } : { rotate: 0 }}
-            transition={isThinking ? { duration: 4.5, repeat: Infinity, ease: 'linear' } : { duration: 0.4 }}
+            animate={!still && isThinking ? { rotate: 360 } : { rotate: 0 }}
+            transition={!still && isThinking ? { duration: 4.5, repeat: Infinity, ease: 'linear' } : { duration: 0.4 }}
             style={{ transformOrigin: '40px 40px' }}
           />
 
           {/* Core Botanical Orb Sphere */}
-          <circle cx="40" cy="40" r="26" fill={`url(#${uid})`} />
+          <circle cx="40" cy="40" r="30" fill={`url(#${uid})`} />
 
           {/* Himalayan Sanjeevani Leaf Crest Inside */}
           <path

@@ -1,3 +1,4 @@
+import { useTheme } from '../context/ThemeContext';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -704,11 +705,12 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   const [isBreathingActive, setIsBreathingActive] = useState(false);
   const [breathPhase, setBreathPhase] = useState('idle'); // 'inhale' | 'hold-in' | 'exhale' | 'hold-out'
   const [phaseSecondsLeft, setPhaseSecondsLeft] = useState(0);
-  const [smoothProgress, setSmoothProgress] = useState(0); // 0.0 to 1.0 driven by rAF
+  const { reducedMotion, saveData } = useTheme();
+  const still = reducedMotion || saveData;
+  const [chimes, setChimes] = useState(true);
   const [breathCyclesDone, setBreathCyclesDone] = useState(0);
-  const breathRafRef = useRef(null);
-  const phaseStartTimeRef = useRef(0);
-  const phaseDurationRef = useRef(4000);
+  const mandala = useRef(null);
+  const clock = useRef({ index: 0, elapsed: 0, cycles: 0 });
   const lastPoseFrameTimeRef = useRef(0);
 
   const [voiceGuideEnabled, setVoiceGuideEnabled] = useState(() => {
@@ -741,24 +743,17 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         }
       }
     } catch {}
-    playHapticPulse();
+    if (chimes) playHapticPulse();
   };
 
   const toggleVoiceGuide = () => {
-    setVoiceGuideEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('sanjeevani_meditation_voice_guide', JSON.stringify(next));
-      } catch {}
-      if (next) {
-        toast.success('बोलकर निर्देश चालू (Voice Guide ON)', { icon: '🗣️' });
-        speakCue(langRef.current === 'en' ? 'Voice guidance enabled' : 'बोलकर निर्देश चालू किए गए हैं।', langRef.current === 'en' ? 'en-IN' : 'hi-IN');
-      } else {
-        stopCue();
-        toast('केवल घंटी चालू (Chime Only)', { icon: '🔇' });
-      }
-      return next;
-    });
+    const next = !voiceGuideEnabled;
+    setVoiceGuideEnabled(next);
+    try {
+      localStorage.setItem('sanjeevani_meditation_voice_guide', JSON.stringify(next));
+    } catch {}
+    if (next) speakCue(l('बोलकर निर्देश चालू', 'Voice guidance enabled'), lang === 'en' ? 'en-IN' : 'hi-IN');
+    else stopCue();
   };
 
   const announceBreathPhase = (phase, lang) => {
@@ -779,125 +774,90 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
     }
   };
 
-  const handleStartBreathwork = () => {
-    setIsBreathingActive(true);
-    triggerPhaseHaptic('inhale');
-    playSingingBowl(216, 2.5);
-    if (voiceGuideEnabled) {
-      const isEn = langRef.current === 'en';
-      const prompt = isEn
-        ? 'Close your eyes. Breathe in deeply.'
-        : 'अपनी आँखें बंद करें, गहरी सांस अंदर लें।';
-      speakCue(prompt, isEn ? 'en-IN' : 'hi-IN');
-    }
-  };
-
-  const handleStopBreathwork = () => {
+  const resetBreath = () => {
     setIsBreathingActive(false);
     stopCue();
-    if (breathRafRef.current) cancelAnimationFrame(breathRafRef.current);
-    setSmoothProgress(0);
-    if (voiceGuideEnabled) {
-      const isEn = langRef.current === 'en';
-      speakCue(isEn ? 'Session paused. Relax.' : 'सत्र रोका गया। विश्राम करें।', isEn ? 'en-IN' : 'hi-IN');
-    }
+    setBreathCyclesDone(0);
+    setBreathPhase('idle');
+    setPhaseSecondsLeft(0);
+    clock.current = { index: 0, elapsed: 0, cycles: 0 };
+    mandala.current?.style.removeProperty('--breath-size');
+    mandala.current?.style.removeProperty('--breath-offset');
   };
 
-  useEffect(() => {
-    let breathTimer = null;
-    if (isBreathingActive) {
-      const p = selectedPranayama;
-      const sequence = [
-        { phase: 'inhale', dur: p.inhaleSec, text: l('श्वास लें', 'Inhale') },
-        { phase: 'hold-in', dur: p.holdInSec, text: l('रोकें', 'Hold') },
-        { phase: 'exhale', dur: p.exhaleSec, text: l('श्वास छोड़ें', 'Exhale') },
-        { phase: 'hold-out', dur: p.holdOutSec, text: l('विश्राम', 'Rest') },
-      ].filter((s) => s.dur > 0);
-
-      let currentSeqIdx = 0;
-      setBreathPhase(sequence[0].phase);
-      setPhaseSecondsLeft(sequence[0].dur);
-      phaseDurationRef.current = sequence[0].dur * 1000;
-      phaseStartTimeRef.current = 0;
-      playMeditationChime(sequence[0].phase);
-      triggerPhaseHaptic(sequence[0].phase);
-
-      // Smooth requestAnimationFrame ticker for fluid 60fps circle expansion
-      const tickRaf = (now) => {
-        if (!phaseStartTimeRef.current) {
-          phaseStartTimeRef.current = now;
-        }
-        const elapsed = now - phaseStartTimeRef.current;
-        const progress = Math.min(1, Math.max(0, elapsed / Math.max(1, phaseDurationRef.current)));
-        setSmoothProgress(progress);
-        breathRafRef.current = requestAnimationFrame(tickRaf);
-      };
-      breathRafRef.current = requestAnimationFrame(tickRaf);
-
-      breathTimer = setInterval(() => {
-        setPhaseSecondsLeft((prev) => {
-          if (prev <= 1) {
-            currentSeqIdx = (currentSeqIdx + 1) % sequence.length;
-            const nextStep = sequence[currentSeqIdx];
-            setBreathPhase(nextStep.phase);
-            phaseDurationRef.current = nextStep.dur * 1000;
-            phaseStartTimeRef.current = performance.now();
-            playMeditationChime(nextStep.phase);
-            triggerPhaseHaptic(nextStep.phase);
-
-            // Announce spoken cue so user doesn't need to open eyes or read screen
-            if (voiceGuideRef.current) {
-              announceBreathPhase(nextStep.phase, langRef.current);
-            }
-
-            if (currentSeqIdx === 0) {
-              setBreathCyclesDone((c) => {
-                const nextC = c + 1;
-                if (nextC % 5 === 0) {
-                  playTempleBell(852, 4);
-                  toast.success(`अद्भुत! ${nextC} प्राणायाम चक्र पूर्ण हुए!`, { icon: '🪷' });
-                  if (voiceGuideRef.current) {
-                    setTimeout(() => {
-                      speakCue(
-                        langRef.current === 'en'
-                          ? `Wonderful, ${nextC} cycles completed.`
-                          : `बहुत सुंदर, ${nextC} चक्र पूर्ण हुए।`,
-                        langRef.current === 'en' ? 'en-IN' : 'hi-IN'
-                      );
-                    }, 1200);
-                  }
-                }
-                return nextC;
-              });
-              const nextBreaths = (wellnessStatsRef.current?.breathCyclesToday || 0) + 1;
-              recordWellnessAction({
-                event_type: 'pranayama',
-                delta_breaths: 1,
-                delta_minutes: nextBreaths % 4 === 0 ? 1 : 0,
-                delta_sessions: nextBreaths % 5 === 1 ? 1 : 0,
-                log_event: nextBreaths % 5 === 1,
-                note: 'Pranayama breathing round',
-              });
-            }
-            return nextStep.dur;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      setBreathPhase('idle');
-      setPhaseSecondsLeft(0);
-      setSmoothProgress(0);
-      if (breathRafRef.current) cancelAnimationFrame(breathRafRef.current);
-      stopCue();
+  const beginPhase = useEffectEvent((phase, completed) => {
+    setBreathPhase(phase);
+    triggerPhaseHaptic(phase);
+    if (chimes) playMeditationChime(phase);
+    if (voiceGuideEnabled) announceBreathPhase(phase, lang);
+    if (!completed) return;
+    const cycles = ++clock.current.cycles;
+    setBreathCyclesDone(cycles);
+    if (cycles % 5 === 0) {
+      if (chimes) playTempleBell(852, 4);
+      toast.success(l(`${cycles} चक्र पूरे हुए`, `${cycles} cycles completed`));
     }
+    const nextBreaths = (wellnessStatsRef.current?.breathCyclesToday || 0) + 1;
+    recordWellnessAction({
+      event_type: 'pranayama', delta_breaths: 1,
+      delta_minutes: nextBreaths % 4 === 0 ? 1 : 0,
+      delta_sessions: nextBreaths % 5 === 1 ? 1 : 0,
+      log_event: nextBreaths % 5 === 1,
+      note: 'Pranayama breathing round',
+    });
+  });
 
+  // One monotonic clock drives the ring, spoken cues and completed rounds.
+  useEffect(() => {
+    if (!isBreathingActive || activeTab !== 'pranayama') return;
+    const p = selectedPranayama;
+    const steps = [
+      ['inhale', p.inhaleSec], ['hold-in', p.holdInSec],
+      ['exhale', p.exhaleSec], ['hold-out', p.holdOutSec],
+    ].filter(([, seconds]) => seconds > 0);
+    const state = clock.current;
+    let last = performance.now();
+    let frame, timer, previousSecond;
+    const pause = () => {
+      if (document.hidden) setIsBreathingActive(false);
+    };
+    const tick = () => {
+      if (document.hidden) return pause();
+      const now = performance.now();
+      state.elapsed += now - last;
+      last = now;
+      let [phase, seconds] = steps[state.index];
+      if (state.elapsed >= seconds * 1000) {
+        // Don't count phantom rounds after a stalled browser.
+        state.elapsed = Math.min(100, state.elapsed - seconds * 1000);
+        state.index = (state.index + 1) % steps.length;
+        [phase, seconds] = steps[state.index];
+        beginPhase(phase, state.index === 0);
+      }
+      const remaining = Math.ceil(seconds - state.elapsed / 1000);
+      if (remaining !== previousSecond) setPhaseSecondsLeft(remaining);
+      previousSecond = remaining;
+      const progress = still ? 1 - remaining / seconds : state.elapsed / (seconds * 1000);
+      const fullness = phase === 'inhale' ? progress : phase === 'exhale' ? 1 - progress : phase === 'hold-in' ? 1 : 0;
+      mandala.current?.style.setProperty('--breath-size', still ? '1' : String(.92 + .22 * fullness));
+      mandala.current?.style.setProperty('--breath-offset', String(440 * progress));
+      if (still) timer = setTimeout(tick, 150);
+      else frame = requestAnimationFrame(tick);
+    };
+    if (!state.elapsed) beginPhase(steps[state.index][0], false);
+    document.addEventListener('visibilitychange', pause);
+    tick();
     return () => {
-      if (breathTimer) clearInterval(breathTimer);
-      if (breathRafRef.current) cancelAnimationFrame(breathRafRef.current);
+      document.removeEventListener('visibilitychange', pause);
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       stopCue();
     };
-  }, [isBreathingActive, selectedPranayama, l]);
+  }, [isBreathingActive, selectedPranayama, still, activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'pranayama') setIsBreathingActive(false);
+  }, [activeTab]);
 
   // Compute mandala scale & aura based on breath phase
   const getMandalaVisuals = () => {
@@ -1773,9 +1733,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                       type="button"
                       onClick={() => {
                         setSelectedPranayama(p);
-                        setIsBreathingActive(false);
-                        stopCue();
-                        playMeditationChime('inhale');
+                        resetBreath();
                       }}
                       className={`px-2 py-1 rounded-lg text-xs sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                         isSel
@@ -1806,11 +1764,15 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <div className={`absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-gradient-to-tr ${mandalaVisuals.glow} blur-3xl opacity-35 transition-all duration-1000 pointer-events-none`} />
 
               {/* Top Controls: Spoken Voice Guide Toggle Pill */}
-              <div className="relative z-10 mb-2 flex items-center justify-center gap-2">
-                <button
+              <div className="relative z-10 mb-2 flex flex-wrap items-center justify-center gap-2">
+                <button type="button" aria-pressed={chimes} onClick={() => setChimes(on => !on)}
+                  className="min-h-11 rounded-full border border-white/30 px-3 text-xs text-white">
+                  {chimes ? l('घंटी चालू', 'Chimes on') : l('घंटी बंद', 'Chimes off')}
+                </button>
+                <button aria-pressed={voiceGuideEnabled}
                   type="button"
                   onClick={toggleVoiceGuide}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                  className={`min-h-11 px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
                     voiceGuideEnabled
                       ? 'bg-[#5b8257]/25 border-[#5b8257]/50 text-emerald-300 hover:bg-[#5b8257]/35'
                       : 'bg-gray-800/80 border-gray-700 text-gray-400 hover:text-gray-200'
@@ -1819,34 +1781,17 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 >
                   <Volume2 className={`w-3.5 h-3.5 ${voiceGuideEnabled ? 'text-emerald-400 animate-pulse' : 'text-gray-500'}`} />
                   <span>
-                    {voiceGuideEnabled ? l('बोलकर निर्देश: चालू', 'Voice Guide: Active') : l('बोलकर निर्देश: बंद (केवल घंटी)', 'Voice Guide: Off (Chime Only)')}
+                    {voiceGuideEnabled ? l('बोलकर निर्देश चालू', 'Voice on') : l('बोलकर निर्देश बंद', 'Voice off')}
                   </span>
                 </button>
               </div>
 
-              {/* SACRED MANDALA CONTAINER (MATCHING USER'S IMAGE) */}
-              <div className="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center my-2 sm:my-3">
-                
-                {/* Rotating 8 Golden-Olive Spikes (Lotus Sunburst as in image) */}
-                <svg
-                  viewBox="0 0 200 200"
-                  className={`absolute inset-0 w-full h-full animate-mandala-spin transition-transform duration-1000 ease-out ${mandalaVisuals.scale}`}
-                >
-                  {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-                    <g key={deg} transform={`rotate(${deg} 100 100)`}>
-                      <polygon
-                        points="100,8 109,46 91,46"
-                        fill="#6B7745"
-                        stroke="#505A32"
-                        strokeWidth="0.75"
-                        opacity="0.9"
-                      />
-                      <polygon
-                        points="100,16 105,44 95,44"
-                        fill="#869553"
-                        opacity="0.5"
-                      />
-                    </g>
+              <div ref={mandala} className="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center my-2 sm:my-3">
+                <svg aria-hidden="true" viewBox="0 0 200 200" className="absolute inset-0 w-full h-full"
+                  style={{ transform: 'scale(var(--breath-size, 1))' }}>
+                  {Array.from({length: 12}, (_, i) => (
+                    <ellipse key={i} transform={`rotate(${i * 30} 100 100)`} cx="100" cy="67" rx="32" ry="62"
+                      fill="#99eddd" fillOpacity=".05" stroke={i % 2 ? '#f4d790' : '#9de6da'} strokeOpacity=".6" />
                   ))}
                 </svg>
 
@@ -1863,7 +1808,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     stroke="#182635"
                     strokeWidth="4"
                   />
-                  {isBreathingActive && (
+                  {breathPhase !== 'idle' && (
                     <circle
                       cx="50%"
                       cy="50%"
@@ -1872,7 +1817,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                       stroke="currentColor"
                       strokeWidth="5"
                       strokeDasharray={440}
-                      strokeDashoffset={440 - (440 * (1 - smoothProgress))}
+                      strokeDashoffset="var(--breath-offset, 0)"
                       strokeLinecap="round"
                       className={`transition-none ${
                         breathPhase === 'inhale'
@@ -1887,19 +1832,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   )}
                 </svg>
 
-                {/* Central Mandala Nucleus (Green Disc matching user's image) with smooth rAF scale */}
-                <div
-                  style={{
-                    transform: breathPhase === 'inhale'
-                      ? `scale(${0.92 + 0.28 * smoothProgress})`
-                      : breathPhase === 'exhale'
-                      ? `scale(${1.20 - 0.28 * smoothProgress})`
-                      : breathPhase === 'hold-in'
-                      ? 'scale(1.20)'
-                      : 'scale(0.92)',
-                    transition: isBreathingActive ? 'none' : 'transform 0.5s ease-out'
-                  }}
-                  className={`w-32 h-32 sm:w-36 sm:h-36 rounded-full shadow-2xl flex flex-col items-center justify-center z-10 bg-[#5b8257] border-2 border-[#6f9c6c] text-white`}
+                <div style={{transform:'scale(var(--breath-size, 1))'}}
+                  className="w-28 h-28 sm:w-30 sm:h-30 rounded-full shadow-2xl flex flex-col items-center justify-center z-10 bg-[#215b52] border border-[#94cdb6] text-white"
                 >
                   <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-white/90">
                     {breathPhase === 'inhale'
@@ -1925,14 +1859,16 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
 
               {/* Subtitle & Phase Cue */}
               <h3 className="text-base sm:text-lg font-serif font-bold text-white mb-0.5">
-                {isBreathingActive ? `${mandalaVisuals.label} (${phaseSecondsLeft}s)` : l('तैयार रहें', 'Ready')}
+                <span role="status">{isBreathingActive ? mandalaVisuals.label : breathPhase === 'idle' ? l('तैयार रहें', 'Ready') : l('रुका हुआ', 'Paused')}</span>
+                {breathPhase !== 'idle' && <span className="tabular-nums"> · {phaseSecondsLeft}s</span>}
               </h3>
               <p className="text-xs text-gray-300 dark:text-gray-400 max-w-sm mb-4 leading-normal">
                 {isBreathingActive
                   ? (voiceGuideEnabled
                       ? l('अपनी आँखें बंद रखें • बोलकर निर्देश दिए जा रहे हैं', 'Keep eyes closed • Spoken guidance active')
                       : mandalaVisuals.sub)
-                  : l('निर्देशित श्वसन अभ्यास शुरू करने के लिए स्टार्ट दबाएं', 'Press Start to begin guided sacred breathing')}
+                  : breathPhase === 'idle' ? l('शुरू करने के लिए बटन दबाएं', 'Press Start to begin guided breathing')
+                  : l('तैयार होने पर जारी रखें', 'Resume when you feel ready')}
               </p>
 
               {/* Bottom Action Controls: Big Green Button + Reset Button (MATCHING USER'S IMAGE) */}
@@ -1940,16 +1876,16 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 {!isBreathingActive ? (
                   <button
                     type="button"
-                    onClick={handleStartBreathwork}
+                    onClick={() => setIsBreathingActive(true)}
                     className="flex-1 bg-[#5b8257] hover:bg-[#4d7049] text-white py-3 px-5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer"
                   >
                     <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-                    <span>{l('प्राणायाम शुरू करें', 'Start Breathwork')}</span>
+                    <span>{breathPhase === 'idle' ? l('प्राणायाम शुरू करें', 'Start Breathwork') : l('जारी रखें', 'Resume')}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={handleStopBreathwork}
+                    onClick={() => setIsBreathingActive(false)}
                     className="flex-1 bg-amber-600 hover:bg-amber-700 text-white py-3 px-5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer"
                   >
                     <Pause className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
@@ -1960,13 +1896,10 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 <button
                   type="button"
                   onClick={() => {
-                    setIsBreathingActive(false);
-                    stopCue();
-                    setBreathCyclesDone(0);
-                    toast(l('चक्र रीसेट किए गए', 'Cycles reset'), { icon: '🔄' });
+                    resetBreath();
                   }}
                   className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#182332] hover:bg-[#203044] border border-[#26374a] text-gray-300 hover:text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0"
-                  title={l('चक्र रीसेट करें', 'Reset cycles')}
+                  aria-label={l('रोकें और रीसेट करें', 'Stop and reset')} title={l('रोकें और रीसेट करें', 'Stop and reset')}
                 >
                   <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>

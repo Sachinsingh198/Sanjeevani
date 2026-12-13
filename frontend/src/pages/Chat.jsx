@@ -1,5 +1,4 @@
 import './consultation.css';
-import Liquid from '../components/visuals/Liquid';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
@@ -9,7 +8,7 @@ import {
   QrCode, Camera, Share2, MessageCircle, Pill, HeartPulse, Eye, ArrowRight,
   SlidersHorizontal, ShieldCheck, AudioWaveform, X, ChevronDown
 } from 'lucide-react';
-import useTypewriter from '../lib/useTypewriter';
+import { messageArrival } from '../design-system/motion';
 import toast from 'react-hot-toast';
 import TierBadge from '../components/TierBadge';
 import EscalationCard from '../components/EscalationCard';
@@ -25,7 +24,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import FamilyProfileSelector from '../components/FamilyProfileSelector';
 import PathyaApathyaCard from '../components/PathyaApathyaCard';
 import FollowUpBanner from '../components/FollowUpBanner';
-import LiveVoiceRoom from '../components/LiveVoiceRoom';
+const LiveVoiceRoom = React.lazy(() => import('../components/LiveVoiceRoom'));
 import JanAushadhiCard from '../components/JanAushadhiCard';
 import VoiceProviderSwitcher from '../components/VoiceProviderSwitcher';
 import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
@@ -276,13 +275,13 @@ export default function Chat() {
         lastMsg.phase === 'CONCLUDED' ||
         (lastMsg.text && lastMsg.text.length > 260));
 
-    if (isRichBotCard && latestBotRef.current) {
-      latestBotRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (isRichBotCard && latestBotRef.current && (isNearBottomRef.current || lastMsg.tier === 'Red')) {
+      latestBotRef.current.scrollIntoView({ behavior: 'instant', block: 'start' });
       return;
     }
 
     if (isNearBottomRef.current) {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      chatEndRef.current?.scrollIntoView({ behavior: 'instant' });
     }
   }, [messages, loading]);
   useEffect(() => {
@@ -896,7 +895,7 @@ export default function Chat() {
     if (!trimmed || loading) return;
     setInputText(''); setError(null);
     isNearBottomRef.current = true;
-    setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'instant' }), 50);
     setMessages(p => [...p, { sender: 'user', text: trimmed, timestamp: new Date().toISOString() }]);
     setLoading(true);
 
@@ -1570,7 +1569,7 @@ export default function Chat() {
             {isEmptyChat ? (
               <div className="consult-start max-w-3xl mx-auto">
                 <section className="chat-welcome rounded-2xl sm:rounded-3xl border border-border-subtle p-4 sm:px-8 sm:py-6">
-                  <Liquid orb />
+                  <SanjeevaniOrb size={96} className="consult-orb" />
                   <h2 className="font-serif font-semibold text-2xl sm:text-4xl text-primary tracking-tight leading-tight">
                     {l('आज आपकी सेहत कैसी है?', 'How are you feeling today?', 'Aaj aapki sehat kaisi hai?')}
                   </h2>
@@ -1609,7 +1608,7 @@ export default function Chat() {
                 </div>
               </div>
             ) : (
-              <div className="consult-log max-w-3xl mx-auto w-full space-y-3 sm:space-y-4 pb-3 sm:pb-6">
+              <div aria-busy={loading} className="consult-log max-w-3xl mx-auto w-full space-y-3 sm:space-y-4 pb-3 sm:pb-6">
                 {messages.map((msg, idx) => (
                   <div key={idx} ref={idx === lastBotIdx ? latestBotRef : undefined} className="scroll-mt-2">
                     <MessageBubble
@@ -1649,9 +1648,9 @@ export default function Chat() {
                     />
                   </div>
                 ))}
-                {loading && (
-                  <div className="py-2">
-                    <CalmLoader />
+                {loading && !messages.at(-1)?.isLiveStreaming && (
+                  <div role="status" className="py-2">
+                    <CalmLoader label={l('संजीवनी आपका संदेश पढ़ रही है…', 'Sanjeevani is reviewing your message…')} />
                   </div>
                 )}
                 <div ref={chatEndRef} />
@@ -1663,7 +1662,7 @@ export default function Chat() {
                 onClick={() => {
                   isNearBottomRef.current = true;
                   setShowScrollBottom(false);
-                  chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                  chatEndRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
                 }}
                 className="sticky bottom-2 ml-auto flex items-center justify-center w-9 h-9 rounded-full bg-surface-elevated border border-border-strong text-forest dark:text-sage shadow-elevated hover:scale-105 transition-transform cursor-pointer z-20"
                 aria-label={l('नीचे नवीनतम संदेश पर जाएं', 'Scroll to latest message')}
@@ -1712,7 +1711,7 @@ export default function Chat() {
                 onFocus={() => {
                   setIsComposerFocused(true);
                   if (isNearBottomRef.current) {
-                    setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 140);
+                    setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' }), 140);
                   }
                 }}
                 onBlur={() => setIsComposerFocused(false)}
@@ -1723,7 +1722,7 @@ export default function Chat() {
                     : l('अपनी तकलीफ़ बताएं…', 'Describe how you feel…')
                 }
                 rows={1}
-                disabled={loading}
+                readOnly={loading}
                 className="chat-input block w-full min-h-11 px-2 py-2 text-base bg-transparent text-primary placeholder:text-muted focus:outline-none resize-none leading-snug"
               />
 
@@ -1864,7 +1863,16 @@ export default function Chat() {
       />
 
       {/* Live Hands-Free Voice Consultation Room */}
-      {showLiveRoom && <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />}
+      {showLiveRoom && (
+        <React.Suspense fallback={
+          <button type="button" role="button" className="fixed bottom-24 z-50 left-1/2 -translate-x-1/2 rounded-xl bg-card text-primary shadow-lg p-4"
+            onClick={() => setShowLiveRoom(false)}>
+            {l('आवाज़ कक्ष खुल रहा है… रद्द करें', 'Opening voice room… Cancel')}
+          </button>
+        }>
+          <LiveVoiceRoom onClose={() => setShowLiveRoom(false)} />
+        </React.Suspense>
+      )}
 
       {/* Accessible Jan Aushadhi Generic Medicine Estimator Dialog */}
       <Dialog open={showJanAushadhiModal} onOpenChange={setShowJanAushadhiModal}>
@@ -1939,14 +1947,9 @@ function MessageBubble({
   const [feedback, setFeedback] = useState(null);
 
   const isUser = msg.sender === 'user' || msg.role === 'user';
-  const shouldStream = !isUser && isLatestBot && !msg.is_offline_fallback && !msg.isLiveStreaming;
-  const { displayText, isStreaming, skipToEnd } = useTypewriter(
-    msg.text || '',
-    shouldStream,
-    16,
-    3
-  );
-  const visibleText = shouldStream ? displayText : msg.text;
+  const urgent = msg.tier === 'Red' || msg.phase === 'EMERGENCY';
+  const sources = [...new Set((msg.remedies || []).map(item => item?.source)
+    .filter(source => typeof source === 'string' && source.trim()))];
 
   const handleToggleTTS = () => {
     if (isSpeaking) {
@@ -2002,15 +2005,14 @@ function MessageBubble({
 
   return (
     <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+      {...(reducedMotion || urgent ? { initial: false } : messageArrival)}
+      role={urgent ? "alert" : undefined}
       className={`flex gap-2 sm:gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
     >
       {!isUser && (
         <div className="hidden sm:block shrink-0 mt-1">
           <SanjeevaniOrb
-            state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
+            state={isSpeaking ? 'speaking' : msg.isLiveStreaming ? 'thinking' : 'idle'}
             size={30}
           />
         </div>
@@ -2040,7 +2042,7 @@ function MessageBubble({
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
                 <span className="sm:hidden shrink-0">
                   <SanjeevaniOrb
-                    state={isSpeaking ? 'speaking' : isStreaming || msg.isLiveStreaming ? 'thinking' : 'idle'}
+                    state={isSpeaking ? 'speaking' : msg.isLiveStreaming ? 'thinking' : 'idle'}
                     size={18}
                   />
                 </span>
@@ -2379,9 +2381,9 @@ function MessageBubble({
               })()}
 
               <StructuredBotMessage
-                text={visibleText}
+                text={msg.text}
                 tier={msg.tier}
-                summary={isStreaming || msg.isLiveStreaming ? null : msg.consultation_summary}
+                summary={msg.isLiveStreaming ? null : msg.consultation_summary}
                 conversationId={conversationId}
                 turnIndex={turnIndex}
                 isConcluded={msg.phase === 'CONCLUDED' || (msg.remedies && msg.remedies.length > 0)}
@@ -2392,20 +2394,7 @@ function MessageBubble({
                 onStopSpeaking={onStopSpeaking}
               />
 
-              {(isStreaming || msg.isLiveStreaming) && (
-                <div className="flex items-center gap-2 mt-2">
-                  <span className="inline-block w-1.5 h-4 bg-forest dark:bg-sage rounded-full animate-pulse" />
-                  {isStreaming && (
-                    <button
-                      type="button"
-                      onClick={skipToEnd}
-                      className="text-xs text-muted hover:text-primary transition-colors cursor-pointer font-semibold"
-                    >
-                      {l('पूरा दिखाएं ↓', 'Show full response ↓')}
-                    </button>
-                  )}
-                </div>
-              )}
+              {msg.isLiveStreaming && <span className="sr-only">{l('उत्तर आ रहा है', 'Receiving reply')}</span>}
             </>
           )}
         </div>
@@ -2525,17 +2514,13 @@ function MessageBubble({
           </div>
         )}
 
-        {/* Clinical Protocol Verification Pill */}
-        {!isUser && (msg.phase === 'CONCLUDED' || (msg.remedies && msg.remedies.length > 0) || msg.consultation_summary) && (
-          <div className="my-1.5 sm:my-2.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between gap-2 text-[11px] sm:text-xs font-mono">
-            <span className="flex items-center gap-1.5 text-forest dark:text-sage font-bold truncate">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{l('MTS प्रोटोकॉल सक्रिय', 'MTS Protocol Verified')}</span>
-            </span>
-            <span className="text-[10px] sm:text-xs text-muted uppercase tracking-wider shrink-0">
-              0 Conflicts
-            </span>
-          </div>
+        {!isUser && sources.length > 0 && (
+          <details className="my-3 rounded-2xl bg-surface-secondary px-4">
+            <summary className="py-3 font-semibold cursor-pointer">{l('संदर्भ', 'Sources')} ({sources.length})</summary>
+            <ul className="list-disc pl-5 pb-4 text-secondary">
+              {sources.map(source => <li key={source}>{source}</li>)}
+            </ul>
+          </details>
         )}
 
         {/* Concluded AYUSH Prescription, Diet & Action Grid */}
@@ -2544,11 +2529,9 @@ function MessageBubble({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-forest dark:text-sage uppercase tracking-wider flex items-center gap-1.5">
                 <Leaf className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>{l('आयुष प्रमाणित उपचार पर्चा', 'AYUSH Verified Care Plan')}</span>
+                <span>{l('देखभाल के अगले कदम', 'Next steps for care')}</span>
               </div>
-              <span className="hidden sm:inline-flex text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary">
-                CCRAS Formularies
-              </span>
+
             </div>
 
             <RemedyCard remedies={msg.remedies} />
@@ -2650,7 +2633,7 @@ function MessageBubble({
         )}
 
         {/* Helpful Feedback Footer (Only on Concluded Remedies, Emergency, or Vision Scans) */}
-        {!isUser && !isStreaming && (msg.phase === 'CONCLUDED' || msg.phase === 'EMERGENCY' || Boolean(msg.visionAnalysis) || (msg.remedies && msg.remedies.length > 0)) && (
+        {!isUser && !msg.isLiveStreaming && (msg.phase === 'CONCLUDED' || msg.phase === 'EMERGENCY' || Boolean(msg.visionAnalysis) || (msg.remedies && msg.remedies.length > 0)) && (
           <div className="mt-2 sm:mt-3 pt-2 flex items-center justify-between gap-2 text-xs text-muted border-t border-border-subtle">
             <span className="truncate">{l('क्या यह सलाह उपयोगी रही?', 'Was this guidance helpful?')}</span>
             <div className="flex items-center gap-1.5 shrink-0">

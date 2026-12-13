@@ -21,6 +21,7 @@ export const ThemeProvider = ({ children }) => {
     return localStorage.getItem('sanjeevani_high_contrast') === 'true';
   });
 
+  const saveData = Boolean(navigator.connection?.saveData);
   const [systemReduced, setSystemReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -81,7 +82,7 @@ export const ThemeProvider = ({ children }) => {
 
   const toggleTheme = (event) => {
     const switchPalette = () => setTheme(previous => previous === 'light' ? 'dark' : 'light');
-    if (!document.startViewTransition || systemReduced || reducedMotion || highContrast) {
+    if (!document.startViewTransition || systemReduced || reducedMotion || highContrast || saveData) {
       switchPalette();
       return;
     }
@@ -113,6 +114,7 @@ export const ThemeProvider = ({ children }) => {
       highContrast,
       toggleHighContrast,
       reducedMotion: reducedMotion || systemReduced,
+      saveData,
       systemReduced,
       setReducedMotion,
       toggleReducedMotion
