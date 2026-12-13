@@ -1,11 +1,54 @@
 [project]
 name = "backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "Sanjeevani 2.0 FastAPI backend service engine"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic",
+    "pydantic-settings",
+    "python-multipart",
+    "langgraph",
+    "langchain-core",
+    "langsmith",
+    "portkey-ai",
+    "langchain-groq",
+    "langchain-google-genai",
+    "qdrant-client[fastembed]",
+    "networkx",
+    "sqlalchemy",
+    "aiosqlite",
+    "psycopg2-binary",
+    "opencv-python-headless",
+    "pillow",
+    "numpy",
+    "mediapipe",
+    "rapidocr-onnxruntime",
+    "ragas",
+    "datasets",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-timeout",
+    "httpx",
+    "requests",
+    "langgraph-checkpoint-sqlite",
+    "langgraph-checkpoint-postgres",
+    "psycopg[binary]",
+    "psycopg-pool",
+    "bcrypt",
+    "pyjwt",
+    "edge-tts",
+    "python-docx",
+    "sentry-sdk[fastapi]",
+    "slowapi",
     "reportlab>=5.0.1",
+    "pypdf",
+    "pypdfium2",
+    "cryptography",
+    "google-auth",
+    "python-dotenv",
 ]
 
 [tool.pytest.ini_options]
