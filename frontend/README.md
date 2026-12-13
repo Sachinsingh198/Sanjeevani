@@ -28,7 +28,7 @@ frontend/
 ├── vite.config.js                 # Vite & Workbox PWA plugin configuration
 ├── vercel.json                    # Vercel SPA rewrite rules
 ├── package.json                   # Dependencies (React 19, Tailwind v4, Framer Motion, Radix, RHF, Zod)
-├── public/                        # Static assets, icons, MediaPipe WASM/models & sw-notifications.js
+├── public/                        # Static assets, icons, walkthrough videos (videos/), MediaPipe WASM/models & sw-notifications.js
 ├── tests/                         # Node unit tests (notification-engine.test.mjs, yoga-measurement.mjs)
 └── src/
     ├── App.jsx                    # Root router, protected guards, and global notification/SOS shells
@@ -63,6 +63,7 @@ frontend/
     │   ├── StructuredBotMessage.jsx # Structured clinical assessment & remedy cards
     │   ├── EscalationCard.jsx     # High-visibility 108 emergency card
     │   ├── NearbyFacilityFinder.jsx # GPS PHC/CHC distance calculator & locator
+    │   ├── VideoGuidePlayer.jsx   # Accessible, reducedMotion-aware HTML5 MP4 walkthrough player
     │   └── ProtectedRoute.jsx     # Role-based route authorization wrapper
     └── pages/                     # Routed Views
         ├── Home.jsx               # Public landing page with voice CTA & triage simulator
@@ -147,6 +148,15 @@ All authenticated routes are protected by `ProtectedRoute.jsx` verifying the JWT
   - Automatically customizes clinical parameters (e.g., pediatric thresholds for ages < 12, elder considerations for ages > 60).
   - The "+ Add Family Member" creation dialog uses `createPortal(..., document.body)` with `z-[100]`, completely eliminating stacking bugs where the modal was hidden behind the sticky navbar.
   - Autofocuses inputs and persists member profiles into `familyStore.js`.
+
+### 7. `VideoGuidePlayer.jsx` & Walkthrough Video Guides (`public/videos/`)
+- **Purpose**: Improves UI engagement and makes multi-step clinical, screening, and wellness workflows easy to understand visually for first-time visitors, rural elders, and ASHA workers.
+- **Included Assets** (compact H.264 MP4 + JPG poster pairs, excluded from Workbox PWA precache in `vite.config.js` so offline bundles stay lightweight):
+  - `sanjeevani-overview.mp4` (`12s`): Platform tour rendered in `Home.jsx` (hero live preview toggle & showcase gallery) and `About.jsx`.
+  - `voice-consult-guide.mp4` (`9s`): 3-step voice consultation walkthrough in `Home.jsx` and `OnboardingModal.jsx` (Step 1).
+  - `screening-capture-guide.mp4` (`9s`): Daylight framing & oval alignment guide in `Home.jsx`, `Screening.jsx`, and `OnboardingModal.jsx` (Step 2).
+  - `wellness-pranayama-guide.mp4` (`12s`): 4-2-4-2 breathwork cadence preview in `Home.jsx`, `WellnessStudio.jsx` (Hub sanctuary hero), and `OnboardingModal.jsx` (Step 3).
+- **Accessibility & Bandwidth**: Automatically disables autoplay when `reducedMotion` is enabled in `ThemeContext.jsx`, uses `metadata` preload when paused, provides a high-contrast Play/Pause & fullscreen control bar, and falls back cleanly to poster thumbnails on network errors.
 
 ---
 

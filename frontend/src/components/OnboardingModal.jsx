@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Mic, ShieldAlert, FileText, QrCode, Sparkles, X, ChevronRight,
-  ChevronLeft, CheckCircle2, Volume2, VolumeX, ArrowRight, Heart
+  Mic, QrCode, Volume2, VolumeX, Heart, Film, ChevronUp,
+  ChevronLeft, ChevronRight, CheckCircle2
 } from 'lucide-react';
 import { speakText } from '../api/voiceClient';
 import { useLanguage } from '../context/LanguageContext';
+import VideoGuidePlayer from './VideoGuidePlayer';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../design-system/primitives/Dialog';
 
 export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const { lang, l } = useLanguage();
+  const [showStepVideo, setShowStepVideo] = useState(false);
+  const { l } = useLanguage();
 
   const ONBOARDING_STEPS = [
     {
@@ -33,6 +35,9 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
         'Step 1: Voice first consultation. No need to type, just press the microphone and explain your symptoms.',
         'Kadam 1: Bolkar baat karein. Likhne ya type karne ki koi zaroorat nahi. Bas mic dabayein aur apni takleef batayein.'
       ),
+      videoSrc: '/videos/voice-consult-guide.mp4',
+      posterSrc: '/videos/voice-consult-guide-poster.jpg',
+      videoBadge: l('9s वॉयस डेमो', '9s Voice Demo', '9s Voice Demo'),
     },
     {
       step: 2,
@@ -52,8 +57,11 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
       audioText: l(
         'चरण 2: जांच और डिजिटल पर्चा। एआई तुरंत गंभीरता की जांच करता है और डॉक्टर के लिए क्यूआर पास तैयार करता है।',
         'Step 2: Clinical triage and digital pass. AI evaluates severity and generates an instant QR referral pass.',
-        'Kadam 2: Jaanch aur doctor parcha. AI turant gambhirta ki jaanch karta hai aur doctor ke liye QR pass taiyar karta hai.'
+        'Kadam 2: Jaanch aur doctor parcha. AI turant triage rang (Green = Aam, Yellow = Dhyan dein, Red = Tatkal) nirdharit karta hai aur doctor ke liye QR pass banata hai.'
       ),
+      videoSrc: '/videos/screening-capture-guide.mp4',
+      posterSrc: '/videos/screening-capture-guide-poster.jpg',
+      videoBadge: l('9s स्क्रीनिंग डेमो', '9s Screening Demo', '9s Screening Demo'),
     },
     {
       step: 3,
@@ -75,6 +83,9 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
         'Step 3: AYUSH remedies and 108 emergency help. Verified remedies and 1-tap emergency ambulance dialing.',
         'Kadam 3: Ayush nuskhe aur 108 madad. Pramanit gharelu nuskhe aur aapatkal mein turant ambulance call.'
       ),
+      videoSrc: '/videos/wellness-pranayama-guide.mp4',
+      posterSrc: '/videos/wellness-pranayama-guide-poster.jpg',
+      videoBadge: l('12s श्वास व देखभाल डेमो', '12s Wellness Demo', '12s Wellness Demo'),
     },
   ];
 
@@ -112,6 +123,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
       window.speechSynthesis.cancel();
       setIsPlayingAudio(false);
     }
+    setShowStepVideo(false);
     if (isLast) {
       handleComplete();
     } else {
@@ -124,6 +136,7 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
       window.speechSynthesis.cancel();
       setIsPlayingAudio(false);
     }
+    setShowStepVideo(false);
     if (currentStep > 0) {
       setCurrentStep((c) => c - 1);
     }
@@ -132,14 +145,14 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
   const handleComplete = () => {
     try {
       localStorage.setItem('sanjeevani_onboarding_completed', 'true');
-    } catch {}
+    } catch { }
     onClose();
     if (onStartChat) onStartChat();
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleComplete(); }}>
-      <DialogContent className="max-w-md p-0 overflow-hidden" showClose={true} closeAriaLabel={l('बंद करें', 'Close', 'Band karein')}>
+      <DialogContent className="max-w-md max-h-[90vh] p-0 overflow-y-auto" showClose={true} closeAriaLabel={l('बंद करें', 'Close', 'Band karein')}>
         {/* Header Bar */}
         <div className="flex items-center justify-between px-5 pt-4 pb-2 border-b border-border-subtle">
           <div className="flex items-center gap-2">
@@ -155,13 +168,12 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
           {ONBOARDING_STEPS.map((s, idx) => (
             <div
               key={idx}
-              className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
-                idx === currentStep
-                  ? 'bg-forest'
-                  : idx < currentStep
+              className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${idx === currentStep
+                ? 'bg-forest'
+                : idx < currentStep
                   ? 'bg-forest/40'
                   : 'bg-border-subtle'
-              }`}
+                }`}
             />
           ))}
         </div>
@@ -188,28 +200,65 @@ export default function OnboardingModal({ isOpen, onClose, onStartChat }) {
             {stepData.desc}
           </DialogDescription>
 
-          {/* Voice Readout Button */}
-          <button
-            type="button"
-            onClick={handleAudioReadout}
-            className={`mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer min-h-[40px] ${
-              isPlayingAudio
-                ? 'bg-forest text-white border-forest animate-pulse'
-                : 'bg-forest/10 text-forest dark:text-sage border-forest/20 hover:bg-forest/20'
-            }`}
-          >
-            {isPlayingAudio ? (
-              <>
-                <VolumeX className="w-3.5 h-3.5" />
-                <span>{l('रोकें (ऑडियो रोकें)', 'Pause Audio', 'Rukiye (Audio pause karein)')}</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>{l('आवाज में सुनें', 'Listen Aloud', 'Aawaz mein sunein')}</span>
-              </>
+          {/* Audio + Quick Video Demo Controls */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleAudioReadout}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer min-h-[40px] ${
+                isPlayingAudio
+                  ? 'bg-forest text-white border-forest animate-pulse'
+                  : 'bg-forest/10 text-forest dark:text-sage border-forest/20 hover:bg-forest/20'
+              }`}
+            >
+              {isPlayingAudio ? (
+                <>
+                  <VolumeX className="w-3.5 h-3.5" />
+                  <span>{l('रोकें (ऑडियो रोकें)', 'Pause Audio', 'Rukiye (Audio pause karein)')}</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>{l('आवाज में सुनें', 'Listen Aloud', 'Aawaz mein sunein')}</span>
+                </>
+              )}
+            </button>
+
+            {stepData.videoSrc && (
+              <button
+                type="button"
+                onClick={() => setShowStepVideo((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer min-h-[40px] ${
+                  showStepVideo
+                    ? 'bg-terracotta text-white border-terracotta'
+                    : 'bg-surface-subtle text-primary border-border-subtle hover:bg-surface'
+                }`}
+              >
+                {showStepVideo ? <ChevronUp className="w-3.5 h-3.5" /> : <Film className="w-3.5 h-3.5 text-terracotta" />}
+                <span>
+                  {showStepVideo
+                    ? l('वीडियो छुपाएं', 'Hide Video Demo', 'Video chhupayein')
+                    : l('संक्षिप्त वीडियो डेमो देखें', 'Watch Quick Video Demo', 'Short Video Demo Dekhein')}
+                </span>
+              </button>
             )}
-          </button>
+          </div>
+
+          {showStepVideo && stepData.videoSrc && (
+            <div className="w-full mt-4 text-left">
+              <VideoGuidePlayer
+                key={stepData.step}
+                src={stepData.videoSrc}
+                poster={stepData.posterSrc}
+                badge={stepData.videoBadge}
+                title={stepData.englishTitle}
+                autoPlay
+                loop
+                muted
+                showControlsBar
+              />
+            </div>
+          )}
         </div>
 
         {/* Footer Navigation Buttons */}

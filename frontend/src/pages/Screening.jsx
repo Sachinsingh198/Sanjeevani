@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical, AlertCircle, Sparkles, Upload, Volume2, PhoneCall, Download, Activity, Layers, Sun, Copy, Check, Timer } from 'lucide-react';
+import { Camera, Eye, CheckCircle2, ShieldCheck, RefreshCw, FlaskConical, AlertCircle, Sparkles, Upload, Volume2, PhoneCall, Download, Activity, Layers, Sun, Copy, Check, Timer, Film } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { speakText } from '../api/voiceClient';
 import { runEdgeDiagnosticScreening, downloadAbdmFhirBundle } from '../api/screeningClient';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 import SuccessCheckmark from '../components/SuccessCheckmark';
+import VideoGuidePlayer from '../components/VideoGuidePlayer';
 import { ScreeningGuideSVG } from '../components/visuals/HimalayanVisuals';
 import { useLanguage } from '../context/LanguageContext';
 import { useEmergency } from '../context/EmergencyContext';
@@ -37,6 +38,7 @@ export default function Screening() {
   const [lightingBrightness, setLightingBrightness] = useState(65);
   const [countdown, setCountdown] = useState(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [showCaptureVideo, setShowCaptureVideo] = useState(false);
 
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
@@ -760,12 +762,55 @@ export default function Screening() {
                 </div>
               </div>
             ) : (
-              /* Dropzone Placeholder with Anatomical Screening Diagram */
+              /* Dropzone Placeholder with Anatomical Screening Diagram + 9s Video Capture Guide Toggle */
               <div className="py-5 sm:py-7 space-y-4 w-full">
-                <ScreeningGuideSVG type={screeningType} className="mx-auto shadow-xs rounded-2xl" />
+                <div className="inline-flex items-center rounded-xl bg-surface p-1 border border-border-subtle shadow-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowCaptureVideo(false)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      !showCaptureVideo ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{l('चित्र गाइड', 'Visual Diagram')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCaptureVideo(true)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      showCaptureVideo ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary'
+                    }`}
+                  >
+                    <Film className="w-3.5 h-3.5" />
+                    <span>{l('9s कैमरा वीडियो गाइड', 'Watch 9s Capture Guide')}</span>
+                  </button>
+                </div>
+
+                {showCaptureVideo ? (
+                  <div className="max-w-lg mx-auto text-left">
+                    <VideoGuidePlayer
+                      src="/videos/screening-capture-guide.mp4"
+                      poster="/videos/screening-capture-guide-poster.jpg"
+                      badge={l('9s फोटो विधि गाइड', '9s Capture Guide')}
+                      title={l('आयुर्-विज़न फोटो कैप्चर गाइड', 'Ayur-Vision Framing & Lighting Guide')}
+                      subtitle={l(
+                        'समान प्राकृतिक रोशनी में अंडाकार फ्रेम के बीच आंख/त्वचा रखकर 3 सेकंड स्थिर रहें।',
+                        'Align inside the oval guide under even daylight and hold steady for 3 seconds.'
+                      )}
+                      autoPlay
+                      loop
+                      muted
+                      showControlsBar
+                    />
+                  </div>
+                ) : (
+                  <ScreeningGuideSVG type={screeningType} className="mx-auto shadow-xs rounded-2xl" />
+                )}
+
                 <div>
                   <span className="text-sm sm:text-base font-bold text-primary block">
-                    {l('ऊपर दिए चित्र के अनुसार फोटो लें या अपलोड करें', 'Follow guide above to capture or upload photo')}
+                    {l('ऊपर दिए गाइड के अनुसार फोटो लें या अपलोड करें', 'Follow guide above to capture or upload photo')}
                   </span>
                   <span className="text-xs text-muted mt-1 block max-w-sm mx-auto leading-relaxed">
                     {l('साफ प्राकृतिक रोशनी में कैमरा स्थिर रखें या नीचे डेमो नमूने से परीक्षण करें', 'Use even daylight and steady framing, or try the demo sample')}

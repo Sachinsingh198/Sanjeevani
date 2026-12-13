@@ -217,6 +217,7 @@ flowchart TD
 | **Build & Bundler** | **Vite 8.3.0** | Ultra-fast HMR and ESM production bundling |
 | **Styling & Design** | **Tailwind CSS v4.3.3** | Custom design system using Himalayan color palette (`warm-indigo`, `mist`, `pine-green`) |
 | **Icons & Animation** | **Lucide-React & Framer Motion** | Micro-animations, responsive transitions, accessible visual iconography |
+| **Walkthrough Videos** | **HTML5 MP4 (`VideoGuidePlayer.jsx`)** | Lightweight guided video demos for triage, voice, vision capture & pranayama |
 | **Backend Gateway** | **FastAPI 2.0.0** | Asynchronous RESTful API framework with automatic OpenAPI documentation |
 | **Agentic Framework** | **LangGraph** | Cyclic clinical graph workflows with state checkpointing (`SqliteSaver`) |
 | **Observability** | **LangSmith** | Distributed session tracing, span monitoring, token consumption metrics |
@@ -474,14 +475,14 @@ Sanjeevani/
     ├── package.json               # Node.js dependencies & scripts
     ├── vite.config.js             # Vite & Workbox PWA configuration
     ├── vercel.json                # Vercel SPA rewrite configuration
-    ├── public/                    # Static assets, icons & sw-notifications.js
+    ├── public/                    # Static assets, icons, walkthrough videos (videos/) & sw-notifications.js
     ├── tests/                     # Node unit & Playwright E2E scripts
     └── src/
         ├── App.jsx                # Root router, protected routes & layout shell
         ├── main.jsx               # React DOM mount, Sentry init & SW cleanup in dev
         ├── api/                   # Axios HTTP, Auth, Voice, Screening & Care Agent clients
         ├── design-system/         # Himalayan tokens, motion presets & Radix primitives
-        ├── components/            # UI components (NotificationCenter, LiveVoiceRoom, ai_care/, etc.)
+        ├── components/            # UI components (NotificationCenter, VideoGuidePlayer, LiveVoiceRoom, ai_care/, etc.)
         ├── context/               # AuthContext, ThemeContext, LanguageContext, NotificationContext, EmergencyContext
         ├── lib/                   # notificationEngine.js, dailyWellnessStore.js, offline engines, poseDetection.js
         └── pages/                 # Home, About, Login, Register, Profile, PatientDashboard, Chat, Screening, WellnessStudio, Companion, AshaDashboard, AdminDashboard, AICareAgent

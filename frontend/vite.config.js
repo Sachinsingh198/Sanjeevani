@@ -42,7 +42,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           importScripts: ['/sw-notifications.js'],
-          globIgnores: ['**/wasm/**', '**/models/**'],
+          globIgnores: ['**/wasm/**', '**/models/**', '**/videos/**'],
           runtimeCaching: [
             {
               // NEVER cache chat, auth, or sensitive API endpoints

@@ -115,6 +115,14 @@ The Phase 5 automated verification suite (`frontend/run-phase5-verification.mjs`
 - **Server-Synced Daily Wellness & Midnight Rollover (`dailyWellnessStore.js`, `/activity/daily-state`, `/activity/daily-checkin`)**: Replaced static demo stats with PostgreSQL/SQLite-backed daily streaks, 7-day history, mood check-ins, and automatic midnight rollover.
 - **Production Cloud Topology**: Deployed frontend on Vercel (`sanjeevani-weld.vercel.app`), containerized FastAPI backend on Render (`LOW_MEMORY_MODE` OkapiBM25 support in `backend/Dockerfile`), and Neon PostgreSQL (`DATABASE_URL`) with automatic `sanjeevani_local.db` offline SQLite fallback.
 
+### D. Interactive Walkthrough Videos & Guided UX
+- **Accessible MP4 Walkthrough Player (`VideoGuidePlayer.jsx`, `frontend/public/videos/`)**: Created 4 compact H.264 MP4 + JPG poster walkthroughs (`sanjeevani-overview.mp4`, `voice-consult-guide.mp4`, `screening-capture-guide.mp4`, `wellness-pranayama-guide.mp4`), excluded from Workbox PWA precache in `vite.config.js` so offline app installs stay lightweight.
+- **Multi-Surface UI & Usage Integration**:
+  - `Home.jsx`: Added a hero live video/illustration switcher plus a 4-tab **"See Sanjeevani in Action"** walkthrough gallery with step-by-step highlights and direct route CTAs.
+  - `Screening.jsx`: Added a toggle between the anatomical diagram and a 9s framing & lighting capture guide video.
+  - `WellnessStudio.jsx`: Integrated the 4-2-4-2 breathwork cadence preview video alongside the "Breathe. Balance. Be Well." hub card.
+  - `OnboardingModal.jsx` & `About.jsx`: Added collapsible per-step video demos inside onboarding and a full platform walkthrough card on the About page.
+
 ---
 
 ## 3. Migration & Backwards Compatibility Notes

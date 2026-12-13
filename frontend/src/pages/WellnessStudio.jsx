@@ -31,6 +31,7 @@ import MountainRidge from '../components/MountainRidge';
 import { WellnessReminderStrip } from '../components/NotificationCenter';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
+import VideoGuidePlayer from '../components/VideoGuidePlayer';
 import {
   Dialog,
   DialogContent,
@@ -1423,51 +1424,69 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             {/* Page Voice Guide Banner */}
             <PageVoiceGuide pageKey="wellness" />
 
-            {/* ── Screen 6 Concept: Breathe. Balance. Be Well. Hero Card ── */}
+            {/* ── Screen 6 Concept: Breathe. Balance. Be Well. Hero Card + Guided Pranayama Video ── */}
             <div className="clean-card overflow-hidden">
-              <div className="relative h-48 sm:h-56 w-full bg-gradient-to-br from-[#081D18] via-[#123B32] to-[#1C5A49] flex flex-col justify-end p-5 sm:p-7 text-white overflow-hidden">
-                <div className="absolute inset-0 opacity-20 pointer-events-none">
-                  <MountainRidge tone="stone" className="w-full h-full object-cover" />
-                </div>
-                <div className="relative z-10 space-y-2">
-                  <span className="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/15 text-[#A7E8C7] border border-white/20 w-fit">
-                    {l('दैनिक कल्याण साधना', 'Daily Wellness Sanctuary')}
-                  </span>
-                  <h2 className="font-serif text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
-                    {l('श्वास। संतुलन। आरोग्य।', 'Breathe. Balance. Be Well.')}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-white/90 max-w-lg leading-relaxed font-medium">
-                    {l('शरीर और मन के संतुलन के लिए समर्पित योग, वैदिक प्राणायाम और ध्यान साधना।', 'Focused mindfulness, Vedic pranayama breathwork, and AI-guided yoga.')}
-                  </p>
-                </div>
-              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+                <div className="lg:col-span-7 flex flex-col">
+                  <div className="relative flex-1 min-h-[200px] sm:min-h-[224px] w-full bg-gradient-to-br from-[#081D18] via-[#123B32] to-[#1C5A49] flex flex-col justify-end p-5 sm:p-7 text-white overflow-hidden">
+                    <div className="absolute inset-0 opacity-20 pointer-events-none">
+                      <MountainRidge tone="stone" className="w-full h-full object-cover" />
+                    </div>
+                    <div className="relative z-10 space-y-2">
+                      <span className="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/15 text-[#A7E8C7] border border-white/20 w-fit">
+                        {l('दैनिक कल्याण साधना', 'Daily Wellness Sanctuary')}
+                      </span>
+                      <h2 className="font-serif text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
+                        {l('श्वास। संतुलन। आरोग्य।', 'Breathe. Balance. Be Well.')}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-white/90 max-w-lg leading-relaxed font-medium">
+                        {l('शरीर और मन के संतुलन के लिए समर्पित योग, वैदिक प्राणायाम और ध्यान साधना।', 'Focused mindfulness, Vedic pranayama breathwork, and AI-guided yoga.')}
+                      </p>
+                    </div>
+                  </div>
 
-              {/* 3 Core Pillar Switcher Pills (Yoga, Pranayama, Meditation) */}
-              <div className="p-4 sm:p-5 bg-surface flex items-center justify-center gap-3 border-t border-border-subtle flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => handleNavigateToPillar('yoga')}
-                  className="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
-                >
-                  <Trophy className="w-4 h-4" />
-                  <span>{l('योग (Yoga AI)', 'Yoga AI')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigateToPillar('pranayama')}
-                  className="btn-secondary px-5 py-2.5 rounded-xl bg-sage-wash text-forest dark:text-sage border-forest/20 text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
-                >
-                  <Wind className="w-4 h-4" />
-                  <span>{l('प्राणायाम (Pranayama)', 'Pranayama')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigateToPillar('sound')}
-                  className="btn-secondary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
-                >
-                  <Music className="w-4 h-4 text-info" />
-                  <span>{l('ध्यान (Soundscape)', 'Meditation Soundscape')}</span>
-                </button>
+                  {/* 3 Core Pillar Switcher Pills (Yoga, Pranayama, Meditation) */}
+                  <div className="p-4 sm:p-5 bg-surface flex items-center justify-center lg:justify-start gap-3 border-t border-border-subtle flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleNavigateToPillar('yoga')}
+                      className="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
+                    >
+                      <Trophy className="w-4 h-4" />
+                      <span>{l('योग (Yoga AI)', 'Yoga AI')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigateToPillar('pranayama')}
+                      className="btn-secondary px-5 py-2.5 rounded-xl bg-sage-wash text-forest dark:text-sage border-forest/20 text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
+                    >
+                      <Wind className="w-4 h-4" />
+                      <span>{l('प्राणायाम (Pranayama)', 'Pranayama')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleNavigateToPillar('sound')}
+                      className="btn-secondary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
+                    >
+                      <Music className="w-4 h-4 text-info" />
+                      <span>{l('ध्यान (Soundscape)', 'Meditation Soundscape')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 bg-[#081D18] flex flex-col justify-center border-t lg:border-t-0 lg:border-l border-border-subtle">
+                  <VideoGuidePlayer
+                    src="/videos/wellness-pranayama-guide.mp4"
+                    poster="/videos/wellness-pranayama-guide-poster.jpg"
+                    badge={l('4-2-4-2 श्वास गाइड', '4-2-4-2 Breath Guide')}
+                    title={l('वैदिक प्राणायाम श्वास लय पूर्वावलोकन', 'Guided Himalayan Pranayama Preview')}
+                    autoPlay
+                    loop
+                    muted
+                    showControlsBar
+                    className="rounded-none border-0 shadow-none bg-transparent"
+                  />
+                </div>
               </div>
             </div>
 

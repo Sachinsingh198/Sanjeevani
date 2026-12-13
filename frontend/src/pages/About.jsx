@@ -4,6 +4,7 @@ import { ShieldCheck, Stethoscope, Eye, Users, Leaf, MapPin, ArrowRight, HeartPu
 import { useLanguage } from '../context/LanguageContext';
 import PageHeader from '../design-system/primitives/PageHeader';
 import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
+import VideoGuidePlayer from '../components/VideoGuidePlayer';
 
 export default function About() {
   const { l, toEnglishDigits } = useLanguage();
@@ -54,6 +55,54 @@ export default function About() {
             'Sanjeevani provides supportive clinical triage, grounded wellness guidance, and referral summaries. It does not replace in-person diagnosis by a licensed clinician.'
           )}
         </DisclaimerBanner>
+
+        {/* Platform Overview Walkthrough Video */}
+        <section className="clean-card p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-7">
+            <VideoGuidePlayer
+              src="/videos/sanjeevani-overview.mp4"
+              poster="/videos/sanjeevani-overview-poster.jpg"
+              badge={l('12s मंच परिचय', '12s Platform Overview')}
+              title={l('संजीवनी 2.0 परिचय वीडियो', 'Sanjeevani 2.0 Platform Walkthrough')}
+              subtitle={l(
+                'वॉयस परामर्श, आयुर्-विज़न स्क्रीनिंग, ट्राइएज सुरक्षा और प्राणायाम साधना की संक्षिप्त दृश्य झलक।',
+                'Visual walkthrough of voice-first triage, Ayur-Vision screening, emergency readiness, and guided breathwork.'
+              )}
+              loop
+              muted
+              showControlsBar
+            />
+          </div>
+          <div className="lg:col-span-5 space-y-3">
+            <span className="inline-block text-xs font-bold uppercase tracking-wider text-forest dark:text-sage">
+              {l('त्वरित वीडियो परिचय', 'Quick Video Tour')}
+            </span>
+            <h2 className="font-serif font-bold text-2xl text-primary leading-snug">
+              {l('पहली बार उपयोग करने वाले परिवारों और आशा दीदियों के लिए', 'Built to demonstrate every step visually')}
+            </h2>
+            <p className="text-sm text-secondary leading-relaxed">
+              {l(
+                'कम इंटरनेट वाले ग्रामीण क्षेत्रों के लिए हल्के 12-सेकंड के डेमो वीडियो, ताकि बिना लंबी टेक्स्ट गाइड पढ़े ही संजीवनी के हर मुख्य मॉड्यूल को तुरंत समझा जा सके।',
+                'Lightweight 12-second video walkthroughs ensure rural families, elders, and ASHA workers can see exactly how voice triage, camera screening, and breathing exercises work before trying them.'
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <Link
+                to="/voice"
+                className="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 min-h-[44px]"
+              >
+                <span>{l('लाइव वॉयस आज़माएं', 'Try Live Voice')}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/screening"
+                className="btn-secondary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 min-h-[44px]"
+              >
+                <span>{l('विज़न स्क्रीनिंग देखें', 'Open Screening')}</span>
+              </Link>
+            </div>
+          </div>
+        </section>
 
         {/* Core Architecture Pillars */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
