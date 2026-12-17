@@ -1,3 +1,4 @@
+import { enableLiveSpeaker } from '../api/liveSpeaker';
 import FluidSelection from '../components/visuals/FluidSelection';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -554,7 +555,7 @@ export default function PatientDashboard() {
 
             <button
               type="button"
-              onClick={() => navigate('/mitra/chat?live=true')}
+              onClick={() => { enableLiveSpeaker(); navigate('/mitra/chat?live=true'); }}
               className="btn-accent min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
             >
               <div className="flex items-center gap-3.5 min-w-0">

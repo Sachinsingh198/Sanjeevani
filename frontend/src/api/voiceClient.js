@@ -173,7 +173,7 @@ export function base64ToAudioUrl(base64, format = 'mp3') {
   const byteNumbers = new Array(byteChars.length);
   for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
   const byteArray = new Uint8Array(byteNumbers);
-  const blob = new Blob([byteArray], { type: `audio/${format}` });
+  const blob = new Blob([byteArray], { type: format === 'mp3' ? 'audio/mpeg' : `audio/${format}` });
   return URL.createObjectURL(blob);
 }
 
@@ -775,7 +775,7 @@ export const synthesizeSpeech = async (text, language = 'hi', gender, options = 
       model,
       speaker,
     },
-    opts.signal ? { signal: opts.signal } : undefined
+    { signal: opts.signal, timeout: 18000 }
   );
   const { audio_base64, format } = res.data;
   const audioUrl = base64ToAudioUrl(audio_base64, format || 'mp3');
@@ -798,7 +798,7 @@ export const synthesizeSpeech = async (text, language = 'hi', gender, options = 
  * Honors user's chosen provider, model, and speaker.
  * Returns a cancel function.
  */
-export const streamSpeech = (text, { language = 'hi', gender, provider, model, speaker, onStart, onEnd, onError } = {}) => {
+export const streamSpeech = (text, { language = 'hi', gender, provider, model, speaker, player, onStart, onEnd, onError } = {}) => {
   let cancelled = false;
   let audioEl = null;
   const abortController = new AbortController();
@@ -812,11 +812,15 @@ export const streamSpeech = (text, { language = 'hi', gender, provider, model, s
   });
 
   let url;
+  let started = false;
+  let timer = setTimeout(() => fail(new Error('Speech stream timed out')), 22000);
   function stop() {
+    if (cancelled) return;
+    clearTimeout(timer);
     cancelled = true;
     abortController.abort();
     if (audioEl) {
-      audioEl.onplaying = audioEl.onended = audioEl.onerror = null;
+      audioEl.onplaying = audioEl.onended = audioEl.onerror = audioEl.onwaiting = null;
       audioEl.pause();
       audioEl.removeAttribute('src');
     }
@@ -853,11 +857,22 @@ export const streamSpeech = (text, { language = 'hi', gender, provider, model, s
       const source = streamable ? new MediaSource() : await response.blob();
       if (cancelled) return;
       url = URL.createObjectURL(source);
-      audioEl = new Audio();
+      audioEl = player || new Audio();
       applyPlaybackRate(audioEl);
-      audioEl.onplaying = () => { if (!cancelled) onStart?.(audioEl); };
+      audioEl.onwaiting = () => {
+        if (!started) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => fail(new Error('Speech stalled')), 10000);
+      };
+      audioEl.onplaying = () => {
+        clearTimeout(timer);
+        if (cancelled || started) return;
+        started = true;
+        onStart?.(audioEl);
+      };
       audioEl.onended = () => {
         if (cancelled) return;
+        if (!started || !(audioEl.currentTime > 0)) return fail(new Error('Empty speech stream'));
         stop();
         onEnd?.();
       };
@@ -951,169 +966,103 @@ function pickBestHindiVoice(voices, language) {
 }
 
 /**
- * Authentic voice playback helper with accurate state synchronization:
- *   1. Synthesizes with user-configured Primary Voice Provider (Bhashini or Sarvam AI Bulbul).
- *   2. Only activates onStart when the sound is genuinely emitting to avoid visual delay mismatch.
- *   3. If network fails and a true Hindi/Indian voice is installed in the browser, falls back gracefully.
- *      Does NOT force American robotic voices (David/Mark) to butcher Hindi words.
- *
- * Returns a cleanup function you can call to stop playback early.
+ * Play a complete clip, then try device speech if the clip cannot start.
+ * Callers that manage a live microphone must distinguish failure from completion.
  */
-export const speakText = (text, { language = 'hi', gender, provider, model, speaker, browserOnly = false, onStart, onEnd } = {}) => {
+export const speakText = (text, {
+  language = 'hi', gender, provider, model, speaker, browserOnly = false,
+  player, clipUrl, onStart, onEnd, onError,
+} = {}) => {
   stopAllVoiceAudio();
-  let audioEl = null;
-  let cancelled = false;
-  const abortController = new AbortController();
-  globalAbortController = abortController;
-
-  const cancelFn = () => {
-    cancelled = true;
-    try {
-      abortController.abort();
-    } catch {}
-    if (audioEl) {
-      try {
-        audioEl.pause();
-        audioEl.currentTime = 0;
-        audioEl.src = '';
-      } catch {}
-      if (globalActiveAudio === audioEl) {
-        globalActiveAudio = null;
-      }
-    }
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
-    }
-  };
-
-  globalActiveCanceller = cancelFn;
-
+  const controller = new AbortController();
   const clean = cleanTextForTTS(text, language);
+  let audio, utterance, timer;
+  let started = false;
+  let settled = false;
+  let usingDevice = false;
+
+  function releaseAudio() {
+    if (!audio) return;
+    audio.onplaying = audio.onended = audio.onerror = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio = null;
+  }
+
+  function cancel() {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    controller.abort();
+    releaseAudio();
+    if (utterance) {
+      utterance.onstart = utterance.onend = utterance.onerror = null;
+      window.speechSynthesis.cancel();
+    }
+    if (globalActiveCanceller === cancel) globalActiveCanceller = null;
+  }
+
+  function finish(error) {
+    if (settled) return;
+    cancel();
+    // Older read-aloud controls use onEnd to clear their busy state on either outcome.
+    if (error && onError) onError(error);
+    else onEnd?.();
+  }
+
+  function playing() {
+    if (settled || started) return;
+    clearTimeout(timer);
+    started = true;
+    onStart?.(audio);
+  }
+
+  function deviceSpeech(error) {
+    if (settled || usingDevice) return;
+    if (started || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      finish(error);
+      return;
+    }
+    usingDevice = true;
+    clearTimeout(timer);
+    releaseAudio();
+    try {
+      const synth = window.speechSynthesis;
+      utterance = new SpeechSynthesisUtterance(clean);
+      const voice = pickBestHindiVoice(synth.getVoices(), language);
+      // The voice list may still be loading. Let the OS resolve the requested language.
+      if (voice) utterance.voice = voice;
+      utterance.lang = voice?.lang || (/^en/i.test(language) ? 'en-IN' : 'hi-IN');
+      utterance.rate = Math.min(2, Math.max(0.5, getPlaybackRate() * 0.95));
+      utterance.onstart = playing;
+      utterance.onend = () => finish(started ? null : new Error('Device speech never started'));
+      utterance.onerror = event => finish(new Error(event.error || 'Device speech failed'));
+      timer = setTimeout(() => finish(new Error('Device speech timed out')), 4000);
+      synth.speak(utterance);
+    } catch (err) { finish(err); }
+  }
+
+  globalActiveCanceller = cancel;
   if (!clean) {
-    onEnd?.();
-    return () => {};
+    finish(new Error('Empty speech'));
+  } else if (browserOnly) {
+    deviceSpeech(new Error('Device speech unavailable'));
+  } else {
+    const clip = clipUrl ? Promise.resolve(clipUrl)
+      : synthesizeSpeech(clean, language, gender, { provider, model, speaker, signal: controller.signal });
+    clip
+      .then(url => {
+        if (settled) return;
+        audio = player || new Audio();
+        applyPlaybackRate(audio);
+        audio.onplaying = playing;
+        audio.onended = () => finish(started && audio.currentTime > 0 ? null : new Error('Empty audio'));
+        audio.onerror = () => deviceSpeech(new Error('Speech playback failed'));
+        timer = setTimeout(() => deviceSpeech(new Error('Playback timed out')), 8000);
+        audio.src = url;
+        return audio.play();
+      })
+      .catch(deviceSpeech);
   }
-
-  const activeSettings = getActiveVoiceSettings({
-    provider,
-    model,
-    speaker,
-    gender,
-  });
-
-  const fallbackToBrowserTTS = () => {
-    if (cancelled || !window.speechSynthesis) {
-      onEnd?.();
-      return;
-    }
-    window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(clean);
-    const voices = window.speechSynthesis.getVoices();
-    const bestVoice = pickBestHindiVoice(voices, language);
-
-    const isHindi = language === 'hi' || language === 'hindi' || language === 'garhwali';
-    // If no Indian voice is installed in the OS, do NOT let American Microsoft David butcher Hindi
-    if (isHindi && !bestVoice) {
-      console.warn('[Sanjeevani Voice] Neural TTS temporarily unavailable and no Hindi OS voice detected. Bypassing robotic US voice.');
-      onEnd?.();
-      return;
-    }
-
-    if (bestVoice) {
-      utterance.voice = bestVoice;
-      utterance.lang = bestVoice.lang;
-    } else {
-      utterance.lang = 'en-IN';
-    }
-
-    utterance.rate   = Math.min(2.0, Math.max(0.5, getPlaybackRate() * 0.95));  // Natural conversational speed
-    utterance.pitch  = 1.0;
-    utterance.volume = 1.0;
-
-    let started = false;
-    // Mobile WebViews/Safari often ignore speechSynthesis outside direct taps without firing onerror.
-    const startStallTimer = setTimeout(() => {
-      if (!started && !cancelled) {
-        try { window.speechSynthesis.cancel(); } catch {}
-        if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
-        onEnd?.();
-      }
-    }, 1200);
-
-    utterance.onstart = () => {
-      started = true;
-      clearTimeout(startStallTimer);
-      if (!cancelled) onStart?.();
-    };
-    utterance.onend   = () => {
-      clearTimeout(startStallTimer);
-      if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
-      if (!cancelled) onEnd?.();
-    };
-    utterance.onerror = () => {
-      clearTimeout(startStallTimer);
-      if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
-      if (!cancelled) onEnd?.();
-    };
-
-    window.speechSynthesis.speak(utterance);
-  };
-
-  if (browserOnly) {
-    fallbackToBrowserTTS();
-    return cancelFn;
-  }
-  synthesizeSpeech(clean, language, activeSettings.gender, {
-    provider: activeSettings.provider,
-    model: activeSettings.model,
-    speaker: activeSettings.speaker,
-    signal: abortController.signal,
-  })
-    .then((url) => {
-      if (cancelled) return;
-      audioEl = new Audio(url);
-      applyPlaybackRate(audioEl);
-      globalActiveAudio = audioEl;
-
-      audioEl.onplay = () => {
-        if (!cancelled) onStart?.();
-      };
-      audioEl.onended = () => {
-        if (globalActiveCanceller === cancelFn) globalActiveCanceller = null;
-        if (globalActiveAudio === audioEl) globalActiveAudio = null;
-        if (!cancelled) onEnd?.();
-      };
-      audioEl.onerror = () => {
-        if (cancelled) return;
-        fallbackToBrowserTTS();
-      };
-
-      audioEl.play().catch((playErr) => {
-        if (cancelled || playErr?.name === 'AbortError') return;
-        console.warn('[Sanjeevani Voice] Direct playback prevented by autoplay policy:', playErr);
-        fallbackToBrowserTTS();
-      });
-    })
-    .catch((err) => {
-      if (cancelled || axios.isCancel(err) || err?.name === 'CanceledError' || err?.name === 'AbortError') return;
-      console.warn('[Sanjeevani Voice] Neural Indic backend error, attempting local fallback:', err?.message);
-      if (window.speechSynthesis && window.speechSynthesis.getVoices().length === 0) {
-        let triggered = false;
-        const triggerOnce = () => {
-          if (triggered) return;
-          triggered = true;
-          if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = null;
-          fallbackToBrowserTTS();
-        };
-        window.speechSynthesis.onvoiceschanged = triggerOnce;
-        setTimeout(triggerOnce, 350);
-      } else {
-        fallbackToBrowserTTS();
-      }
-    });
-
-  return cancelFn;
+  return cancel;
 };

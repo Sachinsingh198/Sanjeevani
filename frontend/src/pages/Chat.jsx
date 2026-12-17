@@ -1,3 +1,4 @@
+import { enableLiveSpeaker } from '../api/liveSpeaker';
 import './consultation.css';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
@@ -1547,7 +1548,7 @@ export default function Chat() {
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
-                  disabled={loading} onClick={() => setShowLiveRoom(true)}
+                  disabled={loading} onClick={() => { enableLiveSpeaker(); setShowLiveRoom(true); }}
                   className={`${searchParams.get('voice') === 'true' ? 'btn-primary voice-invite' : 'btn-secondary'} min-h-12 text-sm px-2 sm:px-3 rounded-xl cursor-pointer`}
                   title={l('हाथ-मुक्त लाइव आवाज़ कॉल', 'Hands-free Live Voice Call')}
                 >

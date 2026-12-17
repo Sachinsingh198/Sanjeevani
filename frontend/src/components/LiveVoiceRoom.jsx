@@ -6,13 +6,13 @@ import {
   speakText,
   base64ToAudioUrl,
   transcribeAudio,
-  applyPlaybackRate,
   stopAllVoiceAudio,
   startMediaRecorderCapture,
   isMobileAudioDevice,
   warmVoiceBackend,
   getMicErrorMessage,
 } from '../api/voiceClient';
+import { enableLiveSpeaker, liveSpeaker } from '../api/liveSpeaker';
 import { useTheme } from '../context/ThemeContext';
 import SanjeevaniOrb from './SanjeevaniOrb';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
@@ -65,6 +65,8 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     return !hasSR || isMobileAudioDevice();
   });
 
+  const [playback, setPlayback] = useState('idle');
+  const resumeTimerRef = useRef(null);
   const latestAudioRef = useRef(null);
   const latestVoiceTextRef = useRef('');
 
@@ -172,14 +174,9 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   }, [stopVadMonitor]);
 
   const stopCurrentAudio = useCallback(() => {
-    if (currentAudioRef.current) {
-      try {
-        currentAudioRef.current.pause();
-        currentAudioRef.current.currentTime = 0;
-        currentAudioRef.current.src = '';
-      } catch { /* ignore */ }
-      currentAudioRef.current = null;
-    }
+    clearTimeout(resumeTimerRef.current);
+    currentAudioRef.current = null;
+    setPlayback('idle');
     if (stopSpeakRef.current) {
       try {
         stopSpeakRef.current();
@@ -355,7 +352,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     setInterimUserText('');
     updateConvState('idle');
     if (isLiveActiveRef.current) {
-      setTimeout(() => startListeningRef.current?.(), 250);
+      resumeTimerRef.current = setTimeout(() => startListeningRef.current?.(), 250);
     }
   }, [l, stopVadMonitor, updateConvState]);
 
@@ -418,20 +415,13 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   /* ── Speech Recognition / VAD Recorder Controls ─────────────────────── */
   const startListening = useCallback(async () => {
     if (!isLiveActiveRef.current || isFlushingRef.current) return;
-    if (convStateRef.current === 'speaking' || convStateRef.current === 'thinking') return;
+    if (convStateRef.current !== 'idle') return;
 
     const stream = await ensureMicrophoneStream();
-    if (!stream || !isLiveActiveRef.current) {
-      updateConvState('idle');
-      return;
-    }
-
-    if (convStateRef.current === 'speaking' || convStateRef.current === 'thinking') {
-      return;
-    }
+    if (!stream || !isLiveActiveRef.current || convStateRef.current !== 'idle') return;
 
     await stopActiveRecorderQuietly();
-    if (!isLiveActiveRef.current) return;
+    if (!isLiveActiveRef.current || convStateRef.current !== 'idle') return;
 
     try {
       recorderControllerRef.current = startMediaRecorderCapture(stream, 150);
@@ -468,119 +458,83 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
   startListeningRef.current = startListening;
 
-  const fallbackToVoiceClient = useCallback((text, reqId, browserOnly = false) => {
+  const playVoiceAudio = useCallback((text, { introductory = false, replay = false, retry = false } = {}) => {
     if (!isLiveActiveRef.current) return;
-    if (reqId !== undefined && currentRequestIdRef.current !== reqId) return;
-
-    if (stopSpeakRef.current) {
-      try { stopSpeakRef.current(); } catch { /* ignore */ }
-      stopSpeakRef.current = null;
-    }
-
-    stopSpeakRef.current = speakText(text, {
-      browserOnly,
-      language: playbackLanguage.current,
-      onStart: () => {
-        if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-          stopAllVoiceAudio();
-          return;
-        }
-        stopActiveRecorderQuietly();
-        updateConvState('speaking');
-      },
-      onEnd: () => {
-        if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-          return;
-        }
-        updateConvState('idle');
-        if (isLiveActiveRef.current) {
-          setTimeout(() => startListeningRef.current?.(), 200);
-        }
-      },
-    });
-  }, [stopActiveRecorderQuietly, updateConvState]);
-
-  /* ── Playback with Progressive Streaming & Inline Audio ─────────────── */
-  const playVoiceAudio = useCallback((audioBase64, audioFormat, spokenText, reqId) => {
+    const reqId = currentRequestIdRef.current;
+    const valid = () => isLiveActiveRef.current && currentRequestIdRef.current === reqId;
     stopCurrentAudio();
-    if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-      return;
-    }
-    const fallbackText = spokenText || 'Main sun rahi hoon.';
+    if (replay) enableLiveSpeaker();
+    clearTimeout(silenceTimerRef.current);
+    updateConvState('thinking');
+    setPlayback('preparing');
+    stopActiveRecorderQuietly();
+    try { recognitionRef.current?.abort(); } catch { /* already stopped */ }
+    isRecognizingRef.current = false;
 
-    // 1. Direct high-fidelity playback if audioBase64 was already generated by pipeline
-    if (audioBase64) {
-      try {
-        const audioUrl = base64ToAudioUrl(audioBase64, audioFormat || 'wav');
-        const audio = new Audio(audioUrl);
-        applyPlaybackRate(audio);
-        currentAudioRef.current = audio;
+    const resume = () => {
+      if (!valid()) return;
+      currentAudioRef.current = null;
+      setPlayback('idle');
+      updateConvState('idle');
+      resumeTimerRef.current = setTimeout(() => {
+        if (valid() && convStateRef.current === 'idle') startListeningRef.current?.();
+      }, 200);
+    };
 
-        audio.onplay = () => {
-          if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-            try { audio.pause(); audio.src = ''; } catch { /* ignore */ }
-            return;
-          }
-          stopActiveRecorderQuietly();
-          updateConvState('speaking');
-        };
+    const failed = () => {
+      if (!valid()) return;
+      // A greeting is optional. A missed answer must stay available for retry.
+      if (introductory) return resume();
+      currentAudioRef.current = null;
+      setPlayback('failed');
+      updateConvState('idle');
+    };
 
-        audio.onended = () => {
-          try { URL.revokeObjectURL(audioUrl); } catch { /* ignore */ }
-          if (currentAudioRef.current === audio) currentAudioRef.current = null;
-          if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-            return;
-          }
-          updateConvState('idle');
-          if (isLiveActiveRef.current) {
-            setTimeout(() => startListeningRef.current?.(), 200);
-          }
-        };
-
-        audio.onerror = (e) => {
-          try { URL.revokeObjectURL(audioUrl); } catch { /* ignore */ }
-          if (!isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-            return;
-          }
-          console.warn('[Sanjeevani Voice] Inline audio element error, falling back:', e);
-          fallbackToVoiceClient(fallbackText, reqId);
-        };
-
-        audio.play().catch((playErr) => {
-          try { URL.revokeObjectURL(audioUrl); } catch { /* ignore */ }
-          // If playback was intentionally aborted or superseded, NEVER trigger fallback
-          if (playErr?.name === 'AbortError' || !isLiveActiveRef.current || (reqId !== undefined && currentRequestIdRef.current !== reqId)) {
-            return;
-          }
-          console.warn('[Sanjeevani Voice] Play prevented by browser policy:', playErr);
-          fallbackToVoiceClient(fallbackText, reqId);
-        });
-        return;
-      } catch (err) {
-        console.warn('[Sanjeevani Voice] Error initializing audio blob:', err);
-      }
-    }
-
-    const valid = () => isLiveActiveRef.current && (reqId === undefined || currentRequestIdRef.current === reqId);
-    stopSpeakRef.current = streamSpeech(fallbackText, {
+    let started = false;
+    const options = {
+      player: liveSpeaker(),
       language: playbackLanguage.current,
       onStart: audio => {
         if (!valid()) return;
+        started = true;
         currentAudioRef.current = audio;
-        stopActiveRecorderQuietly();
+        setPlayback('idle');
         updateConvState('speaking');
       },
-      onEnd: () => {
-        if (!valid()) return;
-        currentAudioRef.current = null;
-        updateConvState('idle');
-        setTimeout(() => { if (valid()) startListeningRef.current?.(); }, 200);
-      },
-      onError: () => {
-        if (valid()) fallbackToVoiceClient(fallbackText, reqId, true);
-      },
-    });
-  }, [stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, fallbackToVoiceClient]);
+      onEnd: resume,
+      onError: failed,
+    };
+
+    // If streaming is unsupported or the connection fails before the first
+    // sound, try the complete clip endpoint before relying on an OS voice.
+    const playClip = () => {
+      if (!valid()) return;
+      let clipUrl;
+      if (latestAudioRef.current?.base64) {
+        try {
+          const { base64, format } = latestAudioRef.current;
+          clipUrl = base64ToAudioUrl(base64, format || 'wav');
+        } catch { /* request a fresh clip */ }
+      }
+      const release = () => { if (clipUrl) URL.revokeObjectURL(clipUrl); };
+      const cancel = speakText(text, {
+        ...options, clipUrl,
+        onEnd: () => { release(); resume(); },
+        onError: () => { release(); failed(); },
+      });
+      stopSpeakRef.current = () => { cancel(); release(); };
+    };
+    // The complete clip is cached even when autoplay was refused. Retry it
+    // inside the tap so that a new network round trip cannot lose activation.
+    if (introductory || retry || latestAudioRef.current?.base64) {
+      playClip();
+    } else {
+      stopSpeakRef.current = streamSpeech(text, {
+        ...options,
+        onError: () => started ? failed() : playClip(),
+      });
+    }
+  }, [stopCurrentAudio, stopActiveRecorderQuietly, updateConvState]);
 
   /* ── Dispatch User Query ────────────────────────────────────────────── */
   const dispatchUserMessage = useCallback(async (userText) => {
@@ -641,10 +595,10 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       if (resTier === 'Red' || res.escalation_triggered) setIsRedAlert(true);
       setTranscript(prev => [...prev, { role: 'ai', text: res.reply_text }]);
 
-      const voiceText = res.spoken_reply_text || res.reply_text;
+      const voiceText = res.spoken_reply_text?.trim() || res.reply_text;
       latestAudioRef.current = { base64: res.audio_base64, format: res.audio_format };
       latestVoiceTextRef.current = voiceText;
-      playVoiceAudio(res.audio_base64, res.audio_format, voiceText, requestId);
+      playVoiceAudio(voiceText);
     } catch (err) {
       // Cleanly ignore cancellations and aborts without uttering error fallback
       if (
@@ -660,9 +614,11 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       const fallback = l('कृपया दोबारा बोलें।', 'Something went wrong. Please speak again.');
       setLatestReply(fallback);
       setTranscript(prev => [...prev, { role: 'ai', text: fallback }]);
-      fallbackToVoiceClient(fallback, requestId);
+      latestVoiceTextRef.current = fallback;
+      latestAudioRef.current = null;
+      playVoiceAudio(fallback);
     }
-  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, fallbackToVoiceClient, l, lang, sttLangOverride]);
+  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, l, lang, sttLangOverride]);
 
   dispatchUserMessageRef.current = dispatchUserMessage;
 
@@ -684,14 +640,15 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       rec.maxAlternatives = 1;
 
       rec.onstart = () => {
-        isRecognizingRef.current = true;
-        if (convStateRef.current !== 'speaking' && convStateRef.current !== 'thinking') {
-          updateConvState('listening');
+        if (!isLiveActiveRef.current || convStateRef.current !== 'listening') {
+          rec.abort();
+          return;
         }
+        isRecognizingRef.current = true;
       };
 
       rec.onresult = (e) => {
-        if (convStateRef.current === 'thinking' || convStateRef.current === 'speaking' || isFlushingRef.current) {
+        if (convStateRef.current !== 'listening' || isFlushingRef.current) {
           return;
         }
 
@@ -760,18 +717,19 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       setVadMode(true);
     }
 
-    // Pre-acquire microphone permission cleanly on mount, then open listening if greeting hasn't started playing
+    // Acquire the mic while the greeting loads, but only record once it finishes.
     ensureMicrophoneStream();
-    fallbackToVoiceClient(greeting);
+    playVoiceAudio(greeting, { introductory: true });
 
-    // Safety timer: if backend TTS greeting takes >1.8s (cold start) or autoplay blocks,
-    // allow immediate listening instead of stalling the screen on idle.
+    // Never delay the first question indefinitely for a cold greeting.
+    const greetingCancel = stopSpeakRef.current;
     const bootTimer = setTimeout(() => {
-      if (isLiveActiveRef.current && convStateRef.current === 'idle') {
-        stopSpeakRef.current?.();
+      if (isLiveActiveRef.current && stopSpeakRef.current === greetingCancel && convStateRef.current === 'thinking') {
+        stopCurrentAudio();
+        updateConvState('idle');
         startListeningRef.current?.();
       }
-    }, 1800);
+    }, 6000);
 
     return () => {
       isLiveActiveRef.current = false;
@@ -805,6 +763,10 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
   /* ── Interactive Orb / Mic Button Tap ────────────────────────────────── */
   const toggleListeningOrInterrupt = () => {
+    if (convStateRef.current === 'idle') {
+      stopCurrentAudio();
+      enableLiveSpeaker();
+    }
     if (vadCtxRef.current?.state === 'suspended') {
       vadCtxRef.current.resume().catch(() => {});
     }
@@ -885,14 +847,16 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   /* ── Derived UI values ─────────────────────────────────────────────── */
   const tc = TIER_COLOR[tier] || TIER_COLOR.Green;
 
-  const statusLabel = {
+  const statusLabel = playback === 'failed' ? l('आवाज़ नहीं चली', 'Audio couldn’t play')
+    : playback === 'preparing' ? l('आवाज़ तैयार हो रही है…', 'Preparing voice reply…') : {
     idle: l('तैयार हूँ…', 'Ready to listen…', 'Taiyar hoon…'),
     listening: l('आपकी बात सुन रहा हूँ… बोलिए', 'Listening to you… please speak', 'Aapki baat sun raha hoon…'),
     thinking: l('संजीवनी AI समझ रही हैं…', 'Sanjeevani AI is analyzing…', 'Soch raha hoon…'),
     speaking: l('संजीवनी AI बोल रही हैं…', 'Sanjeevani AI is speaking…', 'Bol raha hoon…'),
   }[convState];
 
-  const statusHint = {
+  const statusHint = playback === 'failed' ? l('उत्तर सुनने के लिए सुनें दबाएँ।', 'Tap Play reply to try again, or use the mic to continue.')
+    : playback === 'preparing' ? l('माइक रुका है।', 'Microphone paused') : {
     idle: l('बोलना शुरू करें या माइक बटन दबाएं', 'Start speaking or tap the mic button', 'Bolna shuru karein ya Orb dabayein'),
     listening: vadMode
       ? l('बोलिए — रुकने पर या माइक/✓ दबाने पर तुरंत उत्तर मिलेगा', 'Speak — auto-sends on pause, or tap Mic / ✓ to send', 'Baat karke Mic ya ✓ dabayein')
@@ -1063,7 +1027,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
               <p className="text-sm sm:text-lg font-semibold text-white/95 leading-snug">"{latestUserText}"</p>
             ) : (
               <p className="text-sm text-white/55 italic">
-                {!micNotice && l('अपनी तकलीफ या लक्षण बोलकर बताएं…', 'Speak naturally in Hindi, Garhwali, or English…')}
+                {!micNotice && convState === 'listening' && l('अपनी तकलीफ या लक्षण बोलकर बताएं…', 'Speak naturally in Hindi, Garhwali, or English…')}
               </p>
             )}
           </div>
@@ -1088,18 +1052,18 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
                   <VolumeX className="w-3.5 h-3.5" />
                   <span>{l('आवाज़ रोकें', 'Pause Audio')}</span>
                 </button>
-              ) : latestReply && latestReply !== greeting ? (
+              ) : latestReply && (latestReply !== greeting || playback === 'failed') && convState !== 'thinking' ? (
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       const voiceText = latestVoiceTextRef.current || latestReply;
-                      playVoiceAudio(latestAudioRef.current?.base64, latestAudioRef.current?.format, voiceText);
+                      playVoiceAudio(voiceText, { replay: true, retry: playback === 'failed' });
                     }}
                     className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[#86EFAC] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>{l('सुनें', 'Replay')}</span>
+                    <span>{playback === 'failed' ? l('सुनें', 'Play reply') : l('सुनें', 'Replay')}</span>
                   </button>
                   <button
                     type="button"
@@ -1133,10 +1097,11 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
                     updateConvState('idle');
                   } else {
                     const voiceText = latestVoiceTextRef.current || latestReply;
-                    playVoiceAudio(latestAudioRef.current?.base64, latestAudioRef.current?.format, voiceText);
+                    playVoiceAudio(voiceText, { replay: true, retry: playback === 'failed' });
                   }
                 }}
                 className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                disabled={convState === 'thinking'}
                 aria-label={convState === 'speaking' ? 'Mute voice' : 'Replay voice'}
               >
                 {convState === 'speaking' ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
