@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
+import { useIsPresent } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { ShieldCheck, Home } from 'lucide-react';
 
@@ -19,6 +20,7 @@ import { ShieldCheck, Home } from 'lucide-react';
  */
 export default function ProtectedRoute({ allowedRoles = [], children }) {
   const location = useLocation();
+  const present = useIsPresent();
   const { user, loading, isAuthenticated } = useAuth();
 
   // Still loading auth state — show gentle spinner
@@ -35,6 +37,8 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
 
   // Not authenticated → redirect to login
   if (!isAuthenticated) {
+    // An exiting dashboard must not override the destination chosen at sign-out.
+    if (!present) return null;
     return <Navigate to="/login" state={{ careTool: location.pathname + location.search }} replace />;
   }
 

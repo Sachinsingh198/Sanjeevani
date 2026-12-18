@@ -2,16 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Mic, MessageSquare, Eye, Sparkles, HeartHandshake, MountainSnow,
-  PhoneCall, ArrowRight, WifiOff, CirclePlay, ArrowUpRight, Activity,
+  Mic, Eye, MountainSnow,
+  PhoneCall, ArrowRight, CirclePlay, ArrowUpRight, Activity,
   CheckCircle2, AlertTriangle, AlertCircle, Film, Wind
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
-import { useEmergency } from '../context/EmergencyContext';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import VideoGuidePlayer from '../components/VideoGuidePlayer';
+import ServicePreview from '../components/visuals/ServicePreview';
+import GlassLens from '../design-system/primitives/GlassLens';
 import Valley from '../components/visuals/Valley';
 import './home.css';
 import { staggerContainer, staggerItem, VIEWPORT_ONCE } from '../design-system/motion';
@@ -25,7 +26,6 @@ export default function Home() {
   const { isAuthenticated, isAdmin, isAsha } = useAuth();
   const { l } = useLanguage();
   const { reducedMotion, highContrast, saveData } = useTheme();
-  const { openEmergencyModal } = useEmergency();
   const [activeTriageTier, setActiveTriageTier] = useState('green');
   const [activeGuideId, setActiveGuideId] = useState('overview');
 
@@ -156,43 +156,37 @@ export default function Home() {
       title: l('लक्षणों की जांच', 'Symptom check'),
       desc: l('चैट में लक्षण बताएं और अगले कदम जानें।', 'Chat about symptoms and next steps.'),
       to: '/mitra/chat',
-      icon: MessageSquare,
-      accent: 'bg-sage-wash text-forest dark:text-sage',
+      preview: 'chat',
     },
     {
       title: l('आवाज़ से परामर्श', 'Voice consultation'),
       desc: l('अपनी भाषा में बोलें और जवाब सुनें।', 'Speak and listen in your language.'),
       to: '/mitra/chat?voice=true',
-      icon: Mic,
-      accent: 'bg-terracotta/15 text-terracotta',
+      preview: 'voice',
     },
     {
       title: l('कैमरे से जांच', 'Camera screening'),
       desc: l('आंखों, मुंह और त्वचा की प्राथमिक जांच।', 'Check your eyes, mouth or skin.'),
       to: '/mitra/screen',
-      icon: Eye,
-      accent: 'bg-info-bg text-info-text',
+      preview: 'scan',
     },
     {
       title: l('योग और प्राणायाम', 'Wellness studio'),
       desc: l('योग और सांस के व्यायाम करें।', 'Practice yoga and guided breathing.'),
       to: '/mitra/wellness',
-      icon: Sparkles,
-      accent: 'bg-tier-green-bg text-tier-green-text',
+      preview: 'breathe',
     },
     {
       title: l('संजीवनी साथी', 'Sanjeevani Saathi'),
       desc: l('मन की बात करें या लोककथा सुनें।', 'Talk things through or hear a folk tale.'),
       to: '/mitra/saathi',
-      icon: HeartHandshake,
-      accent: 'bg-tier-yellow-bg text-tier-yellow-text',
+      preview: 'story',
     },
     {
       title: l('आशा कार्यक्षेत्र', 'ASHA workspace'),
       desc: l('ऑफ़लाइन भी मरीजों का विवरण दर्ज करें।', 'Record patient visits even offline.'),
       to: isAsha ? '/asha' : '/login',
-      icon: WifiOff,
-      accent: 'bg-sage-wash text-forest dark:text-sage',
+      preview: 'visits',
     },
   ];
 
@@ -210,13 +204,12 @@ export default function Home() {
             <p>{l('हिंदी, गढ़वाली या अंग्रेज़ी में अपने लक्षण बताएं। संजीवनी से जानें कि आगे क्या करना है और कब डॉक्टर से मिलना है।', 'Tell Sanjeevani how you feel in Hindi, Garhwali or English. Get guidance on your next step and when to see a doctor.')}</p>
             <div className="hero-actions">
               <Link to="/mitra/chat?voice=true" className="btn-primary"><Mic size={21}/>{l('बोलकर सलाह लें', 'Start voice consult')}<ArrowRight size={18}/></Link>
-              <Link to="/mitra/chat" className="btn-secondary"><MessageSquare size={19}/>{l('चैट करें', 'Start chat')}</Link>
+              <Link to="/mitra/chat" className="btn-secondary"><GlassLens/>{l('चैट करें', 'Start chat')}</Link>
             </div>
             <div className="quick-help">
               <a href="#video-walkthroughs"><CirclePlay size={20}/>{l('कैसे इस्तेमाल करें', 'How it works')}</a>
               {isAuthenticated && <Link to={portalRoute}><Activity size={18}/>{l('मेरा डैशबोर्ड', 'My workspace')}</Link>}
-              <button onClick={()=>openEmergencyModal({source:'home_banner',reason:'Emergency Helpline Call'})}><PhoneCall size={16}/>{l('आपातकाल', 'Emergency')} 108</button>
-              <a href="tel:104">{l('हेल्पलाइन', 'Helpline')} 104</a>
+              <a href="tel:104"><PhoneCall size={16}/>{l('हेल्पलाइन', 'Helpline')} 104</a>
             </div>
           </div>
         </div>
@@ -244,7 +237,6 @@ export default function Home() {
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
           >
             {capabilities.map((cap) => {
-              const Icon = cap.icon;
               return (
                 <motion.div
                   key={cap.title}
@@ -252,7 +244,7 @@ export default function Home() {
                   className="flex"
                 >
                   <Link to={cap.to} className="service clean-card">
-                    <span className={`service-icon ${cap.accent}`}><Icon size={26}/></span>
+                    <ServicePreview type={cap.preview}/>
                     <span><strong>{cap.title}</strong><span className="service-desc">{cap.desc}</span></span>
                     <ArrowUpRight size={20}/>
                   </Link>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import CareChecklist from '../CareChecklist';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2, Clock, Loader2, XCircle, Ban, RotateCcw,
@@ -210,35 +211,17 @@ export default function AgentTaskList({
 
                   {/* Tool 3: Interactive Preparation Checklist */}
                   {res.tool === 'task_management' && Array.isArray(res.structured_checklist) && (
-                    <div className="space-y-2">
-                      <p className="font-bold text-primary">
-                        {l('तैयारी चेकलिस्ट (पूर्ण होने पर टिक करें):', 'Actionable Checklist (check items off as you prepare):')}
-                      </p>
-                      <div className="space-y-1.5">
-                        {res.structured_checklist.map((item, idx) => {
-                          const checked = Boolean(checkedSubItems[`${task.task_id}:${idx}`]);
-                          return (
-                            <label
-                              key={idx}
-                              className="flex items-start gap-2.5 p-2.5 rounded-xl bg-surface-secondary/60 border border-border-subtle cursor-pointer hover:bg-surface-secondary"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleSubItem(task.task_id, idx)}
-                                className="w-4 h-4 mt-0.5 accent-[#123B32]"
-                              />
-                              <div>
-                                <p className={`font-semibold ${checked ? 'line-through text-muted' : 'text-primary'}`}>
-                                  {item.label}
-                                </p>
-                                <p className="text-secondary mt-0.5">{item.prompt}</p>
-                              </div>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <CareChecklist
+                      title={l('तैयारी की सूची', 'Preparation checklist')}
+                      items={res.structured_checklist.map((item, idx) => ({
+                        id: idx,
+                        name: item.label,
+                        detail: item.prompt,
+                        kind: idx % 2 ? 'bottle' : 'notes',
+                        completed: Boolean(checkedSubItems[`${task.task_id}:${idx}`]),
+                      }))}
+                      onToggle={idx => toggleSubItem(task.task_id, idx)}
+                    />
                   )}
 
                   {/* Tool 5: Wellness Studio Recommendations */}

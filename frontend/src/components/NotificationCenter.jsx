@@ -153,27 +153,20 @@ export function LiveNotificationBanner() {
   );
 }
 
-export function NotificationBell() {
+export function NotificationBell({ expanded, onClick, ...props }) {
   const { dueCount, openDrawer } = useNotifications();
-  const { isHindi } = useLanguage();
-
+  const { l } = useLanguage();
+  const label = l('स्वास्थ्य सूचनाएँ खोलें', 'Open health notifications');
   return (
-    <button
-      type="button"
-      onClick={openDrawer}
-      aria-label={isHindi ? 'स्वास्थ्य सूचनाएँ खोलें' : 'Open health notifications'}
-      data-testid="navbar-notification-bell"
-      className="relative min-w-[40px] min-h-[40px] h-10 w-10 rounded-xl bg-surface border border-border-subtle hover:border-border-strong flex items-center justify-center text-primary cursor-pointer transition-colors"
-    >
-      <Bell className={`w-4 h-4 ${dueCount > 0 ? 'text-rose-600 animate-pulse' : 'text-forest dark:text-sage'}`} />
-      {dueCount > 0 && (
-        <span
-          data-testid="notification-badge-count"
-          className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs"
-        >
-          {dueCount > 9 ? '9+' : dueCount}
-        </span>
-      )}
+    <button {...props} type="button" data-testid="navbar-notification-bell"
+      onClick={event => { onClick?.(event); openDrawer(); }}
+      title={label} aria-label={dueCount ? label + ', ' + dueCount : label}
+      className={expanded ? 'nav-row' : 'nav-icon'}>
+      <Bell size={21} aria-hidden />
+      {expanded && label}
+      {dueCount > 0 && <span className="nav-alert" data-testid="notification-badge-count">
+        {dueCount > 9 ? '9+' : dueCount}
+      </span>}
     </button>
   );
 }

@@ -14,6 +14,7 @@ import {
 } from '../api/voiceClient';
 import { enableLiveSpeaker, liveSpeaker } from '../api/liveSpeaker';
 import { useTheme } from '../context/ThemeContext';
+import Aurora from './visuals/Aurora';
 import SanjeevaniOrb from './SanjeevaniOrb';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
@@ -29,9 +30,9 @@ import { useEmergency } from '../context/EmergencyContext';
 
 /* ─── Tier colour mapping ──────────────────────────────────────────────── */
 const TIER_COLOR = {
-  Green: { bg: 'bg-forest/20', text: 'text-forest', dot: 'bg-forest' },
-  Yellow: { bg: 'bg-warning/20', text: 'text-warning', dot: 'bg-warning' },
-  Red: { bg: 'bg-emergency/25', text: 'text-emergency', dot: 'bg-emergency' },
+  Green: { bg: 'bg-forest/20', text: 'text-emerald-200', dot: 'bg-emerald-300' },
+  Yellow: { bg: 'bg-warning/20', text: 'text-yellow-200', dot: 'bg-warning' },
+  Red: { bg: 'bg-emergency/25', text: 'text-red-200', dot: 'bg-emergency' },
 };
 
 const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aap kaisa mehsoos kar rahe hain? Baat karein…';
@@ -57,7 +58,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   const [sttLangOverride, setSttLangOverride] = useState(null);
   const [isTextExpanded, setIsTextExpanded] = useState(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState(false);
-  const { reducedMotion } = useTheme();
+  const { reducedMotion, highContrast, saveData } = useTheme();
   const [liveAmplitude, setLiveAmplitude] = useState(0);
   const [disconnected, setDisconnected] = useState(false);
   const [vadMode, setVadMode] = useState(() => {
@@ -761,7 +762,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Interactive Orb / Mic Button Tap ────────────────────────────────── */
+  /* ── Interactive Stage / Mic Button Tap ────────────────────────────────── */
   const toggleListeningOrInterrupt = () => {
     if (convStateRef.current === 'idle') {
       stopCurrentAudio();
@@ -847,17 +848,21 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   /* ── Derived UI values ─────────────────────────────────────────────── */
   const tc = TIER_COLOR[tier] || TIER_COLOR.Green;
 
+  const stageState = convState === 'idle' && (disconnected || micNotice || playback === 'failed') ? 'disconnected' : convState;
+  const micAction = convState === 'listening' ? l('आवाज़ भेजें', 'Send spoken message')
+    : convState === 'speaking' || convState === 'thinking' ? l('रोकें और बोलें', 'Interrupt and speak')
+    : l('बोलना शुरू करें', 'Tap to speak');
   const statusLabel = playback === 'failed' ? l('आवाज़ नहीं चली', 'Audio couldn’t play')
     : playback === 'preparing' ? l('आवाज़ तैयार हो रही है…', 'Preparing voice reply…') : {
     idle: l('तैयार हूँ…', 'Ready to listen…', 'Taiyar hoon…'),
-    listening: l('आपकी बात सुन रहा हूँ… बोलिए', 'Listening to you… please speak', 'Aapki baat sun raha hoon…'),
+    listening: l('सुन रहे हैं', 'Listening', 'Sun rahe hain'),
     thinking: l('संजीवनी AI समझ रही हैं…', 'Sanjeevani AI is analyzing…', 'Soch raha hoon…'),
     speaking: l('संजीवनी AI बोल रही हैं…', 'Sanjeevani AI is speaking…', 'Bol raha hoon…'),
   }[convState];
 
   const statusHint = playback === 'failed' ? l('उत्तर सुनने के लिए सुनें दबाएँ।', 'Tap Play reply to try again, or use the mic to continue.')
     : playback === 'preparing' ? l('माइक रुका है।', 'Microphone paused') : {
-    idle: l('बोलना शुरू करें या माइक बटन दबाएं', 'Start speaking or tap the mic button', 'Bolna shuru karein ya Orb dabayein'),
+    idle: l('बोलना शुरू करें या माइक बटन दबाएं', 'Start speaking or tap the mic button', 'Bolna shuru karein ya mic dabayein'),
     listening: vadMode
       ? l('बोलिए — रुकने पर या माइक/✓ दबाने पर तुरंत उत्तर मिलेगा', 'Speak — auto-sends on pause, or tap Mic / ✓ to send', 'Baat karke Mic ya ✓ dabayein')
       : l('बोलते रहिए (थोड़ा रुकने पर उत्तर मिलेगा)', 'Keep speaking (responds when you pause)', 'Baat karte rahiye'),
@@ -868,8 +873,9 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   /* ── RENDER ────────────────────────────────────────────────────────── */
   return (
     <div
-      className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col justify-between overflow-hidden select-none text-[#EEF3F0]"
-      style={{ background: 'radial-gradient(ellipse at 50% 15%, #16372E 0%, #0D1E19 52%, #07110E 100%)' }}
+      data-state={stageState}
+      data-motion={!reducedMotion && !highContrast && !saveData && stageState !== 'disconnected' && tier !== 'Red'}
+      className="aurora-room fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col justify-between overflow-hidden select-none text-[#EEF3F0]"
     >
       {/* Visual Pulse Frame for Red Emergency Tier */}
       {(isRedAlert || tier === 'Red') && (
@@ -940,102 +946,38 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
             </div>
           )}
 
-          {/* Central Botanical Voice Orb */}
-          <div
-            onClick={toggleListeningOrInterrupt}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                toggleListeningOrInterrupt();
-              }
-            }}
-            aria-label={convState === 'speaking' ? 'Stop AI voice' : 'Start speaking'}
-            className="relative flex items-center justify-center mb-5 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6FD0A3] rounded-full p-2"
-          >
-            <div
-              className={`absolute rounded-full transition-all duration-500 pointer-events-none ${
-                convState === 'speaking'
-                  ? 'w-52 h-52 bg-[#6FD0A3]/18'
-                  : convState === 'listening'
-                  ? 'w-52 h-52 bg-[#D58B62]/20'
-                  : convState === 'thinking'
-                  ? 'w-48 h-48 bg-[#225E7C]/25'
-                  : 'w-40 h-40 bg-white/5'
-              }`}
-            />
-
-            <SanjeevaniOrb
-              state={disconnected && convState === 'idle' ? 'disconnected' : convState}
-              size={140}
-              amplitude={liveAmplitude}
-            />
-
-            <div className="absolute -bottom-1 flex items-center justify-center">
-              <div
-                className={`w-10 h-10 rounded-full flex items-center justify-center border-2 border-[#0D1E19] shadow-lg transition-transform ${
-                  convState === 'listening'
-                    ? 'bg-[#D58B62] text-white scale-110'
-                    : convState === 'speaking'
-                    ? 'bg-[#1E6B47] text-white'
-                    : convState === 'thinking'
-                    ? 'bg-[#225E7C] text-white'
-                    : 'bg-white/15 text-white'
-                }`}
-              >
-                {convState === 'speaking' ? <Volume2 className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              </div>
-            </div>
-          </div>
-
-          {/* Explicit Turn-Taking State Pill */}
-          <div
-            role="status"
-            aria-live="polite"
-            className={`inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full border mb-3 text-xs sm:text-sm font-bold ${
-              convState === 'listening'
-                ? 'bg-[#D58B62]/20 border-[#D58B62]/60 text-[#FFE5D6]'
-                : convState === 'thinking'
-                ? 'bg-[#225E7C]/25 border-[#6CB4D4]/50 text-[#D8EFFA]'
-                : convState === 'speaking'
-                ? 'bg-[#1E6B47]/30 border-[#6FD0A3]/60 text-[#DDFCEB]'
-                : 'bg-white/10 border-white/20 text-white'
-            }`}
-          >
-            <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                convState === 'listening'
-                  ? 'bg-[#D58B62] animate-ping'
-                  : convState === 'thinking'
-                  ? 'bg-[#6CB4D4] animate-pulse'
-                  : convState === 'speaking'
-                  ? 'bg-[#6FD0A3]'
-                  : 'bg-[#9AB0A7]'
-              }`}
-            />
-            <span>{micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}</span>
-          </div>
-
-          <p className="text-xs text-[#9AB0A7] text-center mb-3">{micNotice && convState === 'idle' ? l('फिर प्रयास करें या चैट में लिखें।', 'Retry or exit to type in chat.') : statusHint}</p>
+          <button type="button" className="aurora-stage" onClick={toggleListeningOrInterrupt}
+            aria-label={micAction} data-state={stageState}>
+            <Aurora landscape/>
+            <span className="aurora-status" role="status" aria-live="polite">
+              <Sparkles size={18} aria-hidden="true"/>
+              {micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}
+            </span>
+            <span className="aurora-bars" aria-hidden="true">
+              {Array.from({ length: 31 }, (_, i) => (
+                <i key={i} style={{
+                  height: 4 + 7 * Math.abs(Math.sin(i * .54) * Math.cos(i * .17)),
+                  transform: `scaleY(${1 + liveAmplitude * (1 + Math.sin(i * 2.2) ** 2)})`,
+                }}/>
+              ))}
+            </span>
+          </button>
+          <p className="mt-4 text-base text-white/85 text-center">{micNotice && convState === 'idle'
+            ? l('फिर प्रयास करें या चैट में लिखें।', 'Retry or exit to type in chat.') : statusHint}</p>
 
           {/* Live Patient Speech Transcript */}
-          <div className="my-2 min-h-[56px] max-h-32 overflow-y-auto w-full px-3 text-center flex items-center justify-center no-scrollbar">
+          <div className="my-2 empty:hidden max-h-32 overflow-y-auto w-full px-3 text-center flex items-center justify-center no-scrollbar">
             {interimUserText ? (
               <p className="text-base sm:text-xl font-bold text-[#F5C19E] leading-snug">"{interimUserText}"</p>
             ) : latestUserText ? (
               <p className="text-sm sm:text-lg font-semibold text-white/95 leading-snug">"{latestUserText}"</p>
-            ) : (
-              <p className="text-sm text-white/55 italic">
-                {!micNotice && convState === 'listening' && l('अपनी तकलीफ या लक्षण बोलकर बताएं…', 'Speak naturally in Hindi, Garhwali, or English…')}
-              </p>
-            )}
+            ) : null}
           </div>
 
           {/* Live Doctor Guidance Card */}
-          <div className="w-full rounded-2xl bg-[#11231E]/95 border border-white/15 p-4 mt-1 space-y-2 shadow-elevated">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#6FD0A3]">
+          <div className="aurora-reply w-full rounded-3xl p-4 mt-1 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold uppercase tracking-wider text-cyan-200">
                 Dr. Sanjeevani
               </span>
 
@@ -1075,20 +1017,20 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
                   </button>
                 </div>
               ) : (
-                <span className="text-xs text-white/50 font-mono">
-                  {convState === 'thinking' ? 'Thinking…' : 'Neural Voice'}
+                <span className="text-sm text-white/80">
+                  {convState === 'thinking' ? l('सोच रहे हैं…', 'Thinking…') : l('आवाज़', 'Voice')}
                 </span>
               )}
             </div>
 
-            <div className={`font-serif text-[#EEF3F0] text-xs sm:text-sm leading-relaxed ${isTextExpanded ? 'max-h-52 overflow-y-auto pr-1 whitespace-pre-wrap' : 'line-clamp-3'}`}>
+            <div className={`text-white text-base leading-relaxed ${isTextExpanded ? 'max-h-52 overflow-y-auto pr-1 whitespace-pre-wrap' : 'line-clamp-3'}`}>
               {latestReply}
             </div>
           </div>
 
           {/* Accessible Control Dock */}
           <div className="w-full mt-5 flex flex-col items-center gap-3">
-            <div className="bg-[#122620] rounded-full px-5 py-2.5 border border-white/15 shadow-elevated flex items-center gap-5">
+            <div className="aurora-dock rounded-full px-5 py-3 flex items-center gap-5">
               <button
                 type="button"
                 onClick={() => {
@@ -1100,9 +1042,9 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
                     playVoiceAudio(voiceText, { replay: true, retry: playback === 'failed' });
                   }
                 }}
-                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
                 disabled={convState === 'thinking'}
-                aria-label={convState === 'speaking' ? 'Mute voice' : 'Replay voice'}
+                aria-label={convState === 'speaking' ? l('आवाज़ रोकें', 'Mute voice') : l('फिर सुनें', 'Replay voice')}
               >
                 {convState === 'speaking' ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
@@ -1110,12 +1052,9 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
               <button
                 type="button"
                 onClick={toggleListeningOrInterrupt}
-                className={`w-16 h-16 rounded-full flex items-center justify-center transition-transform active:scale-95 cursor-pointer shadow-xl ${
-                  convState === 'listening'
-                    ? 'bg-[#B42824] text-white ring-4 ring-[#B42824]/35 animate-pulse'
-                    : 'bg-[#2C5E50] hover:bg-[#1E6B47] text-white border-2 border-[#6FD0A3]/40'
-                }`}
-                aria-label={convState === 'listening' ? 'Stop microphone' : 'Tap to speak'}
+                className="aurora-mic"
+                aria-label={micAction}
+                title={micAction}
               >
                 <Mic className="w-7 h-7" />
               </button>
@@ -1132,8 +1071,8 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
                   flushAndTranscribeTurn(fallbackText);
                 }}
                 disabled={convState === 'thinking' || (convState !== 'listening' && !interimUserText.trim())}
-                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-[#86EFAC] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
-                aria-label="Send spoken transcript immediately"
+                className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-[#86EFAC] disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
+                aria-label={l('अभी भेजें', 'Send spoken transcript immediately')}
               >
                 <CheckCircle2 className="w-5 h-5" />
               </button>

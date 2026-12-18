@@ -67,9 +67,9 @@ export const ThemeProvider = ({ children }) => {
       if (highContrast) {
         metaThemeColor.setAttribute('content', '#FFFFFF');
       } else if (theme === 'dark') {
-        metaThemeColor.setAttribute('content', '#0b1120');
+        metaThemeColor.setAttribute('content', '#081414');
       } else {
-        metaThemeColor.setAttribute('content', '#F7F4EC');
+        metaThemeColor.setAttribute('content', '#F7F9F6');
       }
     }
   }, [theme, highContrast]);

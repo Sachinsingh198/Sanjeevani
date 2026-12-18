@@ -1,0 +1,224 @@
+/* The rim lives inside the hit area. Use the base layer for positioning so
+   utilities for drawers, floating controls and stretched links still win. */
+@layer base {
+  :where(button:not(.practice-action), [role=button], a[class*="btn-"], .glass-lens) {
+    position:relative;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+    border-radius:12px;
+  }
+  :where(button, [role=button], a[class*="btn-"]) {
+    transition:color .18s, background-color .18s, border-color .18s, box-shadow .2s, scale .15s, translate .2s;
+  }
+}
+
+:root {
+  --action-fill:linear-gradient(164deg,#2a695b,#154d41 49%,#0a3734);
+  --action-accent:linear-gradient(155deg,#a84a24,#873218);
+  --action-alert:linear-gradient(155deg,#bf302d,#9e1e22);
+  --glass-fill:linear-gradient(150deg,#ffffff,#f3f7f5 65%,#e3eeeb);
+  --glass-edge:#113e362f;
+  --glass-reflection:#fff9;
+  --glass-depth:0 1px 2px #123c3126,0 5px 12px -6px #113e364d;
+  --glass-rim:linear-gradient(113deg,
+    #99c1d4 0%,#fff 6%,#fdfdfd 12%,#a2edff 13%,#548eff 14%,#f5937e 15%,#ffe6a3 16%,
+    #fff 19%,#ecfffb50 35%,#e5f7ff38 58%,#fff 74%,#ffe3b4 81%,#fa9375 82%,
+    #6f95ff 83%,#9ee5ff 84%,#f8ffff 86%,#fff 92%,#88a8b1);
+  --lens-rim:conic-gradient(from 130deg,
+    #fffe, #fffe 8%, #addbfd 12%, #396cff 13%, #ff886c 14%, #fff2ac 15%,
+    #fff 18%, #b8d3d68c 26%, #fff 33%, #fffd 53%, #d9edff 57%, #4cc7fd 59%,
+    #476deb 60%, #ff9468 61%, #ffde84 62%, #fff 64%, #fffb 78%, #87bbc4 92%, #fffe);
+}
+.dark:not(.high-contrast) {
+  --action-fill:linear-gradient(155deg,#196556,#104c42 54%,#0c3a37);
+  --action-accent:linear-gradient(155deg,#a04a29,#853723);
+  --glass-fill:linear-gradient(150deg,#304845,#213936 58%,#172e2e);
+  --glass-edge:#b3ffea35;
+  --glass-reflection:#e0fff527;
+  --glass-depth:0 1px 2px #0006,0 6px 14px -6px #0008;
+}
+.high-contrast {
+  --action-fill:var(--forest);
+  --action-accent:#823415;
+  --action-alert:#9e0b0f;
+  --glass-fill:var(--surface);
+  --glass-edge:currentColor;
+}
+
+/* Shared variants for Button, IconButton, and links that perform actions. */
+:is(.btn-primary,.btn-secondary,.btn-accent,.btn-emergency,.btn-ghost) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:.45rem;
+  font-weight:650;
+  cursor:pointer;
+}
+:is(.btn-primary,.btn-secondary,.btn-accent,.btn-emergency) {
+  border:1px solid var(--glass-edge);
+  border-radius:999px;
+  background:var(--action-fill);
+  color:white;
+}
+.btn-secondary { background:var(--glass-fill); color:var(--text-primary); }
+.btn-accent { background:var(--action-accent); }
+.btn-emergency { background:var(--action-alert); font-weight:750; }
+.btn-ghost { background:transparent; color:var(--text-secondary); }
+.btn-ghost:hover:enabled { background:var(--surface-secondary); color:var(--text-primary); }
+
+/* Legacy filled actions and compact icon buttons use the same material.
+   Keep the original fills on status, voice, and selection controls. */
+html:not(.high-contrast) {
+  :is(button.bg-forest,a.bg-forest):not(:has(.fluid-selection)) { background:var(--action-fill); }
+  .bg-sage.text-white { background:var(--action-fill); }
+  button.bg-terracotta.text-white { background:var(--action-accent); }
+  :is(button.bg-emergency,button.bg-\[\#B42824\]) { background:var(--action-alert); }
+  :is(.btn-emergency,button.bg-surface,button.bg-surface-secondary,button.bg-tier-red-bg,
+      button.bg-\[\#B42824\],.symptom-row button):not([role=switch]) {
+    box-shadow:inset 0 1px 2px var(--glass-reflection),inset 0 -2px 3px #001c1814,var(--glass-depth);
+  }
+  :is(.btn-primary,.btn-emergency,.btn-accent,button.bg-forest) {
+    --glass-reflection:#efffff4d;
+    text-shadow:0 1px 2px #0016144d;
+  }
+  :is(.btn-primary,.btn-secondary,.btn-accent,.btn-emergency,.glass-icon,.aurora-launch) {
+    --rim-strength:.82;
+    --rim-width:1.5px;
+  }
+  :is(.btn-primary,.btn-secondary,.btn-accent,.glass-icon,.aurora-launch,button.bg-forest):not(:has(.fluid-selection)) {
+    box-shadow:inset 0 2px 4px #ffffff3b,inset 0 -3px 5px #95deff29,
+               inset 0 -1px 2px #ffffff47,var(--glass-depth);
+  }
+  :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon)::after {
+    content:"";
+    position:absolute;
+    inset:2px;
+    border-radius:inherit;
+    pointer-events:none;
+    background:
+      radial-gradient(ellipse 72% 66% at 43% -10%,#fff4,transparent 100%),
+      radial-gradient(ellipse 48% 56% at 73% 110%,#b1ecff44,transparent 97%),
+      linear-gradient(115deg,transparent 14%,#8edfff22 18%,#bea0ff1c 20%,#ffc0761f 23%,transparent 28%);
+    opacity:.72;
+    transition:opacity var(--motion-normal,.32s);
+  }
+  :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon):is(:hover,:focus-visible)::after {
+    opacity:1;
+  }
+  .hero-actions a, .care-actions button { --rim-strength:.94; --rim-width:2px; }
+  .care-actions button { justify-content:space-between; }
+  :is(.btn-emergency,.bg-tier-red-bg,.bg-emergency,.bg-\[\#B42824\]) {
+    --glass-rim:linear-gradient(135deg,#fff9,#ffb2a244,#ffcec277);
+    --rim-strength:.82;
+  }
+  .glass-icon {
+    border-radius:50%;
+    --glass-rim:var(--lens-rim);
+    --rim-strength:.64;
+    --rim-width:1.5px;
+  }
+
+  /* Fine highlights on chips, tabs and embedded controls. Text actions
+     reveal the same edge on interaction without boxing in every row. */
+  @supports (mask-composite:exclude) {
+    :where(button,[role=button],a[class*="btn-"],.glass-lens):not(.practice-action)::before {
+      content:"";
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+      border-radius:inherit;
+      padding:var(--rim-width,1px);
+      background:var(--glass-rim);
+      mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite:exclude;
+      opacity:var(--rim-strength,.32);
+      transition:opacity var(--motion-fast,.2s);
+    }
+    :where(button:not([class*="rounded"]),.care-toggle,.care-review,
+      button[role=tab]:not([aria-selected=true]),button[role=switch]):not([class*="btn-"]) {
+      --rim-strength:0;
+    }
+    .btn-ghost { --rim-strength:0; }
+    :where(button,[role=button],a[class*="btn-"]):is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])::before {
+      opacity:.94;
+    }
+  }
+}
+:where(button,[role=button],a[class*="btn-"]):is(:disabled,[aria-disabled=true]) {
+  cursor:not-allowed;
+  --rim-strength:.14;
+}
+:is(button,[role=button],a[class*="btn-"]):focus-visible {
+  outline:3px solid var(--sage);
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.reduce-motion,.high-contrast) {
+    :is(button,[role=button],a[class*="btn-"]):active:not(:disabled,[aria-disabled=true],[role=switch]) {
+      scale:.975;
+    }
+    @media (hover:hover) {
+      :is(.btn-primary,.btn-secondary,.btn-accent,.glass-icon):hover:not(:disabled,[aria-disabled=true]) {
+        translate:0 -2px;
+        box-shadow:inset 0 2px 4px var(--glass-reflection),0 6px 18px -5px #082c2952;
+      }
+    }
+  }
+}
+
+/* Rounded optical core. Only the small reflection and rim rotate.
+   The glyph and touch target stay still. */
+.glass-lens {
+  --glass-rim:var(--lens-rim);
+  position:relative;
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+  width:var(--lens-size,46px);
+  aspect-ratio:1;
+  border-radius:50%;
+  overflow:hidden;
+  isolation:isolate;
+  color:white;
+  pointer-events:none;
+  transition:scale var(--motion-fast,.2s);
+  --rim-width:calc(var(--lens-size,46px) * .065);
+  --rim-strength:1;
+  background:radial-gradient(ellipse at 30% 4%,#697a78,#384744 42%,#182527 78%);
+  box-shadow:0 1px 1px #0008,0 5px 9px -3px #06120e66,inset 0 -6px 9px #dfffffa6,inset 0 3px 6px #ffffff35;
+}
+.glass-lens::before { z-index:1; }
+.glass-lens::after {
+  content:"";
+  position:absolute;
+  inset:-14%;
+  z-index:-1;
+  background:radial-gradient(ellipse 84% 35% at 53% 109%,#ffe4b899,transparent 70%),
+    radial-gradient(ellipse 65% 22% at 51% 50%,#01112199 27%,#16459878 40%,#4ad4c240 49%,#f6556d66 56%,#ffcb5a40 64%,transparent 70%);
+  transform:rotate(-36deg);
+}
+.glass-lens > svg { width:52%; height:52%; filter:drop-shadow(0 1px 2px #071c2466); }
+@keyframes lens-turn { to { transform:rotate(360deg); } }
+@keyframes glass-sweep {
+  0%,100% { opacity:.72; transform:none; }
+  25% { opacity:0; transform:translateX(-19%) scaleX(.52); }
+  55% { opacity:1; transform:translateX(6%) scaleX(.65); }
+  78% { opacity:.18; transform:translateX(20%) scaleX(.52); }
+}
+@keyframes lens-reflection {
+  0% { transform:rotate(-36deg) translateY(13%); }
+  45% { transform:rotate(126deg) translateY(-14%); }
+  100% { transform:rotate(324deg) translateY(13%); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.reduce-motion,.high-contrast) {
+    .glass-lens::before { animation:lens-turn 12s linear infinite; }
+    .glass-lens::after { animation:lens-reflection 12s linear infinite; }
+    :is(a,button):is(:hover,:focus-visible) .glass-lens { scale:1.065; }
+    :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon):is(:hover,:focus-visible):not(:disabled)::after {
+      animation:glass-sweep .95s ease-in-out;
+    }
+  }
+}
+.high-contrast .glass-lens { background:black; box-shadow:none; }
+.high-contrast .glass-lens::after { display:none; }

@@ -8,10 +8,10 @@
   border-radius:26px;
   box-shadow:0 15px 45px #112a4010;
 }
-.dark .consult-thread {
-  --thread:#101a2d;
-  background:radial-gradient(ellipse 70% 52% at 52% 18%,#1b536a66,transparent),
-             radial-gradient(ellipse 55% 58% at 95% 85%,#3133774a,transparent),var(--thread);
+.dark:not(.high-contrast) .consult-thread {
+  --thread:#0b1a1b;
+  background:radial-gradient(ellipse 70% 55% at 52% 15%,#23544870,transparent),
+             radial-gradient(ellipse 55% 58% at 95% 85%,#26444255,transparent),var(--thread);
 }
 .consult-thread > header { background:var(--glass); padding-block:12px; }
 .doctor-mark {
@@ -92,7 +92,6 @@
 .consult-composer > div { border:0; padding-top:4px; }
 .consult-composer button { border-radius:18px; }
 .consult-composer button[type=submit] { border-radius:30px; }
-.consult-composer button[type=submit]:enabled { background:linear-gradient(115deg,var(--forest),#17647c); }
 .consult-info { scrollbar-width:thin; }
 .consult-info .clean-card { border-radius:20px; box-shadow:none; }
 .consult-info h3 { font:700 .975rem/1.45 var(--font-sans); }
@@ -102,7 +101,7 @@
   border-radius:22px 22px 5px 22px;
   padding:.85rem 1.1rem;
 }
-.dark .consult-bubble.mine { background:linear-gradient(120deg,#10627b,#434b9e); }
+.dark .consult-bubble.mine { background:var(--action-fill); }
 .consult-bubble.reply { border-radius:5px 22px 22px 22px; }
 .consult-log { padding-top:.5rem; }
 @media(max-width:900px) {

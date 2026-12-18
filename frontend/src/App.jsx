@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { PhoneCall } from 'lucide-react';
+import { motionVariables } from './design-system/motion';
+import { useCompactNavigation, useNavigation } from './components/useNavigation';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { EmergencyProvider } from './context/EmergencyContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
@@ -12,7 +13,6 @@ import NotificationCenter, { LiveNotificationBanner } from './components/Notific
 import { NotificationProvider } from './context/NotificationContext';
 import MobileBottomNav from './components/MobileBottomNav';
 import OfflineBanner from './components/OfflineBanner';
-import SanjeevaniOrb from './components/SanjeevaniOrb';
 import ErrorBoundary from './components/ErrorBoundary';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
 import AppSplashScreen from './components/AppSplashScreen';
@@ -68,6 +68,9 @@ function RouteLoadingFallback() {
 
 function AppContent() {
   const location = useLocation();
+  const compact = useCompactNavigation();
+  const nav = useNavigation();
+  const { l } = useLanguage();
   const { isAuthenticated } = useAuth();
   const { reducedMotion } = useTheme();
   const [showLaunchSplash, setShowLaunchSplash] = useState(() => shouldShowLaunchSplash());
@@ -114,11 +117,13 @@ function AppContent() {
       <AppSplashScreen visible={showLaunchSplash} onComplete={() => setShowLaunchSplash(false)} />
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:bg-sage focus:text-white focus:font-semibold focus:rounded-xl focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:px-4 focus:py-2.5 focus:bg-forest focus:text-white focus:font-semibold focus:rounded-xl focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
       >
-        मुख्य सामग्री पर जाएं (Skip to main content)
+        {l('मुख्य सामग्री पर जाएं', 'Skip to main content')}
       </a>
       <div
+        data-compact={compact || undefined}
+        data-chat={isChatPage || undefined}
         className={`flex flex-col bg-mist text-primary transition-colors duration-300 ${isChatPage ? 'fixed inset-x-0 overflow-hidden' : 'min-h-screen'
           }`}
         style={
@@ -131,17 +136,19 @@ function AppContent() {
         }
       >
         <OfflineBanner />
-        <Navbar />
+        <Navbar nav={nav} compact={compact} />
         <LiveNotificationBanner />
         <NotificationCenter />
-        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 pb-20 md:pb-0 focus:outline-none'}>
+        <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
-              initial={{ opacity: 0, y: 8 }}
+              data-route={location.pathname}
+              style={motionVariables}
+              initial={reducedMotion ? false : { opacity: 0, y: 5 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              exit={reducedMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
               className={isChatPage ? 'h-full flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 flex flex-col'}
             >
               <ErrorBoundary>
@@ -259,7 +266,7 @@ function AppContent() {
             </motion.div>
           </AnimatePresence>
         </main>
-        {!isChatPage && <MobileBottomNav />}
+        {compact && <MobileBottomNav items={nav.mobile} />}
         <PwaInstallPrompt />
 
         {isAuthenticated ? (

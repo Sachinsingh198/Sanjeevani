@@ -1,11 +1,13 @@
 import { enableLiveSpeaker } from '../api/liveSpeaker';
 import FluidSelection from '../components/visuals/FluidSelection';
+import Aurora from '../components/visuals/Aurora';
+import CareBag from '../components/visuals/CareBag';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Mic, MessageSquare, Eye, Sparkles, HeartHandshake, PhoneCall,
-  Building2, Pill, ShieldCheck, Clock, Plus, CheckCircle2, Trash2,
+  Building2, Pill, ShieldCheck, Clock, CheckCircle2, Trash2,
   QrCode, FileText, Volume2, VolumeX, ChevronDown, ChevronUp,
   AlertTriangle, Bandage, ArrowRight, History, Stethoscope, Calendar
 } from 'lucide-react';
@@ -23,11 +25,11 @@ import {
   getLocalDateKey,
   getTimeSlotInfo,
   loadDailyWellnessState,
+  saveDailyWellnessState,
   rolloverDailyState,
   syncDailyStateFromServer,
   recordDailyWellnessAction,
   normalizeRemediesForToday,
-  remedyMatchesCurrentSlot,
   WELLNESS_UPDATED_EVENT,
 } from '../lib/dailyWellnessStore';
 
@@ -37,11 +39,12 @@ import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
 import ReferralQRModal from '../components/ReferralQRModal';
 import FamilyProfileSelector from '../components/FamilyProfileSelector';
 import FollowUpBanner from '../components/FollowUpBanner';
-import { useNotifications } from '../context/NotificationContext';
+import DailyRemedies from '../components/DailyRemedies';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import SkeletonLoader from '../components/SkeletonLoader';
 
 import Button from '../design-system/primitives/Button';
+import GlassLens from '../design-system/primitives/GlassLens';
 import TierBadge from '../design-system/primitives/TierBadge';
 import StatTile from '../design-system/primitives/StatTile';
 import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
@@ -86,7 +89,14 @@ export default function PatientDashboard() {
     } catch {}
     return 'overview';
   }); // overview | remedies | facilities | firstaid
-  const { scheduleReminder, schedules, openDrawer } = useNotifications();
+  const careSection = React.useRef(null);
+  const openChecklist = () => {
+    setActiveTab('remedies');
+    requestAnimationFrame(() => {
+      careSection.current?.scrollIntoView({ block: 'start' });
+      careSection.current?.focus({ preventScroll: true });
+    });
+  };
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [selectedReferral, setSelectedReferral] = useState(null);
   const [activeFamilyMember, setActiveFamilyMember] = useState(getActiveFamilyMember);
@@ -117,12 +127,6 @@ export default function PatientDashboard() {
       return [];
     }
   });
-  const [showAddRemedy, setShowAddRemedy] = useState(false);
-  const [newRemedyName, setNewRemedyName] = useState('');
-  const [newRemedyTiming, setNewRemedyTiming] = useState('Subah (Morning)');
-  const [newRemedyAlertTime, setNewRemedyAlertTime] = useState('08:00');
-  const [newRemedyNotify, setNewRemedyNotify] = useState(true);
-
   // District Advisory
   const [advisory, setAdvisory] = useState(() => {
     try {
@@ -301,86 +305,44 @@ export default function PatientDashboard() {
     });
   };
 
-  const handleLoadSampleRemedies = () => {
-    const starter = DEFAULT_REMEDIES.map((r) => ({ ...r, completed: false, completedDate: null }));
-    setRemedies(starter);
+  const saveRoutine = (items) => {
+    setRemedies(items);
     try {
-      localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(starter));
+      localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(items));
     } catch {}
-    syncDashboardDataToServer(null, starter);
+    // Offline hydration also reads the wellness snapshot. Adding a row isn't a check-in.
+    saveDailyWellnessState(user?.id, { ...loadDailyWellnessState(user?.id), dailyRemedies: items });
+    syncDashboardDataToServer(null, items);
+  };
+
+  const handleLoadSampleRemedies = () => {
+    saveRoutine(DEFAULT_REMEDIES.map(r => ({ ...r, completedDate: null })));
     toast.success(l('उदाहरण आयुष दिनचर्या जोड़ी गई!', 'Sample remedy schedule added!'));
   };
 
   const handleToggleRemedy = (id) => {
     const todayKey = getLocalDateKey();
-    let toggledItem = null;
-    let nextCompleted = false;
-
-    setRemedies((prev) => {
-      const updated = prev.map((r) => {
-        if (r.id !== id) return r;
-        const wasDoneToday = Boolean(r.completed) && (!r.completedDate || r.completedDate === todayKey);
-        nextCompleted = !wasDoneToday;
-        toggledItem = {
-          ...r,
-          completed: nextCompleted,
-          completedDate: nextCompleted ? todayKey : null,
-        };
-        return toggledItem;
-      });
-      try {
-        localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
-      } catch {}
-      recordDailyWellnessAction(user?.id || null, {
-        event_type: 'remedy',
-        remedy_id: id,
-        remedy_completed: nextCompleted,
-        daily_remedies: updated,
-        log_event: nextCompleted,
-        note: toggledItem ? `Remedy check-in: ${toggledItem.name}` : 'Daily remedy check-in',
-      }).then((nextState) => {
-        if (nextState) setDailyWellness(nextState);
-      });
-      return updated;
-    });
-    toast.success(l('खुराक स्थिति अपडेट हुई!', 'Remedy check-in updated!'));
-  };
-
-  const handleAddRemedy = (e) => {
-    e.preventDefault();
-    if (!newRemedyName.trim()) return;
-    const item = {
-      id: `rem-${Date.now()}`,
-      name: newRemedyName.trim(),
-      timing: newRemedyTiming,
-      alertTime: newRemedyNotify ? newRemedyAlertTime : null,
-      note: l('डॉ. संजीवनी या स्वयं की देखभाल सूची से जोड़ा गया', 'Added to daily recovery schedule'),
-      completed: false,
-    };
-    const updated = [item, ...remedies];
+    const updated = normalizeRemediesForToday(remedies, todayKey);
+    const item = updated.find(remedy => remedy.id === id);
+    if (!item) return;
+    item.completed = !item.completed;
+    item.completedDate = item.completed ? todayKey : null;
     setRemedies(updated);
     try {
       localStorage.setItem(REMEDIES_STORAGE_KEY, JSON.stringify(updated));
     } catch {}
-    syncDashboardDataToServer(null, updated);
-    if (newRemedyNotify && newRemedyAlertTime) {
-      scheduleReminder({
-        client_uid: `med-${item.id}`,
-        category: 'medicine',
-        title: item.name,
-        body: `${newRemedyTiming} — ${l('दवा / नुस्खा लेने का समय हो गया है।', 'Time to take your scheduled dosage.')}`,
-        schedule_kind: 'daily',
-        time_of_day: newRemedyAlertTime,
-        meta: { remedyId: item.id, timingLabel: newRemedyTiming },
-      });
-    }
-    setNewRemedyName('');
-    setShowAddRemedy(false);
-    toast.success(
-      newRemedyNotify
-        ? l(`नुस्खा जोड़ा गया व ${newRemedyAlertTime} का लाइव अलर्ट सेट हुआ!`, `Added with daily live alert at ${newRemedyAlertTime}!`)
-        : l('नया नुस्खा दिनचर्या में जुड़ गया!', 'Added to your daily care list!')
-    );
+    recordDailyWellnessAction(user?.id || null, {
+      event_type: 'remedy',
+      remedy_id: id,
+      remedy_completed: item.completed,
+      daily_remedies: updated,
+      log_event: item.completed,
+      note: `Remedy check-in: ${item.name}`,
+    });
+  };
+
+  const handleAddRemedy = (item) => {
+    saveRoutine([item, ...remedies]);
   };
 
   const handleResumeConsultation = (item) => {
@@ -428,6 +390,10 @@ export default function PatientDashboard() {
   };
 
   const todayDateKey = getLocalDateKey(clockNow);
+  const careItems = remedies.map(item => ({
+    ...item,
+    kind: ({ 'rem-1': 'leaf', 'rem-2': 'steam', 'rem-3': 'milk' })[item.id] || 'bottle',
+  }));
   const completedRemedyCount = remedies.filter(
     (r) => Boolean(r.completed) && (!r.completedDate || r.completedDate === todayDateKey),
   ).length;
@@ -538,15 +504,13 @@ export default function PatientDashboard() {
               className="btn-primary min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                  <MessageSquare className="w-5 h-5 text-white" />
-                </div>
+                <GlassLens/>
                 <div className="min-w-0">
                   <p className="text-sm sm:text-base font-bold text-white">
                     {l('डॉ. संजीवनी से परामर्श लें', 'Chat with Sanjeevani AI')}
                   </p>
                   <p className="text-xs text-white/80 truncate">
-                    {l('लक्षण लिखें, फोटो स्कैन करें व सलाह पाएं', 'Symptom triage chat, Rx vision scan & remedies')}
+                    {l('लक्षण लिखें, फोटो स्कैन करें व सलाह पाएं', 'Describe symptoms or share a photo')}
                   </p>
                 </div>
               </div>
@@ -556,18 +520,17 @@ export default function PatientDashboard() {
             <button
               type="button"
               onClick={() => { enableLiveSpeaker(); navigate('/mitra/chat?live=true'); }}
-              className="btn-accent min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
+              className="aurora-launch min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
             >
+              <Aurora />
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                  <Mic className="w-5 h-5 text-white" />
-                </div>
+                <GlassLens><Mic/></GlassLens>
                 <div className="min-w-0">
                   <p className="text-sm sm:text-base font-bold text-white">
                     {l('बोलकर बात करें (Live Voice)', 'Start a voice call')}
                   </p>
                   <p className="text-xs text-white/90 truncate">
-                    {l('बिना टाइप किए हिंदी या गढ़वाली में आवाज़ संवाद', 'Hands-free natural voice consultation room')}
+                    {l('बिना टाइप किए हिंदी या गढ़वाली में आवाज़ संवाद', 'Speak in your language')}
                   </p>
                 </div>
               </div>
@@ -631,34 +594,35 @@ export default function PatientDashboard() {
             </button>
           </div>
 
-          {/* Dedicated Entry for Independent Sanjeevani AI Care Agent */}
-          <Link
-            to="/ai-care"
-            className="p-4 rounded-2xl bg-forest-subtle border border-forest/20 hover:border-forest/45 transition-all flex items-center justify-between gap-4"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-forest text-white flex items-center justify-center shrink-0">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-primary truncate">
-                  {l('संजीवनी AI केयर एजेंट — स्वास्थ्य कार्य व अपॉइंटमेंट योजनाकार', 'Plan your care')}
-                </p>
-                <p className="text-xs text-secondary truncate">
-                  {l(
-                    'डॉक्टर अपॉइंटमेंट तैयारी, नींद सुधार, स्वास्थ्य चेकलिस्ट व रिमाइंडर चरणबद्ध ढंग से बनाएं',
-                    'Prepare for appointments, make a checklist or set reminders.'
-                  )}
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="w-5 h-5 text-forest dark:text-sage shrink-0" />
-          </Link>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button type="button" onClick={openChecklist}
+              className="daily-shortcut flex items-center gap-3 text-left p-4 rounded-2xl border border-border-subtle bg-surface hover:border-sage cursor-pointer">
+              <CareBag packed={careItems.filter(r => r.completed)} />
+              <span className="flex-1">
+                <strong className="block">{l('दैनिक देखभाल कार्य', 'Daily Care Checklist')}</strong>
+                <span className="text-secondary">{remedies.length
+                  ? l(`आज ${toEnglishDigits(remedies.length)} में से ${toEnglishDigits(completedRemedyCount)} पूरे हुए`,
+                    `${toEnglishDigits(completedRemedyCount)} of ${toEnglishDigits(remedies.length)} checked today`)
+                  : l('दवा या नुस्खा जोड़ें', 'Track medicines and remedies')}</span>
+              </span>
+              <ArrowRight size={20} className="text-sage shrink-0"/>
+            </button>
+            <Link to="/ai-care" className="flex items-center gap-3 p-4 rounded-2xl bg-forest-subtle border border-forest/20 hover:border-sage">
+              <span className="w-12 h-12 rounded-xl bg-forest text-white flex items-center justify-center shrink-0">
+                <Calendar size={22}/>
+              </span>
+              <span className="flex-1">
+                <strong className="block">{l('देखभाल की योजना', 'Plan your care')}</strong>
+                <span className="text-secondary">{l('मुलाकात की तैयारी और रिमाइंडर', 'Prepare for visits and set reminders')}</span>
+              </span>
+              <ArrowRight size={20} className="text-sage shrink-0"/>
+            </Link>
+          </div>
         </section>
 
         <PageVoiceGuide pageKey="mitra" />
         {/* ── REAL ACTIVITY SNAPSHOT (Honest Tracked Data Only) ── */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <StatTile
             icon={Stethoscope}
             label={l('सहेजे गए परामर्श', 'Saved Consultations')}
@@ -666,14 +630,6 @@ export default function PatientDashboard() {
             meta={consultations.length > 0 ? l('इतिहास व QR उपलब्ध', 'History & QR ready') : l('अभी कोई सत्र दर्ज नहीं', 'Start your first check')}
             tone="forest"
             onClick={() => setActiveTab('overview')}
-          />
-          <StatTile
-            icon={CheckCircle2}
-            label={l('दैनिक देखभाल कार्य', 'Daily Care Checklist')}
-            value={remedies.length > 0 ? `${toEnglishDigits(completedRemedyCount)}/${toEnglishDigits(remedies.length)}` : '0/0'}
-            meta={remedies.length > 0 ? l('आज पूर्ण की गई खुराक', 'Doses checked today') : l('उपचार सूची जोड़ें', 'Add remedies to track')}
-            tone="success"
-            onClick={() => setActiveTab('remedies')}
           />
           <StatTile
             icon={Sparkles}
@@ -995,185 +951,9 @@ export default function PatientDashboard() {
 
         {/* ── TAB CONTENT: DAILY REMEDIES CHECKLIST ── */}
         {activeTab === 'remedies' && (
-          <div className="clean-card p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
-              <div>
-                <h2 className="font-serif font-bold text-lg text-primary">
-                  {l('दैनिक आयुष देखभाल व खुराक सूची', 'Daily Home Care & Remedy Tracker')}
-                </h2>
-                <p className="text-xs text-secondary">
-                  {l('अपने काढ़े, भाप और घरेलू उपचार का समय चिह्नित करें', 'Track prescribed herbal drinks, steam therapy, and daily doses')}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {remedies.length === 0 && (
-                  <Button variant="secondary" size="sm" onClick={handleLoadSampleRemedies}>
-                    {l('नमूना सूची लोड करें', 'Load Sample Routine')}
-                  </Button>
-                )}
-                <Button variant="primary" size="sm" leftIcon={Plus} onClick={() => setShowAddRemedy((p) => !p)}>
-                  {l('नया जोड़ें', 'Add Item')}
-                </Button>
-              </div>
-            </div>
-
-            {showAddRemedy && (
-              <form onSubmit={handleAddRemedy} className="p-4 rounded-2xl bg-surface-secondary border border-border-subtle space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                  <div>
-                    <label className="block text-xs font-bold text-muted mb-1">
-                      {l('नुस्खा / दवा का नाम', 'Remedy / Medicine Name')}
-                    </label>
-                    <input
-                      type="text"
-                      value={newRemedyName}
-                      onChange={(e) => setNewRemedyName(e.target.value)}
-                      placeholder={l('जैसे: तुलसी काढ़ा', 'e.g., Tulsi Kadha')}
-                      className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-xs text-primary"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-muted mb-1">
-                      {l('समय अवधि', 'Schedule Slot')}
-                    </label>
-                    <select
-                      value={newRemedyTiming}
-                      onChange={(e) => setNewRemedyTiming(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-xs text-primary"
-                    >
-                      <option value="Subah (Morning)">Subah (Morning)</option>
-                      <option value="Dophar (Afternoon)">Dophar (Afternoon)</option>
-                      <option value="Shaam (Evening)">Shaam (Evening)</option>
-                      <option value="Raat (Night)">Raat (Night)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-muted mb-1">
-                      {l('दैनिक अलर्ट समय', 'Exact Live Alert Time')}
-                    </label>
-                    <input
-                      type="time"
-                      value={newRemedyAlertTime}
-                      onChange={(e) => setNewRemedyAlertTime(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-border-subtle bg-surface text-xs font-semibold text-primary"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-secondary cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={newRemedyNotify}
-                      onChange={(e) => setNewRemedyNotify(e.target.checked)}
-                      className="rounded border-border-subtle"
-                    />
-                    <span>{l('रोज़ लाइव नोटिफिकेशन अलर्ट भेजें', 'Send daily live dosage notification')}</span>
-                  </label>
-                  <button type="submit" className="btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer">
-                    {l('सूची व अलर्ट जोड़ें', 'Save Remedy & Alert')}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {remedies.length === 0 ? (
-              <EmptyState
-                icon={Pill}
-                title={l('कोई दैनिक उपचार सूची नहीं है', 'No Remedies Scheduled Yet')}
-                description={l(
-                  'परामर्श में सुझाए गए नुस्खे यहाँ जोड़ें या नीचे बटन से मानक मौसमी देखभाल सूची शुरू करें।',
-                  'Add your own remedies or load a seasonal respiratory home-care starter list.'
-                )}
-                actionLabel={l('नमूना देखभाल सूची जोड़ें', 'Add Starter Remedies')}
-                onAction={handleLoadSampleRemedies}
-              />
-            ) : (
-              <div className="space-y-3">
-                {remedies.map((rem) => {
-                  const activeAlert = schedules.find((s) => s.client_uid === `med-${rem.id}` && s.status === 'active');
-                  const alertTime = activeAlert?.time_of_day || rem.alertTime || '';
-                  const isDueNow = !rem.completed && remedyMatchesCurrentSlot(rem.timing, clockNow.getHours());
-                  return (
-                    <div
-                      key={rem.id}
-                      className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 transition-colors ${
-                        rem.completed
-                          ? 'bg-tier-green-bg/60 border-tier-green-border'
-                          : isDueNow
-                            ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800/60'
-                            : 'bg-surface-secondary/50 border-border-subtle'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className={`text-sm font-bold ${rem.completed ? 'line-through text-muted' : 'text-primary'}`}>
-                            {rem.name}
-                          </p>
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface border border-border-subtle text-secondary">
-                            {rem.timing}
-                          </span>
-                          {isDueNow && (
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                              {l('अभी का समय', 'Due Now')}
-                            </span>
-                          )}
-                          {alertTime && (
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                              🔔 {alertTime}
-                            </span>
-                          )}
-                        </div>
-                        {rem.note && <p className="text-xs text-secondary mt-1">{rem.note}</p>}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <input
-                          type="time"
-                          defaultValue={alertTime || '08:00'}
-                          aria-label={`Set live alert time for ${rem.name}`}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (!val) return;
-                            scheduleReminder({
-                              client_uid: `med-${rem.id}`,
-                              category: 'medicine',
-                              title: rem.name,
-                              body: `${rem.timing} — ${l('दवा लेने का समय हो गया है।', 'Time to take your scheduled dosage.')}`,
-                              schedule_kind: 'daily',
-                              time_of_day: val,
-                              meta: { remedyId: rem.id, timingLabel: rem.timing },
-                            });
-                            toast.success(l(`${rem.name} का अलर्ट ${val} पर सेट हुआ!`, `Live alert for ${rem.name} set to ${val}!`));
-                          }}
-                          className="px-2 py-1.5 rounded-xl border border-border-subtle bg-surface text-xs font-semibold text-primary"
-                        />
-                        <button
-                          type="button"
-                          onClick={openDrawer}
-                          className="px-2.5 py-2 rounded-xl text-xs font-semibold bg-surface border border-border-subtle text-secondary hover:text-primary cursor-pointer"
-                          title={l('सभी अलर्ट देखें', 'Manage all reminders')}
-                        >
-                          🔔
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleRemedy(rem.id)}
-                          className={`px-4 py-2 rounded-xl text-xs font-bold min-h-[42px] shrink-0 cursor-pointer transition-colors ${
-                            rem.completed
-                              ? 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
-                              : 'btn-primary'
-                          }`}
-                        >
-                          {rem.completed ? l('पूर्ण ✓', 'Done ✓') : l('पूर्ण करें', 'Mark Done')}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+          <div ref={careSection} tabIndex={-1} className="scroll-mt-28">
+            <DailyRemedies remedies={careItems} hour={clockNow.getHours()} onAdd={handleAddRemedy}
+              onToggle={handleToggleRemedy} onLoadSample={handleLoadSampleRemedies} />
           </div>
         )}
 

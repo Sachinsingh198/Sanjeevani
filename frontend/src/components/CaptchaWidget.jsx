@@ -76,7 +76,7 @@ export default function CaptchaWidget({
             disabled={loading}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface border border-border-subtle hover:border-forest/40 text-xs font-semibold text-primary cursor-pointer disabled:opacity-50"
             title={l('नया CAPTCHA लाएं', 'Refresh CAPTCHA')}
-            aria-label={l('नया CAPTCHA लाएं', 'Refresh CAPTCHA')}
+            aria-label={l('CAPTCHA बदलें', 'New CAPTCHA')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">{l('बदलें', 'New')}</span>
@@ -85,7 +85,7 @@ export default function CaptchaWidget({
       </div>
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        <div className="shrink-0 h-[56px] rounded-xl overflow-hidden border border-border-subtle bg-white flex items-center justify-center px-1 min-w-[196px]">
+        <div className="shrink-0 h-[56px] rounded-xl overflow-hidden border border-border-subtle bg-surface flex items-center justify-center px-1 min-w-[196px]">
           {loading ? (
             <span className="text-xs text-muted font-medium px-4">
               {l('लोड हो रहा है...', 'Loading challenge...')}
@@ -102,7 +102,7 @@ export default function CaptchaWidget({
             <img
               src={captchaData.svg_data_uri}
               alt={l('सुरक्षा गणित प्रश्न', 'CAPTCHA math challenge')}
-              className="h-[54px] w-[194px] object-contain select-none"
+              className="h-[54px] w-[194px] object-contain select-none bg-white"
               draggable={false}
             />
           )}

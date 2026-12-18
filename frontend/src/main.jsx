@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import App from './App';
 import './index.css';
+import './experience.css';
+import './design-system/buttons.css';
 import { initOfflineSyncListeners } from './lib/offlineSyncManager';
 
 initOfflineSyncListeners();

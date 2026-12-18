@@ -8,8 +8,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="description"
     content="Sanjeevani — AI-powered multilingual health triage, AYUSH remedies, and voice consultation for rural Himalayan communities. Hindi & Garhwali supported." />
-  <meta name="theme-color" content="#F8F7F2" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#070C0B" />
+  <meta name="theme-color" content="#F7F9F6" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#081414" />
   <link rel="manifest" href="/manifest.json" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -27,12 +27,8 @@
 </head>
 
 <body class="bg-mist text-primary font-sans antialiased selection:bg-forest selection:text-white">
-  <!-- Accessibility: Skip to main content link -->
-  <a href="#main-content"
-    class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[9999] focus:bg-white focus:text-black focus:px-4 focus:py-2 focus:rounded-lg focus:shadow-lg focus:text-sm focus:font-bold">Skip
-    to main content</a>
   <div id="initial-pwa-splash" aria-hidden="true"
-    style="position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;background:#F8F7F2;">
+    style="position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;background:#F7F9F6;">
     <div style="width:96px;height:96px;border-radius:26px;background:radial-gradient(circle at 50% 35%,#226B58 0%,#164E41 68%,#0F372E 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 20px 35px rgba(15,55,46,0.22);">
       <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 56 56" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="M10 33 20 21l7 8 7-12 12 16" stroke="#EFFBF2" stroke-width="2.8" />
@@ -48,7 +44,7 @@
         if (!el) return;
         var theme = localStorage.getItem('theme');
         if (theme === 'dark' || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-          el.style.background = '#070C0B';
+          el.style.background = '#081414';
         }
         if (sessionStorage.getItem('sanjeevani_splash_seen') === '1' ||
             location.search.indexOf('notification') !== -1 ||

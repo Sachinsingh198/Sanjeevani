@@ -96,6 +96,7 @@ try {
      await button('Start Breathwork').waitFor()
    }
    if(path==='profile'){
+     await page.getByRole('button',{name:'Open navigation menu'}).click()
      await page.getByTestId('navbar-notification-bell').click()
      await page.getByRole('dialog',{name:'Live Health Reminders'}).waitFor()
      if(output)await page.screenshot({path:output+'/reminders.png'})

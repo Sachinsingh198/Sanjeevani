@@ -17,10 +17,10 @@ export const IconButton = React.forwardRef(function IconButton(
   ref
 ) {
   const variantClasses = {
-    ghost: 'bg-transparent text-primary hover:bg-surface-secondary active:scale-[0.96]',
-    secondary: 'bg-surface text-primary border border-border-subtle hover:bg-surface-secondary active:scale-[0.96]',
-    primary: 'bg-forest text-white hover:bg-forest-deep active:scale-[0.96]',
-    emergency: 'bg-emergency text-white hover:bg-[#A82E2A] active:scale-[0.96]',
+    ghost: 'btn-ghost',
+    secondary: 'btn-secondary',
+    primary: 'btn-primary',
+    emergency: 'btn-emergency',
   };
 
   const sizeClasses = {
@@ -36,7 +36,7 @@ export const IconButton = React.forwardRef(function IconButton(
       aria-label={ariaLabel}
       disabled={disabled || isLoading}
       className={cn(
-        'inline-flex items-center justify-center select-none transition-all duration-200 cursor-pointer',
+        'glass-icon inline-flex items-center justify-center select-none transition-all duration-200 cursor-pointer',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage focus-visible:ring-offset-2',
         'disabled:opacity-50 disabled:pointer-events-none',
         variantClasses[variant] || variantClasses.ghost,

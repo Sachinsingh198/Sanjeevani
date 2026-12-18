@@ -84,7 +84,7 @@ export default function AppSplashScreen({ visible, onComplete }) {
               scale: prefersReducedMotion ? 1 : 1.025,
               transition: { duration: prefersReducedMotion ? 0.2 : 0.42, ease: [0.22, 1, 0.36, 1] },
             }}
-            className="fixed inset-0 z-[9999] flex flex-col justify-between overflow-hidden bg-[#F8F7F2] dark:bg-[#070C0B] text-primary select-none cursor-pointer px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))]"
+            className="fixed inset-0 z-[9999] flex flex-col justify-between overflow-hidden bg-mist text-primary select-none cursor-pointer px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))]"
           >
             {/* Ambient Himalayan Dawn Aura */}
             <motion.div

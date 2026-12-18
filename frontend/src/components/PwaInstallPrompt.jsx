@@ -65,7 +65,7 @@ export default function PwaInstallPrompt() {
   return (
     <aside
       aria-label={l('ऐप इंस्टॉल करें', 'App Installation')}
-      className="fixed bottom-22 left-3 right-3 sm:left-auto sm:right-6 sm:bottom-6 z-50 max-w-sm clean-card border border-border-strong shadow-elevated p-3.5 animate-slideUp flex items-center justify-between gap-3"
+      className="nav-install fixed bottom-22 left-3 right-3 sm:left-auto sm:right-6 sm:bottom-6 z-50 max-w-sm clean-card border border-border-strong shadow-elevated p-3.5 animate-slideUp flex items-center justify-between gap-3"
     >
       <div className="flex items-center gap-3 min-w-0">
         <div className="w-10 h-10 rounded-xl bg-forest text-white flex items-center justify-center shrink-0">
