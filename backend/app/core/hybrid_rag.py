@@ -277,6 +277,8 @@ class HybridRemedyStore:
         results = []
         for idx in ranked_indices:
             item = dict(self.remedies[idx])
+            # Preserve the source of the record even when vector search is down.
+            item["record_source"] = item.get("source")
             item["source"] = "fallback_keyword"
             item["similarity_score"] = min(0.95, round(bm25_raw_scores[idx] / 10.0, 4)) if bm25_raw_scores[idx] > 0 else 0.5
             item["bm25_score"] = round(bm25_raw_scores[idx], 4)

@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from app.agents.nodes.responder_node import get_llm, _try_llm
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from app.core.limiter import limiter
+from app.core.intent import IDENTITY
 
 router = APIRouter(prefix="/companion", tags=["Village Companion (Sanjeevani Saathi)"])
 
@@ -214,33 +215,20 @@ async def companion_chat(request: Request, req: CompanionMessageRequest):
     """
     Heart-to-heart companion conversation with emotional validation for lonely villagers and elders.
     """
-    msg_lower = req.message.lower()
-
-    # Crisis check
-    crisis_keywords = ["marne", "suicide", "jeena nahi", "khatam kar", "jaan de", "end my life"]
-    if any(k in msg_lower for k in crisis_keywords):
-        return CompanionMessageResponse(
-            reply=(
-                f"Kripya meri baat dhyan se suniye {req.user_name}... Aapka jeevan bahut anmol hai aur aap akele bilkul nahi hain. "
-                "Main aur poora Sanjeevani parivar aapke saath hain. Kripya turant hamare sahyogi Tele-MANAS helpline 14416 (toll-free) "
-                "ya 104 par baat karein. Hum sabhi aapki parwah karte hain."
-            ),
-            mood_detected="crisis",
-            emergency_triggered=True,
-            comforting_thought="Aapki zindgi anmol hai. Kripya sahayata lein."
-        )
+    from app.core.turn_safety import screen
+    from app.agents.nodes.emergency_node import emergency_node
+    risk = screen(req.message)
+    if risk.kind in ("emergency", "possible"):
+        alert = emergency_node({"detected_language": req.language, "clinical_flags": [risk.category]})
+        return CompanionMessageResponse(reply=alert["final_reply_text"], mood_detected="crisis",
+                                        emergency_triggered=True, comforting_thought="")
 
     # Attempt LLM generation
     llm = get_llm()
     if llm:
-        system_prompt = COMPANION_SYSTEM_PROMPT.strip()
+        system_prompt = IDENTITY + "\n" + COMPANION_SYSTEM_PROMPT.strip()
         if req.language in {"english", "hindi", "garhwali"}:
             system_prompt += f"\nPreferred response language: {req.language}."
-        if req.mood:
-            system_prompt += f"\nCurrent detected mood of user: {req.mood}."
-        if req.user_name:
-            system_prompt += f"\nUser's preferred name or title: {req.user_name}."
-
         history_msgs = []
         for turn in (req.history or [])[-6:]:
             if turn.role == "user":
@@ -251,7 +239,7 @@ async def companion_chat(request: Request, req: CompanionMessageRequest):
         messages = [
             SystemMessage(content=system_prompt),
             *history_msgs,
-            HumanMessage(content=req.message)
+            HumanMessage(content=f"Name: {req.user_name}. Mood: {req.mood}. Message: {req.message}")
         ]
 
         llm_reply = _try_llm(llm, messages)

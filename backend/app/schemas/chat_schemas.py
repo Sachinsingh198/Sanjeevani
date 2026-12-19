@@ -69,6 +69,12 @@ class MedicalVisionResponse(BaseModel):
     quick_replies: List[str] = Field(default_factory=list)
 
 class ChatResponse(BaseModel):
+    conversation_mode: str = "GENERAL"
+    consultation_status: str = "NOT_STARTED"
+    safety_assessment: str = "clear"
+    primary_intent: Optional[str] = None
+    secondary_intents: List[str] = Field(default_factory=list)
+    clinical_turn: bool = False
     conversation_id: str
     reply_text: str
     spoken_reply_text: Optional[str] = None

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { evaluateLocalRedFlags } from '../lib/localTriageFallback.js';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
@@ -37,6 +38,15 @@ export const getDailyThought = async (clientDate = null, clientHour = null) => {
 };
 
 export const sendCompanionMessage = async (payload) => {
+  const risk = evaluateLocalRedFlags(payload.message);
+  if (risk.isRed || risk.kind === 'possible') {
+    return {
+      reply: payload.language === 'english'
+        ? 'If this is happening now, call 108 immediately. Ask someone nearby to stay and help.'
+        : 'अगर अभी ऐसा हो रहा है तो तुरंत 108 पर कॉल करें। पास के किसी व्यक्ति से मदद लें।',
+      emergency_triggered: true, source: 'preset',
+    };
+  }
   const res = await companionApi.post('/companion/chat', payload);
   return res.data;
 };

@@ -3,6 +3,7 @@ import json
 from typing import Dict, Any, Optional, List, Tuple
 from app.agents.state import AgentState
 from app.config import settings
+from app.core.intent import IDENTITY
 from app.core.logger import logger
 from app.core.bhashini_engine import BhashiniVoiceEngine
 from app.core.sarvam_translate import sarvam_translate_client, get_sarvam_language_code
@@ -17,7 +18,8 @@ bhashini_engine = BhashiniVoiceEngine()
 from app.core.clinical_ontology import CLINICAL_SYMPTOM_REGISTRY, get_symptom_data
 from app.core.symptom_model import StructuredSymptomProfile
 
-CONSULTATION_SYSTEM = """You are Dr. Sanjeevani (डॉ. संजीवनी), an experienced Ayurvedic Vaidya and Primary Care Clinical Triage Physician serving rural Uttarakhand.
+CONSULTATION_SYSTEM = IDENTITY + """
+Support an explicitly requested health assessment. Ask only about missing information. Never claim to be a physician.
 You speak in warm, natural, empathetic Hindi/Hinglish (or Devanagari Hindi if the patient writes in Devanagari, while understanding Garhwali/Kumaoni idioms).
 
 ### CORE CLINICAL PHILOSOPHY (NIDANA PANCHAKA & ASHTAVIDHA PRASHNA PARIKSHA)
@@ -429,7 +431,7 @@ def get_llm():
             client = ChatGoogleGenerativeAI(
                 google_api_key=settings.GEMINI_API_KEY,
                 model=gemini_mod,
-                temperature=temp,
+                temperature=temp, timeout=10.0, max_retries=0,
             )
         except Exception as e:
             logger.error(f"[LLM] Gemini init failed: {e}")
@@ -458,7 +460,7 @@ def get_llm():
             client = ChatGoogleGenerativeAI(
                 google_api_key=settings.GEMINI_API_KEY,
                 model=gemini_mod,
-                temperature=temp,
+                temperature=temp, timeout=10.0, max_retries=0,
             )
         except Exception:
             pass
@@ -999,7 +1001,7 @@ def _format_vision_consultation_reply(state: AgentState, llm) -> AgentState:
     # If LLM available, try warm natural phrasing
     if llm:
         sys_prompt = (
-            "Tu Dr. Sanjeevani hai — Uttarakhand ke gaon ki anubhavi, mamtamayi aur samajhdaar mahila doctor.\n"
+            IDENTITY + "\n"
             f"Patient ne apni medical scan photo / injury / medicine strip ki jaanch ko {lang} mein samjhane ya bataane ko kaha hai.\n"
             f"Nimnlikhit Vision Inspection findings aur instructions ko patient ke liye bilkul aam bolchal, spasht, sahanubhooti-purna aur shant {lang} mein samjhao.\n\n"
             f"Title: {title}\n"
@@ -1289,7 +1291,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
                 "ayurvedic_note": vision_data.get("ayurvedic_interaction_note") or v_care,
                 "dosage": v_dose,
                 "dosha_involvement": "Pitta-Rakta" if any(k in v_title.lower() for k in ("acne", "pimple", "लाल", "दाने", "एक्ने")) else "Vata-Pitta",
-                "source": "डॉ. संजीवनी क्लिनिकल विज़न + AYUSH मार्गदर्शिका" if lang == "hindi" else "Dr. Sanjeevani Clinical Vision + AYUSH Guidance",
+                "source": "संजीवनी क्लिनिकल विज़न" if lang == "hindi" else "Sanjeevani Clinical Vision + AYUSH Guidance",
                 "safety_check": "सुरक्षा जांच पूर्ण" if lang == "hindi" else "Safety Verified",
                 "is_topical": v_cat in ("skin_condition", "body_part_injury"),
             }
@@ -1521,12 +1523,12 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
     # 2. LLM synthesis of prescription using 4 Canonical Sections
     if llm:
         canonical_system_prompt = (
-            "Tu Dr. Sanjeevani hai — Uttarakhand ki samajhdaar, anubhavi aur mamtamayi gaon ki doctor.\n"
+            IDENTITY + "\n"
             "Patient ki poori clinical jaanch ke baad ek safe, CCRAS-pramanit Ayurvedic upchar spasht aur poora batana hai.\n"
             "Sirf HINDI ya HINGLISH mein likh.\n\n"
             "CRITICAL CLINICAL & FORMATTING RULES:\n"
             "Structure your reply strictly into these 4 sections with these exact bold titles:\n\n"
-            "**🩺 Rogavinishchaya (Doctor's Clinical & Ayurvedic Assessment):**\n"
+            "**🩺 Rogavinishchaya (Preliminary Health Guidance):**\n"
             "[State the clinical impression, Dosha involvement (Vata/Pitta/Kapha), and Ama presence warmly based on the patient's reported symptoms]\n\n"
             "**🌿 Verified Ayurvedic Upchaar (Recommended Remedies):**\n"
             "**Nuskha:** [Remedy Name]\n"
@@ -1586,6 +1588,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
             if has_banned:
                 logger.warning("[LLM SAFETY] Hallucinated allopathic drug detected in LLM reply. Forcing deterministic fallback.")
                 reply = None
+        if reply:
             # Parse numbered preparation steps from LLM output into consultation_summary
             prep_match = re.search(r"\*\*(?:Kaise Banayein|How to Prepare|बनाने का तरीका)[^*:]*:\*\*\s*\n([\s\S]*?)(?=\n\s*\*\*|$)", reply, re.IGNORECASE)
             if prep_match:
@@ -1716,7 +1719,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
             )
         else:
             state["final_reply_text"] = (
-                f"**🩺 Rogavinishchaya (Doctor's Clinical & Ayurvedic Assessment):**\n"
+                f"**🩺 Rogavinishchaya (Preliminary Health Guidance):**\n"
                 f"Twara lakshano ka aadhar par aakalan: **{clinical_impression or diag_garh}**। Yai ma **{inferred_dosha}** dosha ko prakop chha।\n\n"
                 f"**🌿 Verified Ayurvedic Upchaar (Recommended Remedies):**\n"
                 f"**Nuskha:** {remedy.get('remedy_name', '')}\n\n"
@@ -1733,7 +1736,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
         b_eng_lines = [f"- **Safety Notice:** {b.get('remedy_name')} was excluded for your safety ({b.get('reason')})." for b in blocked_rems]
         b_eng_txt = "\n".join(b_eng_lines) + "\n" if b_eng_lines else ""
         state["final_reply_text"] = (
-            f"**🩺 Rogavinishchaya (Doctor's Clinical & Ayurvedic Assessment):**\n"
+            f"**🩺 Rogavinishchaya (Preliminary Health Guidance):**\n"
             f"Based on your symptoms, our clinical assessment is: **{clinical_impression}** with **{inferred_dosha}** dosha imbalance and Ama accumulation.\n\n"
             f"**🌿 Verified Ayurvedic Upchaar (Recommended Remedies):**\n"
             f"**Remedy:** {remedy.get('remedy_name', '')}\n\n"
@@ -1748,7 +1751,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
         )
     elif lang == "hindi":
         state["final_reply_text"] = (
-            f"**🩺 Rogavinishchaya (Doctor's Clinical & Ayurvedic Assessment):**\n"
+            f"**🩺 Rogavinishchaya (Preliminary Health Guidance):**\n"
             f"Aapke bataye gaye lakshano ke aadhar par clinical aakalan: **{clinical_impression}**। Ismein **{inferred_dosha}** dosha aur Ama ka prabhav dikhta hai।\n\n"
             f"**🌿 Verified Ayurvedic Upchaar (Recommended Remedies):**\n"
             f"**Nuskha:** {remedy.get('remedy_name', '')}\n\n"
@@ -1763,7 +1766,7 @@ def _format_concluded_remedy(state: AgentState, llm) -> AgentState:
         )
     else:
         hin_card = (
-            f"**🩺 Rogavinishchaya (Doctor's Clinical & Ayurvedic Assessment):**\n"
+            f"**🩺 Rogavinishchaya (Preliminary Health Guidance):**\n"
             f"आपके बताए गए लक्षणों के आधार पर क्लीनिकल आंकलन: **{clinical_impression}**। इसमें **{inferred_dosha}** दोष और आम (Ama) का प्रभाव दिखता है।\n\n"
             f"**🌿 Verified Ayurvedic Upchaar (Recommended Remedies):**\n"
             f"**नुस्खा:** {remedy.get('remedy_name', '')}\n\n"
@@ -1985,7 +1988,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
     llm      = get_llm()
 
     from app.core.dialogue_manager import is_language_request
-    is_lang_req = is_language_request(raw_msg or user_msg)
+    is_lang_req = not state.get("classification") and is_language_request(raw_msg or user_msg)
     state["request_image_upload"] = False
     state["suggested_scan_type"] = None
     vision_data = state.get("vision_analysis")
@@ -2016,28 +2019,8 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
             return _format_vision_consultation_reply(state, llm)
         if state.get("retrieved_remedies") or phase == "CONCLUDED":
             return _format_concluded_remedy(state, llm)
-        if phase == "CONSULTATION" and notes:
-            if lang == "hindi":
-                state["final_reply_text"] = "नमस्ते! मैं हिंदी में बात कर रही हूँ। कृपया मुझे बताएं कि आपको यह तकलीफ कितने दिन से है और क्या कोई अन्य परेशानी भी है?"
-            elif lang == "garhwali":
-                state["final_reply_text"] = "दैणु! मैं गढ़वाली मा बात करदी छौं। कल्याणी से अपणा लक्षण बतावा, यै तकलीफ कतगा दिन बटि छ?"
-            elif lang == "english":
-                state["final_reply_text"] = "Understood! I will speak in English. Please tell me how long you have had these symptoms and if you notice any other issues."
-            else:
-                base_c = "नमस्ते! मैं हिंदी में बात कर रही हूँ। कृपया मुझे बताएं कि आपको यह तकलीफ कितने दिन से है और क्या कोई अन्य परेशानी भी है?"
-                state["final_reply_text"] = localize_clinical_text(base_c, lang, is_devanagari)
-            return state
-        if phase == "GREETING":
-            if lang == "hindi":
-                state["final_reply_text"] = "नमस्ते! मैं डॉ. संजीवनी हूँ — आपकी स्वास्थ्य साथी। कृपया मुझे बताएं कि आपको क्या तकलीफ या लक्षण महसूस हो रहे हैं? (जैसे बुखार, सिरदर्द, पेट दर्द या त्वचा में कोई परेशानी)। आराम से बताइए, कोई जल्दबाजी नहीं है।"
-            elif lang == "garhwali":
-                state["final_reply_text"] = "दैणु! मैं संजीवनी छौं — त्वरि गांव कि डॉक्टर। त्वकु क्या तकलीफ या बीमारी हो रयु छ? आराम से बतावा।"
-            elif lang == "english":
-                state["final_reply_text"] = "Hello! I am Dr. Sanjeevani — your calm clinical health companion. Please describe what symptoms you are experiencing by typing or speaking. Take your time, there is no hurry."
-            else:
-                base_g = "नमस्ते! मैं डॉ. संजीवनी हूँ — आपकी स्वास्थ्य साथी। कृपया मुझे बताएं कि आपको क्या तकलीफ या लक्षण महसूस हो रहे हैं? (जैसे बुखार, सिरदर्द, पेट दर्द या त्वचा में कोई परेशानी)। आराम से बताइए, कोई जल्दबाजी नहीं है।"
-                state["final_reply_text"] = localize_clinical_text(base_g, lang, is_devanagari)
-            return state
+        state["final_reply_text"] = "Let's speak in English." if lang == "english" else "ज़रूर, हम आपकी भाषा में बात करेंगे।"
+        return state
 
     # Handle conversational follow-up questions in CONCLUDED phase (retaining existing remedy & scan)
     if phase == "CONCLUDED" and state.get("prev_dialogue_phase") == "CONCLUDED" and (
@@ -2057,7 +2040,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
             v_care = (vision_data or {}).get("dosage_instructions") or "Gungune paani se safai aur saaf-safai."
             if llm:
                 sys_prompt = (
-                    "Tu Dr. Sanjeevani hai — Uttarakhand ke gaon ki anubhavi doctor.\n"
+                    IDENTITY + "\n"
                     f"Patient ne pehle medical photo upload ki thi:\n"
                     f"- Diagnosis/Observation: {v_cls}\n"
                     f"- Findings: {v_findings}\n"
@@ -2102,7 +2085,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
             r_text = r.get("remedy_text", "")
             if llm:
                 sys_prompt = (
-                    "Tu Dr. Sanjeevani hai — Uttarakhand ki gaon ki doctor.\n"
+                    IDENTITY + "\n"
                     f"Patient ko pehle yeh verified CCRAS Nuskha bataya gaya hai: {r_name} ({r_text}).\n"
                     f"Consultation Notes: {notes}\n"
                     f"Patient ka follow-up sawaal hai: \"{patient_query}\"\n"
@@ -2121,71 +2104,14 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                 reply_out["retrieved_remedies"] = []
             return reply_out
 
-    # 1. GREETING
+    # Legacy direct callers. Normal greetings take the provider-free route.
     if phase == "GREETING":
-        state["retrieved_remedies"] = []
-        name_match = re.search(r"(?:mera\s+naam|mera\s+name|my\s+name\s+is|main\s+hoon)\s+([A-Za-z\u0900-\u097F]+)", raw_msg, re.IGNORECASE)
-        patient_name = name_match.group(1).capitalize() if name_match else ""
-
-
-        if llm:
-            sys_prompt = (
-                "You are Dr. Sanjeevani, a compassionate, caring rural physician in Uttarakhand. "
-                "The patient has greeted you or introduced themselves. "
-                "Respond with a warm, welcoming greeting in simple Hindi. "
-                "Ask how they are feeling today and what physical symptoms or health concerns they have. "
-                "CRITICAL: Do NOT give any diagnosis, disease assessment, or remedies yet."
-            )
-            if lang == "garhwali":
-                sys_prompt += f"\n\n{bhashini_engine.get_garhwali_guidance(is_devanagari)}"
-
-            hum_prompt = f"Patient message: \"{raw_msg}\""
-            llm_reply = _try_llm(llm, [SystemMessage(content=sys_prompt), HumanMessage(content=hum_prompt)])
-            if llm_reply:
-                if lang == "english":
-                    state["final_reply_text"] = sarvam_translate_client.translate_text_sync(llm_reply, "hi-IN", "en-IN")
-                elif lang == "garhwali":
-                    # LLM natively generated Garhwali; do not run regex substitution
-                    state["final_reply_text"] = llm_reply
-                elif lang == "hindi":
-                    state["final_reply_text"] = llm_reply
-                else:
-                    state["final_reply_text"] = localize_clinical_text(llm_reply, lang, is_devanagari)
-                return state
-
-        # Deterministic fallback
+        from app.agents.nodes.conversation import COPY
+        prompt = IDENTITY + " Greet the user briefly without asking about symptoms."
         if lang == "garhwali":
-            name_txt = f"{patient_name} जी! " if patient_name else "भूला! "
-            if is_devanagari:
-                state["final_reply_text"] = (
-                    f"दैणु {name_txt}मैं संजीवनी छौं — त्वरि गांव कि डॉक्टर।\n\n"
-                    "त्वकु क्या तकलीफ या बीमारी हो रयु छ? आराम से बतावा।"
-                )
-            else:
-                name_rom = f"{patient_name} ji! " if patient_name else "bhula! "
-                state["final_reply_text"] = (
-                    f"Dainu {name_rom}Main Sanjeevani chhon — twari swasthya sahayak gaon ki doctor.\n\n"
-                    "Twaku kya takleef ya bimaari ho rahyu chha? Aaram se batava."
-                )
-        elif lang == "english":
-            name_txt = f", {patient_name}" if patient_name else ""
-            state["final_reply_text"] = (
-                f"Hello{name_txt}! I am Dr. Sanjeevani, your healthcare companion.\n\n"
-                "What health concern or symptoms are you experiencing today? Please tell me freely."
-            )
-        elif lang == "hindi":
-            name_txt = f" {patient_name} ji" if patient_name else ""
-            state["final_reply_text"] = (
-                f"Namaste{name_txt}! Main Dr. Sanjeevani hoon — aapki gaon ki doctor.\n\n"
-                "Aapko kya takleef ya lakshan mehsoos ho rahe hain? Aaram se batayein (jaise bukhar, sardi, pet dard, ya sar dard)."
-            )
-        else:
-            name_txt = f" {patient_name} जी" if patient_name else ""
-            base_greeting = (
-                f"नमस्ते{name_txt}! मैं डॉ. संजीवनी हूँ — आपकी स्वास्थ्य सहायिका।\n\n"
-                "आपको क्या तकलीफ या लक्षण महसूस हो रहे हैं? आराम से बताइए (जैसे बुखार, सर्दी, पेट दर्द, या सिर दर्द)।"
-            )
-            state["final_reply_text"] = localize_clinical_text(base_greeting, lang, is_devanagari)
+            prompt += bhashini_engine.get_garhwali_guidance(is_devanagari)
+        reply = _try_llm(llm, [SystemMessage(content=prompt), HumanMessage(content=raw_msg)]) if llm else None
+        state["final_reply_text"] = reply or COPY["GREETING"][int(lang != "english")]
         return state
 
     # 2. GUARDRAIL
@@ -2494,7 +2420,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
 
             # Format explicit dialogue history turns
             formatted_turns = []
-            for turn in state.get("dialogue_history", []):
+            for turn in state.get("dialogue_history", [])[-10:]:
                 role_name = "Doctor" if turn.get("role") == "assistant" else "Patient"
                 formatted_turns.append(f"{role_name}: {turn.get('content', '')}")
             formatted_transcript = "\n".join(formatted_turns) if formatted_turns else updated_notes
@@ -2536,6 +2462,8 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                 HumanMessage(content=human_content),
             ])
 
+            if reply and (_check_allopathic_hallucination(reply)[0] or re.search(r"\d+\s*(?:mg|मिलीग्राम)\b", reply, re.I)):
+                reply = None
             if reply:
                 llm_quick_replies = parse_quick_replies_tag(reply)
                 search_query_match = re.search(r"##SEARCH_QUERY:\s*([^#]+)##", reply, flags=re.IGNORECASE)
@@ -2672,6 +2600,9 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     reply = f"तुमरी फोटो ({v_title}) और पैली की बात से: {base_obs} कृपया बतावा कि कतगा दिन बटि छ?"
                 else:
                     reply = f"आपकी भेजी तस्वीर ({v_title or 'दृश्य अवलोकन'}) और पहले बताए लक्षणों के आधार पर: {base_obs} {next_q_hi}"
+            elif turn_count == 1 and (sym_prof.get("duration_days") or re.search(r"since yesterday|kal se|कल से", patient_text, re.I)):
+                reply = {"english": sym_data.get("t2_eng") or "How is this affecting daily activities?",
+                         "garhwali": sym_data.get("t2_garh_rom") or "Kani takleef chha?"}.get(lang, sym_data.get("t2_hin") or "Iska roz ke kaam par kya asar hai?")
             elif turn_count == 1:
                 if lang == "garhwali":
                     reply = sym_data["t1_garh_dev"] if is_devanagari else sym_data["t1_garh_rom"]
@@ -2681,7 +2612,8 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     reply = sym_data["t1_hin"]
                 else:
                     reply = localize_clinical_text(sym_data["t1_hin"], lang, is_devanagari)
-            elif turn_count == 2:
+            elif turn_count == 2 and state.get("pending_question") not in {
+                    sym_data.get(key) for key in ("t2_eng", "t2_hin", "t2_garh_rom", "t2_garh_dev") if sym_data.get(key)}:
                 if lang == "garhwali":
                     reply = sym_data.get("t2_garh_dev", "क्या दगड़ मा उलटी या दस्त भी छ?") if is_devanagari else sym_data.get("t2_garh_rom", "Kya dagad ma ulti ya dast bhi chha?")
                 elif lang == "english":
@@ -2690,7 +2622,7 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                     reply = sym_data.get("t2_hin", "Kya iske sath ulti, dast ya bukhar bhi hai?")
                 else:
                     reply = localize_clinical_text(sym_data.get("t2_hin", "क्या इसके साथ उल्टी, दस्त या बुखार भी है?"), lang, is_devanagari)
-            elif turn_count == 3:
+            elif turn_count in (2, 3):
                 if lang == "garhwali":
                     reply = "क्या ये तकलीफ लगातार बणी छ या बीच-बीच मा कम होन्दी?" if is_devanagari else "Kya ye takleef lagatar bani chha ya beech-beech ma kam gondi?"
                 elif lang == "english":
@@ -2713,6 +2645,9 @@ def _doctor_consultation_inner(state: AgentState) -> AgentState:
                 conclude_llm = None
 
             if not should_conclude:
+                if reply == state.get("pending_question"):
+                    reply = ("What makes it better or worse?" if lang == "english" else
+                             "Kis cheez se takleef kam ya zyada hoti hai?")
                 if suggested_scan and (turn_count <= 2 or has_vision):
                     state["request_image_upload"] = True
                     state["suggested_scan_type"] = suggested_scan
@@ -2811,4 +2746,8 @@ def doctor_consultation_node(state: AgentState) -> AgentState:
     if "spoken_reply_text" in out and isinstance(out["spoken_reply_text"], str):
         out["spoken_reply_text"] = _clean_text_for_speech(_clean_unicode_and_markdown(out["spoken_reply_text"]))
 
+    if phase in ("CONSULTATION", "CONCLUDED"):
+        out["consultation_status"] = "ACTIVE" if phase == "CONSULTATION" else "COMPLETED"
+        out["pending_question"] = out["final_reply_text"] if phase == "CONSULTATION" else ""
+        out["dialogue_history"] = out.get("dialogue_history", [])[-12:]
     return out

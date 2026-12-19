@@ -47,7 +47,7 @@ export async function fetchServerSessions(userId) {
       const formatted = data.map((item) => ({
         conversationId: item.conversation_id || item.conversationId,
         summary: item.summary || 'Consultation',
-        tier: item.tier || 'Green',
+        tier: item.tier || 'NOT_ASSESSED',
         updatedAt: item.updatedAt || item.created_at || new Date().toISOString(),
       }));
       try {
@@ -66,17 +66,17 @@ export async function fetchServerSessions(userId) {
 export function saveSessionMessages(conversationId, messages, userId) {
   if (!conversationId || !Array.isArray(messages)) return;
   try {
-    const key = `sanjeevani_session_msgs_${conversationId}`;
+    const key = `${getStorageKey(userId)}_msgs_${conversationId}`;
     localStorage.setItem(key, JSON.stringify(messages));
   } catch (e) {
     console.debug('[SessionStore] Could not cache messages:', e);
   }
 }
 
-export function loadSessionMessages(conversationId) {
+export function loadSessionMessages(conversationId, userId) {
   if (!conversationId) return null;
   try {
-    const key = `sanjeevani_session_msgs_${conversationId}`;
+    const key = `${getStorageKey(userId)}_msgs_${conversationId}`;
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
@@ -95,7 +95,7 @@ export function recordSessionTurn({ conversationId, summary, tier, userId, messa
     const entry = {
       conversationId,
       summary: summary?.slice(0, 80) || 'Consultation',
-      tier: tier || 'Green',
+      tier: tier || 'NOT_ASSESSED',
       updatedAt: new Date().toISOString(),
     };
 
@@ -118,7 +118,7 @@ export async function clearSessionHistory(userId) {
     const all = listSessions(userId);
     for (const s of all) {
       if (s.conversationId) {
-        localStorage.removeItem(`sanjeevani_session_msgs_${s.conversationId}`);
+        localStorage.removeItem(`${getStorageKey(userId)}_msgs_${s.conversationId}`);
       }
     }
     localStorage.removeItem(getStorageKey(userId));
@@ -141,7 +141,7 @@ export async function deleteSession(conversationId, userId) {
   if (!conversationId) return listSessions(userId);
 
   try {
-    localStorage.removeItem(`sanjeevani_session_msgs_${conversationId}`);
+    localStorage.removeItem(`${getStorageKey(userId)}_msgs_${conversationId}`);
     const key = getStorageKey(userId);
     const all = listSessions(userId);
     const updated = all.filter((s) => s.conversationId !== conversationId);

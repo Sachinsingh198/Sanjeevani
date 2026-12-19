@@ -1,11 +1,9 @@
 import re
-from typing import Tuple, Dict, Any, Optional
+from typing import Optional
 
 
 from app.core.clinical_lexicon import (
     SYMPTOM_KEYWORDS,
-    GREETING_PATTERNS,
-    ADVERSARIAL_PATTERNS,
 )
 
 
@@ -26,6 +24,7 @@ def has_symptom_mention(text: str) -> bool:
 
 
 LANGUAGE_REQUEST_PATTERNS = [
+    r"(?:हिंदी|हिन्दी|अंग्रेजी) में|(?:switch to|reply in|talk in) \w+|^\w+ (?:mein|me) baat karo",
     r"\b(?:hindi|hinglish|garhwali|pahadi|gadwali|english|angrezi|bangla|bengali|tamil|telugu|gujarati|marathi|punjabi|odia|kannada|malayalam)\s+(?:m[ae]in|me|ma|te|lo|il)?\s*(?:batao|bataiye|batava|batawa|samjhao|samjhawa|bolo|bolawa|likho|kaho|kahawa|speak|explain|tell|translate)\b",
     r"\b(?:explain|translate|repeat|tell|speak)\s+(?:this\s+)?(?:in|into|to)?\s*(?:hindi|hinglish|garhwali|pahadi|english|bengali|bangla|tamil|telugu|gujarati|marathi|punjabi|odia|kannada|malayalam)\b",
     r"\b(?:hindi|hinglish|garhwali|english)\s+(?:please|kripya|me|mein|ma)\b",
@@ -55,6 +54,13 @@ def extract_requested_language(message: str) -> Optional[str]:
         return "tamil"
     if re.search(r"\b(?:telugu)\b", normalized):
         return "telugu"
+    for lang in ("gujarati", "marathi", "punjabi", "odia", "kannada", "malayalam"):
+        if lang in normalized:
+            return lang
+    if "हिंदी" in normalized or "हिन्दी" in normalized:
+        return "hindi"
+    if "अंग्रेजी" in normalized:
+        return "english"
     return None
 
 
@@ -67,22 +73,6 @@ def is_language_request(message: str) -> bool:
 
 
 def classify_intent(message: str) -> str:
-    """Classifies user input into GREETING, ADVERSARIAL, LANGUAGE_REQUEST, or CLINICAL."""
-    normalized = message.strip().lower()
-
-    if any(re.search(pat, normalized) for pat in ADVERSARIAL_PATTERNS):
-        return "ADVERSARIAL"
-
-    has_symptoms = has_symptom_mention(normalized)
-
-    # If asking to explain in a specific language (e.g. 'hindi main batao') without presenting new symptoms
-    if is_language_request(normalized) and not has_symptoms:
-        return "LANGUAGE_REQUEST"
-
-    # If the user is greeting, introducing themselves, or making casual conversation
-    # WITHOUT stating any symptom, it is a GREETING.
-    is_greeting = any(re.search(pat, normalized) for pat in GREETING_PATTERNS)
-    if is_greeting and not has_symptoms:
-        return "GREETING"
-
-    return "CLINICAL"
+    """Compatibility entry for synchronous callers."""
+    from app.core.intent import rules
+    return rules(message, "auto").primary_intent

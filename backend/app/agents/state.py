@@ -89,3 +89,18 @@ class AgentState(_AgentStateRequired, total=False):
 
     # Retrieval guardrail flag to prevent cycle between retriever_node and doctor_consultation_node
     retrieval_attempted: Optional[bool]
+    # Mode is per turn. Clinical phase, notes and subject belong to one consultation.
+    language_hint: str
+    preferred_language: str
+    conversation_mode: str
+    consultation_status: str
+    clinical_subject: str
+    pending_question: str
+    general_history: List[Dict[str, str]]
+    classification: Dict[str, Any]
+    safety_assessment: str
+    clinical_diagnosis_summary: Optional[str]
+    consultation_cache: Dict[str, Any]
+    owner_id: Optional[int]
+    patient_input: Dict[str, Any]
+    routing_source: str

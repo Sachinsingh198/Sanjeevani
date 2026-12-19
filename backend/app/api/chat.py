@@ -15,7 +15,10 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Response, Depends, Request, Query, File, UploadFile, Form
 from fastapi.responses import StreamingResponse
 from app.schemas.chat_schemas import ChatRequest, ChatResponse, RemedyItem, TTSRequest, MedicalVisionResponse, ConsultationSummary
-from app.agents.graph import sanjeevani_workflow
+from app.agents.graph import sanjeevani_workflow, checkpointer
+from app.core.turn_safety import screen
+from app.agents.nodes.conversation import route_turn, conversation_reply
+from app.agents.nodes.emergency_node import emergency_node
 from app.core.tts_engine import IndicTTSEngine
 from app.core.vision_service import MedicalVisionService
 from app.core.auth import get_optional_current_user
@@ -128,6 +131,37 @@ def _delete_thread_checkpoints(conversation_ids: List[str]) -> None:
                     pass
 
 
+def _different_owner(thread, owner):
+    # Chat-only threads have no medical index row. Bind their checkpoints too.
+    try:
+        prior = checkpointer.get_tuple({"configurable": {"thread_id": thread, "checkpoint_ns": ""}})
+    except Exception as exc:
+        raise HTTPException(503, "Session temporarily unavailable.") from exc
+    if prior:
+        values = prior.checkpoint.get("channel_values", {})
+        if "owner_id" in values:
+            return values["owner_id"] != owner
+    recorded = _get_thread_owner_user_id(thread)
+    return recorded is not None and recorded != owner
+
+
+async def _check_history_owner(thread, user):
+    if user and user.get("role") == "admin":
+        return
+    if await asyncio.to_thread(_different_owner, thread, user.get("id") if user else None):
+        raise HTTPException(404, "Consultation session not found")
+
+
+def unavailable_turn(state):
+    reply = ("I couldn't complete this request safely. Please try again or contact a clinician. "
+             "For immediate danger, call 108." if state.get("detected_language") == "english" else
+             "अभी यह अनुरोध पूरा नहीं हो सका। फिर कोशिश करें या डॉक्टर से संपर्क करें। आपात स्थिति में 108 पर कॉल करें।")
+    state.update(final_reply_text=reply, spoken_reply_text=reply, conversation_mode="CLARIFICATION",
+                 consultation_status="PAUSED" if state.get("pending_question") else "NOT_STARTED",
+                 detected_tier="NOT_ASSESSED", quick_replies=[])
+    return state
+
+
 def _run_consultation(
     req: ChatRequest,
     user: Optional[Dict[str, Any]] = None,
@@ -143,36 +177,31 @@ def _run_consultation(
         effective_conv_id = _resolve_isolated_conversation_id(req.conversation_id, prefix="chat")
         req.conversation_id = effective_conv_id
 
-        # Prevent cross-user memory import if an authenticated user collides with another user's thread ID
-        if user and user.get("id") is not None:
-            owner_id = _get_thread_owner_user_id(effective_conv_id)
-            if owner_id is not None and owner_id != user["id"]:
-                effective_conv_id = _resolve_isolated_conversation_id(None, prefix="chat")
-                req.conversation_id = effective_conv_id
+        owner = user.get("id") if user else None
+        try:
+            isolate = _different_owner(effective_conv_id, owner)
+        except HTTPException:
+            # A failed ownership lookup cannot authorize access to the old thread.
+            isolate = True
+        if isolate:
+            effective_conv_id = _resolve_isolated_conversation_id(None, prefix="chat")
+            req.conversation_id = effective_conv_id
 
-        # All required AND optional AgentState fields must be initialized here.
         initial_state = {
-            # --- Required output fields (overwritten by nodes on every run) ---
-            "conversation_id": effective_conv_id,
-            "raw_user_message": req.message,
-            "detected_tier": "Green",
-            "clinical_flags": [],
-            "retrieved_remedies": [],
-            "final_reply_text": "",
-            "spoken_reply_text": "",
+            "conversation_id": effective_conv_id, "owner_id": owner,
+            "raw_user_message": req.message, "detected_tier": "NOT_ASSESSED",
+            "clinical_flags": [], "final_reply_text": "", "spoken_reply_text": "",
             "escalation_triggered": False,
-            # --- Per-turn input: always comes from the request ---
-            "normalized_message": "",
-            "patient_conditions": req.patient_context.known_conditions,
-            "patient_age": req.patient_context.age,
-            "patient_gender": req.patient_context.gender,
-            "patient_pregnancy": req.patient_context.pregnancy,
+            "patient_input": {
+                "patient_conditions": req.patient_context.known_conditions,
+                "patient_age": req.patient_context.age,
+                "patient_gender": req.patient_context.gender,
+                "patient_pregnancy": req.patient_context.pregnancy,
+            },
             "voice_mode": req.voice_mode or req.include_audio,
             "language_hint": req.language_hint,
         }
 
-        # Checkpointed execution — the same thread_id (conversation_id) is used
-        # on every subsequent turn so LangGraph restores and advances the phase.
         config = {
             "configurable": {"thread_id": req.conversation_id},
             "run_name": f"Sanjeevani Consultation ({req.conversation_id[:8]})",
@@ -184,103 +213,13 @@ def _run_consultation(
             },
         }
 
-        # Seamless cross-turn memory: seed initial_state with prior notes / vision if present
-        try:
-            from app.agents.graph import checkpointer, get_sqlite_saver
-            saver = checkpointer or get_sqlite_saver()
-            prior_cp = saver.get_tuple(config)
-            if not prior_cp or not prior_cp.checkpoint:
-                sqlite_saver = get_sqlite_saver()
-                prior_cp = sqlite_saver.get_tuple(config)
-
-            if prior_cp and prior_cp.checkpoint:
-                prior_vals = prior_cp.checkpoint.get("channel_values", {})
-                for k in ("consultation_notes", "vision_analysis", "dialogue_phase", "turn_count", "detected_tier", "clinical_flags", "retrieved_remedies", "structured_symptoms", "dialogue_history", "blocked_remedies", "symptom_profile"):
-                    if prior_vals.get(k) is not None:
-                        initial_state[k] = prior_vals[k]
-                for field in ("patient_age", "patient_gender", "patient_pregnancy"):
-                    if initial_state[field] is None:
-                        initial_state[field] = prior_vals.get(field)
-                if prior_vals.get("patient_conditions"):
-                    existing_conds = list(initial_state.get("patient_conditions") or [])
-                    for c in prior_vals["patient_conditions"]:
-                        if c not in existing_conds:
-                            existing_conds.append(c)
-                    initial_state["patient_conditions"] = existing_conds
-        except Exception as seed_err:
-            logger.debug(f"[Chat] Prior checkpoint seeding notice: {seed_err}")
-
-        # Fallback to consultations_table if checkpointer is empty for this thread
-        if not initial_state.get("consultation_notes"):
-            try:
-                from app.db import get_db_connection, consultations_table
-                from sqlalchemy import select
-                with get_db_connection() as conn:
-                    past_turns = conn.execute(
-                        select(consultations_table)
-                        .where(consultations_table.c.conversation_id == req.conversation_id)
-                        .order_by(consultations_table.c.id.asc())
-                    ).fetchall()
-                    if past_turns:
-                        notes_list = []
-                        last_phase = "CONCLUDED"
-                        last_tier = "Green"
-                        last_flags = []
-                        last_remedies = []
-                        has_vision_in_db = False
-                        for pt in past_turns:
-                            raw_low = (pt.raw_user_message or "").lower()
-                            rep_txt = pt.final_reply_text or ""
-                            if pt.raw_user_message:
-                                notes_list.append(f"Patient: {pt.raw_user_message}")
-                                if any(tok in raw_low for tok in ("medical scan", "uploaded skin/medical photo", "uploaded medical scan", "uploaded photo")):
-                                    has_vision_in_db = True
-                            if pt.final_reply_text:
-                                notes_list.append(f"Doctor: {pt.final_reply_text}")
-                                if "Visual Skin" in rep_txt or "Vision" in rep_txt or "तस्वीर के अवलोकन" in rep_txt:
-                                    has_vision_in_db = True
-                            if pt.dialogue_phase:
-                                last_phase = pt.dialogue_phase
-                            if pt.tier:
-                                last_tier = pt.tier
-                            if pt.flags:
-                                try:
-                                    last_flags = json.loads(pt.flags)
-                                except Exception:
-                                    pass
-                            if pt.remedies_served:
-                                try:
-                                    last_remedies = json.loads(pt.remedies_served)
-                                    if any("Vision" in str(r) for r in last_remedies):
-                                        has_vision_in_db = True
-                                except Exception:
-                                    pass
-                        initial_state["consultation_notes"] = "\n".join(notes_list)
-                        initial_state["dialogue_phase"] = last_phase
-                        initial_state["turn_count"] = len(past_turns)
-                        initial_state["detected_tier"] = last_tier
-                        if last_flags:
-                            initial_state["clinical_flags"] = last_flags
-                        if last_remedies:
-                            initial_state["retrieved_remedies"] = last_remedies
-                        if has_vision_in_db:
-                            last_vision_txt = notes_list[-1].replace("Doctor: ", "", 1) if notes_list else "Visual observation recorded."
-                            initial_state["vision_analysis"] = {
-                                "title": "Visual Medical Inspection",
-                                "key_findings": last_vision_txt,
-                                "dosage_instructions": "",
-                                "ayurvedic_interaction_note": "",
-                                "safety_warnings": [],
-                                "recommended_tier": last_tier or "Green",
-                                "plain_language_summary": last_vision_txt,
-                            }
-            except Exception as db_seed_err:
-                logger.debug(f"[Chat] DB seeding notice: {db_seed_err}")
-
+        # LangGraph restores its own channels. Never replay historical database
+        # transcripts as current symptoms when the checkpoint is absent.
         def report_triage(state):
             if state.get("detected_tier") == "Red" or state.get("escalation_triggered"):
                 emit({"type": "emergency", "tier": "Red", "flags": state.get("clinical_flags") or []})
 
+        routed = None
         try:
             # Stream real graph events. Intermediate model output contains internal
             # control tags and must first pass the existing responder checks.
@@ -298,70 +237,54 @@ def _run_consultation(
                     result = event
                 elif mode == "updates":
                     for node, state in event.items():
-                        if node == "triage_node":
+                        if node == "route_turn":
+                            routed = state
+                        if node in ("triage_node", "route_turn"):
                             report_triage(state or {})
                         emit({"type": "progress", "stage": node})
             if result is None:
                 raise RuntimeError("Workflow returned no state")
 
         except Exception as invoke_err:
-            logger.warning(f"[Chat] Workflow invoke with checkpointer failed ({invoke_err}). Retrying with in-memory execution.")
-            try:
-                # Fallback to local Sqlite checkpointer invocation so triage retains 100% memory during network dropouts
-                from app.agents.nodes.triage_node import triage_node
-                from app.agents.nodes.responder_node import doctor_consultation_node
-                from app.agents.nodes.retriever_node import retriever_node_sync
-                from app.agents.graph import get_sqlite_saver
-
-                sqlite_saver = get_sqlite_saver()
-                prior_cp = sqlite_saver.get_tuple(config)
-                prior_values = prior_cp.checkpoint.get("channel_values", {}) if prior_cp else {}
-
-                base_state = {**prior_values, **initial_state}
-                t_state = triage_node(base_state)
-                curr_state = {**base_state, **t_state}
-                report_triage(curr_state)
-                if curr_state.get("detected_tier") == "Red":
-                    from app.agents.graph import emergency_node
-                    d_state = emergency_node(curr_state)
+            logger.warning("Chat graph unavailable (%s)", type(invoke_err).__name__)
+            # No manual clinical execution or synthetic checkpoint on error.
+            # Keep any already-observed escalation, including contextual triage.
+            if result and result.get("detected_tier") == "Red":
+                result = emergency_node(dict(result))
+            else:
+                result = routed or route_turn(dict(initial_state))
+                if result["conversation_mode"] == "EMERGENCY":
+                    result = emergency_node(result)
+                elif result["classification"]["clinical_required"]:
+                    result = unavailable_turn(result)
                 else:
-                    d_state = doctor_consultation_node(curr_state)
-                curr_state = {**curr_state, **d_state}
-                if curr_state.get("dialogue_phase") == "CONCLUDED" and not curr_state.get("retrieved_remedies") and not curr_state.get("vision_analysis"):
-                    try:
-                        curr_state = retriever_node_sync(curr_state)
-                    except Exception as ret_err:
-                        logger.debug(f"[Chat] In-memory retriever skipped: {ret_err}")
-
-                # Save updated state to local SQLite checkpointer
-                try:
-                    import uuid
-                    import time
-                    cp_id = str(uuid.uuid4())
-                    checkpoint = {
-                        "v": 1,
-                        "id": cp_id,
-                        "ts": time.time(),
-                        "channel_values": curr_state,
-                        "channel_versions": {},
-                        "versions_seen": {},
-                        "updated_channels": list(curr_state.keys()),
-                    }
-                    prev_meta = prior_cp.metadata if (prior_cp and prior_cp.metadata) else {}
-                    next_step = int(prev_meta.get("step", -1)) + 1
-                    cp_meta = {"source": "loop", "step": next_step, "writes": {}}
-                    sqlite_saver.put(config, checkpoint, cp_meta, {})
-                except Exception as save_err:
-                    logger.debug(f"[Chat] Fallback save note: {save_err}")
-
-                result = curr_state
-            except Exception as fallback_err:
-                logger.error(f"[Chat] Fallback execution failed: {fallback_err}")
-                raise HTTPException(503, "Consultation temporarily unavailable.") from fallback_err
+                    result = conversation_reply(result)
+                    if result["classification"]["primary_intent"].startswith("CONSULTATION_"):
+                        result = unavailable_turn(result)
 
         report_triage(result)
         if result.get("final_reply_text"):
             emit({"type": "token", "token": result["final_reply_text"]})
+
+        classification = result.get("classification") or {}
+        urgent = result.get("detected_tier") == "Red"
+        clinical = urgent or (classification.get("clinical_required") and result.get("conversation_mode") == "CLINICAL")
+        metadata = dict(conversation_mode=result.get("conversation_mode", "EMERGENCY" if urgent else "GENERAL"),
+                        consultation_status=result.get("consultation_status", "NOT_STARTED"),
+                        safety_assessment=result.get("safety_assessment", "clear"),
+                        primary_intent=classification.get("primary_intent"),
+                        secondary_intents=classification.get("secondary_intents", []), clinical_turn=bool(clinical))
+        if not clinical:
+            # Explicit allowlist prevents checkpointed clinical fields from leaking.
+            return ChatResponse(
+                **metadata, conversation_id=req.conversation_id, reply_text=result["final_reply_text"],
+                spoken_reply_text=result.get("spoken_reply_text") or result["final_reply_text"],
+                tier="NOT_ASSESSED", flags=[], escalation_triggered=False, requires_immediate_doctor=False,
+                phase="GUARDRAIL_BLOCKED" if metadata["primary_intent"] == "ADVERSARIAL" else
+                      "CONSULTATION" if metadata["conversation_mode"] == "CLINICAL" else "GREETING",
+                detected_language=result.get("detected_language") or "english",
+                quick_replies=result.get("quick_replies") or [],
+            )
 
         # Format remedies matching the API contract
         formatted_remedies = [
@@ -369,8 +292,8 @@ def _run_consultation(
                 remedy_name=r.get("remedy_name", "Unknown Remedy"),
                 remedy_text=r.get("remedy_text", ""),
                 ayurvedic_note=r.get("ayurvedic_note"),
-                source=r.get("source", "Ministry of AYUSH Guidelines"),
-                safety_check=r.get("safety_check", "Verified safe"),
+                source=r.get("record_source") or r.get("source") or "Source unavailable",
+                safety_check=r.get("safety_check") or "Verification unavailable",
             )
             for r in result.get("retrieved_remedies", [])
         ]
@@ -515,6 +438,7 @@ def _run_consultation(
                 logger.debug(f"[Chat Activity Log Note]: {act_err}")
 
         return ChatResponse(
+            **metadata,
             conversation_id=result.get("conversation_id", req.conversation_id),
             reply_text=result.get("final_reply_text", ""),
             spoken_reply_text=spoken,
@@ -529,7 +453,7 @@ def _run_consultation(
 
             consultation_summary=result.get("consultation_summary"),
             blocked_remedies=result.get("blocked_remedies", []),
-            detected_conditions=result.get("patient_conditions", []),
+            detected_conditions=[] if classification.get("subject") == "other" else result.get("patient_conditions", []),
             symptom_profile=result.get("symptom_profile"),
             request_image_upload=bool(result.get("request_image_upload", False)),
             suggested_scan_type=result.get("suggested_scan_type"),
@@ -567,6 +491,21 @@ def _claim_turn(req, user):
 
 
 async def _execute_chat_pipeline(req, user=None, client_ip=None, emit=lambda event: None):
+    risk = screen(req.message, req.patient_context.age)
+    if risk.kind == "emergency":
+        # SSE can show urgent guidance even while workers are occupied.
+        emit({"type": "emergency", "tier": "Red", "flags": ["RED_FLAG: " + risk.category]})
+
+    def urgent_response():
+        state = emergency_node(route_turn({"raw_user_message": req.message, "language_hint": req.language_hint,
+                                           "patient_age": req.patient_context.age}))
+        return ChatResponse(conversation_id=req.conversation_id, reply_text=state["final_reply_text"],
+                            spoken_reply_text=state["spoken_reply_text"], tier="Red", phase="EMERGENCY",
+                            flags=state["clinical_flags"], escalation_triggered=True, requires_immediate_doctor=True,
+                            detected_language=state["detected_language"], conversation_mode="EMERGENCY",
+                            consultation_status="COMPLETED", clinical_turn=True, safety_assessment="emergency",
+                            primary_intent="SYMPTOM_REPORT")
+
     def run():
         # Serialize checkpoint writes to a conversation, even across text/voice.
         with _thread_locks[hash(req.conversation_id) % len(_thread_locks)]:
@@ -574,6 +513,8 @@ async def _execute_chat_pipeline(req, user=None, client_ip=None, emit=lambda eve
             return _run_consultation(req, user, client_ip, emit)
 
     if not _capacity.acquire(blocking=False):
+        if risk.kind == "emergency":
+            return urgent_response()
         raise HTTPException(503, "Consultation service busy.")
     try:
         work = _workers.submit(run)
@@ -584,7 +525,18 @@ async def _execute_chat_pipeline(req, user=None, client_ip=None, emit=lambda eve
     try:
         # Cancellation removes queued work. Once triage starts, finish recording
         # the turn (including any urgent alert) even if the client disconnects.
-        response = await asyncio.wait_for(asyncio.wrap_future(work), timeout=42)
+        pending = asyncio.wrap_future(work)
+        if risk.kind == "emergency":
+            # Let persistence finish in the worker, never wait on a busy thread for guidance.
+            done, _ = await asyncio.wait([pending], timeout=0.5)
+            if not done:
+                pending.add_done_callback(lambda f: None if f.cancelled() else f.exception())
+                return urgent_response()
+        response = await asyncio.wait_for(pending, timeout=42)
+    except HTTPException as err:
+        if risk.kind == "emergency" and err.status_code >= 500:
+            return urgent_response()
+        raise
     except asyncio.TimeoutError as err:
         raise HTTPException(504, "Consultation timed out. Check history before retrying.") from err
 
@@ -740,6 +692,8 @@ async def list_consultations(
     from sqlalchemy import select, desc
     import json
 
+    if conversation_id:
+        await _check_history_owner(conversation_id, user)
     client_ip = request.client.host if request and request.client else None
 
     # Record patient data access audit log
@@ -868,6 +822,8 @@ async def get_consultation_history_detail(
     Returns the summarized consultation record (tier, flags, final recommendation, timestamp, turn count).
     Extracts fields from the LangGraph thread checkpoint state with fallback to consultations and conversation_index.
     """
+    if conversation_id:
+        await _check_history_owner(conversation_id, user)
     client_ip = request.client.host if request and request.client else None
     log_access(
         resource_type="chat_history_detail",
@@ -939,6 +895,11 @@ async def get_consultation_history_detail(
     except Exception as e:
         logger.error(f"[History State Fetch Error]: {e}")
 
+    # The last public chat turn may be unrelated to this medical history.
+    status = state_values.get("consultation_status")
+    if state_values.get("conversation_mode") not in (None, "CLINICAL", "EMERGENCY") or (
+            state_values.get("classification", {}).get("primary_intent") == "CONSULTATION_RESUME"):
+        state_values = {}
     if not consult_dict and not index_row and not state_values:
         raise HTTPException(status_code=404, detail="Consultation session not found")
 
@@ -975,6 +936,7 @@ async def get_consultation_history_detail(
         "final_reply_text": final_reply,
         "summary": summary,
         "phase": phase,
+        "consultation_status": status,
         "turn_count": len(turns) or turn_count or consult_dict.get("turn_count", 1),
         "turns": turns,
         "timestamp": timestamp,
@@ -1000,6 +962,8 @@ async def delete_single_consultation(
     )
     from sqlalchemy import and_
 
+    if conversation_id:
+        await _check_history_owner(conversation_id, user)
     client_ip = request.client.host if request and request.client else None
 
     with get_db_connection() as conn:
@@ -1160,14 +1124,16 @@ async def sync_offline_chat(
         with get_db_connection() as conn:
             for item in req.consultations:
                 cid = item.conversation_id.strip()
-                if not cid:
+                if not cid or item.tier not in ("Red", "Yellow", "Green"):
+                    continue
+                if _different_owner(cid, user_id):
                     continue
 
                 summary_clean = str(item.summary).strip()
                 if len(summary_clean) > 250:
                     summary_clean = summary_clean[:247] + "..."
 
-                tier = item.tier if item.tier in ["Red", "Yellow", "Green"] else "Green"
+                tier = "Red" if screen(item.user_message or "").kind == "emergency" else item.tier
 
                 existing = conn.execute(
                     select(conversation_index_table.c.conversation_id, conversation_index_table.c.user_id)
@@ -1228,7 +1194,7 @@ def _map_lang_to_vision_and_backend(lang_raw: Optional[str]) -> tuple[str, str]:
 
 
 def _load_existing_conversation_for_scan(conversation_id: str) -> Dict[str, Any]:
-    """Load prior checkpointer & DB state so image uploads preserve session memory and language."""
+    """Load only the current checkpoint for a related image upload."""
     prior: Dict[str, Any] = {
         "consultation_notes": "",
         "dialogue_history": [],
@@ -1251,6 +1217,8 @@ def _load_existing_conversation_for_scan(conversation_id: str) -> Dict[str, Any]
             cp = get_sqlite_saver().get_tuple({"configurable": {"thread_id": conversation_id, "checkpoint_ns": ""}})
         if cp and cp.checkpoint:
             vals = cp.checkpoint.get("channel_values", {})
+            if vals.get("consultation_status") in ("CANCELLED", "COMPLETED", "PAUSED"):
+                return prior
             for k in (
                 "consultation_notes",
                 "dialogue_history",
@@ -1269,38 +1237,6 @@ def _load_existing_conversation_for_scan(conversation_id: str) -> Dict[str, Any]
                     prior[k] = vals[k]
     except Exception as cp_load_err:
         logger.debug(f"[ScanMedicalImage] Checkpointer load notice: {cp_load_err}")
-
-    if not prior["consultation_notes"]:
-        try:
-            from app.db import get_db_connection, consultations_table
-            from sqlalchemy import select
-            with get_db_connection() as conn:
-                rows = conn.execute(
-                    select(consultations_table)
-                    .where(consultations_table.c.conversation_id == conversation_id)
-                    .order_by(consultations_table.c.id.asc())
-                ).fetchall()
-                if rows:
-                    notes_bits: List[str] = []
-                    hist_bits: List[Dict[str, str]] = []
-                    for row in rows:
-                        if row.raw_user_message:
-                            notes_bits.append(f"Patient: {row.raw_user_message}")
-                            hist_bits.append({"role": "user", "content": row.raw_user_message})
-                        if row.final_reply_text:
-                            notes_bits.append(f"Doctor: {row.final_reply_text}")
-                            hist_bits.append({"role": "assistant", "content": row.final_reply_text})
-                    last_row = rows[-1]
-                    prior["consultation_notes"] = "\n".join(notes_bits)
-                    if not prior["dialogue_history"]:
-                        prior["dialogue_history"] = hist_bits
-                    prior["turn_count"] = max(int(prior["turn_count"] or 0), len(rows))
-                    if last_row.dialogue_phase:
-                        prior["dialogue_phase"] = last_row.dialogue_phase
-                    if not prior["detected_language"] and last_row.detected_language:
-                        prior["detected_language"] = last_row.detected_language
-        except Exception as db_load_err:
-            logger.debug(f"[ScanMedicalImage] DB history load notice: {db_load_err}")
 
     return prior
 
@@ -1563,10 +1499,9 @@ async def scan_medical_image(
 
         # Never share the legacy 'default_conv' thread across standalone image scans or users
         conversation_id = _resolve_isolated_conversation_id(conversation_id, prefix="scan")
-        if current_user and current_user.get("id") is not None:
-            owner_id = _get_thread_owner_user_id(conversation_id)
-            if owner_id is not None and owner_id != current_user["id"]:
-                conversation_id = _resolve_isolated_conversation_id(None, prefix="scan")
+        owner = current_user.get("id") if current_user else None
+        if await asyncio.to_thread(_different_owner, conversation_id, owner):
+            conversation_id = _resolve_isolated_conversation_id(None, prefix="scan")
 
         patient_ctx: Dict[str, Any] = {}
         if patient_context_json:
@@ -1800,6 +1735,10 @@ async def scan_medical_image(
                 "spoken_reply_text": final_reply,
                 "escalation_triggered": (res.recommended_tier == "Red"),
                 "dialogue_phase": scan_phase,
+                "owner_id": owner, "consultation_cache": {}, "classification": {},
+                "conversation_mode": "EMERGENCY" if scan_phase == "EMERGENCY" else "CLINICAL",
+                "consultation_status": "ACTIVE" if scan_phase == "CONSULTATION" else "COMPLETED",
+                "pending_question": res.reply_text if scan_phase == "CONSULTATION" else "",
                 "turn_count": prior_turn_count + 1,
                 "detected_language": backend_lang,
                 "consultation_notes": merged_notes,

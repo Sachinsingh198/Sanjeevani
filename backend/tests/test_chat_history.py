@@ -49,7 +49,9 @@ def test_chat_message_indexes_and_history_retrieval():
     assert matching[0]["summary"] is not None
 
     # Check GET /chat/history/{conv_id}
-    detail_resp = client.get(f"/chat/history/{conv_id}")
+    assert client.get(f"/chat/history/{conv_id}").status_code == 404
+    assert client.get(f"/chat/history?conversation_id={conv_id}").status_code == 404
+    detail_resp = client.get(f"/chat/history/{conv_id}", headers=auth_headers)
     assert detail_resp.status_code == 200
     detail = detail_resp.json()
     assert detail["conversation_id"] == conv_id

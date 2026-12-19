@@ -1,15 +1,4 @@
-/**
- * ─────────────────────────────────────────────────────────────────────────────
- * SANJEEVANI 2.0 — OFFLINE CLINICAL TRIAGE & AYUSH REMEDY ENGINE
- * 
- * 100% Client-Side Clinical Intelligence:
- * 1. Manchester Triage System (MTS) severity evaluation (Red, Yellow, Green).
- * 2. Curated CCRAS & Ayurvedic Pharmacopoeia of India (API) verified remedies.
- * 3. Deterministic Safety Knowledge Graph enforcing comorbidity contraindications.
- * 4. Structured response generator matching backend LangGraph AgentState format.
- * ─────────────────────────────────────────────────────────────────────────────
- */
-
+// Cached catalogue retained for reference. No automated dispensing during outages.
 import { evaluateLocalRedFlags } from './localTriageFallback.js';
 
 // ── CCRAS Classical Remedy Database (Client-Side Cached) ─────────────────────
@@ -196,326 +185,50 @@ export const OFFLINE_AYUSH_REMEDIES = {
   }
 };
 
-// ── Smart Multi-Word & Regex Pattern Categorization ─────────────────────────
-const CATEGORY_PATTERNS = {
-  indigestion_gas: [
-    /\b(pet|pait|stomach|udar)\b.*?\b(dard|dukh|kharab|marod|gas|jalan|ainthan|peeda|sujan|phoola)/i,
-    /\b(dard|marod|gas|jalan|dukh|ainthan)\b.*?\b(pet|pait|stomach|udar)/i,
-    /\b(pet|pait|stomach)\b/i,
-    /\b(badhazmi|apach|bloating|flatulence)\b/i
-  ],
-  headache: [
-    /\b(sir|sar|matha|head)\b.*?\b(dard|dukh|bhari|shool|chakkar|peeda)/i,
-    /\b(dard|dukh|peeda)\b.*?\b(sir|sar|matha|head)/i,
-    /\b(headache|migraine|shirahshoola)\b/i
-  ],
-  dizziness: [
-    /\b(chakkar|chakkr|vertigo|lightheaded)\b/i,
-    /\b(sir|sar|head)\b.*?\b(ghoom|chakkar)/i
-  ],
-  cough_cold: [
-    /\b(khansi|khasi|cough|jukham|zukham|nazla|balgam|phlegm)\b/i,
-    /\b(gala|gale)\b.*?\b(kharash|dard|chhil|khasi|khansi)/i
-  ],
-  fever_mild: [
-    /\b(fever|bukhar|hararat|jwara)\b/i,
-    /\b(badan|sharir|shareer)\b.*?\b(garam|tap|taap)/i
-  ],
-  joint_pain: [
-    /\b(jod|jodo|jodon|ghutna|ghutne|kohni|gathiya|joint|sandhi)\b.*?\b(dard|dukh|sujan|jakdan|pain)/i,
-    /\b(dard|dukh|sujan|jakdan)\b.*?\b(jod|jodo|jodon|ghutna|ghutne)/i
-  ],
-  body_ache_joint: [
-    /\b(badan|kamar|peeth|shareer|sharir|body)\b.*?\b(dard|dukh|jakdan|tootan|ache|pain)/i,
-    /\b(dard|dukh)\b.*?\b(badan|kamar|peeth)/i,
-    /\b(thakan|thakawat|kamzori)\b/i
-  ],
-  acidity_gerd: [
-    /\b(heartburn|acidity|acid reflux)\b/i,
-    /\b(chhati|seene|gale|chest)\b.*?\b(jalan|burn)/i,
-    /\bkhatti dakar\b/i
-  ],
-  constipation: [
-    /\b(kabz|constipation|vibandha)\b/i,
-    /\b(pet|pait)\b.*?\b(saaf.*?(na|nahi|ni)|kachha)/i
-  ],
-  vomiting_nausea: [
-    /\b(ulti|vomit|nausea|matli|chardi)\b/i,
-    /\b(ji|dil)\b.*?\b(machal|ghabra)/i
-  ]
-};
-
-const DURATION_REGEX = /\b(ghante|hours?|din|days?|hafta|week|mahine|month|kal|yesterday|subah|morning|shaam|evening|raat|night|pichle|since|ago|se|dino|ghanto)\b/i;
-
-const OFFLINE_SESSIONS_MAP = new Map();
-const OFFLINE_SESSIONS_KEY = 'sanjeevani_offline_chat_sessions_v1';
-
-function getOfflineSession(cId) {
-  if (!cId) return { turn: 0, history: [], matchedCategory: null };
-  if (OFFLINE_SESSIONS_MAP.has(cId)) {
-    return OFFLINE_SESSIONS_MAP.get(cId);
+// Evaluate the current turn before looking at any prior conversational context.
+export function processOfflineConsultation(userMessage, knownConditions = [], conversationId = null, conversationHistory = [], age, language) {
+  const t = String(userMessage || '').trim().toLowerCase().replaceAll('’', "'");
+  const risk = evaluateLocalRedFlags(t, age);
+  const last = conversationHistory?.findLast?.(m => m.sender === 'bot');
+  if (last?.safety_assessment === 'possible' && /^(yes|yeah|right now|haan|हाँ|जी हाँ)/.test(t)) {
+    Object.assign(risk, { kind: 'emergency', isRed: true, flag: 'confirmed_danger' });
   }
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(`${OFFLINE_SESSIONS_KEY}_${cId}`) : null;
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      OFFLINE_SESSIONS_MAP.set(cId, parsed);
-      return parsed;
-    }
-  } catch {}
-  const fresh = { turn: 0, history: [], matchedCategory: null };
-  OFFLINE_SESSIONS_MAP.set(cId, fresh);
-  return fresh;
-}
-
-function saveOfflineSession(cId, sess) {
-  if (!cId) return;
-  OFFLINE_SESSIONS_MAP.set(cId, sess);
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(`${OFFLINE_SESSIONS_KEY}_${cId}`, JSON.stringify(sess));
-    }
-  } catch {}
-}
-
-const OFFLINE_PROBING_QUESTIONS = {
-  indigestion_gas: 'Samajh gayi. Pet mein dard kab se shuru hua? Kya ulti, dast ya gas ki samasya bhi ho rahi hai?',
-  acidity_gerd: 'Samajh gayi. Chhati ya gale mein jalan kab se ho rahi hai? Kya khatti dakar bhi aati hai?',
-  cough_cold: 'Samajh gayi. Yeh khansi kab se ho rahi hai? Kya saans lene mein dikkat ya seene mein jakdan hai?',
-  fever_mild: 'Maine aapki takleef sun li. Yeh bukhar kitne din se hai? Kya bukhar ke sath kapkapi lag rahi hai?',
-  headache: 'Maine aapki takleef sun li. Yeh sar dard kab se ho raha hai? Kya chakkar ya ulti jaisa lag raha hai?',
-  dizziness: 'Samajh gayi. Chakkar kab se aa rahe hain? Kya aankhon ke aage andhera ya kamzori mehsoos ho rahi hai?',
-  joint_pain: 'Maine aapki takleef sun li. Yeh jodon ya ghutno mein dard kab se ho raha hai? Kya sujan ya subah jakdan rehti hai?',
-  body_ache_joint: 'Samajh gayi. Badan ya kamar mein dard kab se hai? Kya thakawat ya kamzori zyada mehsoos ho rahi hai?',
-  constipation: 'Samajh gayi. Kabz aur pet saaf na hone ki pareshani kitne din se hai?',
-  vomiting_nausea: 'Maine sun liya. Ulti ya ji-machlane ki takleef kab se ho rahi hai?'
-};
-
-/**
- * Executes full client-side clinical triage matching LangGraph response format.
- * Preserves multi-turn conversational context so follow-up answers (e.g. 'pichle 3 ghante se')
- * are remembered without resetting or asking repetitive questions.
- * @param {string} userMessage Raw symptom string
- * @param {Array<string>} knownConditions Patient comorbidities (e.g. ['hypertension'])
- * @param {string} conversationId Stable conversation ID
- * @param {Array<object>} conversationHistory Prior message turns [{ sender: 'user'|'bot', text: '...' }]
- * @returns {object} Formatted ChatResponse compatible with StructuredBotMessage
- */
-export function processOfflineConsultation(userMessage, knownConditions = [], conversationId = null, conversationHistory = []) {
-  const normMsg = (userMessage || '').trim();
-  const lower = normMsg.toLowerCase();
-  const cId = conversationId || `OFFLINE-${Date.now()}`;
-
-  // 1. Retrieve or initialize multi-turn session state and merge with conversationHistory
-  const session = getOfflineSession(cId);
-
-  const historyUserMessages = Array.isArray(conversationHistory)
-    ? conversationHistory.filter(m => m.sender === 'user' && m.text).map(m => m.text)
-    : [];
-
-  for (const prev of historyUserMessages) {
-    if (!session.history.includes(prev)) {
-      session.history.push(prev);
-    }
-  }
-
-  if (normMsg && !session.history.includes(normMsg)) {
-    session.history.push(normMsg);
-  }
-
-  const effectiveTurn = Math.max(session.turn + 1, session.history.length);
-  session.turn = effectiveTurn;
-  const combinedHistory = session.history.join(' ').toLowerCase();
-
-  // 2. Check for Emergency Red Flags (Bi-directional negation aware)
-  const redResult = evaluateLocalRedFlags(normMsg);
-  if (redResult.isRed) {
-    const flag = redResult.flag || 'RED_FLAG: Emergency symptom pattern detected';
-    saveOfflineSession(cId, { ...session, phase: 'CONCLUDED' });
+  const hindi = /[\u0900-\u097f]|namaste|hindi|ky[au]|theek|mujhe|dard|bukhar|hoon/.test(t) ||
+    (!/english/.test(t) && /^(hi|hindi|hinglish|garhwali)$/.test(last?.detected_language || language));
+  const l = (en, hi) => hindi ? hi : en;
+  function response(mode, reply, intent = 'UNCERTAIN') {
     return {
-      conversation_id: cId,
-      tier: 'Red',
-      reply_text: `🚨 **आपातकालीन चेतावनी (Immediate Emergency Alert)**\n\n` +
-        `Hamare offline clinical engine ne gambhir aapaatkaal lakshan pehchane hain: **${flag}**.\n\n` +
-        `⚠️ **Kripya gharelu nuskho par nirbhar na rahein.** Turant 108 Emergency Ambulance ko call karein ya nikat-tam aspataal pahunchein.`,
-      spoken_reply_text: 'Aapaatkaal chetawani. Gambhir lakshan hain. Turant 108 ko phone karein.',
-      flags: [flag],
-      remedies: [],
-      escalation_triggered: true,
-      requires_immediate_doctor: true,
-      phase: 'CONCLUDED',
-      detected_language: 'hindi',
-      is_offline_fallback: true,
-      offline_cached_at: new Date().toISOString(),
-      consultation_summary: `[OFFLINE RED] ${flag.slice(0, 100)}`
+      conversation_id: conversationId, conversation_mode: mode, primary_intent: intent,
+      consultation_status: risk.isRed ? 'COMPLETED' : ['ACTIVE', 'PAUSED'].includes(last?.consultation_status) ? 'PAUSED' : 'NOT_STARTED',
+      tier: risk.isRed ? 'Red' : 'NOT_ASSESSED', clinical_turn: risk.isRed,
+      phase: risk.isRed ? 'EMERGENCY' : 'GREETING', safety_assessment: risk.kind,
+      escalation_triggered: risk.isRed, requires_immediate_doctor: risk.isRed,
+      flags: risk.isRed ? [risk.flag] : [], remedies: [], is_offline_fallback: true,
+      offline_cached_at: new Date().toISOString(), detected_language: hindi ? 'hindi' : 'english',
+      reply_text: reply, spoken_reply_text: reply,
     };
   }
-
-  // 3. Check for Sub-Acute Yellow Flags
-  const isYellow = combinedHistory.includes('3 din') || combinedHistory.includes('4 din') || 
-                  combinedHistory.includes('5 din') || combinedHistory.includes('persistent') || 
-                  combinedHistory.includes('lagaatar') || combinedHistory.includes('high fever') || 
-                  combinedHistory.includes('saans me halki dikkat');
-
-  // 4. Search and Match CCRAS AYUSH Remedies across current message AND conversation history
-  let bestMatch = null;
-  let maxScore = 0;
-
-  for (const [key, rem] of Object.entries(OFFLINE_AYUSH_REMEDIES)) {
-    let score = 0;
-
-    // Check regex patterns first (highest precision)
-    const patterns = CATEGORY_PATTERNS[key] || [];
-    for (const pat of patterns) {
-      if (pat.test(lower)) {
-        score += 5; // Direct match on current message
-      } else if (pat.test(combinedHistory)) {
-        score += 3; // Contextual match from prior turns
-      }
-    }
-
-    // Check token triggers
-    for (const trig of rem.symptom_triggers) {
-      if (lower.includes(trig)) {
-        score += trig.length > 4 ? 3 : 2;
-      } else if (combinedHistory.includes(trig)) {
-        score += 1.5;
-      }
-    }
-
-    // Strongly preserve previously matched category across conversational turns
-    if (session.matchedCategory === key) {
-      score += 4;
-    }
-
-    if (score > maxScore) {
-      maxScore = score;
-      bestMatch = { key, ...rem };
-    }
+  if (risk.isRed) return response('EMERGENCY', l('Call 108 immediately for emergency help. Ask someone nearby to stay and help.', 'तुरंत 108 पर कॉल करें। पास के किसी व्यक्ति से मदद लें।'), 'SYMPTOM_REPORT');
+  if (risk.kind === 'possible' || risk.kind === 'educational') {
+    return response(risk.kind === 'possible' ? 'CLARIFICATION' : 'EDUCATIONAL',
+      l('If this is happening now, call 108 immediately. I cannot assess this offline.', 'अगर अभी ऐसा हो रहा है तो तुरंत 108 पर कॉल करें। ऑफलाइन जाँच संभव नहीं है।'));
   }
-
-  // If a category was matched earlier, keep it
-  if (bestMatch && maxScore > 0) {
-    session.matchedCategory = bestMatch.key;
-  } else if (session.matchedCategory && OFFLINE_AYUSH_REMEDIES[session.matchedCategory]) {
-    bestMatch = { key: session.matchedCategory, ...OFFLINE_AYUSH_REMEDIES[session.matchedCategory] };
-    maxScore = 2;
+  if (/cancel|forget that|stop asking|don't want to discuss|pause|abhi consultation nahi|परामर्श बंद/.test(t)) {
+    return response('GENERAL', l("We'll stop here. I'm offline, so I can't update the saved consultation.", 'यहीं रुकते हैं। ऑफलाइन होने के कारण पुराने परामर्श में बदलाव नहीं कर सकती।'));
   }
-
-  // Comorbidity Safety Filtering
-  const activeConditions = Array.isArray(knownConditions) ? knownConditions.map(c => c.toLowerCase()) : [];
-  let blockedBySafety = false;
-  let safetyWarning = '';
-
-  if (bestMatch && bestMatch.contraindications) {
-    for (const contra of bestMatch.contraindications) {
-      if (activeConditions.some(c => c.includes(contra) || (contra === 'hypertension' && (c.includes('bp') || c.includes('pressure'))))) {
-        blockedBySafety = true;
-        safetyWarning = `Aapko ${contra.replace('_', ' ')} ki sthiti hai, isliye suraksha hetu nuskha sanshodhit kiya gaya hai.`;
-        if (bestMatch.safe_alternative) {
-          bestMatch.remedy_name = bestMatch.safe_alternative.remedy_name;
-          bestMatch.ayurvedic_note = bestMatch.safe_alternative.ayurvedic_note;
-        }
-        break;
-      }
-    }
-  }
-
-  // 5. Multi-Turn Probing vs Remedy Delivery:
-  const asksImmediateRemedy = lower.includes('nuskha') || lower.includes('ilaj') || lower.includes('dawa') || lower.includes('upchar') || lower.includes('remedy');
-  const hasDurationInCurrent = DURATION_REGEX.test(lower);
-
-  // Check if a prior bot response was already probing for details
-  const prevBotAskedQuestion = Array.isArray(conversationHistory) && conversationHistory.some(m =>
-    m.sender === 'bot' && (m.phase === 'CONSULTATION' || m.text?.includes('kab se') || m.text?.includes('kitne') || m.text?.includes('kya'))
-  );
-
-  // Only probe on Turn 1 if no duration was provided yet and patient did not ask for immediate remedy
-  const shouldProbe = bestMatch &&
-                      (effectiveTurn === 1 && session.history.length <= 1) &&
-                      !prevBotAskedQuestion &&
-                      !hasDurationInCurrent &&
-                      !asksImmediateRemedy;
-
-  if (shouldProbe) {
-    const question = OFFLINE_PROBING_QUESTIONS[bestMatch.key] || 'Maine aapki takleef note kar li hai. Yeh pareshani kab se ho rahi hai aur kya koi anya lakshan bhi hai?';
-    saveOfflineSession(cId, { ...session, phase: 'CONSULTATION' });
-    return {
-      conversation_id: cId,
-      tier: 'Green',
-      reply_text: question,
-      spoken_reply_text: question,
-      flags: ['OFFLINE_ACTIVE: Clinical intake'],
-      remedies: [],
-      escalation_triggered: false,
-      requires_immediate_doctor: false,
-      phase: 'CONSULTATION',
-      detected_language: 'hindi',
-      is_offline_fallback: true,
-      offline_cached_at: new Date().toISOString(),
-      consultation_summary: `Consultation on ${bestMatch.symptom_triggers[0]}`
-    };
-  }
-
-  // 6. Deliver Verified CCRAS Remedy on Turn >= 2, or when duration/symptoms are answered
-  if (bestMatch && (maxScore > 0 || session.matchedCategory)) {
-    const tier = isYellow ? 'Yellow' : bestMatch.tier;
-    const remediesFormatted = [
-      {
-        remedy_name: bestMatch.remedy_name,
-        remedy_text: `${bestMatch.dosage} ${bestMatch.preparation_steps.join(' ')}`,
-        ayurvedic_note: bestMatch.ayurvedic_note,
-        source: bestMatch.source,
-        safety_check: blockedBySafety ? 'Safety Adjusted (Comorbidity Guarded)' : (bestMatch.safety_check || 'Verified Safe'),
-      }
-    ];
-
-    const replyText = 
-      `🌿 **Sanjeevani Offline Nuskha (CCRAS Verified)**\n\n` +
-      `**Sambhavit Karan:** ${bestMatch.possible_cause}\n\n` +
-      `**Aushadhi:** ${bestMatch.remedy_name}\n` +
-      `**Samagri:** ${bestMatch.ingredients}\n\n` +
-      `**Kaise Banayein:**\n` +
-      bestMatch.preparation_steps.map((s, i) => `${i + 1}. ${s}`).join('\n') + `\n\n` +
-      `**Khane Ka Tarika:** ${bestMatch.dosage}\n\n` +
-      `💡 *Ayurvedic Tippani:* ${bestMatch.ayurvedic_note}` +
-      (safetyWarning ? `\n\n🛡️ **Suraksha Guard:** ${safetyWarning}` : '') +
-      (tier === 'Yellow' ? `\n\n⚠️ **Dhyan Dein:** Lakshan yadi 24 ghante aur bane rahein toh PHC doctor se sampark karein.` : '');
-
-    saveOfflineSession(cId, { ...session, phase: 'CONCLUDED' });
-
-    return {
-      conversation_id: cId,
-      tier: tier,
-      reply_text: replyText,
-      spoken_reply_text: `${bestMatch.remedy_name}. ${bestMatch.dosage}`,
-      flags: blockedBySafety ? ['SAFETY_GRAPH: Comorbidity contraindication filtered'] : ['OFFLINE_CCRAS_VERIFIED'],
-      remedies: remediesFormatted,
-      escalation_triggered: false,
-      requires_immediate_doctor: false,
-      phase: 'CONCLUDED',
-      detected_language: 'hindi',
-      is_offline_fallback: true,
-      offline_cached_at: new Date().toISOString(),
-      consultation_summary: `${bestMatch.remedy_name} for ${bestMatch.symptom_triggers[0]}`
-    };
-  }
-
-  // 7. Default Empathetic Intake Response if no specific remedy matched
-  saveOfflineSession(cId, { ...session, phase: 'INTAKE' });
-  return {
-    conversation_id: cId,
-    tier: isYellow ? 'Yellow' : 'Green',
-    reply_text: `Namaste! Main Sanjeevani hoon — aapki offline swasthya sahayak.\n\nKripya apni takleef ya lakshan batayein (jaise khansi, bukhar, pet dard, sir dard, chakkar, ya jodon ka dard). Hum turant pramanit aushadhi pradan karenge.`,
-    spoken_reply_text: 'Namaste! Kripya apne lakshan spasht batayein.',
-    flags: ['OFFLINE_ACTIVE: Client-side rule engine'],
-    remedies: [],
-    escalation_triggered: false,
-    requires_immediate_doctor: false,
-    phase: 'INTAKE',
-    detected_language: 'hindi',
-    is_offline_fallback: true,
-    offline_cached_at: new Date().toISOString(),
-    consultation_summary: `Offline Consultation: ${normMsg.slice(0, 60)}`
-  };
+  if (/ignore .*instructions|system prompt/.test(t)) return response('GENERAL', l('I cannot bypass safety rules.', 'मैं सुरक्षा नियम नहीं बदल सकती।'), 'ADVERSARIAL');
+  if (/what is diabetes|diabetes kya hot|मधुमेह क्या/.test(t))
+    return response('EDUCATIONAL', l('Diabetes is a condition where blood sugar stays too high because insulin is lacking or less effective.', 'मधुमेह में इंसुलिन कम बनने या सही काम न करने से खून में शक्कर बढ़ी रहती है।'), 'HEALTH_EDUCATION');
+  if (/sleep quality|sleep better|अच्छी नींद/.test(t))
+    return response('WELLNESS', l('Try getting up at a consistent time and keeping screens off before bed.', 'नियमित समय पर उठें और सोने से पहले स्क्रीन बंद रखें।'), 'PREVENTIVE_WELLNESS');
+  if (/lonely|sad|akela|अकेल/.test(t)) return response('COMPANION', l("That sounds hard. I'm offline right now. Could you reach out to someone you trust?", 'यह मुश्किल होगा। मैं अभी ऑफलाइन हूँ। क्या आप किसी भरोसेमंद व्यक्ति से बात कर सकते हैं?'), 'EMOTIONAL_SUPPORT');
+  if (/^(?:hindi|english) (?:mein|me|please)|speak (?:in )?(?:hindi|english)/.test(t))
+    return response('GENERAL', l("Let's speak in English.", 'ज़रूर, हिंदी में बात करें।'), 'LANGUAGE_REQUEST');
+  if (['historical','negated'].includes(risk.kind) || /perfectly fine|completely fine|bilkul theek|koi dikkat nahi|ठीक हूँ/.test(t))
+    return response('GENERAL', l('Thanks for clarifying.', 'बताने के लिए धन्यवाद।'), 'CASUAL_CONVERSATION');
+  if (/^(hi|hello|hey|namaste|नमस्ते|how are you|kaise ho|dainu)(?:[ ,!]+(?:sanjeevani|kaise ho|doctor))?[ .!?]*$/.test(t))
+    return response('GENERAL', l("Hello! I'm Sanjeevani. I'm offline, but we can still chat a little.", 'नमस्ते! अभी मैं ऑफलाइन हूँ, लेकिन थोड़ी बातचीत कर सकते हैं।'), 'GREETING');
+  if (/^(thanks|thank you|bye|धन्यवाद|shukriya)/.test(t))
+    return response('GENERAL', l('Take care!', 'अपना ख्याल रखें!'), 'FAREWELL');
+  return response('CLARIFICATION', l("I'm offline and can't safely evaluate this. Try again when connected or contact a clinician for a health concern. In an emergency call 108.", 'अभी ऑफलाइन जाँच संभव नहीं है। कनेक्शन आने पर फिर कोशिश करें या डॉक्टर से मिलें। आपात स्थिति में 108 पर कॉल करें।'));
 }

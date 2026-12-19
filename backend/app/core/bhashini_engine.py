@@ -122,7 +122,7 @@ class BhashiniVoiceEngine:
             pass
         return None
 
-    def detect_language(self, text: str, hint: Optional[str] = None) -> str:
+    def detect_language(self, text: str, hint: Optional[str] = None, *, local_only: bool = False) -> str:
         """
         High-accuracy auto-detection of user language across all Indian languages:
         Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia,
@@ -216,7 +216,7 @@ class BhashiniVoiceEngine:
                 return "english"
 
             # For Romanized Indian languages (e.g. Banglish, Tanglish, Hinglish), consult Sarvam LID
-            lid_lang = self._check_sarvam_lid(lower_text)
+            lid_lang = None if local_only else self._check_sarvam_lid(lower_text)
             if lid_lang:
                 return lid_lang
 

@@ -35,13 +35,13 @@ const TIER_COLOR = {
   Red: { bg: 'bg-emergency/25', text: 'text-red-200', dot: 'bg-emergency' },
 };
 
-const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aap kaisa mehsoos kar rahe hain? Baat karein…';
+const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aaj kis baare mein baat karein?';
 
 export default function LiveVoiceRoom({ onClose, onTurn }) {
   const { lang, l } = useLanguage();
   const turnHandler = useRef(onTurn);
   turnHandler.current = onTurn;
-  const greeting = useRef(lang === 'en' ? 'Hello, I’m Sanjeevani. How are you feeling?' : INITIAL_GREETING).current;
+  const greeting = useRef(lang === 'en' ? 'Hello, I’m Sanjeevani. What would you like to talk about?' : INITIAL_GREETING).current;
   const playbackLanguage = useRef(lang === 'en' ? 'en' : 'hi');
   const transcription = useRef(null);
   const { openEmergencyModal } = useEmergency();
@@ -49,7 +49,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   const [latestUserText, setLatestUserText] = useState('');
   const [interimUserText, setInterimUserText] = useState('');
   const [latestReply, setLatestReply] = useState(greeting);
-  const [tier, setTier] = useState('Green');
+  const [tier, setTier] = useState('NOT_ASSESSED');
   const [isRedAlert, setIsRedAlert] = useState(false);
   const [isLiveActive, setIsLiveActive] = useState(true);
   const [transcript, setTranscript] = useState([]);
@@ -79,7 +79,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   convStateRef.current = convState;
   const isLiveActiveRef = useRef(true);
   isLiveActiveRef.current = isLiveActive;
-  const tierRef = useRef('Green');
+  const tierRef = useRef('NOT_ASSESSED');
   tierRef.current = tier;
   const recognitionRef = useRef(null);
   const recorderControllerRef = useRef(null);
@@ -590,7 +590,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
         setDetectedLanguage(res.detected_language);
       }
       setLatestReply(res.reply_text);
-      const resTier = res.tier || 'Green';
+      const resTier = res.tier || 'NOT_ASSESSED';
       setTier(resTier);
       tierRef.current = resTier;
       if (resTier === 'Red' || res.escalation_triggered) setIsRedAlert(true);
@@ -919,10 +919,10 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
           >
             {effectiveLang === 'en-IN' ? 'Lang: EN' : 'भाषा: हिं'}
           </button>
-          <div className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-white/15 ${tc.bg} ${tc.text}`}>
+          {tier !== "NOT_ASSESSED" && <div className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-white/15 ${tc.bg} ${tc.text}`}>
             <span className={`w-2 h-2 rounded-full ${tc.dot}`} />
             <span>Tier {tier}</span>
-          </div>
+          </div>}
         </div>
       </header>
 

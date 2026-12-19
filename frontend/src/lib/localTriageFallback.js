@@ -67,58 +67,49 @@ export const RED_PATTERNS = {
   ]
 };
 
-const NEGATION_WINDOW = 35;
+const extra = {
+  crisis: [/suicid(?:e|al)|kill (?:myself|himself|herself)|end my life|want to die|hurt myself|self[- ]harm|jeena nahi|marna chaht|khudkushi|आत्महत्या|जीना नहीं|मरना चाह/i],
+  breathing: [/can't breathe|cant breathe|can not breathe|not able to breathe|struggling to breathe|hard to breathe|trouble breathing|not breathing|stopped breathing|saa?ns .{0,16}(?:nahi|nahin|ni) (?:aa|le)|(?:सांस|साँस).{0,18}नहीं (?:आ|ले)/i],
+  cardiac: [/chest (?:hurts|is hurting)|(?:छाती|सीने).{0,15}दर्द/i],
+  poisoning: [/overdose|swallowed poison|took too many pills/i],
+  infant: [/\b(?:newborn|infant|baby)\b.{0,20}\bfever\b/i],
+};
 
-export function isNegated(text, matchStart, matchEnd) {
-  const preStart = Math.max(0, matchStart - NEGATION_WINDOW);
-  const precedingText = text.slice(preStart, matchStart).toLowerCase();
-  for (const phrase of MULTI_WORD_NEGATION_CUES) {
-    if (precedingText.includes(phrase)) return true;
-  }
-  const preTokens = precedingText.match(/\b\w+\b/g) || [];
-  if (preTokens.some(cue => NEGATION_CUES.has(cue))) {
-    return true;
-  }
-
-  const postEnd = Math.min(text.length, matchEnd + NEGATION_WINDOW);
-  const succeedingText = text.slice(matchEnd, postEnd).toLowerCase();
-  for (const phrase of MULTI_WORD_NEGATION_CUES) {
-    if (succeedingText.includes(phrase)) return true;
-  }
-  const postTokens = succeedingText.match(/\b\w+\b/g) || [];
-  if (postTokens.some(cue => NEGATION_CUES.has(cue))) {
-    return true;
-  }
-
-  return false;
+export function isNegated(text, start, end) {
+  const before = text.slice(0, start).split(/\b(?:but|and i|lekin|i have|i am having|i feel|he has|she has|they have)\b|[,.;!?]/i).pop();
+  const after = text.slice(end);
+  if (/not sure|not only/.test(before)) return false;
+  if (/can't|cannot|not able to breathe|not breathing|jeena nahi|जीना नहीं/i.test(text.slice(start, end))) return false;
+  return /\b(?:not|no|never|without|denies|don't|doesn't|didn't)\b(?:\s+\w+){0,5}\s*$/i.test(before) ||
+    /^\s*(?:nahi[n]?|ni chha|नहीं|is absent)/i.test(after);
 }
 
-/**
- * Evaluates raw text for emergency red-flag symptoms with bi-directional negation detection.
- * @param {string} text Raw patient input
- * @returns {{ isRed: boolean, flag?: string }}
- */
-export function evaluateLocalRedFlags(text) {
-  if (!text || typeof text !== 'string') return { isRed: false };
-  const normalized = text.toLowerCase();
-
-  for (const [category, patterns] of Object.entries(RED_PATTERNS)) {
-    for (const pattern of patterns) {
-      // Use exec in a loop with global flag regex or find matches
-      const regex = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g');
-      let match;
-      while ((match = regex.exec(normalized)) !== null) {
-        const matchStart = match.index;
-        const matchEnd = match.index + match[0].length;
-        if (!isNegated(normalized, matchStart, matchEnd)) {
-          return {
-            isRed: true,
-            flag: `CLIENT_FALLBACK_FLAG: possible emergency (${category}: '${match[0]}') — network unavailable, please call 108`
-          };
+export function evaluateLocalRedFlags(text, age) {
+  const normalized = String(text || '').normalize('NFKC').toLowerCase().replaceAll('’', "'").replace(/\s+/g, ' ');
+  const checks = { ...RED_PATTERNS, ...extra };
+  if (age != null && age < 1) checks.infant = [/fever|bukhar|बुखार/i];
+  let kind = 'clear';
+  for (const clause of normalized.split(/[.!?।;\n]|\b(?:but|however|lekin|magar|aur ab|and (?=i |my |she |he |now |severe |sudden |cannot |can't ))\b|लेकिन|, *(?=(?:i |my |now |she |he |cannot|can't|difficulty|severe))/)) {
+    const general = /what (?:is|are|causes|if|should someone)|can .+ cause|causes? of|symptoms of|explain|hypothetical|if (?:someone|a person|one)|why do people|kya hot[ai]|agar kisi|क्या होत|कारण|अगर किसी/.test(clause)
+      && !/\bi (?:have|feel|am having)|\b(?:mother|father|friend|child|baby|wife|he|she) (?:has|is|can't|cannot)|my chest|right now|currently|mujhe|abhi|मुझे|अभी/.test(clause);
+    const historical = /last year|years? ago|last month|as a child|used to|history of|pichle saal|पिछले साल/.test(clause)
+      && !/\b(now|again|since|today|still|currently|abhi)\b|अभी/.test(clause);
+    for (const [category, patterns] of Object.entries(checks)) {
+      for (const pattern of patterns) {
+        for (const match of clause.matchAll(new RegExp(pattern.source, 'gi'))) {
+          if (isNegated(clause, match.index, match.index + match[0].length)) {
+            if (kind === 'clear') kind = 'negated';
+          } else if (general || historical) {
+            if (kind !== 'possible') kind = general ? 'educational' : 'historical';
+          } else if (/not sure|maybe|possibly|might be|what if i/.test(clause)) {
+            kind = 'possible';
+          } else {
+            return { isRed: true, kind: 'emergency', flag: 'CLIENT_FALLBACK_FLAG: ' + category };
+          }
         }
       }
     }
   }
-
-  return { isRed: false };
+  if (kind === 'clear' && /\b(?:breathless|breathing (?:problem|issue)|chest (?:feels odd|feels weird)|danger to myself)\b/.test(normalized)) kind = 'possible';
+  return { isRed: false, kind };
 }

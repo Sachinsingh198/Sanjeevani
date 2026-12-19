@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { evaluateLocalRedFlags } from '../lib/localTriageFallback.js';
 import { processOfflineConsultation } from '../lib/offlineTriageEngine.js';
 import { queueOfflineChat } from '../lib/offlineSyncManager.js';
 import { attachAuthRefreshInterceptor, isJwtExpiredOrMalformed, refreshAccessToken } from './authClient.js';
@@ -167,18 +166,14 @@ export const sendChatMessage = async (
       throw err;
     }
 
-    if (err.response || err.code === 'ECONNABORTED') throw err;
-    // If backend is unreachable, times out, network is offline, or database throws a 500 error:
-    // Seamlessly engage On-Device Clinical Triage & AYUSH Engine so the patient is NEVER left stranded!
-    console.warn('[Sanjeevani] Backend unavailable or encountering network/database issue — engaging On-Device Clinical Triage & AYUSH Engine.');
-
+    if (err.response && err.response.status < 500) throw err;
     try {
-      const offlineResult = processOfflineConsultation(message, patientConditions, conversationId, conversationHistory);
+      const offlineResult = processOfflineConsultation(message, patientConditions, conversationId, conversationHistory, arg1?.patient_context?.age, languageHint);
       offlineResult.raw_user_message = message;
 
       // Automatically queue for background synchronization to database
       try {
-        queueOfflineChat(offlineResult);
+        if (offlineResult.tier === 'Red' && !navigator.onLine) queueOfflineChat(offlineResult);
       } catch (qErr) {
         console.warn('[OfflineSync] Failed to queue chat encounter:', qErr);
       }

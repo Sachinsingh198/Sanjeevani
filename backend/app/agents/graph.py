@@ -2,6 +2,7 @@ import sqlite3
 import asyncio
 from langgraph.graph import StateGraph, END
 from app.agents.state import AgentState
+from app.agents.nodes.conversation import route_turn, route_destination, conversation_reply
 from app.agents.nodes.triage_node import triage_node
 from app.agents.nodes.emergency_node import emergency_node
 from app.agents.nodes.retriever_node import retriever_runnable
@@ -58,20 +59,21 @@ class ResilientCheckpointer(BaseCheckpointSaver):
 
     def put(self, config, checkpoint, metadata, new_versions):
         # Always persist to local SqliteSaver first for 100% durability and zero loss
+        fallback_config = config
         try:
-            self.fallback.put(config, checkpoint, metadata, new_versions)
+            fallback_config = self.fallback.put(config, checkpoint, metadata, new_versions)
         except Exception as fb_err:
             logger.debug(f"[Checkpointer] Fallback put note: {fb_err}")
 
-        if self._using_fallback:
-            return checkpoint
+        if self._using_fallback or self.primary is self.fallback:
+            return fallback_config
 
         try:
             return self.primary.put(config, checkpoint, metadata, new_versions)
         except Exception as err:
             logger.warning(f"[Checkpointer] Primary checkpointer put failed ({err}). Seamlessly switching to local SqliteSaver.")
             self._using_fallback = True
-            return checkpoint
+            return fallback_config
 
     def put_writes(self, config, writes, task_id):
         try:
@@ -79,7 +81,7 @@ class ResilientCheckpointer(BaseCheckpointSaver):
         except Exception as fb_err:
             logger.debug(f"[Checkpointer] Fallback put_writes note: {fb_err}")
 
-        if self._using_fallback:
+        if self._using_fallback or self.primary is self.fallback:
             return
 
         try:
@@ -113,19 +115,20 @@ class ResilientCheckpointer(BaseCheckpointSaver):
             return await asyncio.to_thread(self.fallback.get_tuple, config)
 
     async def aput(self, config, checkpoint, metadata, new_versions):
+        fallback_config = config
         try:
-            await asyncio.to_thread(self.fallback.put, config, checkpoint, metadata, new_versions)
+            fallback_config = await asyncio.to_thread(self.fallback.put, config, checkpoint, metadata, new_versions)
         except Exception:
             pass
 
-        if self._using_fallback:
-            return checkpoint
+        if self._using_fallback or self.primary is self.fallback:
+            return fallback_config
         try:
             return await asyncio.to_thread(self.primary.put, config, checkpoint, metadata, new_versions)
         except Exception as err:
             logger.warning(f"[Checkpointer] Primary checkpointer put failed ({err}). Seamlessly switching to local SqliteSaver.")
             self._using_fallback = True
-            return checkpoint
+            return fallback_config
 
     async def aput_writes(self, config, writes, task_id):
         try:
@@ -133,7 +136,7 @@ class ResilientCheckpointer(BaseCheckpointSaver):
         except Exception:
             pass
 
-        if self._using_fallback:
+        if self._using_fallback or self.primary is self.fallback:
             return
         try:
             return await asyncio.to_thread(self.primary.put_writes, config, writes, task_id)
@@ -293,7 +296,12 @@ builder.add_node("emergency_node", emergency_node)
 builder.add_node("retriever_node", retriever_runnable)
 builder.add_node("doctor_consultation_node", doctor_consultation_node)
 
-builder.set_entry_point("triage_node")
+builder.add_node("route_turn", route_turn)
+builder.add_node("conversation_reply", conversation_reply)
+builder.set_entry_point("route_turn")
+builder.add_conditional_edges("route_turn", route_destination,
+                              ["triage_node", "emergency_node", "conversation_reply"])
+builder.add_edge("conversation_reply", END)
 
 builder.add_conditional_edges(
     "triage_node",

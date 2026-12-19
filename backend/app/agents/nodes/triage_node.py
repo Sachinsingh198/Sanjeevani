@@ -88,6 +88,8 @@ def extract_patient_conditions_from_text(text: str, last_bot_question: str = "")
 def extract_duration_days(text: str) -> Optional[int]:
     """Extracts numeric symptom duration in days from text."""
     t = text.lower()
+    if re.search(r"since yesterday|kal se|कल से", t):
+        return 1
     m = re.search(r"\b(\d+)\s*(?:din|days?|ghante|mahine|hafte|दिन|घंटे|महीने|हफ्ते)\b", t)
     if m:
         num = int(m.group(1))
@@ -169,10 +171,10 @@ def triage_node(state: AgentState) -> AgentState:
             if age_flag not in flags:
                 flags.append(age_flag)
 
-    intent = classify_intent(normalized)
+    intent = (state.get("classification") or {}).get("primary_intent") or classify_intent(normalized)
 
     # 5. Multi-Language Auto-Detection across all Indian languages
-    detected_language = bhashini_engine.detect_language(raw_text, hint=state.get("language_hint"))
+    detected_language = state.get("preferred_language") or (state.get("detected_language") if state.get("classification") else None) or bhashini_engine.detect_language(raw_text, hint=state.get("language_hint"))
 
     # 6. Update state tracking
     current_phase = state.get("dialogue_phase", "GREETING")

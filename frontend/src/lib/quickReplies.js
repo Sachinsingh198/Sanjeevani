@@ -111,10 +111,14 @@ export function deriveContextualQuickReplies(lastBotMessage, uiLang = 'hi', dete
         ? lastBotMessage.visionAnalysis.quick_replies
         : null;
 
+  if (serverReplies && lastBotMessage.conversation_mode && lastBotMessage.conversation_mode !== 'CLINICAL') {
+    return serverReplies.filter(item => typeof item === 'string' && item.trim()).slice(0, 4);
+  }
   if (serverReplies) {
     return serverReplies.map(cleanQuickOption).filter(Boolean).slice(0, 4);
   }
 
+  if (lastBotMessage.conversation_mode && lastBotMessage.conversation_mode !== 'CLINICAL') return [];
   const text = String(lastBotMessage.text || '');
   if (!text.trim()) return [];
 

@@ -85,3 +85,7 @@ This tests:
 After execution, the evaluation runner produces:
 - **Markdown Scorecard**: [`backend/evals/eval_report.md`](file:///d:/Sanjeevani/backend/evals/eval_report.md) containing the summary badge, clinical metrics table, latency percentiles (P50/P90/P99), and confusion matrix.
 - **Machine-Readable JSON**: [`backend/evals/eval_results.json`](file:///d:/Sanjeevani/backend/evals/eval_results.json) containing all individual vignette traces, clinical flags, and timing data.
+
+## Conversational routing
+
+[Conversational routing and replay protocol](../../docs/conversation-routing.md) documents the 39-turn synthetic holdout, the baseline export, model-only and hybrid modes, provider usage and the limitations of the measurements. Run `python evals/conversation.py C` from an isolated backend directory without provider credentials for deterministic replay. The optional `--live` flag permits provider requests for synthetic intent classification.

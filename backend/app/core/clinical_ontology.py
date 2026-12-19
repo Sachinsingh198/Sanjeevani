@@ -614,7 +614,9 @@ def get_symptom_data(text: str, patient_context: Optional[dict] = None) -> Dict[
             continue
         score = 0
         for kw in data["keywords"]:
-            if _is_symptom_negated(text_lower, kw):
+            # Negation patterns all contain the literal keyword. Skip hundreds
+            # of regex compilations for terms absent from this turn.
+            if kw not in text_lower or _is_symptom_negated(text_lower, kw):
                 continue
             # Check whole word boundary match or substring for phrases
             if " " in kw:

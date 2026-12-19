@@ -35,7 +35,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { ConsultationReminderBar } from '../components/NotificationCenter';
 import { useEmergency } from '../context/EmergencyContext';
 import {
-  sendChatMessage, streamChatMessage, createFreshConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
+  streamChatMessage, createFreshConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
 } from '../api/client';
 import { deriveContextualQuickReplies } from '../lib/quickReplies';
 import {
@@ -96,58 +96,12 @@ const STARTER_SYMPTOM_CHIPS = [
   { label: '🔥 Acidity aur Jalan (Heartburn)', text: 'Mujhe khatti dakar aur seene me jalan (angaro) ho rahi hai' },
 ];
 
-const getQuickSymptoms = (lang) => {
-  if (lang === 'en') {
-    return [
-      { emoji: '🌡️', label: 'Fever', value: 'I have a fever and feel fatigued.' },
-      { emoji: '🫁', label: 'Cough', value: 'I have a persistent cough and chest congestion.' },
-      { emoji: '🤕', label: 'Stomach Pain', value: 'I am experiencing stomach pain.' },
-      { emoji: '😣', label: 'Headache', value: 'I have a headache and feel dizzy.' },
-    ];
-  }
-  if (lang === 'hi') {
-    return [
-      { emoji: '🌡️', label: 'बुखार', value: 'मुझे बुखार है और थकान लग रही है।' },
-      { emoji: '🫁', label: 'खांसी', value: 'मुझे खांसी और सीने में जकड़न है।' },
-      { emoji: '🤕', label: 'पेट दर्द', value: 'मेरा पेट दर्द हो रहा है।' },
-      { emoji: '😣', label: 'सिर दर्द', value: 'मुझे सिर दर्द और चक्कर आ रहे हैं।' },
-    ];
-  }
-  return [
-    { emoji: '🌡️', label: 'Bukhar', value: 'Mujhe bukhar hai aur thakan lag rahi hai.' },
-    { emoji: '🫁', label: 'Khansi', value: 'Mujhe khansi aur seene mein dard hai.' },
-    { emoji: '🤕', label: 'Pet Dard', value: 'Mera pet dard ho raha hai.' },
-    { emoji: '😣', label: 'Sar Dard', value: 'Mujhe sar dard aur chakkar aa rahe hain.' },
-  ];
-};
-
-const getInitialBotMessage = (lang) => {
-  if (lang === 'en') {
-    return {
-      sender: 'bot',
-      text: 'Hello! I’m Sanjeevani, your AI health assistant.\n\nPlease describe what symptoms you are experiencing by typing or speaking. Take your time, there is no hurry.',
-      tier: 'Green',
-      remedies: [],
-      phase: 'GREETING',
-    };
-  }
-  if (lang === 'hi') {
-    return {
-      sender: 'bot',
-      text: 'नमस्ते! मैं संजीवनी हूँ, आपकी AI स्वास्थ्य सहायक।\n\nआप अपनी तकलीफ या लक्षण यहाँ बोलकर या लिखकर बता सकते हैं। आराम से, जल्दबाज़ी की कोई बात नहीं है।',
-      tier: 'Green',
-      remedies: [],
-      phase: 'GREETING',
-    };
-  }
-  return {
-    sender: 'bot',
-    text: 'Namaste! Main Sanjeevani hoon, aapki AI swasthya sahayak.\n\nAap apni takleef ya lakshan yahan bolkar ya likhkar bata sakte hain. Aaram se, jaldi ki koi baat nahi.',
-    tier: 'Green',
-    remedies: [],
-    phase: 'GREETING',
-  };
-};
+const getInitialBotMessage = (lang) => ({
+  sender: 'bot', tier: 'NOT_ASSESSED', remedies: [], phase: 'GREETING',
+  conversation_mode: 'GENERAL', consultation_status: 'NOT_STARTED',
+  text: lang === 'en' ? 'Hello! What would you like to talk about?'
+    : lang === 'hi' ? 'नमस्ते! आज किस बारे में बात करें?' : 'Namaste! Aaj kis baare mein baat karein?',
+});
 
 const CHRONIC_SAFEGUARD_KEYS = new Set([
   'hypertension',
@@ -499,7 +453,7 @@ export default function Chat() {
       setError(null);
 
       // 1. Immediately check and render local cached conversation history
-      const localCached = loadSessionMessages(session.conversationId);
+      const localCached = loadSessionMessages(session.conversationId, user?.id);
       if (localCached && Array.isArray(localCached) && localCached.length > 0) {
         setMessages(localCached);
         const lastBot = [...localCached].reverse().find(m => m.sender === 'bot');
@@ -553,7 +507,7 @@ export default function Chat() {
               sender: 'bot',
               text: turn.final_reply_text,
               spoken_text: turn.final_reply_text,
-              tier: turn.tier || session.tier || 'Green',
+              tier: turn.tier || session.tier || 'NOT_ASSESSED',
               flags: Array.isArray(turn.flags) ? turn.flags : [],
               remedies: restoredRemedies,
               phase: restoredPhase,
@@ -566,11 +520,23 @@ export default function Chat() {
           }
         });
 
+        // Keep historical cards visible without restarting a closed consultation.
+        if (['CANCELLED', 'PAUSED'].includes(detail.consultation_status)) {
+          const paused = detail.consultation_status === 'PAUSED';
+          restored.push({
+            sender: 'bot', phase: 'GREETING', tier: 'NOT_ASSESSED', conversation_mode: 'GENERAL',
+            consultation_status: detail.consultation_status,
+            text: paused ? l('परामर्श रुका हुआ है।', 'This consultation is paused.')
+              : l('परामर्श समाप्त हो चुका है।', 'This consultation has ended.'),
+            quick_replies: paused ? [l('परामर्श जारी', 'Resume consultation'), l('परामर्श बंद', 'End consultation')] : [],
+          });
+        } else if (detail.consultation_status === 'ACTIVE') {
+          restored.at(-1).consultation_status = 'ACTIVE';
+        }
         setMessages(restored);
         saveSessionMessages(session.conversationId, restored, user?.id);
 
-        const latestTurn = detail.turns[detail.turns.length - 1];
-        setCurrentPhase(latestTurn?.dialogue_phase || detail.phase || 'CONCLUDED');
+        setCurrentPhase(restored.at(-1)?.phase || detail.phase || 'CONCLUDED');
         toast.success(l(`सत्र ${session.conversationId.slice(0, 8)} लोड हुआ`, `Session ${session.conversationId.slice(0, 8)} loaded`, `Session ${session.conversationId.slice(0, 8)} load hua`));
       } else if (!localCached && detail && (detail.final_recommendation || detail.final_reply_text || detail.summary)) {
         const replyText = detail.final_recommendation || detail.final_reply_text || detail.summary;
@@ -581,7 +547,7 @@ export default function Chat() {
           {
             sender: 'bot',
             text: replyText,
-            tier: detail.tier || session.tier || 'Green',
+            tier: detail.tier || session.tier || 'NOT_ASSESSED',
             flags: detail.flags || [],
             remedies: restoredPhase === 'CONCLUDED' ? (detail.remedies || []) : [],
             phase: restoredPhase,
@@ -606,7 +572,7 @@ export default function Chat() {
               : isHindi
                 ? `पिछला परामर्श सारांश: ${session.summary}`
                 : `Pichla paramarsh sanchhipt: ${session.summary}`,
-            tier: session.tier || 'Green',
+            tier: session.tier || 'NOT_ASSESSED',
             remedies: [],
             phase: 'CONCLUDED'
           }
@@ -647,7 +613,7 @@ export default function Chat() {
     setError(null);
     inputRef.current?.focus();
     refreshSessions();
-    toast.success(l('नया परामर्श सत्र शुरू हुआ', 'New consultation started', 'Naya paramarsh session shuru hua'));
+    toast.success(l('नई बातचीत शुरू हुई', 'New chat started', 'Nayi baat shuru hui'));
   }, [lang, l, refreshSessions, currentFamilyMember]);
 
   const handleDeleteSession = useCallback((conversationId, e) => {
@@ -913,7 +879,7 @@ export default function Chat() {
     const showDuringConsult =
       currentPhase === 'CONSULTATION' ||
       (lastBotMessage.visionAnalysis && lastBotMessage.phase !== 'CONCLUDED' && currentPhase !== 'EMERGENCY');
-    if (!showDuringConsult) return [];
+    if (!showDuringConsult && !lastBotMessage.quick_replies?.length) return [];
     return deriveContextualQuickReplies(lastBotMessage, lang, detectedLanguage);
   }, [currentPhase, loading, lastBotMessage, lang, detectedLanguage]);
 
@@ -1003,7 +969,7 @@ export default function Chat() {
                     text: streamedText,
                     isLiveStreaming: true,
                     tier: urgent ? 'Red' : undefined,
-                    phase: urgent ? 'EMERGENCY' : 'CONSULTATION',
+                    phase: urgent ? 'EMERGENCY' : 'GREETING',
                     remedies: [],
                   }
                 ];
@@ -1029,23 +995,17 @@ export default function Chat() {
       const phase = (res.phase !== undefined && res.phase !== null && res.phase !== '') ? res.phase : inferPhase(res);
       setCurrentPhase(phase);
 
-      if (Array.isArray(res.detected_conditions) && res.detected_conditions.length > 0) {
-        setKnownConditions(prev => {
-          const updated = Array.from(new Set([...prev, ...res.detected_conditions]));
-          const persistent = updated.filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
-          if (currentFamilyMember?.id === 'self' && user?.id && localStorage.getItem('sanjeevani_token') && persistent.length > 0) {
-            import('../api/authClient').then(({ updateUserProfile }) => {
-              updateUserProfile({ comorbidities: persistent.join(', ') }).catch(() => {});
-            }).catch(() => {});
-          }
-          return updated;
-        });
-      }
-
+      // Inferred conditions stay within the consultation. Only explicit profile
+      // choices can become durable personal safeguards.
       const finalBotMsg = {
         sender: 'bot',
         conversation_id: conversationIdRef.current,
         text: res.reply_text,
+        conversation_mode: res.conversation_mode,
+        consultation_status: res.consultation_status,
+        detected_language: res.detected_language,
+        clinical_turn: res.clinical_turn,
+        safety_assessment: res.safety_assessment,
         spoken_text: res.spoken_reply_text || res.reply_text,
         tier: res.tier,
         flags: res.flags ?? [],
@@ -1073,7 +1033,7 @@ export default function Chat() {
         } else {
           nextMsgs = [...p, finalBotMsg];
         }
-        recordSessionTurn({
+        if (res.clinical_turn ?? (res.tier !== 'NOT_ASSESSED' && phase !== 'GREETING')) recordSessionTurn({
           conversationId: conversationIdRef.current,
           summary: trimmed,
           tier: res.tier,
@@ -1089,7 +1049,7 @@ export default function Chat() {
       if (phase === 'CONCLUDED' || phase === 'EMERGENCY' || res.escalation_triggered || res.tier === 'Red') {
         try {
           const stored = JSON.parse(localStorage.getItem('sanjeevani_consultations') || '[]');
-          const firstUserSymptom = messages.find(m => m.sender === 'user' || m.role === 'user')?.text || trimmed;
+          const firstUserSymptom = res.symptom_profile?.chief_complaint || res.consultation_summary?.condition || trimmed;
           const newEntry = {
             id: Date.now(),
             date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -1140,82 +1100,29 @@ export default function Chat() {
     } catch (err) {
       setMessages(items => items.filter(item => !item.isLiveStreaming));
       if (controller.signal.aborted && controller.signal.reason?.name !== 'TimeoutError') return;
-      if (urgent) return { tier:'Red', phase:'EMERGENCY', reply_text:l('आपातकालीन सहायता लें', 'Seek emergency help') };
-      if ((err.status === 409 || err.status === 504 || controller.signal.aborted) && !evaluateLocalRedFlags(trimmed).isRed) {
-        setError(l('उत्तर नहीं मिला। फिर से भेजने से पहले इतिहास देखें।', 'No reply received. Check history before resending.'));
+      const risk = evaluateLocalRedFlags(trimmed, patientContext.age);
+      if (err.status === 409 && !risk.isRed && !urgent) {
+        setError(l('संदेश पहले ही भेजा गया। इतिहास देखें।', 'Already sent. Check history before resending.'));
         return;
       }
-      setError(err?.response?.data?.detail ?? err.message ?? 'Unknown error');
-      // Deliberately conservative fail-safe check to prevent emergency downgrade during network dropouts; not a full triage replacement.
-      const fallbackCheck = evaluateLocalRedFlags(trimmed);
-      if (fallbackCheck.isRed) {
-        setCurrentPhase('EMERGENCY');
-        openEmergencyModal({
-          source: 'chat_offline_red_auto',
-          reason: trimmed,
-          flags: [fallbackCheck.flag || 'Emergency symptom keyword detected'],
-          autoTriggered: true,
-        });
-        setMessages(p => {
-          const filtered = p.filter(m => !m.isLiveStreaming);
-          const nextEmergencyMsgs = [...filtered, {
-            sender: 'bot',
-            text: l(
-              'चेतावनी: आपातकालीन लक्षण पहचाने गए हैं। नेटवर्क उपलब्ध न होने के कारण कृपया तुरंत 108 एम्बुलेंस को कॉल करें।',
-              'Warning: Emergency symptoms detected. Network unavailable, please call 108 ambulance immediately.'
-            ),
-            tier: 'Red',
-            flags: [fallbackCheck.flag || 'CLIENT_FALLBACK_FLAG: possible emergency — network unavailable, please call 108'],
-            remedies: [],
-            escalation: true,
-            phase: 'EMERGENCY',
-            is_offline_fallback: true,
-          }];
-          recordSessionTurn({
-            conversationId: conversationIdRef.current,
-            summary: trimmed,
-            tier: 'Red',
-            userId: user?.id,
-            messages: nextEmergencyMsgs,
-          });
-          return nextEmergencyMsgs;
-        });
-        return { tier: "Red", phase: "EMERGENCY", reply_text: l("आपातकालीन सहायता लें", "Seek emergency help") };
-      } else {
-        const offlineRes = processOfflineConsultation(trimmed, knownConditions, conversationIdRef.current, messages);
-        offlineRes.raw_user_message = trimmed;
-        const resolvedPhase = offlineRes.phase || 'CONCLUDED';
-        setCurrentPhase(resolvedPhase);
-        setMessages(p => {
-          const filtered = p.filter(m => !m.isLiveStreaming);
-          const nextOfflineMsgs = [...filtered, {
-            sender: 'bot',
-            text: offlineRes.reply_text,
-            tier: offlineRes.tier,
-            flags: offlineRes.flags || [],
-            remedies: offlineRes.remedies || [],
-            escalation: offlineRes.escalation_triggered,
-            phase: resolvedPhase,
-            consultation_summary: offlineRes.consultation_summary,
-            is_offline_fallback: true,
-          }];
-          recordSessionTurn({
-            conversationId: conversationIdRef.current,
-            summary: trimmed,
-            tier: offlineRes.tier,
-            userId: user?.id,
-            messages: nextOfflineMsgs,
-          });
-          return nextOfflineMsgs;
-        });
-        refreshSessions();
-        try {
-          if (!navigator.onLine) queueOfflineChat(offlineRes);
-        } catch (qErr) {
-          console.warn('[OfflineSync] Failed to queue chat encounter:', qErr);
-        }
-        return offlineRes;
+      const offline = processOfflineConsultation(trimmed, knownConditions, conversationIdRef.current,
+        messages, patientContext.age, lang);
+      // Never downgrade an emergency already received over SSE.
+      if (urgent && !offline.escalation_triggered) {
+        Object.assign(offline, { tier: 'Red', phase: 'EMERGENCY', conversation_mode: 'EMERGENCY',
+          escalation_triggered: true, clinical_turn: true, requires_immediate_doctor: true,
+          reply_text: l('तुरंत 108 पर कॉल करें।', 'Call 108 for emergency help now.') });
+        offline.spoken_reply_text = offline.reply_text;
       }
+      if (offline.escalation_triggered && !urgent) {
+        voice?.onEmergency?.();
+        openEmergencyModal({ source: 'chat_offline_red_auto', reason: trimmed, flags: offline.flags, autoTriggered: true });
+      }
+      setCurrentPhase(offline.phase);
+      setMessages(items => [...items.filter(m => !m.isLiveStreaming),
+        { ...offline, sender: 'bot', text: offline.reply_text, spoken_text: offline.spoken_reply_text }]);
+      if (!navigator.onLine && offline.escalation_triggered) queueOfflineChat({ ...offline, raw_user_message: trimmed });
+      return offline;
     } finally {
       clearTimeout(timeout);
       voice?.signal?.removeEventListener('abort', cancel);
@@ -1257,12 +1164,16 @@ export default function Chat() {
   const stateColor = { idle: '#5A7855', listening: '#D4A359', thinking: '#6B8DB5', speaking: '#8ED14C', emergency: '#B85042' }[orbState] || '#5A7855';
 
   const latestSymptomProfile = messages[messages.length - 1]?.symptom_profile || null;
-  const activeTier = messages.slice().reverse().find(m => m.tier)?.tier || 'Green';
+  const activeTier = lastBotMessage?.tier || 'NOT_ASSESSED';
+  const clinical = lastBotMessage?.conversation_mode
+    ? ['CLINICAL', 'EMERGENCY'].includes(lastBotMessage.conversation_mode)
+    : ['CONSULTATION', 'CONCLUDED', 'EMERGENCY'].includes(currentPhase);
 
   const getPhaseDescription = () => {
     switch (currentPhase) {
+      case 'GUARDRAIL_BLOCKED':
       case 'GREETING':
-        return l('स्वागत एवं प्रारंभिक लक्षण intake', 'Welcome & initial symptom intake', 'Swagat aur initial intake');
+        return l('सेहत और खुशहाली की बातें', 'Health and wellness companion');
       case 'CONSULTATION':
         return messages.length <= 2
           ? l('लक्षण अवधि व तीव्रता निर्धारण', 'Symptom characterization & duration', 'Lakshan avadhi aur tivrata nirdharan')
@@ -1290,7 +1201,7 @@ export default function Chat() {
         <FamilyProfileSelector onProfileChange={handleFamilyMemberChange} />
       </div>
 
-      {/* 2. Consultation Stage & Triage Stepper */}
+      {clinical && <>
       <div className="clean-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-serif font-bold text-sm text-primary flex items-center gap-1.5">
@@ -1304,7 +1215,7 @@ export default function Chat() {
 
         <PhaseProgress
           currentPhase={currentPhase}
-          turnCount={messages.length}
+          turnCount={messages.filter(m => m.clinical_turn).length}
           symptomProfile={latestSymptomProfile}
         />
 
@@ -1358,6 +1269,7 @@ export default function Chat() {
         </p>
       </div>
 
+      </>}
       {/* 4. Audio Engine & Model Preferences */}
       <div className="clean-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -1435,7 +1347,7 @@ export default function Chat() {
                 >
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      s.tier === 'Red' ? 'bg-[#B42824]' : s.tier === 'Yellow' ? 'bg-[#C97A24]' : 'bg-[#1E6B47]'
+                      s.tier === 'NOT_ASSESSED' ? 'bg-gray-400' : s.tier === 'Red' ? 'bg-[#B42824]' : s.tier === 'Yellow' ? 'bg-[#C97A24]' : 'bg-[#1E6B47]'
                     }`}
                   />
                   <span className="truncate flex-1 font-medium">{s.summary || 'Consultation'}</span>
@@ -1513,7 +1425,7 @@ export default function Chat() {
                           ? 'bg-tier-yellow-accent'
                           : 'bg-tier-green-accent'
                     }`}
-                    title={loading ? 'Thinking' : backendOnline === false ? 'Offline Mode' : 'Clinical AI Online'}
+                    title={loading ? 'Thinking' : backendOnline === false ? 'Offline Mode' : 'Sanjeevani Online'}
                   />
                   {currentFamilyMember?.name && (
                     <button
@@ -1525,7 +1437,7 @@ export default function Chat() {
                       <span className="truncate">{currentFamilyMember.name}</span>
                     </button>
                   )}
-                  {activeTier !== 'Green' && (
+                  {clinical && ['Yellow', 'Red'].includes(activeTier) && (
                     <div className="hidden sm:inline-flex shrink-0">
                       <TierBadge tier={activeTier} size="sm" />
                     </div>
@@ -1627,40 +1539,25 @@ export default function Chat() {
                 <section className="chat-welcome rounded-2xl sm:rounded-3xl border border-border-subtle p-4 sm:px-8 sm:py-6">
                   <SanjeevaniOrb size={96} className="consult-orb" />
                   <h2 className="font-serif font-semibold text-2xl sm:text-4xl text-primary tracking-tight leading-tight">
-                    {l('आज आपकी सेहत कैसी है?', 'How are you feeling today?', 'Aaj aapki sehat kaisi hai?')}
+                    {l('आज किस बारे में बात करें?', 'What would you like to talk about?', 'Aaj kis baare mein baat karein?')}
                   </h2>
                   <p className="mt-2 max-w-lg text-base text-secondary leading-relaxed">
-                    {l(
-                      'संजीवनी एक AI सहायक है। अपने लक्षण लिखें, बोलें या फ़ोटो जोड़ें।',
-                      'I’m Sanjeevani, your AI health assistant. Tell me what’s bothering you by typing, speaking or adding a photo.'
-                    )}
+                    {l('मैं संजीवनी हूँ। सेहत के बारे में पूछें या बस बात करें। आप लिख या बोल सकते हैं।',
+                       'I’m Sanjeevani. Ask a health question, explore everyday wellness, or just talk. You can type or speak.')}
                   </p>
-                  {knownConditions.length > 0 && (
-                    <p className="mt-3 flex items-center gap-2 text-sm text-tier-green-text">
-                      <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
-                      {l('आपकी स्वास्थ्य स्थितियाँ ध्यान में रखी जाएंगी।', 'Your saved health conditions will be taken into account.')}
-                    </p>
-                  )}
                 </section>
 
                 <div className="consult-topics">
                   {[
-                    [Stethoscope, l('बुखार या सिर दर्द', 'Fever or headache'), l('मुझे बुखार या सिर दर्द के बारे में पूछना है। ', 'I have a question about fever or headache. ')],
-                    [Leaf, l('खांसी या गला', 'Cough or sore throat'), l('मुझे खांसी या गले के बारे में पूछना है। ', 'I have a question about a cough or sore throat. ')],
-                    [HeartPulse, l('रक्तचाप', 'Blood pressure'), l('मुझे रक्तचाप के बारे में पूछना है। ', 'I have a question about my blood pressure. ')],
+                    [Stethoscope, l('आप क्या कर सकती हैं?', 'What can you do?'), l('आप क्या कर सकती हैं?', 'What can you do?')],
+                    [Leaf, l('अच्छी नींद', 'Sleep tips'), l('अच्छी नींद कैसे लें?', 'How can I improve my sleep quality?')],
+                    [HeartPulse, l('मधुमेह क्या है?', 'What is diabetes?'), l('मधुमेह क्या है?', 'What is diabetes?')],
                   ].map(([Icon, label, draft]) => (
                     <button key={label} type="button" onClick={() => addDraft(draft)}>
                       <Icon size={21}/>{label}
                     </button>
                   ))}
                   <Link to="/mitra/screen"><Eye size={21}/>{l('आंखों की जांच', 'Eye screening')}</Link>
-                </div>
-                <div className="symptom-row" aria-label={l('सामान्य लक्षण','Common symptoms')}>
-                  {getQuickSymptoms(lang).map(sym => (
-                    <button key={sym.value} type="button" onClick={() => addDraft(sym.value)}>
-                      {sym.label}
-                    </button>
-                  ))}
                 </div>
               </div>
             ) : (
@@ -1735,7 +1632,12 @@ export default function Chat() {
 
           {/* Grounded Unified Multimodal Composer (Sleek Floating Dock) */}
           <div className="consult-dock shrink-0 px-3 sm:px-6 py-2 sm:py-3 bg-surface border-t border-border-subtle z-10 space-y-2">
-            {/* Dynamic Question-Driven Quick Replies during Consultation */}
+            {!loading && lastBotMessage?.consultation_status === 'ACTIVE' && (
+              <div className="symptom-row" aria-label={l('परामर्श', 'Consultation controls')}>
+                <button type="button" onClick={() => sendText(l('परामर्श रोकें', 'Pause consultation'))}>{l('रुकें', 'Pause')}</button>
+                <button type="button" onClick={() => sendText(l('परामर्श बंद', 'End consultation'))}>{l('समाप्त करें', 'End consultation')}</button>
+              </div>
+            )}
             {!isEmptyChat && contextualQuickReplies.length > 0 && (
               <div
                 data-testid="contextual-quick-replies"
@@ -1775,11 +1677,11 @@ export default function Chat() {
                   }
                 }}
                 onBlur={() => setIsComposerFocused(false)}
-                aria-label={l('स्वास्थ्य लक्षण या प्रश्न लिखें', 'Describe symptoms or ask Sanjeevani AI')}
+                aria-label={l('संजीवनी को संदेश लिखें', 'Message Sanjeevani AI')}
                 placeholder={
                   isListening
                     ? l('सुन रहा हूँ… कृपया बोलें', 'Listening… please speak')
-                    : l('अपनी तकलीफ़ बताएं…', 'Describe how you feel…')
+                    : l('अपनी बात लिखें…', 'Write a message…')
                 }
                 rows={1}
                 readOnly={loading}
@@ -1796,7 +1698,7 @@ export default function Chat() {
                         ? 'bg-[#B42824] text-white animate-pulse'
                         : 'bg-surface-secondary text-primary hover:bg-sage-wash'
                     }`}
-                    title={isListening ? l('सुनना बंद करें', 'Stop listening') : l('बोलकर लक्षण दर्ज करें', 'Dictate symptoms')}
+                    title={isListening ? l('सुनना बंद करें', 'Stop listening') : l('बोलकर संदेश दें', 'Dictate message')}
                   >
                     {isListening ? (
                       <>
@@ -2436,7 +2338,9 @@ function MessageBubble({
                 );
               })()}
 
-              <StructuredBotMessage
+              {msg.tier === 'NOT_ASSESSED' ? (
+                <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+              ) : <StructuredBotMessage
                 text={msg.text}
                 tier={msg.tier}
                 summary={msg.isLiveStreaming ? null : msg.consultation_summary}
@@ -2448,7 +2352,7 @@ function MessageBubble({
                 onReadAloud={onReadAloud}
                 isSpeaking={isSpeaking}
                 onStopSpeaking={onStopSpeaking}
-              />
+              />}
 
               {msg.isLiveStreaming && <span className="sr-only">{l('उत्तर आ रहा है', 'Receiving reply')}</span>}
             </>
