@@ -89,22 +89,6 @@ html:not(.high-contrast) {
     box-shadow:inset 0 2px 4px #ffffff3b,inset 0 -3px 5px #95deff29,
                inset 0 -1px 2px #ffffff47,var(--glass-depth);
   }
-  :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon)::after {
-    content:"";
-    position:absolute;
-    inset:2px;
-    border-radius:inherit;
-    pointer-events:none;
-    background:
-      radial-gradient(ellipse 72% 66% at 43% -10%,#fff4,transparent 100%),
-      radial-gradient(ellipse 48% 56% at 73% 110%,#b1ecff44,transparent 97%),
-      linear-gradient(115deg,transparent 14%,#8edfff22 18%,#bea0ff1c 20%,#ffc0761f 23%,transparent 28%);
-    opacity:.72;
-    transition:opacity var(--motion-normal,.32s);
-  }
-  :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon):is(:hover,:focus-visible)::after {
-    opacity:1;
-  }
   .hero-actions a, .care-actions button { --rim-strength:.94; --rim-width:2px; }
   .care-actions button { justify-content:space-between; }
   :is(.btn-emergency,.bg-tier-red-bg,.bg-emergency,.bg-\[\#B42824\]) {
@@ -116,32 +100,6 @@ html:not(.high-contrast) {
     --glass-rim:var(--lens-rim);
     --rim-strength:.64;
     --rim-width:1.5px;
-  }
-
-  /* Fine highlights on chips, tabs and embedded controls. Text actions
-     reveal the same edge on interaction without boxing in every row. */
-  @supports (mask-composite:exclude) {
-    :where(button,[role=button],a[class*="btn-"],.glass-lens):not(.practice-action)::before {
-      content:"";
-      position:absolute;
-      inset:0;
-      pointer-events:none;
-      border-radius:inherit;
-      padding:var(--rim-width,1px);
-      background:var(--glass-rim);
-      mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      mask-composite:exclude;
-      opacity:var(--rim-strength,.32);
-      transition:opacity var(--motion-fast,.2s);
-    }
-    :where(button:not([class*="rounded"]),.care-toggle,.care-review,
-      button[role=tab]:not([aria-selected=true]),button[role=switch]):not([class*="btn-"]) {
-      --rim-strength:0;
-    }
-    .btn-ghost { --rim-strength:0; }
-    :where(button,[role=button],a[class*="btn-"]):is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])::before {
-      opacity:.94;
-    }
   }
 }
 :where(button,[role=button],a[class*="btn-"]):is(:disabled,[aria-disabled=true]) {
@@ -187,17 +145,7 @@ html:not(.high-contrast) {
   background:radial-gradient(ellipse at 30% 4%,#697a78,#384744 42%,#182527 78%);
   box-shadow:0 1px 1px #0008,0 5px 9px -3px #06120e66,inset 0 -6px 9px #dfffffa6,inset 0 3px 6px #ffffff35;
 }
-.glass-lens::before { z-index:1; }
-.glass-lens::after {
-  content:"";
-  position:absolute;
-  inset:-14%;
-  z-index:-1;
-  background:radial-gradient(ellipse 84% 35% at 53% 109%,#ffe4b899,transparent 70%),
-    radial-gradient(ellipse 65% 22% at 51% 50%,#01112199 27%,#16459878 40%,#4ad4c240 49%,#f6556d66 56%,#ffcb5a40 64%,transparent 70%);
-  transform:rotate(-36deg);
-}
-.glass-lens > svg { width:52%; height:52%; filter:drop-shadow(0 1px 2px #071c2466); }
+.glass-lens > svg { width:52%; height:52%; }
 @keyframes lens-turn { to { transform:rotate(360deg); } }
 @keyframes glass-sweep {
   0%,100% { opacity:.72; transform:none; }
@@ -210,13 +158,72 @@ html:not(.high-contrast) {
   45% { transform:rotate(126deg) translateY(-14%); }
   100% { transform:rotate(324deg) translateY(13%); }
 }
-@media(prefers-reduced-motion:no-preference) {
-  html:not(.reduce-motion,.high-contrast) {
-    .glass-lens::before { animation:lens-turn 12s linear infinite; }
-    .glass-lens::after { animation:lens-reflection 12s linear infinite; }
-    :is(a,button):is(:hover,:focus-visible) .glass-lens { scale:1.065; }
-    :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon):is(:hover,:focus-visible):not(:disabled)::after {
-      animation:glass-sweep .95s ease-in-out;
+
+/* Keep touch scrolling on static fills and borders. Compositing a pair of
+   masks on every control can leave stale tiles on mobile browsers. */
+@media (min-width:62em) and (hover:hover) and (pointer:fine) {
+  html:not(.high-contrast) {
+    :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon)::after {
+      content:"";
+      position:absolute;
+      inset:2px;
+      border-radius:inherit;
+      pointer-events:none;
+      background:
+        radial-gradient(ellipse 72% 66% at 43% -10%,#fff4,transparent 100%),
+        radial-gradient(ellipse 48% 56% at 73% 110%,#b1ecff44,transparent 97%),
+        linear-gradient(115deg,transparent 14%,#8edfff22 18%,#bea0ff1c 20%,#ffc0761f 23%,transparent 28%);
+      opacity:.72;
+      transition:opacity var(--motion-normal,.32s);
+    }
+    :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon):is(:hover,:focus-visible)::after {
+      opacity:1;
+    }
+    /* Fine highlights on chips, tabs and embedded controls. Text actions
+       reveal the same edge on interaction without boxing in every row. */
+    @supports (mask-composite:exclude) {
+      :where(button,[role=button],a[class*="btn-"],.glass-lens):not(.practice-action)::before {
+        content:"";
+        position:absolute;
+        inset:0;
+        pointer-events:none;
+        border-radius:inherit;
+        padding:var(--rim-width,1px);
+        background:var(--glass-rim);
+        mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite:exclude;
+        opacity:var(--rim-strength,.32);
+        transition:opacity var(--motion-fast,.2s);
+      }
+      :where(button:not([class*="rounded"]),.care-toggle,.care-review,
+        button[role=tab]:not([aria-selected=true]),button[role=switch]):not([class*="btn-"]) {
+        --rim-strength:0;
+      }
+      .btn-ghost { --rim-strength:0; }
+      :where(button,[role=button],a[class*="btn-"]):is(:hover,:focus-visible):not(:disabled,[aria-disabled=true])::before {
+        opacity:.94;
+      }
+    }
+  }
+  .glass-lens::before { z-index:1; }
+  .glass-lens::after {
+    content:"";
+    position:absolute;
+    inset:-14%;
+    z-index:-1;
+    background:radial-gradient(ellipse 84% 35% at 53% 109%,#ffe4b899,transparent 70%),
+      radial-gradient(ellipse 65% 22% at 51% 50%,#01112199 27%,#16459878 40%,#4ad4c240 49%,#f6556d66 56%,#ffcb5a40 64%,transparent 70%);
+    transform:rotate(-36deg);
+  }
+  .glass-lens > svg { filter:drop-shadow(0 1px 2px #071c2466); }
+  @media(prefers-reduced-motion:no-preference) {
+    html:not(.reduce-motion,.high-contrast) {
+      .glass-lens::before { animation:lens-turn 12s linear infinite; }
+      .glass-lens::after { animation:lens-reflection 12s linear infinite; }
+      :is(a,button):is(:hover,:focus-visible) .glass-lens { scale:1.065; }
+      :is(.btn-primary,.btn-secondary,.btn-accent,button.bg-forest,.aurora-launch,.glass-icon):is(:hover,:focus-visible):not(:disabled)::after {
+        animation:glass-sweep .95s ease-in-out;
+      }
     }
   }
 }

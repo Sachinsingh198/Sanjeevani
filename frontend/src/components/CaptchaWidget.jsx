@@ -50,12 +50,12 @@ export default function CaptchaWidget({
 
   return (
     <div className="p-3.5 rounded-2xl bg-surface-secondary/75 border border-border-subtle space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="text-xs font-bold text-primary flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={inputId} className="flex-1 basis-[8rem] text-xs font-bold text-primary flex items-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-forest dark:text-sage shrink-0" />
           <span>{l('मानव सुरक्षा जांच (CAPTCHA) *', 'Security Check (CAPTCHA) *')}</span>
         </label>
-        <div className="flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
             onClick={() =>
@@ -64,7 +64,7 @@ export default function CaptchaWidget({
                 isHindi ? 'hi-IN' : 'en-US'
               )
             }
-            className="p-1.5 rounded-lg hover:bg-surface text-secondary hover:text-primary cursor-pointer"
+            className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] p-1.5 rounded-lg hover:bg-surface text-secondary hover:text-primary cursor-pointer"
             title={l('निर्देश सुनें', 'Hear instructions')}
             aria-label={l('निर्देश सुनें', 'Hear instructions')}
           >
@@ -74,7 +74,7 @@ export default function CaptchaWidget({
             type="button"
             onClick={loadChallenge}
             disabled={loading}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface border border-border-subtle hover:border-forest/40 text-xs font-semibold text-primary cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center min-w-[40px] min-h-[40px] gap-1 px-2 py-1 rounded-lg bg-surface border border-border-subtle hover:border-forest/40 text-xs font-semibold text-primary cursor-pointer disabled:opacity-50"
             title={l('नया CAPTCHA लाएं', 'Refresh CAPTCHA')}
             aria-label={l('CAPTCHA बदलें', 'New CAPTCHA')}
           >
@@ -85,7 +85,7 @@ export default function CaptchaWidget({
       </div>
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        <div className="shrink-0 h-[56px] rounded-xl overflow-hidden border border-border-subtle bg-surface flex items-center justify-center px-1 min-w-[196px]">
+        <div className="shrink-0 h-[56px] rounded-xl overflow-hidden border border-border-subtle bg-surface flex items-center justify-center px-1 min-w-0 sm:min-w-[196px]">
           {loading ? (
             <span className="text-xs text-muted font-medium px-4">
               {l('लोड हो रहा है...', 'Loading challenge...')}
@@ -108,7 +108,7 @@ export default function CaptchaWidget({
           )}
         </div>
 
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <input
             id={inputId}
             type="text"
@@ -116,7 +116,7 @@ export default function CaptchaWidget({
             autoComplete="off"
             value={value?.captchaAnswer ?? ''}
             onChange={handleAnswerChange}
-            placeholder={l('उत्तर लिखें (उदा. 15)', 'Answer (e.g. 15)')}
+            placeholder={l('उत्तर लिखें', 'Answer')}
             aria-invalid={Boolean(error)}
             className={`w-full px-3.5 py-2.5 rounded-xl border bg-surface text-primary font-mono font-bold text-base focus:outline-none focus:border-forest min-h-[56px] ${
               error ? 'border-emergency ring-1 ring-emergency/30' : 'border-border-subtle'

@@ -62,47 +62,59 @@ export default function GoogleSignInButton({ mode = 'login', careTool = null }) 
       }
     };
 
+    const container = gsiContainerRef.current;
+    let renderedWidth = 0;
+    const renderButton = () => {
+      const width = container.clientWidth;
+      if (!width || width === renderedWidth) return;
+      renderedWidth = width;
+      container.replaceChildren();
+      window.google.accounts.id.renderButton(container, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: mode === 'signup' ? 'signup_with' : 'continue_with',
+        width,
+      });
+    };
+
+    // The embedded button needs a pixel width, including after a phone rotates.
+    const observer = new ResizeObserver(renderButton);
     const initGoogleButton = () => {
-      if (!window.google?.accounts?.id || !gsiContainerRef.current) return;
+      if (!window.google?.accounts?.id) return;
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: handleCredentialResponse,
         auto_select: false,
       });
-      gsiContainerRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(gsiContainerRef.current, {
-        theme: 'outline',
-        size: 'large',
-        shape: 'pill',
-        text: mode === 'signup' ? 'signup_with' : 'continue_with',
-        width: 320,
-      });
+      observer.observe(container);
     };
 
     if (window.google?.accounts?.id) {
       initGoogleButton();
-      return;
+      return () => observer.disconnect();
     }
 
-    const existingScript = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (existingScript) {
-      existingScript.addEventListener('load', initGoogleButton);
-      return () => existingScript.removeEventListener('load', initGoogleButton);
+    let script = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (!script) {
+      script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
     }
-
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = initGoogleButton;
-    document.head.appendChild(script);
+    script.addEventListener('load', initGoogleButton);
+    return () => {
+      script.removeEventListener('load', initGoogleButton);
+      observer.disconnect();
+    };
   }, [configLoaded, clientId, loginWithGoogle, navigate, l, mode, careTool]);
 
   return (
     <div className="space-y-2.5">
       {clientId ? (
         <div className="flex flex-col items-center gap-2">
-          <div ref={gsiContainerRef} className="min-h-[44px] flex items-center justify-center" />
+          <div ref={gsiContainerRef} className="w-full max-w-[320px] min-h-[44px] flex items-center justify-center" />
           {submitting && (
             <p className="text-xs font-semibold text-forest dark:text-sage">
               {l('Google खाते से प्रवेश हो रहा है...', 'Signing in with Google...')}

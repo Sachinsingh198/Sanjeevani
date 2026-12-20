@@ -35,6 +35,11 @@ try {
     await page.evaluate(() => document.fonts.ready)
     for (const width of [320, 390, 640, 768, 900, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 })
+      // React swaps the navigation after the media query change event.
+      await page.waitForFunction(scale => {
+        const desktop = matchMedia('(min-width: ' + 62 * scale + 'em)').matches
+        return document.querySelector(desktop ? '.nav-primary' : '.nav-bottom')
+      }, scale)
       const sizes = await page.evaluate(() => [
         document.documentElement.scrollWidth, document.querySelector('header').scrollWidth,
       ])

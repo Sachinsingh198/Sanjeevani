@@ -481,7 +481,7 @@ export default function Login() {
                     setPhone(e.target.value);
                     setPhoneError('');
                   }}
-                  placeholder={l('उदा. 9876543210, email@gmail.com या patient', 'e.g. 9876543210, email@gmail.com or patient')}
+                  placeholder="9876543210"
                   leftIcon={Phone}
                   error={phoneError}
                 />
@@ -575,7 +575,7 @@ export default function Login() {
                       setOtpIdentifier(e.target.value);
                       setOtpIdentifierError('');
                     }}
-                    placeholder={l('उदा. yourname@gmail.com या 9876543210', 'e.g. yourname@gmail.com or 9876543210')}
+                    placeholder="name@example.com"
                     leftIcon={MailCheck}
                     error={otpIdentifierError}
                   />
