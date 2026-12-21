@@ -103,6 +103,10 @@ function patientDetails(input, conditions) {
     age: context.age === '' ? undefined : context.age,
     gender: context.gender,
     pregnancy: context.pregnancy,
+    allergies: Array.isArray(context.allergies) ? context.allergies.filter(Boolean) : [],
+    comorbidities: context.comorbidities || undefined,
+    blood_group: context.blood_group || undefined,
+    village: context.village || undefined,
   }
 }
 
@@ -284,6 +288,7 @@ export const streamChatMessage = async (
         const event = JSON.parse(data);
         if (event.type === 'emergency') options.onEmergency?.(event);
         if (event.type === 'progress') options.onProgress?.(event.stage);
+        if (event.type === 'stream_reset') options.onStreamReset?.();
         if (event.type === 'token') onToken(event.token);
         if (event.type === 'error') throw Object.assign(new Error(event.error), {status:event.status});
         if (event.type === 'complete') {

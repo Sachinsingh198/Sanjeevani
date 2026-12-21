@@ -19,7 +19,7 @@ from app.agents.graph import sanjeevani_workflow, checkpointer
 from app.core.turn_safety import screen
 from app.agents.nodes.conversation import route_turn, conversation_reply
 from app.agents.nodes.emergency_node import emergency_node
-from app.core.tts_engine import IndicTTSEngine
+from app.core.tts_engine import get_shared_tts_engine
 from app.core.vision_service import MedicalVisionService
 from app.core.auth import get_optional_current_user
 from app.models import get_db
@@ -29,7 +29,7 @@ from app.core.analytics import log_analytics_event
 from app.core.access_logger import log_access
 
 router = APIRouter(prefix="/chat", tags=["Triage & Dialogue"])
-tts_engine = IndicTTSEngine()
+tts_engine = get_shared_tts_engine()
 
 
 class ChatFeedbackRequest(BaseModel):
@@ -162,6 +162,151 @@ def unavailable_turn(state):
     return state
 
 
+def _build_patient_conditions(patient_ctx) -> List[str]:
+    """Merge canonical known_conditions and profile comorbidities safely without duplicates."""
+    merged: List[str] = []
+    seen = set()
+    for item in list(patient_ctx.known_conditions or []):
+        clean = str(item or "").strip()
+        low = clean.lower()
+        if clean and low not in seen:
+            seen.add(low)
+            merged.append(clean)
+    if patient_ctx.comorbidities:
+        for part in re.split(r"[,;\n]+", str(patient_ctx.comorbidities)):
+            clean = part.strip()
+            low = clean.lower()
+            if clean and low not in seen:
+                seen.add(low)
+                merged.append(clean)
+    return merged
+
+
+class _StreamSanitizer:
+    """Filters LangGraph token chunks so control tags (##...##) and raw JSON never leak to clients."""
+    _ALLOWED_NODES = {"doctor_consultation_node", "conversation_reply"}
+
+    def __init__(self):
+        self.pending = ""
+        self.in_tag = False
+        self.tag_buf = ""
+        self.prefix_checked = False
+        self.suppressed = False
+        self.emitted_parts: List[str] = []
+
+    def feed(self, event) -> Optional[str]:
+        if self.suppressed:
+            return None
+        if not isinstance(event, (list, tuple)) or len(event) != 2:
+            return None
+        msg_chunk, metadata = event
+        if isinstance(metadata, dict):
+            node_name = metadata.get("langgraph_node")
+            if node_name and node_name not in self._ALLOWED_NODES:
+                return None
+        raw = getattr(msg_chunk, "content", "")
+        if isinstance(raw, list):
+            raw = "".join(
+                p.get("text", "") if isinstance(p, dict) else str(p)
+                for p in raw
+            )
+        if not raw or not isinstance(raw, str):
+            return None
+
+        self.pending += raw
+
+        # Wait briefly at the very start to suppress JSON-wrapped model outputs
+        if not self.prefix_checked:
+            stripped = self.pending.lstrip()
+            if not stripped:
+                return None
+            if stripped.startswith("{") or stripped.startswith("```"):
+                self.suppressed = True
+                self.pending = ""
+                return None
+            if stripped.startswith("##"):
+                if len(stripped) >= 3 and stripped[2] not in ("#", " ", "\t"):
+                    if "##CONCLUDE##" in stripped.upper():
+                        self.suppressed = True
+                        self.pending = ""
+                        return None
+                    if stripped.count("##") < 2:
+                        if len(self.pending) > 220:
+                            self.suppressed = True
+                        return None
+                elif len(stripped) < 3:
+                    return None
+            self.prefix_checked = True
+
+        out = []
+        i = 0
+        s = self.pending
+        n = len(s)
+        while i < n:
+            if self.in_tag:
+                end_idx = s.find("##", i)
+                if end_idx == -1:
+                    self.tag_buf += s[i:]
+                    if "CONCLUDE" in self.tag_buf.upper():
+                        self.suppressed = True
+                        self.pending = ""
+                        return None
+                    self.pending = ""
+                    return "".join(out) or None
+                self.tag_buf += s[i:end_idx]
+                if "CONCLUDE" in self.tag_buf.upper():
+                    self.suppressed = True
+                    self.pending = ""
+                    self.tag_buf = ""
+                    return None
+                self.in_tag = False
+                self.tag_buf = ""
+                i = end_idx + 2
+                continue
+
+            hash_idx = s.find("#", i)
+            if hash_idx == -1:
+                out.append(s[i:])
+                i = n
+            else:
+                out.append(s[i:hash_idx])
+                if hash_idx + 1 >= n:
+                    self.pending = "#"
+                    chunk_str = "".join(out)
+                    if chunk_str:
+                        self.emitted_parts.append(chunk_str)
+                    return chunk_str or None
+                if s[hash_idx + 1] == "#":
+                    if hash_idx + 2 >= n:
+                        self.pending = "##"
+                        chunk_str = "".join(out)
+                        if chunk_str:
+                            self.emitted_parts.append(chunk_str)
+                        return chunk_str or None
+                    if s[hash_idx + 2] in ("#", " ", "\t"):
+                        # Markdown heading (e.g. "## " or "### ")
+                        out.append("##")
+                        i = hash_idx + 2
+                    else:
+                        self.in_tag = True
+                        self.tag_buf = ""
+                        i = hash_idx + 2
+                else:
+                    # Regular markdown heading like "# Title"
+                    out.append("#")
+                    i = hash_idx + 1
+
+        self.pending = ""
+        chunk_str = "".join(out)
+        if chunk_str:
+            self.emitted_parts.append(chunk_str)
+        return chunk_str or None
+
+    @property
+    def emitted_text(self) -> str:
+        return "".join(self.emitted_parts)
+
+
 def _run_consultation(
     req: ChatRequest,
     user: Optional[Dict[str, Any]] = None,
@@ -187,16 +332,20 @@ def _run_consultation(
             effective_conv_id = _resolve_isolated_conversation_id(None, prefix="chat")
             req.conversation_id = effective_conv_id
 
+        merged_conditions = _build_patient_conditions(req.patient_context)
         initial_state = {
             "conversation_id": effective_conv_id, "owner_id": owner,
             "raw_user_message": req.message, "detected_tier": "NOT_ASSESSED",
             "clinical_flags": [], "final_reply_text": "", "spoken_reply_text": "",
             "escalation_triggered": False,
             "patient_input": {
-                "patient_conditions": req.patient_context.known_conditions,
+                "patient_conditions": merged_conditions,
                 "patient_age": req.patient_context.age,
                 "patient_gender": req.patient_context.gender,
                 "patient_pregnancy": req.patient_context.pregnancy,
+                "patient_allergies": [str(a).strip() for a in (req.patient_context.allergies or []) if str(a).strip()],
+                "patient_blood_group": req.patient_context.blood_group,
+                "patient_village": req.patient_context.village,
             },
             "voice_mode": req.voice_mode or req.include_audio,
             "language_hint": req.language_hint,
@@ -220,19 +369,24 @@ def _run_consultation(
                 emit({"type": "emergency", "tier": "Red", "flags": state.get("clinical_flags") or []})
 
         routed = None
+        sanitizer = _StreamSanitizer()
+        saw_emergency = False
         try:
-            # Stream real graph events. Intermediate model output contains internal
-            # control tags and must first pass the existing responder checks.
+            # Stream sanitized LLM tokens live for doctor_consultation_node / conversation_reply.
+            # Internal control tags (##...##), route_turn JSON, and emergencies are never streamed raw.
             result = None
             generating = False
             for mode, event in sanjeevani_workflow.stream(
                 initial_state, config=config, stream_mode=["messages", "updates", "values"]
             ):
-                if mode == "messages" and not generating:
-                    # Model chunks may include internal instructions. Only publish
-                    # their arrival until the complete response has been checked.
-                    generating = True
-                    emit({"type": "progress", "stage": "generating"})
+                if mode == "messages":
+                    if not generating:
+                        generating = True
+                        emit({"type": "progress", "stage": "generating"})
+                    if not saw_emergency:
+                        piece = sanitizer.feed(event)
+                        if piece:
+                            emit({"type": "token", "token": piece})
                 elif mode == "values":
                     result = event
                 elif mode == "updates":
@@ -240,6 +394,9 @@ def _run_consultation(
                         if node == "route_turn":
                             routed = state
                         if node in ("triage_node", "route_turn"):
+                            if (state or {}).get("detected_tier") == "Red" or (state or {}).get("escalation_triggered"):
+                                saw_emergency = True
+                                sanitizer.suppressed = True
                             report_triage(state or {})
                         emit({"type": "progress", "stage": node})
             if result is None:
@@ -263,8 +420,15 @@ def _run_consultation(
                         result = unavailable_turn(result)
 
         report_triage(result)
-        if result.get("final_reply_text"):
-            emit({"type": "token", "token": result["final_reply_text"]})
+        final_text = result.get("final_reply_text") or ""
+        if final_text:
+            emitted_so_far = sanitizer.emitted_text
+            if not emitted_so_far:
+                emit({"type": "token", "token": final_text})
+            elif emitted_so_far.strip() != final_text.strip():
+                # Post-processing changed/replaced the streamed preview (e.g., safety check or translation)
+                emit({"type": "stream_reset"})
+                emit({"type": "token", "token": final_text})
 
         classification = result.get("classification") or {}
         urgent = result.get("detected_tier") == "Red"

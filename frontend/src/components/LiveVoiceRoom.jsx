@@ -1,6 +1,7 @@
 import { evaluateLocalRedFlags } from '../lib/localTriageFallback';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { PhoneOff, Volume2, VolumeX, Mic, X, AlertCircle, Sparkles, PhoneCall, CheckCircle2, BookOpen } from 'lucide-react';
+import { PhoneOff, Volume2, VolumeX, Mic, X, AlertCircle, Sparkles, PhoneCall, CheckCircle2, BookOpen, Keyboard, Camera, Send, MessageCircle, Pause, Play, Gauge, MessageSquareText } from 'lucide-react';
+import { playVoiceEarcon } from '../lib/audioSynthesizer';
 
 import {
   streamSpeech,
@@ -38,7 +39,7 @@ const TIER_COLOR = {
 
 const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aaj kis baare mein baat karein?';
 
-export default function LiveVoiceRoom({ onClose, onTurn }) {
+export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
   const { lang, l } = useLanguage();
   const turnHandler = useRef(onTurn);
   turnHandler.current = onTurn;
@@ -61,8 +62,24 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   const [isTextExpanded, setIsTextExpanded] = useState(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState(false);
   const { reducedMotion, highContrast, saveData } = useTheme();
-  const [liveAmplitude, setLiveAmplitude] = useState(0);
   const [disconnected, setDisconnected] = useState(false);
+  const [isSlowSpeed, setIsSlowSpeed] = useState(false);
+  const isSlowSpeedRef = useRef(false);
+  isSlowSpeedRef.current = isSlowSpeed;
+  const [pushToTalk, setPushToTalk] = useState(false);
+  const pushToTalkRef = useRef(false);
+  pushToTalkRef.current = pushToTalk;
+  const [pausedByBg, setPausedByBg] = useState(false);
+  const [isNoisyEnv, setIsNoisyEnv] = useState(false);
+  const [showTypedInput, setShowTypedInput] = useState(false);
+  const [typedDraft, setTypedDraft] = useState('');
+  const [showFullTranscript, setShowFullTranscript] = useState(false);
+  const [showEndSummary, setShowEndSummary] = useState(false);
+  const [lastOutcome, setLastOutcome] = useState(null);
+  const barsRef = useRef(null);
+  const noiseFloorRef = useRef(0.014);
+  const bargeInFramesRef = useRef(0);
+  const bargeInIntervalRef = useRef(null);
   const [vadMode, setVadMode] = useState(() => {
     const hasSR = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
     return !hasSR || isMobileAudioDevice();
@@ -103,10 +120,17 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   const currentRequestIdRef = useRef(0);
   const currentAbortControllerRef = useRef(null);
 
-  // Read actual microphone or browser-exposed playback samples without rerouting audio.
+  // Update waveform bar transforms directly via DOM refs (avoids re-rendering the entire room 12x/sec).
   useEffect(() => {
-    setLiveAmplitude(0);
-    if (reducedMotion || !['listening', 'speaking'].includes(convState)) return;
+    const resetBars = () => {
+      const children = barsRef.current?.children;
+      if (!children) return;
+      for (let i = 0; i < children.length; i++) children[i].style.transform = 'scaleY(1)';
+    };
+    if (reducedMotion || !['listening', 'speaking'].includes(convState)) {
+      resetBars();
+      return;
+    }
     let analyser = vadAnalyserRef.current;
     let source, playback;
     if (convState === 'speaking') {
@@ -127,17 +151,31 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     if (!analyser) return;
     const samples = new Float32Array(analyser.fftSize);
     const timer = setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || !barsRef.current) return;
       analyser.getFloatTimeDomainData(samples);
-      const energy = samples.reduce((sum,v) => sum + v*v, 0);
-      setLiveAmplitude(Math.min(1, Math.sqrt(energy / samples.length) * 7));
+      const energy = samples.reduce((sum, v) => sum + v * v, 0);
+      const amp = Math.min(1, Math.sqrt(energy / samples.length) * 7);
+      const children = barsRef.current.children;
+      for (let i = 0; i < children.length; i++) {
+        children[i].style.transform = `scaleY(${1 + amp * (1 + Math.sin(i * 2.2) ** 2)})`;
+      }
     }, 80);
     return () => {
       clearInterval(timer);
+      resetBars();
       source?.disconnect();
       playback?.getTracks().forEach(track => track.stop());
     };
   }, [convState, reducedMotion]);
+
+  /* ── Stop Helpers ────────────────────────────────────────────────────── */
+  const stopBargeInMonitor = useCallback(() => {
+    if (bargeInIntervalRef.current) {
+      clearInterval(bargeInIntervalRef.current);
+      bargeInIntervalRef.current = null;
+    }
+    bargeInFramesRef.current = 0;
+  }, []);
 
   /* ── In-flight Request Canceller ─────────────────────────────────────── */
   const abortInFlightRequest = useCallback(() => {
@@ -162,7 +200,6 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       clearInterval(vadIntervalRef.current);
       vadIntervalRef.current = null;
     }
-    setLiveAmplitude(0);
   }, []);
 
   const stopActiveRecorderQuietly = useCallback(async () => {
@@ -177,6 +214,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   }, [stopVadMonitor]);
 
   const stopCurrentAudio = useCallback(() => {
+    stopBargeInMonitor();
     clearTimeout(resumeTimerRef.current);
     currentAudioRef.current = null;
     setPlayback('idle');
@@ -187,7 +225,44 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       stopSpeakRef.current = null;
     }
     stopAllVoiceAudio();
-  }, []);
+  }, [stopBargeInMonitor]);
+
+  /* ── Hands-Free Barge-In Monitor (calibrated above echo/noise floor) ── */
+  const startBargeInMonitor = useCallback(() => {
+    stopBargeInMonitor();
+    const analyser = vadAnalyserRef.current;
+    if (!analyser || pushToTalkRef.current) return;
+    const buf = new Uint8Array(analyser.fftSize);
+    bargeInFramesRef.current = 0;
+
+    bargeInIntervalRef.current = setInterval(() => {
+      if (!isLiveActiveRef.current || convStateRef.current !== 'speaking' || pushToTalkRef.current) {
+        return;
+      }
+      if (vadCtxRef.current?.state === 'suspended') return;
+      analyser.getByteTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const normalized = (buf[i] - 128) / 128;
+        sumSq += normalized * normalized;
+      }
+      const rms = Math.sqrt(sumSq / buf.length);
+      const bargeThreshold = Math.max(0.088, noiseFloorRef.current * 4.4);
+      if (rms >= bargeThreshold) {
+        bargeInFramesRef.current++;
+        if (bargeInFramesRef.current >= 4) {
+          stopBargeInMonitor();
+          stopCurrentAudio();
+          abortInFlightRequest();
+          updateConvState('idle');
+          playVoiceEarcon('listen');
+          startListeningRef.current?.();
+        }
+      } else {
+        bargeInFramesRef.current = Math.max(0, bargeInFramesRef.current - 1);
+      }
+    }, 80);
+  }, [abortInFlightRequest, stopBargeInMonitor, stopCurrentAudio, updateConvState]);
 
   /* ── Acquire Microphone Once (with Tap-to-Unlock AudioContext) ──────── */
   const ensureMicrophoneStream = useCallback(async () => {
@@ -237,6 +312,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
         if (convStateRef.current === 'listening') {
           updateConvState('idle');
           stopVadMonitor();
+      stopBargeInMonitor();
           recognitionRef.current?.abort();
           stopActiveRecorderQuietly();
         }
@@ -272,7 +348,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     } finally {
       isAcquiringMicRef.current = false;
     }
-  }, [l, stopActiveRecorderQuietly, stopVadMonitor, updateConvState]);
+  }, [l, stopActiveRecorderQuietly, stopVadMonitor, stopBargeInMonitor, updateConvState]);
 
   /* ── Flush Recorded Audio & Transcribe via /voice/stt ───────────────── */
   const flushAndTranscribeTurn = useCallback(async (localTranscriptFallback = '') => {
@@ -389,8 +465,10 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       const rms = Math.sqrt(sumSq / buf.length);
 
 
-      if (!speechDetected && rms < 0.035) {
+      if (!speechDetected && rms < 0.08) {
         noiseFloor = noiseFloor * 0.9 + rms * 0.1;
+        noiseFloorRef.current = noiseFloor;
+        setIsNoisyEnv((prev) => (noiseFloor > 0.055 ? true : noiseFloor < 0.04 ? false : prev));
       }
 
       const threshold = Math.max(0.022, noiseFloor * 2.4);
@@ -409,7 +487,8 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
       const elapsed = now - startedAt;
       const silenceElapsed = now - lastSpeechAt;
-      if ((speechDetected && silenceElapsed >= 1350 && elapsed >= 650) || elapsed >= 18000) {
+      // In push-to-talk mode never auto-submit on silence; only flush on safety ceiling (30s) or release.
+      if ((!pushToTalkRef.current && speechDetected && silenceElapsed >= 1350 && elapsed >= 650) || elapsed >= 30000) {
         flushAndTranscribeTurn('');
       }
     }, 80);
@@ -439,6 +518,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     setMicNotice('');
     setInterimUserText('');
     speechBufferRef.current = '';
+    playVoiceEarcon('listen');
 
     if (useWebSpeechRef.current && recognitionRef.current) {
       try {
@@ -494,15 +574,19 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     };
 
     let started = false;
+    const desiredSpeed = isSlowSpeedRef.current ? 0.85 : 1.0;
     const options = {
       player: liveSpeaker(),
       language: playbackLanguage.current,
+      speed: desiredSpeed,
       onStart: audio => {
         if (!valid()) return;
         started = true;
         currentAudioRef.current = audio;
         setPlayback('idle');
         updateConvState('speaking');
+        playVoiceEarcon('ready');
+        if (!introductory) startBargeInMonitor();
       },
       onEnd: resume,
       onError: failed,
@@ -537,7 +621,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
         onError: () => started ? failed() : playClip(),
       });
     }
-  }, [stopCurrentAudio, stopActiveRecorderQuietly, updateConvState]);
+  }, [stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, startBargeInMonitor]);
 
   /* ── Dispatch User Query ────────────────────────────────────────────── */
   const dispatchUserMessage = useCallback(async (userText) => {
@@ -561,6 +645,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     speechBufferRef.current = '';
     setTranscript(prev => [...prev, { role: 'user', text: cleanText }]);
     updateConvState('thinking');
+    playVoiceEarcon('thinking');
 
     // Pause recognition during thinking so trailing speech doesn't interfere
     try {
@@ -596,7 +681,15 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       setTier(resTier);
       tierRef.current = resTier;
       if (resTier === 'Red' || res.escalation_triggered) setIsRedAlert(true);
-      setTranscript(prev => [...prev, { role: 'ai', text: res.reply_text }]);
+      setTranscript(prev => [...prev, { role: 'ai', text: res.reply_text, tier: resTier }]);
+      if (res.remedies?.length > 0 || res.phase === 'CONCLUDED' || resTier === 'Yellow' || resTier === 'Red') {
+        setLastOutcome({
+          tier: resTier,
+          condition: res.consultation_summary?.condition || cleanText.slice(0, 60),
+          remedies: res.remedies || [],
+          summaryText: res.reply_text,
+        });
+      }
 
       const voiceText = res.spoken_reply_text?.trim() || res.reply_text;
       latestAudioRef.current = { base64: res.audio_base64, format: res.audio_format };
@@ -675,15 +768,17 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
         const activeText = ((speechBufferRef.current ? speechBufferRef.current + ' ' : '') + currentInterim).trim();
         setInterimUserText(activeText);
 
-        // Adaptive VAD silence debounce: slower speech & short phrases get longer pauses (up to 1800ms)
-        const debounceMs = activeText.length < 15 ? 1800 : activeText.length < 40 ? 1400 : 1100;
-        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-        if (activeText.length >= 2) {
-          silenceTimerRef.current = setTimeout(() => {
-            const finalSpoken = activeText.trim();
-            if (!finalSpoken || !isLiveActiveRef.current || convStateRef.current !== 'listening') return;
-            flushAndTranscribeTurn(finalSpoken);
-          }, debounceMs);
+        // Adaptive VAD silence debounce (disabled in Push-to-Talk mode)
+        if (!pushToTalkRef.current) {
+          const debounceMs = activeText.length < 15 ? 1800 : activeText.length < 40 ? 1400 : 1100;
+          if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+          if (activeText.length >= 2) {
+            silenceTimerRef.current = setTimeout(() => {
+              const finalSpoken = activeText.trim();
+              if (!finalSpoken || !isLiveActiveRef.current || convStateRef.current !== 'listening') return;
+              flushAndTranscribeTurn(finalSpoken);
+            }, debounceMs);
+          }
         }
       };
 
@@ -746,6 +841,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       abortInFlightRequest();
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       stopVadMonitor();
+      stopBargeInMonitor();
 
       const ctrl = recorderControllerRef.current;
       recorderControllerRef.current = null;
@@ -800,12 +896,13 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     }
   };
 
-  const handleEndCall = () => {
+  const performFullTeardown = () => {
     setIsLiveActive(false);
     isLiveActiveRef.current = false;
     abortInFlightRequest();
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     stopVadMonitor();
+    stopBargeInMonitor();
     try { recognitionRef.current?.abort(); } catch { /* ignore */ }
     const ctrl = recorderControllerRef.current;
     recorderControllerRef.current = null;
@@ -822,13 +919,63 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     vadCtxRef.current = null;
     stopCurrentAudio();
     stopAllVoiceAudio();
+  };
+
+  const handleEndCall = (skipSummary = false) => {
+    if (!skipSummary && transcript.length > 0 && !showEndSummary) {
+      stopVadMonitor();
+      stopBargeInMonitor();
+      stopBargeInMonitor();
+      abortInFlightRequest();
+      stopCurrentAudio();
+      try { recognitionRef.current?.abort(); } catch { /* ignore */ }
+      setShowEndSummary(true);
+      updateConvState('idle');
+      return;
+    }
+    performFullTeardown();
     onClose();
   };
 
-  // A backgrounded room must not keep the microphone or a pending auto-restart.
-  const closeHiddenRoom = React.useEffectEvent(handleEndCall);
+  const shareVoiceSummaryOnWhatsApp = () => {
+    const lines = transcript
+      .slice(-8)
+      .map((item) => `${item.role === 'user' ? '👤' : '🩺'} ${item.text}`)
+      .join('\n\n');
+    const summary = `🌿 *Sanjeevani Voice Consultation Summary*\nTier: ${tier}\n\n${lines}\n\n⚠️ Emergency: 108 | Advice: 104 | Tele-MANAS: 14416`;
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(summary)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleTypedSubmit = (e) => {
+    e.preventDefault();
+    const text = typedDraft.trim();
+    if (!text) return;
+    setTypedDraft('');
+    setShowTypedInput(false);
+    enableLiveSpeaker();
+    dispatchUserMessage(text);
+  };
+
+  // Pause cleanly when backgrounded instead of killing the consultation call.
+  const pauseForBackground = React.useEffectEvent(() => {
+    if (!isLiveActiveRef.current || showEndSummary) return;
+    stopVadMonitor();
+    stopBargeInMonitor();
+    stopCurrentAudio();
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    try { recognitionRef.current?.abort(); } catch { /* ignore */ }
+    const ctrl = recorderControllerRef.current;
+    recorderControllerRef.current = null;
+    if (ctrl) {
+      try { ctrl.recorder?.stop(); } catch { /* ignore */ }
+    }
+    updateConvState('idle');
+    setPausedByBg(true);
+  });
   useEffect(() => {
-    const onVisibility = () => { if (document.hidden) closeHiddenRoom(); };
+    const onVisibility = () => {
+      if (document.hidden) pauseForBackground();
+    };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
@@ -919,7 +1066,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
         <button
           type="button"
-          onClick={handleEndCall}
+          onClick={() => handleEndCall(false)}
           className="px-4 py-2 rounded-xl text-xs font-bold text-white border border-white/20 bg-white/10 hover:bg-white/20 transition-colors flex items-center gap-1.5 min-h-[42px] cursor-pointer"
         >
           <X className="w-4 h-4" />
@@ -949,7 +1096,91 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
       {/* Center Stage */}
       <div className="flex-1 flex flex-col items-center px-4 py-3 min-h-0 overflow-y-auto">
+        {showEndSummary ? (
+          <div className="w-full max-w-md my-auto rounded-3xl bg-[#102622]/95 border border-white/15 p-6 space-y-5 text-center shadow-2xl">
+            <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-serif text-2xl font-bold text-white">
+                {l('बातचीत सहेजी गई', 'Saved to your chat history')}
+              </h3>
+              <p className="text-sm text-white/80">
+                {l(
+                  `आपकी ${transcript.length} संवाद पंक्तियाँ परामर्श इतिहास में सुरक्षित हैं।`,
+                  `${transcript.length} turn(s) from this voice consultation are ready to review in chat.`
+                )}
+              </p>
+            </div>
+            {lastOutcome?.remedies?.length > 0 && (
+              <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-left text-xs text-white/90 space-y-1">
+                <strong className="text-emerald-300 block">{l('सुझाया गया उपचार:', 'Recommended care:')}</strong>
+                <span>{lastOutcome.remedies[0].remedy_name}</span>
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={shareVoiceSummaryOnWhatsApp}
+                className="min-h-[46px] rounded-2xl bg-[#1E6B47] hover:bg-[#237B52] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{l('व्हाट्सएप पर सारांश भेजें', 'Share Summary on WhatsApp')}</span>
+              </button>
+              <a
+                href="tel:104"
+                className="min-h-[44px] rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm flex items-center justify-center gap-2"
+              >
+                <PhoneCall className="w-4 h-4" />
+                <span>{l('104 स्वास्थ्य हेल्पलाइन', 'Call 104 Health Helpline')}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => handleEndCall(true)}
+                className="min-h-[46px] rounded-2xl bg-white text-[#123B32] font-bold text-sm cursor-pointer"
+              >
+                {l('पूरा चैट देखें / बंद करें', 'Done — Back to Chat')}
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="w-full max-w-lg flex flex-col items-center my-auto">
+          {/* Paused-by-background resume banner */}
+          {pausedByBg && (
+            <div role="status" className="w-full mb-3 px-4 py-3 rounded-2xl bg-[#1C4A40]/90 border border-emerald-400/35 text-white text-xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Pause className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>{l('ऐप बाहर जाने पर कॉल रुकी थी। जारी रखने के लिए टैप करें।', 'Call paused while away. Tap Resume to continue.')}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPausedByBg(false);
+                  enableLiveSpeaker();
+                  startListeningRef.current?.();
+                }}
+                className="px-3 py-1.5 rounded-xl bg-emerald-300 text-[#0B231E] font-bold text-xs inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>{l('जारी', 'Resume')}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Noisy-environment gentle coaching */}
+          {isNoisyEnv && convState === 'listening' && (
+            <div className="w-full mb-3 px-3.5 py-2 rounded-2xl bg-amber-500/20 border border-amber-300/35 text-amber-100 text-xs flex items-center justify-between gap-2">
+              <span>{l('आस-पास शोर अधिक है — फोन करीब रखें या लिखकर भेजें।', 'Noisy background detected — hold phone closer or tap Type below.')}</span>
+              <button
+                type="button"
+                onClick={() => setShowTypedInput(true)}
+                className="px-2.5 py-1 rounded-lg bg-amber-200 text-[#1F1A10] font-bold text-[11px] shrink-0 cursor-pointer"
+              >
+                {l('लिखें', 'Type')}
+              </button>
+            </div>
+          )}
+
           {/* Mic Notice if permission missing */}
           {micNotice && (
             <div role="alert" className="w-full mb-4 px-4 py-3 rounded-2xl bg-[#C97A24]/20 border border-[#F0CF94]/40 text-[#FEF7EA] text-xs flex items-center justify-between gap-2">
@@ -974,11 +1205,11 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
               <Sparkles size={18} aria-hidden="true"/>
               {micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}
             </span>
-            <span className="aurora-bars" aria-hidden="true">
+            <span ref={barsRef} className="aurora-bars" aria-hidden="true">
               {Array.from({ length: 31 }, (_, i) => (
                 <i key={i} style={{
                   height: 4 + 7 * Math.abs(Math.sin(i * .54) * Math.cos(i * .17)),
-                  transform: `scaleY(${1 + liveAmplitude * (1 + Math.sin(i * 2.2) ** 2)})`,
+                  transform: 'scaleY(1)',
                 }}/>
               ))}
             </span>
@@ -1002,55 +1233,193 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
                 Dr. Sanjeevani
               </span>
 
-              {convState === 'speaking' ? (
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    stopCurrentAudio();
-                    updateConvState('idle');
-                    setIsTextExpanded(true);
-                  }}
-                  className="px-3 py-1 rounded-xl bg-[#D58B62]/25 hover:bg-[#D58B62]/40 text-[#FFE5D6] text-xs font-bold inline-flex items-center gap-1.5 border border-[#D58B62]/45 cursor-pointer"
+                  onClick={() => setIsSlowSpeed((s) => !s)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1 border cursor-pointer ${
+                    isSlowSpeed
+                      ? 'bg-emerald-400/25 border-emerald-300/50 text-emerald-100'
+                      : 'bg-white/10 border-white/15 text-white/85 hover:bg-white/20'
+                  }`}
+                  title={l('धीमी आवाज़ (0.85x) चालू/बंद करें', 'Toggle slower 0.85x speech speed')}
                 >
-                  <VolumeX className="w-3.5 h-3.5" />
-                  <span>{l('आवाज़ रोकें', 'Pause Audio')}</span>
+                  <Gauge className="w-3 h-3" />
+                  <span>{isSlowSpeed ? '0.85x' : '1.0x'}</span>
                 </button>
-              ) : latestReply && (latestReply !== greeting || playback === 'failed') && convState !== 'thinking' ? (
-                <div className="flex items-center gap-1.5">
+
+                {transcript.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowFullTranscript((p) => !p)}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                      showFullTranscript ? 'bg-white/25 text-white' : 'bg-white/10 hover:bg-white/20 text-white/85'
+                    }`}
+                  >
+                    <MessageSquareText className="w-3 h-3" />
+                    <span>{l('पूरा संवाद', 'History')}</span>
+                  </button>
+                )}
+
+                {convState === 'speaking' ? (
                   <button
                     type="button"
                     onClick={() => {
-                      const voiceText = latestVoiceTextRef.current || latestReply;
-                      playVoiceAudio(voiceText, { replay: true, retry: playback === 'failed' });
+                      stopCurrentAudio();
+                      updateConvState('idle');
+                      setIsTextExpanded(true);
                     }}
-                    className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[#86EFAC] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1 rounded-xl bg-[#D58B62]/25 hover:bg-[#D58B62]/40 text-[#FFE5D6] text-xs font-bold inline-flex items-center gap-1.5 border border-[#D58B62]/45 cursor-pointer"
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    <span>{playback === 'failed' ? l('सुनें', 'Play reply') : l('सुनें', 'Replay')}</span>
+                    <VolumeX className="w-3.5 h-3.5" />
+                    <span>{l('आवाज़ रोकें', 'Pause Audio')}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsTextExpanded((p) => !p)}
-                    className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                ) : latestReply && (latestReply !== greeting || playback === 'failed') && convState !== 'thinking' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const voiceText = latestVoiceTextRef.current || latestReply;
+                        playVoiceAudio(voiceText, { replay: true, retry: playback === 'failed' });
+                      }}
+                      className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[#86EFAC] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>{playback === 'failed' ? l('सुनें', 'Play reply') : l('सुनें', 'Replay')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsTextExpanded((p) => !p)}
+                      className="px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>{isTextExpanded ? l('संक्षिप्त', 'Collapse') : l('पूरा पढ़ें', 'Expand')}</span>
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-sm text-white/80">
+                    {convState === 'thinking' ? l('सोच रहे हैं…', 'Thinking…') : l('आवाज़', 'Voice')}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {showFullTranscript ? (
+              <div className="max-h-56 overflow-y-auto pr-1 space-y-2 text-sm">
+                {transcript.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl px-3 py-2 ${
+                      item.role === 'user' ? 'bg-white/15 text-amber-100 text-right' : 'bg-black/25 text-white'
+                    }`}
                   >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>{isTextExpanded ? l('संक्षिप्त', 'Collapse') : l('पूरा पढ़ें', 'Expand')}</span>
-                  </button>
-                </div>
-              ) : (
-                <span className="text-sm text-white/80">
-                  {convState === 'thinking' ? l('सोच रहे हैं…', 'Thinking…') : l('आवाज़', 'Voice')}
-                </span>
+                    <span className="block text-[10px] uppercase tracking-wider opacity-70 mb-0.5">
+                      {item.role === 'user' ? l('आप', 'You') : 'Dr. Sanjeevani'}
+                    </span>
+                    <span className="whitespace-pre-wrap">{item.text}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={`text-white text-base leading-relaxed ${isTextExpanded ? 'max-h-60 overflow-y-auto pr-1 whitespace-pre-wrap' : 'max-h-36 overflow-y-auto pr-1 whitespace-pre-wrap'}`}>
+                {latestReply}
+              </div>
+            )}
+
+            {/* In-room Quick Action Card on Concluded / Yellow / Red Outcomes */}
+            {lastOutcome && (
+              <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-2">
+                {lastOutcome.remedies?.[0]?.remedy_name && (
+                  <span className="text-xs font-semibold text-emerald-200 truncate max-w-full">
+                    🌿 {lastOutcome.remedies[0].remedy_name}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={shareVoiceSummaryOnWhatsApp}
+                  className="ml-auto px-2.5 py-1 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>{l('व्हाट्सएप', 'WhatsApp')}</span>
+                </button>
+                <a
+                  href="tel:104"
+                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <PhoneCall className="w-3 h-3" />
+                  <span>104</span>
+                </a>
+              </div>
+            )}
+          </div>
+
+          {/* Collapsible Type-a-Reply Fallback inside Voice Room */}
+          {showTypedInput && (
+            <form onSubmit={handleTypedSubmit} className="w-full mt-3 flex items-center gap-2">
+              <input
+                type="text"
+                autoFocus
+                value={typedDraft}
+                onChange={(e) => setTypedDraft(e.target.value)}
+                placeholder={l('शोर है? यहाँ लिखकर भेजें…', 'Type your reply here…')}
+                className="flex-1 min-h-[46px] px-4 rounded-2xl bg-black/35 border border-white/25 text-white placeholder:text-white/55 text-sm focus:outline-none focus:border-emerald-300"
+              />
+              <button
+                type="submit"
+                disabled={!typedDraft.trim() || convState === 'thinking'}
+                className="min-h-[46px] px-4 rounded-2xl bg-emerald-400 text-[#0B231E] font-bold text-sm disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+              >
+                <Send className="w-4 h-4" />
+                <span>{l('भेजें', 'Send')}</span>
+              </button>
+            </form>
+          )}
+
+          {/* Accessible Control Dock */}
+          <div className="w-full mt-4 flex flex-col items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+              <button
+                type="button"
+                aria-pressed={pushToTalk}
+                onClick={() => {
+                  setPushToTalk((p) => {
+                    const next = !p;
+                    pushToTalkRef.current = next;
+                    if (next) stopBargeInMonitor();
+                    return next;
+                  });
+                }}
+                className={`px-3 py-1.5 rounded-full border font-semibold cursor-pointer transition-colors ${
+                  pushToTalk
+                    ? 'bg-amber-300/25 border-amber-300/50 text-amber-100'
+                    : 'bg-white/10 border-white/15 text-white/80 hover:bg-white/20'
+                }`}
+              >
+                {pushToTalk ? l('होल्ड-टू-टॉक चालू', 'Hold-to-Talk ON') : l('ऑटो हैंड्स-फ्री', 'Auto Hands-Free')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTypedInput((p) => !p)}
+                className="px-3 py-1.5 rounded-full border border-white/15 bg-white/10 hover:bg-white/20 text-white/90 font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+                <span>{l('लिखें', 'Type')}</span>
+              </button>
+              {onOpenPhoto && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    performFullTeardown();
+                    onOpenPhoto();
+                  }}
+                  className="px-3 py-1.5 rounded-full border border-white/15 bg-white/10 hover:bg-white/20 text-white/90 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>{l('फोटो', 'Photo')}</span>
+                </button>
               )}
             </div>
 
-            <div className={`text-white text-base leading-relaxed ${isTextExpanded ? 'max-h-52 overflow-y-auto pr-1 whitespace-pre-wrap' : 'line-clamp-3'}`}>
-              {latestReply}
-            </div>
-          </div>
-
-          {/* Accessible Control Dock */}
-          <div className="w-full mt-5 flex flex-col items-center gap-3">
             <div className="aurora-dock rounded-full px-5 py-3 flex items-center gap-5">
               <button
                 type="button"
@@ -1072,10 +1441,27 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
               <button
                 type="button"
-                onClick={toggleListeningOrInterrupt}
+                onClick={pushToTalk ? undefined : toggleListeningOrInterrupt}
+                onPointerDown={pushToTalk ? () => {
+                  enableLiveSpeaker();
+                  if (convStateRef.current === 'speaking') stopCurrentAudio();
+                  startListeningRef.current?.();
+                } : undefined}
+                onPointerUp={pushToTalk ? () => {
+                  if (convStateRef.current === 'listening') {
+                    const fallbackText = useWebSpeechRef.current ? interimUserText.trim() : '';
+                    flushAndTranscribeTurn(fallbackText);
+                  }
+                } : undefined}
+                onPointerCancel={pushToTalk ? () => {
+                  if (convStateRef.current === 'listening') {
+                    const fallbackText = useWebSpeechRef.current ? interimUserText.trim() : '';
+                    flushAndTranscribeTurn(fallbackText);
+                  }
+                } : undefined}
                 className="aurora-mic"
-                aria-label={micAction}
-                title={micAction}
+                aria-label={pushToTalk ? l('बोलने के लिए दबाकर रखें', 'Hold to speak') : micAction}
+                title={pushToTalk ? l('बोलने के लिए दबाकर रखें', 'Hold to speak') : micAction}
               >
                 <Mic className="w-7 h-7" />
               </button>
@@ -1101,7 +1487,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
 
             <button
               type="button"
-              onClick={handleEndCall}
+              onClick={() => handleEndCall(false)}
               className="btn-emergency w-full max-w-xs min-h-[50px] flex items-center justify-center gap-2 rounded-2xl text-sm font-bold cursor-pointer"
             >
               <PhoneOff className="w-4 h-4" />
@@ -1109,6 +1495,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
             </button>
           </div>
         </div>
+        )}
       </div>
 
       {/* Persistent Red Tier 108 Bar */}

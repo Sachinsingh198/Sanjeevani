@@ -11,6 +11,7 @@ class TTSRequest(BaseModel):
     provider: Optional[str] = None  # "bhashini" | "sarvam" | "neural_indic"
     model: Optional[str] = None     # e.g. "bulbul:v3", "bulbul:v2", or Bhashini pipeline ID
     speaker: Optional[str] = None   # e.g. "meera", "arvind", "pavithra", "sharma"
+    speed: Optional[float] = Field(None, ge=0.5, le=2.0)
 
 
 class TTSResponse(BaseModel):

@@ -49,11 +49,11 @@ export default function AshaDashboard() {
       const saved = localStorage.getItem(QUEUE_STORAGE_KEY) || localStorage.getItem('sanjeevani_asha_queue_v2');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
-      return DEFAULT_PATIENTS;
+      return [];
     } catch {
-      return DEFAULT_PATIENTS;
+      return [];
     }
   });
 

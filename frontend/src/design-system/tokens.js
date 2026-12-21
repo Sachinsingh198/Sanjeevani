@@ -5,21 +5,21 @@
  */
 
 export const colors = {
-  // Brand Core — Deep Himalayan Pine, Muted Sage & Warm Mountain Ivory
+  // Brand Core — Deep Himalayan Pine, Muted Sage & Mountain Mist (synced with index.css)
   brand: {
-    forest: '#123B32',
-    forestHover: '#0C2A23',
+    forest: '#174B3D',
+    forestHover: '#0B2822',
     forestDeep: '#081D18',
-    sageWash: '#E8EFE8',
-    sage: '#2C5E50',
+    sageWash: '#DDECE4',
+    sage: '#1F5143',
     sageInk: '#1F4B3E',
-    mutedSage: '#53665E', // WCAG AA >= 4.5:1 on ivory/white
+    mutedSage: '#53665E', // WCAG AA >= 4.5:1 on mist/white
     decorativeSage: '#7B897E', // Strictly for icons, borders, decorative hairlines
-    ivory: '#F7F4EC',
-    ivorySecondary: '#EFECE3',
+    ivory: '#F7F9F6',
+    ivorySecondary: '#EDF3EF',
     white: '#FFFFFF',
-    terracotta: '#C86D44',
-    terracottaSoft: '#D58B62',
+    terracotta: '#9A3F1A',
+    terracottaSoft: '#B8562E',
     terracottaInk: '#934321',
     terracottaBg: '#FCF2EC',
   },
@@ -27,7 +27,7 @@ export const colors = {
   // Clinical Triage Semantics (Manchester Triage System — Red only for critical emergency)
   triage: {
     red: {
-      accent: '#B42824',
+      accent: '#B73535',
       text: '#8E1C19',
       bg: '#FEF1F0',
       border: '#F2B8B5',
@@ -52,36 +52,36 @@ export const colors = {
     },
   },
 
-  // Light Mode Palette (Himalayan Dawn)
+  // Light Mode Palette (Himalayan Dawn — synced with index.css)
   light: {
-    canvas: '#F7F4EC',
+    canvas: '#F7F9F6',
     surface: '#FFFFFF',
-    surfaceSecondary: '#EFECE3',
+    surfaceSecondary: '#EDF3EF',
     surfaceElevated: '#FFFFFF',
-    sageSurface: '#E8EFE8',
-    textPrimary: '#13231F',
+    sageSurface: '#DDECE4',
+    textPrimary: '#192D27',
     textSecondary: '#364A43',
     textMuted: '#53665E',
     borderSubtle: 'rgba(18, 59, 50, 0.11)',
     borderStrong: 'rgba(18, 59, 50, 0.24)',
-    forestSolid: '#123B32',
-    forestInk: '#123B32',
+    forestSolid: '#174B3D',
+    forestInk: '#174B3D',
   },
 
-  // Dark Mode Palette (Night Sanctuary)
+  // Dark Mode Palette (Night Sanctuary — synced with index.css)
   dark: {
-    canvas: '#0B1412',
-    surface: '#12201C',
-    surfaceSecondary: '#192B26',
-    surfaceElevated: '#1F352F',
-    sageSurface: '#182D26',
-    textPrimary: '#EEF3F0',
-    textSecondary: '#C2D3CB',
-    textMuted: '#92AAA0',
-    borderSubtle: 'rgba(232, 239, 232, 0.14)',
-    borderStrong: 'rgba(232, 239, 232, 0.28)',
-    forestSolid: '#1B5A49',
-    forestInk: '#72D3A6',
+    canvas: '#081414',
+    surface: '#132325',
+    surfaceSecondary: '#1C3032',
+    surfaceElevated: '#243C3D',
+    sageSurface: '#203E37',
+    textPrimary: '#EFF8F3',
+    textSecondary: '#C5D9D3',
+    textMuted: '#A2BCB6',
+    borderSubtle: 'rgba(177, 232, 214, 0.14)',
+    borderStrong: 'rgba(181, 231, 217, 0.31)',
+    forestSolid: '#176554',
+    forestInk: '#99E9CA',
   },
 
   // High-Contrast Sunlight Mode (Dhoop Mode — Outdoors / Rural Screens)

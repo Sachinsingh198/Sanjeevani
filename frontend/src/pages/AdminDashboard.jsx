@@ -1188,7 +1188,7 @@ export default function AdminDashboard() {
               </div>
 
               {/* System Audit Feed */}
-              <div className="bg-white dark:bg-warm-indigo rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
+              <div className="bg-white dark:bg-surface rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
                 <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-gray-50/60 dark:bg-card">
                   <div>
                     <div className="flex items-center gap-2">
@@ -1209,14 +1209,14 @@ export default function AdminDashboard() {
                       onChange={(e) => setAuditSearch(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') loadAuditTrail(); }}
                       placeholder="Search user, action, IP..."
-                      className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-44"
+                      className="bg-white dark:bg-surface border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage w-44"
                     />
 
                     <select
                       aria-label="Filter audit logs by role"
                       value={auditRoleFilter}
                       onChange={(e) => setAuditRoleFilter(e.target.value)}
-                      className="bg-white dark:bg-warm-indigo border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
+                      className="bg-white dark:bg-surface border border-gray-300 dark:border-gray-700 text-primary rounded-2xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-sage cursor-pointer"
                     >
                       <option value="all">All Roles</option>
                       <option value="patient">Mitra / Patient</option>

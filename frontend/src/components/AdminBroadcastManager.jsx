@@ -93,7 +93,7 @@ export default function AdminBroadcastManager() {
   return (
     <div className="space-y-6">
       {/* ── Broadcast Header ────────────────────────────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-surface rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 bg-gold-warm/20 text-amber-700 dark:text-gold-warm text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
             <Radio className="w-3.5 h-3.5" /> District CMO Public Health Channel

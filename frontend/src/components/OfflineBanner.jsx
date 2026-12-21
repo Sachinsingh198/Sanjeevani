@@ -90,7 +90,10 @@ export default function OfflineBanner() {
             <strong>{l('ऑफ़लाइन मोड सक्रिय:', 'Offline Mode Active:')}</strong>{' '}
             {l('स्थानीय ट्राइएज, घरेलू उपचार और नेत्र जांच उपलब्ध', 'On-device triage, remedies & screening enabled')}
             {pendingCounts.total > 0 && (
-              <span className="ml-2 px-2 py-0.5 rounded-full bg-surface/70 border border-tier-yellow-border font-mono">
+              <span
+                className="ml-2 px-2 py-0.5 rounded-full bg-surface/70 border border-tier-yellow-border font-mono"
+                title={`Chat: ${pendingCounts.chat || 0}, Screening: ${pendingCounts.screening || 0}, ASHA: ${pendingCounts.asha || 0}`}
+              >
                 {toEnglishDigits(pendingCounts.total)} {l('प्रतीक्षारत', 'queued')}
               </span>
             )}

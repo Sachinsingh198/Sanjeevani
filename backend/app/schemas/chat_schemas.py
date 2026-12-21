@@ -6,6 +6,10 @@ class PatientContext(BaseModel):
     gender: Optional[str] = Field(None, max_length=20)
     pregnancy: Optional[bool] = None
     known_conditions: List[str] = Field(default_factory=list)
+    allergies: List[str] = Field(default_factory=list)
+    comorbidities: Optional[str] = Field(None, max_length=500)
+    blood_group: Optional[str] = Field(None, max_length=16)
+    village: Optional[str] = Field(None, max_length=120)
 
 class ChatRequest(BaseModel):
     message_id: Optional[str] = Field(None, min_length=8, max_length=128)

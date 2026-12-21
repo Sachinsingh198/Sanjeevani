@@ -345,24 +345,6 @@ html.text-scale-xl {
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.32);
 }
 
-/* Harmonize legacy dark utility cards across Wellness & Admin views onto unified obsidian surfaces */
-.dark .dark\:bg-warm-indigo,
-.dark .dark\:bg-\[\#131E2B\],
-.dark .dark\:bg-\[\#15202E\] {
-  background-color: var(--surface) !important;
-  box-shadow: var(--shadow-card);
-}
-
-.dark .dark\:bg-\[\#131D2A\] {
-  background-color: var(--surface-secondary) !important;
-}
-
-.dark .dark\:border-gray-800,
-.dark .dark\:border-gray-700,
-.dark .dark\:border-gray-700\/80 {
-  border-color: var(--border-subtle) !important;
-}
-
 .high-contrast .glass-header {
   background-color: #FFFFFF !important;
   backdrop-filter: none !important;
@@ -650,5 +632,24 @@ html.text-scale-xl {
       transition:block-size var(--motion-fast,.2s) ease,content-visibility var(--motion-fast,.2s) allow-discrete;
     }
     html:not(.reduce-motion) details[open]::details-content { block-size:auto; }
+  }
+}
+
+/* Responsive toast clearance so mobile chat header actions are never obscured */
+.sanjeevani-toaster {
+  top: calc(5.25rem + env(safe-area-inset-top, 0px)) !important;
+}
+@media (max-width: 767px) {
+  .sanjeevani-toaster {
+    top: auto !important;
+    bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0.75rem !important;
+    right: 0.75rem !important;
+  }
+  .sanjeevani-toaster > div {
+    justify-content: center !important;
+  }
+  body:has([data-chat]) .sanjeevani-toaster {
+    bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 }

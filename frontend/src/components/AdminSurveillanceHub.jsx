@@ -174,7 +174,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
   return (
     <div className="space-y-6">
       {/* ── Surveillance Header & Filter Bar ────────────────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs">
+      <div className="bg-white dark:bg-surface rounded-3xl p-5 sm:p-6 border border-gray-200/80 dark:border-gray-800 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 bg-tier-red-bg text-tier-red-text border border-tier-red-border text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
@@ -432,7 +432,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
       {/* ── Epidemiological Charts & Trends Grid ──────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Disease Prevalence Distribution */}
-        <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-surface rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-sage" /> Disease Prevalence Breakdown
@@ -475,7 +475,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
         </div>
 
         {/* Epidemic Curve Timeline */}
-        <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
+        <div className="bg-white dark:bg-surface rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-rose-500" /> Epidemic Curve & Daily Ingestion Trend
@@ -542,7 +542,7 @@ export default function AdminSurveillanceHub({ onSwitchToBroadcastTab }) {
       </div>
 
       {/* ── Village Vulnerability Matrix Ranking Table ────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-surface rounded-3xl border border-gray-200/80 dark:border-gray-800 shadow-sm overflow-hidden">
         <div className="p-5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50/60 dark:bg-card">
           <div>
             <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">

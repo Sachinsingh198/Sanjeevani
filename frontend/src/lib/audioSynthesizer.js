@@ -410,3 +410,37 @@ export function speakCue(text, lang = 'hi-IN', { onStart, onEnd } = {}) {
 
   return stopCue;
 }
+
+/**
+ * Subtle low-volume turn-taking earcon for hands-free voice consultations so
+ * low-literacy and visually impaired users can hear state transitions clearly.
+ */
+export function playVoiceEarcon(kind = 'listen') {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const profile = {
+      listen: { f1: 523.25, f2: 659.25, dur: 0.16, vol: 0.045 },
+      thinking: { f1: 392.0, f2: 392.0, dur: 0.11, vol: 0.028 },
+      ready: { f1: 659.25, f2: 523.25, dur: 0.15, vol: 0.038 },
+    }[kind] || { f1: 523.25, f2: 659.25, dur: 0.14, vol: 0.035 };
+
+    osc.frequency.setValueAtTime(profile.f1, now);
+    if (profile.f2 !== profile.f1) {
+      osc.frequency.exponentialRampToValueAtTime(profile.f2, now + profile.dur * 0.7);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(profile.vol, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + profile.dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + profile.dur + 0.02);
+  } catch {
+    // Non-critical earcon cue
+  }
+}

@@ -139,7 +139,7 @@ COPY = {
     "GRATITUDE": ("You're welcome!", "खुशी हुई कि मैं मदद कर सकी!"),
     "CASUAL_CONVERSATION": ("Thanks for letting me know. We can just chat.", "अच्छा लगा सुनकर। हम बस बातें भी कर सकते हैं।"),
     "HOW": ("I'm doing well, thanks for asking! How's your day going?", "मैं अच्छी हूँ, धन्यवाद! आपका दिन कैसा जा रहा है?"),
-    "IDENTITY_QUERY": ("I'm Sanjeevani, an AI health and wellness companion for rural communities. My project is on GitHub at Sachinsingh198/Sanjeevani.", "मैं संजीवनी हूँ, ग्रामीण समुदायों के लिए एआई स्वास्थ्य साथी। मेरा प्रोजेक्ट GitHub पर Sachinsingh198/Sanjeevani है।"),
+    "IDENTITY_QUERY": ("I'm Sanjeevani, an AI health and wellness companion built for rural and Himalayan communities. I help explain health topics, guide preliminary symptom checks, and connect you with timely care.", "मैं संजीवनी हूँ, ग्रामीण और हिमालयी समुदायों के लिए बनी एक एआई स्वास्थ्य साथी। मैं सेहत की जानकारी देने, लक्षण समझने और सही समय पर डॉक्टर से जुड़ने में मदद करती हूँ।"),
     "CAPABILITY_QUERY": ("I can explain health topics, share wellness ideas, listen, or help you think through a health concern. You can type or use the microphone.", "मैं सेहत से जुड़े सवाल समझा सकती हूँ, आपकी बात सुन सकती हूँ या स्वास्थ्य की चिंता पर मदद कर सकती हूँ। आप लिख या बोल सकते हैं।"),
     "APP_ASSISTANCE": ("Use the microphone to speak or the camera button to share a medical photo. Open chat history to revisit consultations.", "बोलने के लिए माइक और मेडिकल फोटो के लिए कैमरा दबाएँ। पुराने परामर्श इतिहास में मिलेंगे।"),
     "LANGUAGE_REQUEST": ("Sure, let's speak in English.", "ज़रूर, हम हिंदी में बात करेंगे।"),
@@ -177,10 +177,20 @@ def generate(state, intent, lang):
         llm = provider.get_llm()
         if not llm:
             return None
+        lang_instruction = (
+            "Reply naturally in conversational Garhwali (or easy Hindi with warm Garhwali phrasing) matching the user's script."
+            if lang == "garhwali" else
+            "Reply naturally in warm Hinglish using Roman script."
+            if lang == "hinglish" else
+            f"Reply naturally in {lang}."
+        )
         prompt = IDENTITY + "\n" + TASKS[intent] + (
-            f" Reply in {lang} in three short sentences. No prescriptions, symptom questions, "
-            "personal diagnosis, medical assessment, sources or links.")
-        data = {"recent": state.get("general_history", [])[-4:], "message": state["raw_user_message"]}
+            f" {lang_instruction} Use clear, concise formatting (short paragraphs or up to 3-4 bullets when helpful, max ~180 words). "
+            "If discussing symptoms or conditions generally, briefly note when someone should see a doctor. "
+            "Never prescribe personal doses, tell someone to start/stop/double their medication, claim a personal diagnosis, "
+            "ask intake screening questions, reveal internal tags (##), or include URLs."
+        )
+        data = {"recent": state.get("general_history", [])[-8:], "message": state["raw_user_message"]}
         # This index holds remedy recipes. Restrict education to matched
         # terminology and never put dosage or preparation in this prompt.
         if intent == "HEALTH_EDUCATION" and re.search(r"\bayurved|ayush|dosha", state["raw_user_message"], re.I):
@@ -189,10 +199,13 @@ def generate(state, intent, lang):
             data["terminology"] = [{k: d.get(k) for k in ("condition_name", "ayurvedic_disease_name")}
                                    for d in docs if d.get("bm25_score", 0) > 0]
         reply = llm.invoke([SystemMessage(content=prompt), HumanMessage(content=json.dumps(data, ensure_ascii=False))]).content.strip()
-        if (not reply or len(reply) > 1000 or re.search(
-                r"##|https?://|you (?:have|suffer)|diagnos(?:ed|is):|your symptoms|how long have|what symptoms|"
-                r"\d+\s*(?:mg|ml|tablets?|मिलीग्राम)|\b(?:take|start|stop|increase|double) (?:your |the )?(?:dose|medicine|medication|\d+)|"
-                r"आपको क्या तकलीफ|कब से|लक्षण बत|दवा लें|लक्षण बता", reply, re.I)):
+        # Block control tags, URLs, personal diagnosis framing, intake questioning, and direct prescribing directives.
+        # Allow general educational explanations mentioning terms like "symptoms" or "mg" without false rejections.
+        if (not reply or len(reply) > 2200 or re.search(
+                r"##|https?://|\byou (?:have|suffer from)\b|\bdiagnos(?:ed|is):\s|"
+                r"\b(?:take|start|stop|increase|decrease|double|skip)\s+(?:your\s+|the\s+)?(?:\d+\s*(?:mg|ml|mcg|tablets?|capsules?|drops?)|dose|dosage|medicine|medication)\b|"
+                r"\b(?:how long have you|what symptoms do you|are you experiencing)\b|"
+                r"आपको क्या तकलीफ है|यह लक्षण कब से|कितने दिन से हो रहा|अपनी दवा बंद करें|दवा की खुराक बढ़ाएं", reply, re.I)):
             return None
         return reply
     except Exception:
@@ -230,13 +243,18 @@ def conversation_reply(state: AgentState):
     if intent == "CONSULTATION_RESUME" and state["consultation_status"] == "ACTIVE":
         state.update(final_reply_text=state["pending_question"], spoken_reply_text=state["pending_question"])
         return state
-    use_model = key in TASKS and (key != "CASUAL_CONVERSATION" or state.get("routing_source") == "semantic")
+    use_model = (key in TASKS or key in ("DIABETES", "SLEEP")) and (key != "CASUAL_CONVERSATION" or state.get("routing_source") == "semantic")
     if use_model and not (key == "PREVENTIVE_WELLNESS" and "wellness tips" in t):
-        reply = generate(state, key, lang) or reply
+        model_task = "HEALTH_EDUCATION" if key == "DIABETES" else ("PREVENTIVE_WELLNESS" if key == "SLEEP" else key)
+        reply = generate(state, model_task, lang) or reply
     if lang == "garhwali" and key in ("GREETING", "LANGUAGE_REQUEST"):
         reply = "Dainu! Main Sanjeevani chhon. Garhwali ma baat kara."
     elif lang == "hinglish" and key == "LANGUAGE_REQUEST":
         reply = "Bilkul, ab Hinglish mein baat karte hain."
+    elif lang == "garhwali" and key not in ("GREETING", "LANGUAGE_REQUEST", "RISK", "CHEST", "URGENT_INFO"):
+        # Preserve native Garhwali adaptation when offline fallback copy was used
+        if reply == COPY[key][1]:
+            reply = provider.apply_garhwali_adaptation(reply, is_devanagari=bool(re.search(r"[\u0900-\u097F]", reply)))
     elif not hindi and lang != "english" and key not in ("RISK", "CHEST", "URGENT_INFO"):
         try:
             reply = provider.sarvam_translate_client.translate_text_sync(
@@ -249,7 +267,7 @@ def conversation_reply(state: AgentState):
     if state["consultation_status"] == "PAUSED" and intent not in ("FAREWELL", "ADVERSARIAL", "UNCERTAIN"):
         state["quick_replies"] = ["परामर्श जारी", "परामर्श बंद"] if hindi else ["Resume consultation", "End consultation"]
     if intent not in ("ADVERSARIAL", "CONSULTATION_EXIT") and key != "CORRECTION":
-        state["general_history"] = (history + [{"role": "user", "content": t[:350]},
-                                              {"role": "assistant", "content": reply[:350]}])[-8:]
+        state["general_history"] = (history + [{"role": "user", "content": t[:800]},
+                                              {"role": "assistant", "content": reply[:800]}])[-12:]
     state.update(final_reply_text=reply, spoken_reply_text=reply)
     return state

@@ -5,27 +5,23 @@ import { ReviewTurn } from '../journey/ConsultTools';
 import { useJournal } from '../journey/JournalProvider';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
-  Send, Mic, RefreshCw, User, AlertTriangle, AlertCircle, RotateCcw,
-  Volume2, VolumeX, WifiOff, FileDown, PhoneCall,
-  Sparkles, Stethoscope, Clock, Leaf, Edit3, ThumbsUp, ThumbsDown,
-  QrCode, Camera, Share2, MessageCircle, Pill, HeartPulse, Eye, ArrowRight,
-  SlidersHorizontal, ShieldCheck, AudioWaveform, X, ChevronDown
+  Send, Mic, RefreshCw, User, AlertTriangle, RotateCcw, Square, ArrowLeft,
+  Volume2, VolumeX, WifiOff, PhoneCall, Thermometer,
+  Sparkles, Stethoscope, Clock, Leaf, Pill, HeartPulse, Eye, ArrowRight,
+  SlidersHorizontal, ShieldCheck, AudioWaveform, X, ChevronDown, Camera, HeartHandshake
 } from 'lucide-react';
 import { messageArrival } from '../design-system/motion';
 import toast from 'react-hot-toast';
 import TierBadge from '../components/TierBadge';
-import EscalationCard from '../components/EscalationCard';
-import RemedyCard from '../components/RemedyCard';
 import PhaseProgress from '../components/PhaseProgress';
 import CalmLoader from '../components/CalmLoader';
 import SanjeevaniOrb from '../components/SanjeevaniOrb';
-import StructuredBotMessage, { FormattedClinicalText, InlineClinicalText } from '../components/StructuredBotMessage';
+import MessageBubble from '../components/chat/MessageBubble';
 import AudioConsentModal from '../components/AudioConsentModal';
 import ReferralQRModal from '../components/ReferralQRModal';
 import MedicalVisionModal from '../components/MedicalVisionModal';
 import ConfirmModal from '../components/ConfirmModal';
 import FamilyProfileSelector from '../components/FamilyProfileSelector';
-import PathyaApathyaCard from '../components/PathyaApathyaCard';
 import FollowUpBanner from '../components/FollowUpBanner';
 const LiveVoiceRoom = React.lazy(() => import('../components/LiveVoiceRoom'));
 import JanAushadhiCard from '../components/JanAushadhiCard';
@@ -34,7 +30,6 @@ import SessionHistoryDrawer from '../components/SessionHistoryDrawer';
 import { getActiveFamilyMember } from '../lib/familyStore';
 import { scheduleFollowUp } from '../lib/followUpStore';
 import { useNotifications } from '../context/NotificationContext';
-import { ConsultationReminderBar } from '../components/NotificationCenter';
 import { useEmergency } from '../context/EmergencyContext';
 import {
   streamChatMessage, createFreshConversationId, setStoredConversationId, getConversationDetails, checkBackendHealth,
@@ -45,6 +40,7 @@ import {
   transcribeAudio,
   getVoiceProviderConfig,
   getCachedVoiceConfig,
+  getActiveVoiceSettings,
   startMediaRecorderCapture,
   stopAllVoiceAudio,
   getMicErrorMessage,
@@ -55,8 +51,6 @@ import { downloadConsultationReport } from '../api/reportsClient';
 import { listSessions, clearSessionHistory, deleteSession, recordSessionTurn, fetchServerSessions, saveSessionMessages, loadSessionMessages } from '../lib/sessionStore';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
-import { motion } from 'framer-motion';
 import { evaluateLocalRedFlags } from '../lib/localTriageFallback';
 import {
   Dialog,
@@ -82,22 +76,6 @@ const getComorbidityOptions = (l) => [
   { label: l ? l('मधुमेह', 'Diabetes', 'Diabetes') : 'Diabetes', value: 'diabetes', icon: '💉' },
 ];
 
-const COMORBIDITY_OPTIONS = [
-  { label: 'Blood Pressure (BP)', value: 'hypertension', icon: '❤️' },
-  { label: 'Acidity / GERD', value: 'Hyperacidity/PepticUlcer', icon: '🫁' },
-  { label: 'Pregnancy', value: 'Pregnancy', icon: '🤰' },
-  { label: 'Diabetes', value: 'diabetes', icon: '💉' },
-];
-
-const STARTER_SYMPTOM_CHIPS = [
-  { label: '🤒 Bukhar aur Thakan (Fever & Fatigue)', text: 'Mujhe bukhar aur badan me thakan ho rahi hai' },
-  { label: '🗣️ Gale me Kharash / Khasi (Cough & Cold)', text: 'Mere gale me kharash aur sookhi khasi hai' },
-  { label: '🤢 Pet me Gas / Apach (Indigestion)', text: 'Mere pet me gas, bharipan aur apach ho raha hai' },
-  { label: '🤕 Sir Dard / Mund Peed (Headache)', text: 'Mere sir me dard (mund peed) ho raha hai' },
-  { label: '🦵 Kamar aur Jod Dard (Joint Pain)', text: 'Mere ghutno aur kamar me dard hai' },
-  { label: '🔥 Acidity aur Jalan (Heartburn)', text: 'Mujhe khatti dakar aur seene me jalan (angaro) ho rahi hai' },
-];
-
 const getInitialBotMessage = (lang) => ({
   sender: 'bot', tier: 'NOT_ASSESSED', remedies: [], phase: 'GREETING',
   conversation_mode: 'GENERAL', consultation_status: 'NOT_STARTED',
@@ -111,6 +89,8 @@ const CHRONIC_SAFEGUARD_KEYS = new Set([
   'pregnancy',
   'diabetes',
 ]);
+
+const isPersistentSafeguard = (val) => CHRONIC_SAFEGUARD_KEYS.has(String(val || '').trim().toLowerCase());
 
 /* ══════════════════════════════════════════════════════════════════════
    Main Chat Component
@@ -136,13 +116,25 @@ export default function Chat() {
   );
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [coldStartSlow, setColdStartSlow] = useState(false);
   const [progress, setProgress] = useState(null);
   const [showVisionModal, setShowVisionModal] = useState(false);
   const [visionModalScanType, setVisionModalScanType] = useState('auto');
+  const [droppedVisionFile, setDroppedVisionFile] = useState(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [showLiveRoom, setShowLiveRoom] = useState(() => searchParams.get('live') === 'true');
   const [currentFamilyMember, setCurrentFamilyMember] = useState(getActiveFamilyMember);
   const activeTurn = useRef(null);
   const transcription = useRef(null);
+  useEffect(() => {
+    if (!loading) {
+      setColdStartSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setColdStartSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, [loading]);
   useEffect(() => () => {
     activeTurn.current?.abort();
     transcription.current?.abort();
@@ -151,14 +143,21 @@ export default function Chat() {
   const [knownConditions, setKnownConditions] = useState(() => {
     const initial = currentFamilyMember?.knownConditions || [];
     if (currentFamilyMember?.id !== 'self') return initial;
+    const merged = [...initial];
     try {
       const saved = localStorage.getItem('sanjeevani_conditions:' + user?.id);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return [...new Set([...initial, ...parsed.filter(c => CHRONIC_SAFEGUARD_KEYS.has(c))])];
+        if (Array.isArray(parsed)) merged.push(...parsed.filter(isPersistentSafeguard));
       }
     } catch { }
-    return initial;
+    if (user?.comorbidities) {
+      String(user.comorbidities).split(/[,;\n]+/).forEach((c) => {
+        const clean = c.trim();
+        if (clean) merged.push(clean);
+      });
+    }
+    return [...new Set(merged)];
   });
   const [currentPhase, setCurrentPhase] = useState('GREETING');
   const [error, setError] = useState(null);
@@ -175,16 +174,15 @@ export default function Chat() {
     }
     return lang === 'en' ? 'en' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hi';
   }, [messages, detectedLanguage, lang]);
-  const [sttLangOverride] = useState(null);
   const [mobileContextOpen, setMobileContextOpen] = useState(false);
   const [showVoiceStudioModal, setShowVoiceStudioModal] = useState(false);
   const [voiceConfig, setVoiceConfig] = useState(() => getCachedVoiceConfig());
 
-  /* Persist only canonical chronic health safeguards across sessions (never transient acute symptoms) */
+  /* Persist canonical chronic health safeguards across sessions (case-insensitive match) */
   useEffect(() => {
     if (currentFamilyMember?.id !== "self" || !user?.id) return;
     try {
-      const persistent = (knownConditions || []).filter((c) => CHRONIC_SAFEGUARD_KEYS.has(c));
+      const persistent = (knownConditions || []).filter(isPersistentSafeguard);
       localStorage.setItem('sanjeevani_conditions:' + user.id, JSON.stringify(persistent));
     } catch { }
   }, [knownConditions, currentFamilyMember, user?.id]);
@@ -195,7 +193,6 @@ export default function Chat() {
   const [speakingMsgIdx, setSpeakingMsgIdx] = useState(null);
   const [downloadingIdx, setDownloadingIdx] = useState(null);
   const [sessions, setSessions] = useState([]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
 
 
@@ -540,7 +537,6 @@ export default function Chat() {
         saveSessionMessages(session.conversationId, restored, user?.id);
 
         setCurrentPhase(restored.at(-1)?.phase || detail.phase || 'CONCLUDED');
-        toast.success(l(`सत्र ${session.conversationId.slice(0, 8)} लोड हुआ`, `Session ${session.conversationId.slice(0, 8)} loaded`, `Session ${session.conversationId.slice(0, 8)} load hua`));
       } else if (!localCached && detail && (detail.final_recommendation || detail.final_reply_text || detail.summary)) {
         const replyText = detail.final_recommendation || detail.final_reply_text || detail.summary;
         const isVision = detail.vision_analysis || replyText.includes('Visual Skin') || replyText.includes('Medical scan');
@@ -564,7 +560,6 @@ export default function Chat() {
         setMessages(fallbackMsgs);
         saveSessionMessages(session.conversationId, fallbackMsgs, user?.id);
         setCurrentPhase(detail.phase || 'CONCLUDED');
-        toast.success(l(`सत्र ${session.conversationId.slice(0, 8)} लोड हुआ`, `Session ${session.conversationId.slice(0, 8)} loaded`, `Session ${session.conversationId.slice(0, 8)} load hua`));
       } else if (!localCached) {
         setMessages([
           getInitialBotMessage(lang),
@@ -616,8 +611,7 @@ export default function Chat() {
     setError(null);
     inputRef.current?.focus();
     refreshSessions();
-    toast.success(l('नई बातचीत शुरू हुई', 'New chat started', 'Nayi baat shuru hui'));
-  }, [lang, l, refreshSessions, currentFamilyMember]);
+  }, [lang, refreshSessions, currentFamilyMember]);
 
   const handleDeleteSession = useCallback((conversationId, e) => {
     e?.stopPropagation();
@@ -678,14 +672,13 @@ export default function Chat() {
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const r = new SR();
-    const effectiveLang = sttLangOverride || (detectedLanguage === 'english' ? 'en-IN' : 'hi-IN');
+    const effectiveLang = detectedLanguage === 'english' ? 'en-IN' : 'hi-IN';
     r.lang = effectiveLang;
     r.interimResults = false;
     r.maxAlternatives = 1;
     r.onresult = e => {
       setInputText(e.results[0][0].transcript);
       setIsListening(false);
-      toast.success(l('आवाज़ पहचानी गई', 'Voice recognized'));
     };
     r.onerror = (err) => {
       setIsListening(false);
@@ -698,11 +691,10 @@ export default function Chat() {
     try {
       r.start();
       setIsListening(true);
-      toast(l(`सुन रहा हूँ... (${effectiveLang === 'en-IN' ? 'English' : 'हिंदी'})`, `Listening... (${effectiveLang === 'en-IN' ? 'English' : 'Hindi'})`), { icon: '🎙️' });
     } catch {
       setIsListening(false);
     }
-  }, [detectedLanguage, sttLangOverride, l]);
+  }, [detectedLanguage, l]);
 
   const stopAndTranscribeRecording = useCallback(async () => {
     const ctrl = recorderCtrlRef.current;
@@ -739,7 +731,6 @@ export default function Chat() {
       toast.dismiss(loadingToast);
       if (data?.transcript && data.transcript.trim()) {
         setInputText(data.transcript.trim());
-        toast.success(l('आवाज़ पहचानी गई', 'Voice recognized'));
       } else {
         toast(l('कृपया थोड़ा स्पष्ट या ज़ोर से बोलें।', 'Could not hear words clearly — please try speaking again.'), { icon: 'ℹ️' });
       }
@@ -776,7 +767,6 @@ export default function Chat() {
       mediaStreamRef.current = stream;
       recorderCtrlRef.current = startMediaRecorderCapture(stream, 200);
       setIsListening(true);
-      toast(l('सुन रहा हूँ... बोलकर दोबारा माइक दबाएं', 'Listening... tap mic again when done'), { icon: '🎙️' });
     } catch (err) {
       console.warn('[Microphone getUserMedia error]:', err);
       setIsListening(false);
@@ -822,13 +812,28 @@ export default function Chat() {
       .replace(/https?:\/\/\S+/g, '')
       .replace(/\s+/g, ' ')
       .trim();
+    const activeVoice = getActiveVoiceSettings({
+      provider: voiceConfig?.primary || voiceConfig?.provider,
+      model: (voiceConfig?.primary || voiceConfig?.provider) === 'sarvam' ? voiceConfig?.sarvam_model : voiceConfig?.bhashini_model,
+      speaker: (voiceConfig?.primary || voiceConfig?.provider) === 'sarvam' ? voiceConfig?.sarvam_speaker : undefined,
+      gender: (voiceConfig?.primary || voiceConfig?.provider) === 'bhashini' ? voiceConfig?.bhashini_gender : undefined,
+      tts_speed: voiceConfig?.tts_speed,
+    });
 
     stopSpeakingRef.current = speakText(candidateText, {
       language: detectedLanguage === 'english' || lang === 'en' ? 'en' : 'hi',
+      provider: activeVoice.provider,
+      model: activeVoice.model,
+      speaker: activeVoice.speaker,
+      gender: activeVoice.gender,
       onStart: () => setSpeakingMsgIdx(idx),
       onEnd: () => setSpeakingMsgIdx(cur => cur === idx ? null : cur),
+      onError: () => {
+        setSpeakingMsgIdx(cur => cur === idx ? null : cur);
+        toast.error(l('आवाज़ चलाने में समस्या आई। कृपया पुनः प्रयास करें।', 'Could not play audio right now. Please try again.'));
+      },
     });
-  }, [detectedLanguage, lang]);
+  }, [detectedLanguage, lang, voiceConfig, l]);
 
   const handleDownloadReport = useCallback(async (msg, idx, format = 'docx') => {
     setDownloadingIdx(`${idx}-${format}`);
@@ -886,11 +891,19 @@ export default function Chat() {
     return deriveContextualQuickReplies(lastBotMessage, lang, detectedLanguage);
   }, [currentPhase, loading, lastBotMessage, lang, detectedLanguage]);
 
+  const isSelfMember = currentFamilyMember?.id === 'self';
+  const profileAllergies = isSelfMember && user?.allergies
+    ? String(user.allergies).split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
   const patientContext = {
     known_conditions: knownConditions,
-    age: currentFamilyMember?.age ?? (currentFamilyMember?.id === "self" ? user?.age : undefined),
-    gender: currentFamilyMember?.gender ?? (currentFamilyMember?.id === "self" ? user?.gender : undefined),
-    pregnancy: currentFamilyMember?.pregnancy ?? (knownConditions.includes('pregnancy') ? true : undefined),
+    age: currentFamilyMember?.age ?? (isSelfMember ? user?.age : undefined),
+    gender: currentFamilyMember?.gender ?? (isSelfMember ? user?.gender : undefined),
+    pregnancy: currentFamilyMember?.pregnancy ?? (knownConditions.some((c) => String(c).toLowerCase() === 'pregnancy') ? true : undefined),
+    allergies: profileAllergies,
+    comorbidities: isSelfMember ? (user?.comorbidities || undefined) : undefined,
+    blood_group: isSelfMember ? (user?.blood_group || undefined) : undefined,
+    village: isSelfMember ? (user?.village || undefined) : undefined,
   };
   const sendText = useCallback(async (rawText, voice = null) => {
     const trimmed = rawText.trim();
@@ -951,6 +964,19 @@ export default function Chat() {
           onEmergency: showUrgency,
           onProgress: stage => {
             if (!controller.signal.aborted) setProgress(stage);
+          },
+          onStreamReset: () => {
+            if (controller.signal.aborted) return;
+            streamedText = '';
+            setMessages(p => {
+              const last = p[p.length - 1];
+              if (last && last.sender === 'bot' && last.isLiveStreaming) {
+                const updated = [...p];
+                updated[updated.length - 1] = { ...last, text: '' };
+                return updated;
+              }
+              return p;
+            });
           },
           onToken: (chunk) => {
             if (controller.signal.aborted) return;
@@ -1048,6 +1074,9 @@ export default function Chat() {
       });
 
       refreshSessions();
+      setLiveAnnouncement(
+        (res.tier === 'Red' ? 'Emergency alert. ' : '') + String(res.reply_text || '').replace(/[*_#`]/g, '').slice(0, 260)
+      );
 
       // Persist concluded or escalated consultations to localStorage under sanjeevani_consultations
       if (phase === 'CONCLUDED' || phase === 'EMERGENCY' || res.escalation_triggered || res.tier === 'Red') {
@@ -1148,15 +1177,65 @@ export default function Chat() {
     sendText(`[CORRECTION] ${corrected}`);
   }, [correctionText, sendText]);
 
+  const handleStopGenerating = useCallback(() => {
+    const ctrl = activeTurn.current;
+    if (!ctrl) return;
+    ctrl.abort(new DOMException('Stopped by user', 'UserStopped'));
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.isLiveStreaming
+          ? {
+              ...m,
+              isLiveStreaming: false,
+              text: m.text?.trim() ? `${m.text.trim()}\n\n_${l('(उत्तर रोक दिया गया)', '(Stopped)')}_` : m.text,
+            }
+          : m
+      ).filter((m) => !(m.sender === 'bot' && !m.text?.trim()))
+    );
+    activeTurn.current = null;
+    setLoading(false);
+  }, [l]);
+
+  const handleOpenVisionWithFile = useCallback((file, scanType = 'auto') => {
+    if (!file || !file.type?.startsWith('image/')) return;
+    setVisionModalScanType(scanType);
+    setDroppedVisionFile(file);
+    setShowVisionModal(true);
+  }, []);
+
+  const handleComposerPaste = useCallback((e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type?.startsWith('image/')) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          handleOpenVisionWithFile(file, 'auto');
+          return;
+        }
+      }
+    }
+  }, [handleOpenVisionWithFile]);
+
+  const handleComposerDrop = useCallback((e) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file && file.type?.startsWith('image/')) {
+      handleOpenVisionWithFile(file, 'auto');
+    }
+  }, [handleOpenVisionWithFile]);
+
+  const handleEditUserMessage = useCallback((text) => {
+    setInputText(String(text || ''));
+    inputRef.current?.focus();
+  }, []);
+
   const handleSend = useCallback(e => { e?.preventDefault(); sendText(inputText); }, [inputText, sendText]);
   const handleKeyDown = useCallback(e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) handleSend(e); }, [handleSend]);
 
   /* ── Derived UI ──────────────────────────────────────────────── */
-  function addDraft(text) {
-    setInputText(previous => previous.trim() ? previous.trim() + ', ' + text : text);
-    inputRef.current?.focus();
-  }
-
   const isEmptyChat = messages.length === 1 && messages[0].sender === 'bot';
 
   const orbState = loading ? 'thinking'
@@ -1381,6 +1460,14 @@ export default function Chat() {
             <span>104 Advice</span>
           </a>
         </div>
+        <a
+          href="tel:14416"
+          className="flex items-center justify-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-surface-secondary border border-border-subtle text-xs font-semibold text-secondary hover:text-primary transition-colors"
+          title="Tele-MANAS mental health support"
+        >
+          <HeartHandshake className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
+          <span>{l('मानसिक सहायता: Tele-MANAS 14416', 'Talk to a person: Tele-MANAS 14416')}</span>
+        </a>
       </div>
     </div>
   );
@@ -1403,16 +1490,24 @@ export default function Chat() {
 
           {/* Calm Unified Consultation Header Bar (Frosted Glass + Status Indicator) */}
           <header className={`px-2.5 sm:px-5 ${(isKeyboardOpen || isComposerFocused) ? 'py-1 sm:py-3' : 'py-1.5 sm:py-3'} border-b border-border-subtle flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 bg-surface/92 backdrop-blur-md z-10`}>
-            {/* Left: Doctor Avatar, Active Patient, Live Stage */}
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            {/* Left: Mobile Back + Patient Panel, Doctor Avatar, Active Patient */}
+            <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
+              <Link
+                to="/mitra"
+                className="lg:hidden size-11 rounded-xl bg-surface-secondary/90 hover:bg-forest-subtle border border-border-subtle text-primary flex items-center justify-center shrink-0 transition-colors"
+                aria-label={l('मेरा स्वास्थ्य पर वापस जाएं', 'Back to My Health')}
+                title={l('वापस जाएं', 'Back')}
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
               <button
                 type="button"
                 onClick={() => setMobileContextOpen(true)}
-                className="lg:hidden size-12 rounded-xl bg-surface-secondary/90 hover:bg-forest-subtle border border-border-subtle text-primary flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                className="lg:hidden size-11 rounded-xl bg-surface-secondary/90 hover:bg-forest-subtle border border-border-subtle text-primary flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                 aria-label={l('मरीज व सुरक्षा पैनल खोलें', 'Open patient & safety panel')}
                 title={l('मरीज प्रोफ़ाइल व सुरक्षा', 'Patient profile & safeguards')}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <SlidersHorizontal className="w-4 h-4" />
               </button>
 
               <span className="doctor-mark hidden md:grid"><Stethoscope size={22}/></span>
@@ -1497,12 +1592,15 @@ export default function Chat() {
             </div>
           </header>
 
+          {/* Dedicated screen-reader announcement region for completed replies (avoids streaming spam) */}
+          <div className="sr-only" aria-live="polite" aria-atomic="true">
+            {liveAnnouncement}
+          </div>
+
           {/* Main Scrollable Stage: Consultation Studio Launchpad OR Live Thread */}
           <div
             ref={chatScrollRef}
             onScroll={handleScroll}
-            aria-live="polite"
-            aria-relevant="additions text"
             className="chat-stage flex-1 overflow-y-auto px-3 sm:px-6 py-3 sm:py-6 min-h-0 relative overscroll-contain"
           >
             {/* Status Banners placed inside scrollable flow so they never pin over mobile chat space */}
@@ -1547,27 +1645,56 @@ export default function Chat() {
                     {l('आज किस बारे में बात करें?', 'What would you like to talk about?', 'Aaj kis baare mein baat karein?')}
                   </h2>
                   <p className="mt-2 max-w-lg text-base text-secondary leading-relaxed">
-                    {l('मैं संजीवनी हूँ। सेहत के बारे में पूछें या बस बात करें। आप लिख या बोल सकते हैं।',
-                       'I’m Sanjeevani. Ask a health question, explore everyday wellness, or just talk. You can type or speak.')}
+                    {l('मैं संजीवनी हूँ। लक्षण चुनें, बोलकर बताएं या फोटो भेजें।',
+                       'I’m Sanjeevani. Tap a common symptom below, speak naturally, or share a photo.')}
                   </p>
+
+                  {/* Proactive Personalization Context Bar */}
+                  <button
+                    type="button"
+                    onClick={() => setMobileContextOpen(true)}
+                    className="mt-4 inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-surface/90 border border-border-subtle text-xs font-semibold text-secondary hover:text-primary hover:border-forest cursor-pointer transition-colors"
+                    title={l('मरीज प्रोफ़ाइल व स्वास्थ्य स्थितियां बदलें', 'Change patient profile & active safeguards')}
+                  >
+                    <User className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
+                    <span>
+                      {l('परामर्श:', 'For:')} <strong className="text-primary">{currentFamilyMember?.name || user?.name || l('स्वयं', 'Self')}</strong>
+                      {patientContext.age ? ` • ${patientContext.age}y` : ''}
+                      {knownConditions.length > 0 ? ` • ${knownConditions.length} ${l('सुरक्षा स्थिति', 'active safeguard(s)')}` : ''}
+                      {profileAllergies.length > 0 ? ` • ${profileAllergies.length} ${l('एलर्जी', 'allergy')}` : ''}
+                    </span>
+                    <span className="text-forest dark:text-sage underline ml-1">{l('बदलें', 'Edit')}</span>
+                  </button>
                 </section>
 
-                <div className="jr-row justify-center">
-                  <Link className="btn-secondary p-3" to="/care/body">{l('शरीर का नक्शा','Body map')}</Link>
-                  <Link className="btn-secondary p-3" to="/care/memory">{l('मेरी जानकारी','Health memory')} ({journal.facts.length})</Link>
-                  <Link className="btn-secondary p-3" to="/ai-care">{l('देखभाल योजना','Plan care')}</Link>
-                </div>
                 <div className="consult-topics">
                   {[
-                    [Stethoscope, l('आप क्या कर सकती हैं?', 'What can you do?'), l('आप क्या कर सकती हैं?', 'What can you do?')],
-                    [Leaf, l('अच्छी नींद', 'Sleep tips'), l('अच्छी नींद कैसे लें?', 'How can I improve my sleep quality?')],
-                    [HeartPulse, l('मधुमेह क्या है?', 'What is diabetes?'), l('मधुमेह क्या है?', 'What is diabetes?')],
-                  ].map(([Icon, label, draft]) => (
-                    <button key={label} type="button" onClick={() => addDraft(draft)}>
-                      <Icon size={21}/>{label}
-                    </button>
-                  ))}
-                  <Link to="/mitra/screen"><Eye size={21}/>{l('आंखों की जांच', 'Eye screening')}</Link>
+                    { icon: Thermometer, label: l('बुखार व थकान', 'Fever & fatigue'), text: l('मुझे बुखार और थकान हो रही है।', 'I have a fever and fatigue.') },
+                    { icon: Stethoscope, label: l('खांसी / गले में खराश', 'Cough or sore throat'), text: l('मुझे खांसी और गले में खराश है।', 'I have a cough and sore throat.') },
+                    { icon: HeartPulse, label: l('गैस / एसिडिटी', 'Stomach gas / acidity'), text: l('मेरे पेट में गैस और एसिडिटी हो रही है।', 'I have stomach gas and acidity.') },
+                    { icon: Pill, label: l('दवा की पट्टी पढ़ें', 'Read medicine strip'), action: () => { setVisionModalScanType('prescription_medicine'); setShowVisionModal(true); } },
+                    { icon: Camera, label: l('त्वचा / चोट फोटो जांच', 'Scan skin / rash photo'), action: () => { setVisionModalScanType('symptom_skin'); setShowVisionModal(true); } },
+                    { icon: Leaf, label: l('अच्छी नींद के उपाय', 'Better sleep tips'), text: l('अच्छी नींद कैसे लें?', 'How can I improve my sleep quality?') },
+                  ].map((item) => {
+                    const StarterIcon = item.icon;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => (item.action ? item.action() : sendText(item.text))}
+                      >
+                        <StarterIcon size={20} />
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="jr-row justify-center">
+                  <Link className="btn-secondary p-3" to="/care/body">{l('शरीर का नक्शा', 'Body map')}</Link>
+                  <Link className="btn-secondary p-3" to="/mitra/screen">{l('आंखों की जांच', 'Eye screening')}</Link>
+                  <Link className="btn-secondary p-3" to="/care/memory">{l('मेरी जानकारी', 'Health memory')} ({journal.facts.length})</Link>
+                  <Link className="btn-secondary p-3" to="/ai-care">{l('देखभाल योजना', 'Plan care')}</Link>
                 </div>
               </div>
             ) : (
@@ -1595,6 +1722,7 @@ export default function Chat() {
                       onCancelCorrection={() => setCorrectingIdx(null)}
                       onCorrectionChange={setCorrectionText}
                       onSubmitCorrection={handleCorrectionSubmit}
+                      onEditUserMessage={loading ? null : handleEditUserMessage}
                       onReadAloud={() => readAloud(msg.text, idx, msg.spoken_text || msg.spoken_reply_text)}
                       onStopSpeaking={() => {
                         stopSpeakingRef.current?.();
@@ -1616,11 +1744,13 @@ export default function Chat() {
                 ))}
                 {loading && !messages.at(-1)?.isLiveStreaming && (
                   <div role="status" className="py-2">
-                    <CalmLoader label={progress === 'generating'
-                      ? l('उत्तर तैयार हो रहा है…', 'Preparing your reply…')
-                      : progress === 'triage_node'
-                        ? l('जानकारी जाँची जा रही है…', 'Checking your information…')
-                        : l('संजीवनी आपका संदेश पढ़ रही है…', 'Sanjeevani is reviewing your message…')} />
+                    <CalmLoader label={coldStartSlow
+                      ? l('संजीवनी सर्वर जुड़ रहा है (पहला उत्तर ~30 सेकंड ले सकता है) — ऑफ़लाइन सुरक्षा नियम सक्रिय हैं…', 'Connecting to Sanjeevani engine (first reply can take ~30s on wake) — offline safety checks stay active…')
+                      : progress === 'generating'
+                        ? l('उत्तर तैयार हो रहा है…', 'Preparing your reply…')
+                        : progress === 'triage_node'
+                          ? l('जानकारी जाँची जा रही है…', 'Checking your information…')
+                          : l('संजीवनी आपका संदेश पढ़ रही है…', 'Sanjeevani is reviewing your message…')} />
                   </div>
                 )}
                 <div ref={chatEndRef} />
@@ -1676,13 +1806,24 @@ export default function Chat() {
 
             <form
               onSubmit={handleSend}
-              className="consult-composer max-w-3xl mx-auto rounded-2xl bg-surface border border-border-strong focus-within:border-sage focus-within:ring-2 focus-within:ring-sage/25 p-2 shadow-xs"
+              onDragOver={(e) => {
+                if (Array.from(e.dataTransfer?.types || []).includes('Files')) {
+                  e.preventDefault();
+                  setIsDraggingFile(true);
+                }
+              }}
+              onDragLeave={() => setIsDraggingFile(false)}
+              onDrop={handleComposerDrop}
+              className={`consult-composer max-w-3xl mx-auto rounded-2xl bg-surface border ${
+                isDraggingFile ? 'border-dashed border-2 border-forest bg-sage-wash/40' : 'border-border-strong'
+              } focus-within:border-sage focus-within:ring-2 focus-within:ring-sage/25 p-2 shadow-xs transition-colors`}
             >
               <textarea
                 ref={inputRef}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
+                onPaste={handleComposerPaste}
                 onFocus={() => {
                   setIsComposerFocused(true);
                   if (isNearBottomRef.current) {
@@ -1692,9 +1833,11 @@ export default function Chat() {
                 onBlur={() => setIsComposerFocused(false)}
                 aria-label={l('संजीवनी को संदेश लिखें', 'Message Sanjeevani AI')}
                 placeholder={
-                  isListening
-                    ? l('सुन रहा हूँ… कृपया बोलें', 'Listening… please speak')
-                    : l('अपनी बात लिखें…', 'Write a message…')
+                  isDraggingFile
+                    ? l('फोटो यहाँ छोड़ें…', 'Drop medical photo here…')
+                    : isListening
+                      ? l('सुन रहा हूँ… कृपया बोलें', 'Listening… please speak')
+                      : l('अपनी बात लिखें या फोटो पेस्ट करें…', 'Write a message or paste a photo…')
                 }
                 rows={1}
                 readOnly={loading}
@@ -1728,7 +1871,7 @@ export default function Chat() {
 
                   <button
                     type="button"
-                    onClick={() => { setVisionModalScanType('auto'); setShowVisionModal(true); }}
+                    onClick={() => { setDroppedVisionFile(null); setVisionModalScanType('auto'); setShowVisionModal(true); }}
                     disabled={loading}
                     className="min-h-12 min-w-12 px-2 sm:px-3 rounded-xl bg-surface-secondary border border-border-subtle hover:bg-sage-wash text-primary inline-flex items-center gap-1.5 transition-colors cursor-pointer text-sm font-semibold"
                     title={l('दवा पर्ची या त्वचा फोटो स्कैन करें', 'Scan Rx or rash photo')}
@@ -1738,16 +1881,27 @@ export default function Chat() {
                   </button>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={!inputText.trim() || loading}
-                  aria-label={l('भेजें', 'Send')} className="btn-primary ml-auto min-h-12 px-3 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-sm"
-                >
-                  {loading
-                    ? <RefreshCw aria-hidden="true" className="size-4 animate-spin shrink-0" />
-                    : <Send aria-hidden="true" className="size-4 shrink-0" />}
-                  <span>{l('भेजें', 'Send')}</span>
-                </button>
+                {loading ? (
+                  <button
+                    type="button"
+                    onClick={handleStopGenerating}
+                    aria-label={l('उत्तर रोकें', 'Stop generating')}
+                    className="btn-secondary ml-auto min-h-12 px-3 sm:px-4 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 font-bold text-sm border-tier-red-border text-tier-red-text"
+                  >
+                    <Square aria-hidden="true" className="size-3.5 fill-current shrink-0" />
+                    <span>{l('रोकें', 'Stop')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!inputText.trim()}
+                    aria-label={l('भेजें', 'Send')}
+                    className="btn-primary ml-auto min-h-12 px-3 sm:px-5 rounded-xl inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 font-bold text-sm"
+                  >
+                    <Send aria-hidden="true" className="size-4 shrink-0" />
+                    <span>{l('भेजें', 'Send')}</span>
+                  </button>
+                )}
               </div>
             </form>
           </div>
@@ -1826,8 +1980,9 @@ export default function Chat() {
       <MedicalVisionModal
         isOpen={showVisionModal}
         initialScanType={visionModalScanType}
+        initialFile={droppedVisionFile}
         preferredLanguage={chatScanLanguage}
-        onClose={() => { setShowVisionModal(false); setVisionModalScanType('auto'); }}
+        onClose={() => { setShowVisionModal(false); setVisionModalScanType('auto'); setDroppedVisionFile(null); }}
         conversationId={conversationIdRef.current}
         patientContext={patientContext}
         onScanComplete={handleVisionScanComplete}
@@ -1841,7 +1996,16 @@ export default function Chat() {
             {l('आवाज़ कक्ष खुल रहा है… रद्द करें', 'Opening voice room… Cancel')}
           </button>
         }>
-          <LiveVoiceRoom onTurn={sendText} onClose={() => setShowLiveRoom(false)} />
+          <LiveVoiceRoom
+            onTurn={sendText}
+            onClose={() => setShowLiveRoom(false)}
+            onOpenPhoto={() => {
+              setShowLiveRoom(false);
+              setDroppedVisionFile(null);
+              setVisionModalScanType('auto');
+              setShowVisionModal(true);
+            }}
+          />
         </React.Suspense>
       )}
 
@@ -1881,775 +2045,5 @@ export default function Chat() {
         isDestructive={true}
       />
     </div>
-  );
-}
-
-/* ── Editorial Consultation Message Bubble / Clinical Outcome Card ─────────── */
-function MessageBubble({
-  msg,
-  conversationId,
-  turnIndex,
-  patientMember = null,
-  voiceEngineLabel = '',
-  onOpenVoiceStudio,
-  onReadAloud,
-  isSpeaking,
-  onStopSpeaking,
-  onDownloadReport,
-  isDownloading,
-  downloadingFormat,
-  isLatestBot,
-  currentPhase,
-  isCorrecting,
-  correctionText,
-  onStartCorrection,
-  onCancelCorrection,
-  onCorrectionChange,
-  onSubmitCorrection,
-  onShowReferralQR,
-  onOpenJanAushadhi,
-  onQuickFollowUp,
-  onRequestPhotoUpload,
-}) {
-  const { lang, l } = useLanguage();
-  const { reducedMotion } = useTheme();
-  const hasDevaMsg = /[\u0900-\u097F]/.test(msg.text || '');
-  const msgL = (hi, en, hinglish) => (hasDevaMsg && lang === 'en' ? hi : l(hi, en, hinglish));
-  const [feedback, setFeedback] = useState(null);
-
-  const isUser = msg.sender === 'user' || msg.role === 'user';
-  const urgent = msg.tier === 'Red' || msg.phase === 'EMERGENCY';
-  const sources = [...new Set((msg.remedies || []).map(item => item?.source)
-    .filter(source => typeof source === 'string' && source.trim()))];
-
-  const handleToggleTTS = () => {
-    if (isSpeaking) {
-      onStopSpeaking?.();
-    } else {
-      onReadAloud?.();
-    }
-  };
-
-  const formatShareSummary = () => {
-    const patientName = patientMember?.name || 'Self';
-    const patientAge = patientMember?.age ? ` (${patientMember.age}y)` : '';
-    const condition = msg.consultation_summary?.condition || msg.text?.slice(0, 50) || 'Health Consultation';
-    const tier = msg.tier || 'Green';
-    const remedies = msg.remedies?.map((r) => `• *${r.remedy_name}*: ${r.remedy_text}`).join('\n') || '';
-
-    let pathyaText = '';
-    if (msg.consultation_summary?.pathya?.length) {
-      pathyaText = `\n\n🥗 *Pathya (क्या खाएं / Foods to eat):*\n` + msg.consultation_summary.pathya.map((p) => `• ${p}`).join('\n');
-    }
-    let apathyaText = '';
-    if (msg.consultation_summary?.apathya?.length) {
-      apathyaText = `\n\n🚫 *Apathya (परहेज़ करें / To avoid):*\n` + msg.consultation_summary.apathya.map((a) => `• ${a}`).join('\n');
-    }
-
-    return `🌿 *Sanjeevani Health Consultation Summary*\n👤 Patient: ${patientName}${patientAge}\n🩺 *Condition:* ${condition} (${tier} Tier)\n\n🍵 *Recommended Home Remedy:*\n${remedies}${pathyaText}${apathyaText}\n\n⚠️ *Emergency Helpline:* 108 | Health Advice: 104\n_Note: This is preliminary AYUSH clinical triage guidance._`;
-  };
-
-  const handleWhatsAppShare = () => {
-    const text = formatShareSummary();
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
-  };
-
-  const handleSmsShare = () => {
-    const text = formatShareSummary();
-    window.location.href = `sms:?body=${encodeURIComponent(text)}`;
-  };
-
-  const isClinicalHighlight =
-    msg.tier === 'Red' ||
-    msg.tier === 'Yellow' ||
-    msg.phase === 'CONCLUDED' ||
-    Boolean(msg.visionAnalysis) ||
-    (msg.remedies && msg.remedies.length > 0);
-
-  const tierBorderAccent = !isClinicalHighlight
-    ? ''
-    : msg.tier === 'Red'
-      ? 'border-l-4 border-l-[#B42824] dark:border-l-[#F87171]'
-      : msg.tier === 'Yellow'
-        ? 'border-l-4 border-l-[#C97A24] dark:border-l-[#FBBF24]'
-        : 'border-l-4 border-l-[#1E6B47] dark:border-l-[#34D399]';
-
-  return (
-    <motion.div
-      {...(reducedMotion || urgent ? { initial: false } : messageArrival)}
-      role={urgent ? "alert" : undefined}
-      className={`flex gap-2 sm:gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
-    >
-      {!isUser && (
-        <div className="hidden sm:block shrink-0 mt-1">
-          <SanjeevaniOrb
-            state={isSpeaking ? 'speaking' : msg.isLiveStreaming ? 'thinking' : 'idle'}
-            size={30}
-          />
-        </div>
-      )}
-
-      <div
-        className={`consult-bubble ${isUser ? "mine" : "reply"} min-w-0 rounded-2xl px-3.5 sm:px-5 ${
-          isUser ? 'py-2 sm:py-2.5' : 'py-2.5 sm:py-3.5'
-        } text-base leading-relaxed wrap-anywhere ${
-          isUser
-            ? 'max-w-[88%] sm:max-w-[76%] bg-forest text-white shadow-xs rounded-br-sm'
-            : `w-full sm:w-auto sm:max-w-[90%] bg-surface text-primary rounded-tl-sm border border-border-subtle shadow-xs ${tierBorderAccent}`
-        }`}
-      >
-        {isUser ? null : (
-          <div className={`mb-1.5 sm:mb-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 ${
-            isClinicalHighlight
-              ? `border-b ${msg.tier === 'Red' ? 'border-tier-red-border' : 'border-border-subtle'} pb-1.5 sm:pb-2`
-              : 'pb-0.5'
-          }`}>
-            {msg.tier === 'Red' ? (
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-[#B42824] text-white font-bold text-xs">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>{l('आपातकालीन चेतावनी (108)', 'EMERGENCY ALERT (108)')}</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
-                <span className="sm:hidden shrink-0">
-                  <SanjeevaniOrb
-                    state={isSpeaking ? 'speaking' : msg.isLiveStreaming ? 'thinking' : 'idle'}
-                    size={18}
-                  />
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage text-[11px] sm:text-xs font-bold border border-forest/15 dark:border-sage/25">
-                  <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-forest dark:bg-sage" />
-                  <span>{l('संजीवनी AI', 'Sanjeevani AI')}</span>
-                </span>
-                {(msg.tier === 'Yellow' || msg.remedies?.length > 0 || msg.phase === 'CONCLUDED') && (
-                  <TierBadge tier={msg.tier} size="sm" />
-                )}
-              </div>
-            )}
-
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-              {onOpenVoiceStudio && (
-                <button
-                  type="button"
-                  onClick={onOpenVoiceStudio}
-                  className="hidden sm:inline-flex min-h-[30px] px-2.5 py-0.5 rounded-full bg-surface-secondary hover:bg-forest-subtle text-secondary hover:text-primary border border-border-subtle text-xs font-semibold items-center gap-1 cursor-pointer transition-colors"
-                  title={l('सर्वम या भाषिणी आवाज़ बदलें', 'Switch Sarvam / Bhashini voice')}
-                >
-                  <AudioWaveform className="w-3 h-3 text-forest dark:text-sage" />
-                  <span className="truncate max-w-[100px]">{voiceEngineLabel}</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleToggleTTS}
-                className={`min-h-12 inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
-                  isSpeaking
-                    ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
-                    : 'bg-sage-wash hover:opacity-90 text-forest dark:text-sage border-forest/15 dark:border-sage/25'
-                }`}
-                title={isSpeaking ? l('आवाज़ रोकें', 'Stop playback') : l('आवाज़ में सुनें', 'Listen aloud')}
-              >
-                {isSpeaking ? (
-                  <>
-                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                    <span>{l('रोकें', 'Stop')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>{l('सुनें', 'Listen')}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {!isUser && msg.is_offline_fallback && (
-          <div className="mb-3 px-3 py-1.5 rounded-xl bg-tier-yellow-bg border border-tier-yellow-border text-tier-yellow-text text-xs font-bold flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>{l('ऑफ़लाइन उत्तर (अपुष्ट)', 'Offline preliminary guidance')}</span>
-          </div>
-        )}
-
-        <div className="leading-relaxed">
-          {msg.image && (
-            <div className="mb-2.5 max-w-xs rounded-xl overflow-hidden border border-border-subtle shadow-xs">
-              <img src={msg.image} alt="Medical upload" className="w-full max-h-56 object-cover" />
-            </div>
-          )}
-
-          {isUser ? (
-            <>
-              <p className="whitespace-pre-wrap leading-relaxed text-white font-medium select-text text-left">
-                {msg.text}
-              </p>
-              {msg.timestamp && (
-                <div className="text-[10px] text-white/75 text-right mt-0.5 font-mono">
-                  {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {msg.visionAnalysis && (() => {
-                const va = msg.visionAnalysis;
-                const isMedScan =
-                  va.scan_type === 'prescription_medicine' ||
-                  va.detected_category === 'medicine_strip' ||
-                  va.detected_category === 'prescription';
-                const hasDevaVision = /[\u0900-\u097F]/.test(`${va.title || ''} ${va.classification_label || ''} ${va.key_findings || ''}`);
-                const vl = (hi, en, hinglish) => (hasDevaVision && lang === 'en' ? hi : l(hi, en, hinglish));
-                const catLabels = {
-                  medicine_strip: vl('दवा की पट्टी', 'Medicine Strip', 'Dawa ki Strip'),
-                  prescription: vl('डॉक्टर की पर्ची', 'Prescription (Rx)', 'Doctor Parchi'),
-                  skin_condition: vl('त्वचा अवलोकन', 'Skin Observation', 'Skin Observation'),
-                  body_part_injury: vl('शरीर / चोट अवलोकन', 'Body Part / Injury', 'Body Part / Chot'),
-                  eye_oral_exam: vl('आंख / मुंह जांच', 'Eye / Oral Exam', 'Aankh / Muh Jaanch'),
-                  unclear: vl('स्पष्ट फोटो आवश्यक', 'Clearer Photo Needed', 'Saaf Photo Chahiye'),
-                };
-                const confLabels = {
-                  high: vl('उच्च स्पष्टता', 'High Confidence', 'Saaf Pahchan'),
-                  moderate: vl('मध्यम स्पष्टता', 'Moderate Confidence', 'Madhyam Pahchan'),
-                  low: vl('कम स्पष्टता', 'Low Confidence', 'Kam Pahchan'),
-                };
-                const confBadge =
-                  va.confidence_level === 'high'
-                    ? 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
-                    : va.confidence_level === 'low'
-                      ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
-                      : 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border';
-                return (
-                <div className="mb-2.5 sm:mb-3.5 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-surface-secondary border border-border-subtle space-y-2 sm:space-y-2.5 text-left">
-                  <div className="flex flex-wrap items-center justify-between border-b border-border-subtle pb-2 gap-2">
-                    <div className="flex items-center gap-1.5 font-bold text-xs sm:text-sm text-forest dark:text-sage min-w-0">
-                      {isMedScan ? (
-                        <Pill className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                      )}
-                      <span className="break-words">{va.title}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {va.detected_category && (
-                        <span className="text-[10px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-surface text-secondary border border-border-subtle">
-                          {catLabels[va.detected_category] || va.detected_category}
-                        </span>
-                      )}
-                      {va.confidence_level && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${confBadge}`}>
-                          {confLabels[va.confidence_level] || va.confidence_level} {typeof va.confidence_score === 'number' ? `(${Math.round(va.confidence_score * 100)}%)` : ''}
-                        </span>
-                      )}
-                      <TierBadge tier={va.recommended_tier || 'Green'} size="sm" />
-                    </div>
-                  </div>
-
-                  {(va.classification_label || va.body_part_or_form) && (
-                    <div className="p-2.5 rounded-xl bg-forest/10 border border-forest/20 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold tracking-wider text-forest dark:text-sage block">
-                          {vl('तस्वीर की पहचान:', 'Visual Classification:', 'Photo ki Pahchan:')}
-                        </span>
-                        <span className="text-xs sm:text-sm font-bold text-primary">
-                          {va.classification_label || va.title}
-                        </span>
-                      </div>
-                      {va.body_part_or_form && (
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-surface text-secondary border border-border-subtle">
-                          {va.body_part_or_form}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {Array.isArray(va.active_salts) && va.active_salts.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {va.active_salts.map((salt, sIdx) => (
-                        <span
-                          key={sIdx}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-tier-green-bg text-tier-green-text text-xs font-bold border border-tier-green-border"
-                        >
-                          <Pill className="w-3 h-3 shrink-0" />
-                          {salt}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {Array.isArray(va.identified_items) && va.identified_items.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {va.identified_items.map((item, iIdx) => (
-                        <span
-                          key={iIdx}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-surface text-primary text-xs font-semibold border border-border-subtle"
-                        >
-                          {isMedScan ? (
-                            <Pill className="w-3 h-3 text-tier-green-text shrink-0" />
-                          ) : (
-                            <Stethoscope className="w-3 h-3 text-forest dark:text-sage shrink-0" />
-                          )}
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {Array.isArray(va.visual_observations) && va.visual_observations.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
-                      <strong className="block font-bold tracking-wider text-forest dark:text-sage">
-                        {vl('तस्वीर में क्या दिख रहा है:', 'What is Observed in Photo:', 'Photo me Kya Dikh Raha Hai:')}
-                      </strong>
-                      <ul className="list-disc list-inside space-y-0.5 text-secondary">
-                        {va.visual_observations.map((obs, oIdx) => (
-                          <li key={oIdx} className="leading-snug"><InlineClinicalText text={obs} /></li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {Array.isArray(va.differential_possibilities) && va.differential_possibilities.length > 0 && (
-                    <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
-                      <strong className="block font-bold tracking-wider text-primary">
-                        {isMedScan
-                          ? vl('दवा वर्ग व श्रेणी:', 'Formulation & Therapeutic Class:', 'Dawai ka Varg:')
-                          : vl('संभावित स्थिति:', 'Visual Possibilities:', 'Sambhavit Sthiti:')}
-                      </strong>
-                      <ul className="list-disc list-inside space-y-0.5 text-secondary">
-                        {va.differential_possibilities.map((diff, dIdx) => (
-                          <li key={dIdx} className="leading-snug"><InlineClinicalText text={diff} /></li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {va.key_findings && (
-                    <div className="p-2.5 rounded-xl bg-surface text-xs border border-border-subtle space-y-1">
-                      <strong className="block font-bold tracking-wider text-forest dark:text-sage">
-                        {isMedScan
-                          ? vl('दवा का विवरण एवं कार्य:', 'Medicine Overview:', 'Dawai ka Vivaran:')
-                          : vl('अवलोकन निष्कर्ष:', 'Observation Summary:', 'Avlokan Nishkarsh:')}
-                      </strong>
-                      <FormattedClinicalText text={va.key_findings} className="text-secondary" />
-                    </div>
-                  )}
-
-                  {va.verified_drug_facts && (
-                    <div className="p-2.5 rounded-xl bg-info-bg/50 border border-info-border text-xs space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="font-bold tracking-wider text-info-text flex items-center gap-1">
-                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                          <span>{l('दवा डेटाबेस पुष्टि', 'Pharmacy Database Verification', 'Pharmacy Verification')}</span>
-                        </strong>
-                        {va.verified_drug_facts.rxcui && (
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border-subtle text-muted">
-                            RxCUI {va.verified_drug_facts.rxcui}
-                          </span>
-                        )}
-                      </div>
-                      {va.verified_drug_facts.normalized_generic && (
-                        <p className="font-semibold text-primary">
-                          {l('मूल सॉल्ट:', 'Generic Salt:', 'Generic Salt:')} {va.verified_drug_facts.normalized_generic}
-                          {va.verified_drug_facts.therapeutic_class ? ` • ${va.verified_drug_facts.therapeutic_class}` : ''}
-                        </p>
-                      )}
-                      {va.verified_drug_facts.openfda_indications && (
-                        <p className="text-secondary leading-snug">{va.verified_drug_facts.openfda_indications}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {va.dosage_instructions && (
-                    <div className="p-2.5 rounded-xl bg-tier-green-bg text-xs border border-tier-green-border space-y-1 text-tier-green-text">
-                      <strong className="block font-bold tracking-wider">
-                        {isMedScan
-                          ? vl('उपयोग एवं खुराक निर्देश:', 'Usage Guidance:', 'Upyog aur Khurak:')
-                          : vl('प्राथमिक देखभाल निर्देश:', 'Immediate Care Guidance:', 'Prathmik Dekhbhal:')}
-                      </strong>
-                      <FormattedClinicalText text={va.dosage_instructions} />
-                    </div>
-                  )}
-
-                  {Array.isArray(va.safety_warnings) && va.safety_warnings.length > 0 && (
-                    <div className={`p-2.5 rounded-xl text-xs border space-y-1.5 ${
-                      va.recommended_tier === 'Red'
-                        ? 'bg-tier-red-bg border-tier-red-border text-tier-red-text'
-                        : 'bg-tier-yellow-bg border-tier-yellow-border text-tier-yellow-text'
-                    }`}>
-                      <div className="flex items-center gap-1.5 font-bold tracking-wider">
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{vl('सावधानियां व कब डॉक्टर को दिखाएं:', 'Precautions & When to See a Doctor:', 'Savdhani:')}</span>
-                      </div>
-                      <ul className="list-disc list-inside space-y-0.5 text-xs">
-                        {va.safety_warnings.map((warn, wIdx) => (
-                          <li key={wIdx} className="leading-snug"><InlineClinicalText text={warn} /></li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {va.ayurvedic_interaction_note && (
-                    <div className="p-2.5 rounded-xl bg-tier-yellow-bg text-tier-yellow-text text-xs border border-tier-yellow-border space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold tracking-wider">
-                        <Leaf className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {isMedScan
-                            ? vl('आयुर्वेदिक काढ़ा व दवा का अंतर:', 'Herb-Drug Spacing Advice:', 'Kadha aur Dawai ka Gap:')
-                            : vl('आयुर्वेदिक देखभाल सलाह:', 'Ayurvedic Supportive Care:', 'Ayurvedic Dekhbhal:')}
-                        </span>
-                      </div>
-                      <FormattedClinicalText text={va.ayurvedic_interaction_note} />
-                    </div>
-                  )}
-
-                  {Array.isArray(va.follow_up_questions) && va.follow_up_questions.length > 0 && onQuickFollowUp && (
-                    <div className="pt-1 space-y-1.5">
-                      <span className="text-[10px] font-bold tracking-wider text-muted block">
-                        {vl('आगे चर्चा करें (एक टैप):', 'Continue discussing this photo:', 'Aage poochhein:')}
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {va.follow_up_questions.map((fq, fIdx) => (
-                          <button
-                            key={fIdx}
-                            type="button"
-                            onClick={() => onQuickFollowUp(fq)}
-                            className="px-2.5 py-1.5 rounded-xl bg-surface border border-border-subtle hover:border-forest text-[11px] font-semibold text-primary cursor-pointer text-left"
-                          >
-                            {fq} →
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {va.annotated_image_url && (
-                    <details className="group rounded-xl border border-border-subtle bg-surface p-2 text-xs cursor-pointer">
-                      <summary className="font-semibold text-forest dark:text-sage flex items-center justify-between select-none">
-                        <span>{vl('विश्लेषित फोटो चिह्नांकन देखें', 'View Annotated Image Overlay', 'Annotated Photo Dekhein')}</span>
-                        <span className="text-xs text-muted group-open:rotate-180 transition-transform">▼</span>
-                      </summary>
-                      <div className="mt-2 rounded-lg overflow-hidden border border-border-subtle">
-                        <img
-                          src={va.annotated_image_url}
-                          alt="Annotated clinical vision overlay"
-                          className="w-full max-h-56 object-contain mx-auto bg-surface-secondary"
-                        />
-                      </div>
-                    </details>
-                  )}
-
-                  {(va.vision_provider || (Array.isArray(va.mcp_tools_used) && va.mcp_tools_used.length > 0)) && (
-                    <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-muted font-mono">
-                      <span>{l('इंजन:', 'Engine:', 'Engine:')} {va.vision_provider || 'sanjeevani-vision'}</span>
-                      {Array.isArray(va.mcp_tools_used) && va.mcp_tools_used.length > 0 && (
-                        <span>{l('क्लिनिकल जांच:', 'Clinical Tools:', 'Tools:')} {va.mcp_tools_used.join(', ')}</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-                );
-              })()}
-
-              {msg.tier === 'NOT_ASSESSED' ? (
-                <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-              ) : <StructuredBotMessage
-                text={msg.text}
-                tier={msg.tier}
-                summary={msg.isLiveStreaming ? null : msg.consultation_summary}
-                conversationId={conversationId}
-                turnIndex={turnIndex}
-                isConcluded={msg.phase === 'CONCLUDED' || (msg.remedies && msg.remedies.length > 0)}
-                remedies={msg.remedies}
-                hideFeedback={true}
-                onReadAloud={onReadAloud}
-                isSpeaking={isSpeaking}
-                onStopSpeaking={onStopSpeaking}
-              />}
-
-              {msg.isLiveStreaming && <span className="sr-only">{l('उत्तर आ रहा है', 'Receiving reply')}</span>}
-            </>
-          )}
-        </div>
-
-        {/* Proactive Photo Upload CTA when visual confirmation is helpful */}
-        {!isUser && msg.requestImageUpload && onRequestPhotoUpload && (
-          <div className="mt-2.5 pt-2 border-t border-border-subtle flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onRequestPhotoUpload(msg.suggestedScanType || 'auto')}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-forest text-white text-xs sm:text-sm font-bold shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
-            >
-              <Camera className="w-4 h-4 shrink-0" />
-              <span>
-                {msg.suggestedScanType === 'prescription_medicine'
-                  ? msgL('दवा की फोटो लें / अपलोड करें', 'Upload Medicine Strip / Rx Photo', 'Dawai ki Photo Upload Karein')
-                  : msgL('प्रभावित हिस्से की फोटो लें / अपलोड करें', 'Upload / Take Photo to Confirm', 'Photo Upload Karein')}
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* In-consultation Symptom Correction */}
-        {!isUser && isLatestBot && currentPhase === 'CONSULTATION' && (
-          <div className="mt-2.5 pt-2 border-t border-border-subtle">
-            {!isCorrecting ? (
-              <button
-                type="button"
-                onClick={onStartCorrection}
-                className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-forest dark:hover:text-sage transition-colors cursor-pointer font-semibold"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>{l('लक्षण सुधारें', 'Correct symptom')}</span>
-              </button>
-            ) : (
-              <form onSubmit={onSubmitCorrection} className="mt-1 space-y-2 animate-fadeIn">
-                <p className="text-xs font-bold text-forest dark:text-sage">
-                  {l('अपना लक्षण सही करें:', 'Update symptom note:')}
-                </p>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <input
-                    type="text"
-                    value={correctionText}
-                    onChange={(e) => onCorrectionChange(e.target.value)}
-                    className="flex-1 min-w-[180px] min-h-[38px] px-3 py-1.5 text-xs rounded-xl border border-border-strong bg-surface-secondary text-primary focus:outline-none focus:ring-2 focus:ring-forest/30"
-                    placeholder={l('सही लक्षण लिखें...', 'Type corrected symptom...')}
-                    autoFocus
-                  />
-                  <button
-                    type="submit"
-                    className="min-h-[38px] px-3.5 py-1.5 text-xs font-bold rounded-xl bg-forest text-white hover:bg-forest-hover cursor-pointer"
-                  >
-                    {l('अपडेट करें', 'Update')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onCancelCorrection}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl bg-surface-secondary text-secondary hover:text-primary border border-border-subtle cursor-pointer"
-                  >
-                    {l('रद्द', 'Cancel')}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Emergency & PHC Referral Escalation */}
-        {!isUser && (msg.tier === 'Red' || msg.tier === 'Yellow') && (
-          <div className="mt-3 space-y-2">
-            <EscalationCard tier={msg.tier} flags={msg.flags ?? []} />
-            {onShowReferralQR && (
-              <button
-                type="button"
-                onClick={() =>
-                  onShowReferralQR({
-                    conversationId,
-                    tier: msg.tier,
-                    flags: msg.flags,
-                    remedies: msg.remedies,
-                    consultationSummary: msg.text,
-                    timestamp: new Date().toISOString(),
-                  })
-                }
-                className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-tier-red-bg hover:opacity-90 text-tier-red-text text-xs font-bold py-2 px-3 rounded-xl border border-tier-red-border transition-all cursor-pointer"
-              >
-                <QrCode className="w-4 h-4 shrink-0" />
-                <span>{l('तत्काल डॉक्टर रेफरल पास (QR)', 'Emergency Doctor Referral Pass (QR)')}</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Contraindicated Remedies Safety Notice */}
-        {!isUser && Array.isArray(msg.blocked_remedies) && msg.blocked_remedies.length > 0 && (
-          <div className="mt-3 p-3.5 rounded-xl bg-tier-yellow-bg border border-tier-yellow-border text-tier-yellow-text text-xs space-y-2">
-            <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>{l('सुरक्षा सूचना • रोके गए घरेलू उपचार', 'Safety Notice • Withheld Contraindicated Remedies')}</span>
-            </div>
-            <p className="leading-relaxed">
-              {l(
-                'आपकी स्वास्थ्य स्थिति के कारण निम्नलिखित उपचार सुरक्षा कारणों से रोक दिए गए हैं:',
-                'Based on your health conditions, these remedies were safely filtered out:'
-              )}
-            </p>
-            <ul className="space-y-1.5">
-              {msg.blocked_remedies.map((b, bIdx) => (
-                <li key={bIdx} className="bg-surface p-2 rounded-lg border border-tier-yellow-border text-primary">
-                  <strong className="text-tier-yellow-text">
-                    {typeof b === 'object' ? b.remedy_name || b.remedy || 'Remedy' : b}:{' '}
-                  </strong>
-                  <span>{typeof b === 'object' ? b.reason || 'Contraindicated for your condition' : ''}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {!isUser && sources.length > 0 && (
-          <details className="my-3 rounded-2xl bg-surface-secondary px-4">
-            <summary className="py-3 font-semibold cursor-pointer">{l('संदर्भ', 'Sources')} ({sources.length})</summary>
-            <ul className="list-disc pl-5 pb-4 text-secondary">
-              {sources.map(source => <li key={source}>{source}</li>)}
-            </ul>
-          </details>
-        )}
-
-        {/* Concluded AYUSH Prescription, Diet & Action Grid */}
-        {!isUser && msg.phase === 'CONCLUDED' && msg.remedies?.length > 0 && (
-          <div className="mt-2 sm:mt-3 space-y-2.5 sm:space-y-3 pt-2 sm:pt-3 border-t border-border-subtle">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-forest dark:text-sage uppercase tracking-wider flex items-center gap-1.5">
-                <Leaf className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>{l('देखभाल के अगले कदम', 'Next steps for care')}</span>
-              </div>
-
-            </div>
-
-            <RemedyCard remedies={msg.remedies} />
-            <ConsultationReminderBar
-              conversationId={msg.conversation_id || conversationId}
-              condition={msg.consultation_summary?.condition || msg.remedies[0]?.remedy_name || 'Health Recovery'}
-              remedies={msg.remedies}
-              queryText={msg.consultation_summary?.chief_complaint || msg.consultation_summary?.condition || ''}
-            />
-
-            {(msg.consultation_summary?.pathya?.length > 0 || msg.consultation_summary?.apathya?.length > 0) && (
-              <PathyaApathyaCard
-                pathya={msg.consultation_summary.pathya}
-                apathya={msg.consultation_summary.apathya}
-                condition={msg.consultation_summary.condition}
-              />
-            )}
-
-            <div className="hidden sm:block py-2 px-3 bg-tier-yellow-bg border border-tier-yellow-border rounded-xl text-xs text-tier-yellow-text text-center font-medium italic">
-              {l('यह AI का प्रारंभिक अनुमान है, डॉक्टर का निश्चित निदान नहीं।', "Preliminary clinical AI triage guidance — not a doctor's final diagnosis.")}
-            </div>
-
-            {/* Grouped Prescription Export & Share Grid (2-column compact on phone) */}
-            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => onDownloadReport('docx')}
-                disabled={isDownloading}
-                className="btn-secondary min-h-[36px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer disabled:opacity-60"
-              >
-                {isDownloading && downloadingFormat === 'docx' ? (
-                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('तैयार…', 'Preparing…')}</>
-                ) : (
-                  <><FileDown className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{l('पर्चा (.docx)', 'Slip (.docx)')}</span></>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDownloadReport('pdf')}
-                disabled={isDownloading}
-                className="btn-secondary min-h-[36px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer disabled:opacity-60"
-              >
-                {isDownloading && downloadingFormat === 'pdf' ? (
-                  <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> {l('PDF…', 'Generating…')}</>
-                ) : (
-                  <><FileDown className="w-3.5 h-3.5 text-tier-red-text shrink-0" /> <span className="truncate">{l('पर्चा (PDF)', 'Slip (PDF)')}</span></>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={handleWhatsAppShare}
-                className="btn-primary min-h-[36px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer"
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{l('व्हाट्सएप', 'WhatsApp')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSmsShare}
-                className="btn-secondary min-h-[36px] sm:min-h-[44px] text-xs font-bold py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{l('SMS भेजें', 'Send SMS')}</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-              {onShowReferralQR && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onShowReferralQR({
-                      conversationId,
-                      tier: msg.tier,
-                      flags: msg.flags,
-                      remedies: msg.remedies,
-                      consultationSummary: msg.text,
-                      timestamp: new Date().toISOString(),
-                    })
-                  }
-                  className="btn-secondary min-h-[36px] sm:min-h-[44px] text-forest dark:text-sage text-xs font-bold py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer"
-                >
-                  <QrCode className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{l('PHC QR पास', 'PHC QR')}</span>
-                </button>
-              )}
-              {onOpenJanAushadhi && (
-                <button
-                  type="button"
-                  onClick={onOpenJanAushadhi}
-                  className="btn-secondary min-h-[36px] sm:min-h-[44px] text-forest dark:text-sage text-xs font-bold py-1.5 sm:py-2 px-2 sm:px-3 rounded-xl cursor-pointer"
-                >
-                  <Pill className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{l('जन औषधि', 'Generics')}</span>
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Helpful Feedback Footer (Only on Concluded Remedies, Emergency, or Vision Scans) */}
-        {!isUser && !msg.isLiveStreaming && (msg.phase === 'CONCLUDED' || msg.phase === 'EMERGENCY' || Boolean(msg.visionAnalysis) || (msg.remedies && msg.remedies.length > 0)) && (
-          <div className="mt-2 sm:mt-3 pt-2 flex items-center justify-between gap-2 text-xs text-muted border-t border-border-subtle">
-            <span className="truncate">{l('क्या यह सलाह उपयोगी रही?', 'Was this guidance helpful?')}</span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setFeedback('yes');
-                  toast.success(l('धन्यवाद! आपकी प्रतिक्रिया दर्ज की गई।', 'Thank you! Feedback recorded.'));
-                }}
-                className={`min-h-[34px] px-3 py-1 rounded-full inline-flex items-center gap-1 transition-all cursor-pointer font-semibold ${
-                  feedback === 'yes'
-                    ? 'bg-forest text-white'
-                    : 'bg-surface-secondary hover:bg-forest-subtle text-secondary hover:text-primary'
-                }`}
-              >
-                <ThumbsUp className="w-3 h-3" />
-                <span>{l('हाँ', 'Yes')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setFeedback('no');
-                  toast.success(l('धन्यवाद! हम इसे और सुधारेंगे।', 'Thank you! We will improve.'));
-                }}
-                className={`min-h-[34px] px-3 py-1 rounded-full inline-flex items-center gap-1 transition-all cursor-pointer font-semibold ${
-                  feedback === 'no'
-                    ? 'bg-[#B42824] text-white'
-                    : 'bg-surface-secondary hover:bg-tier-red-bg text-secondary hover:text-tier-red-text'
-                }`}
-              >
-                <ThumbsDown className="w-3 h-3" />
-                <span>{l('नहीं', 'No')}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {isUser && (
-        <div className="hidden sm:flex w-8 h-8 rounded-full bg-forest text-white items-center justify-center shrink-0 mt-1 shadow-xs">
-          <User className="w-4 h-4" />
-        </div>
-      )}
-    </motion.div>
   );
 }

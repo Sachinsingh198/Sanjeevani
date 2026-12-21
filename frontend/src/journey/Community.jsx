@@ -5,7 +5,8 @@ import { get, set, del } from 'idb-keyval'
 import { useLanguage } from '../context/LanguageContext'
 import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
-import { api, synthesizeSpeech } from '../api/client'
+import { api } from '../api/client'
+import { synthesizeSpeech, stopAllVoiceAudio } from '../api/voiceClient'
 import { getPendingSyncCounts, syncAllPendingData } from '../lib/offlineSyncManager'
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder'
 import { speak } from './journal'
@@ -231,10 +232,19 @@ export function Offline() {
     const text = language === 'en' ? 'For a visit, list your questions and bring your reports. Use the body map to point to discomfort. Check the date on saved facility details before travelling. Emergency contact 108. Health helpline 104.' :
       'डॉक्टर से मिलने से पहले सवाल लिखें और रिपोर्ट साथ लें। शरीर के नक्शे में परेशानी वाली जगह छुएँ। यात्रा से पहले केंद्र की जानकारी की तारीख जाँचें। आपात संपर्क 108। स्वास्थ्य हेल्पलाइन 104।'
     try {
-      const url = await synthesizeSpeech(text,language)
-      const audio = url && await fetch(url).then(res => res.blob())
-      if (url) URL.revokeObjectURL(url)
-      const copy = {text,language,rows,at:Date.now(),audio:audio?.type.startsWith('audio/') ? audio:null}
+      let audio = null
+      try {
+        // Uses user's selected Sarvam / Bhashini voice provider via /voice/tts.
+        // Do not revoke the returned URL because voiceClient caches it in memory.
+        const url = await synthesizeSpeech(text,language)
+        if (url) {
+          const blob = await fetch(url).then(res => res.blob())
+          if (blob?.type.startsWith('audio/')) audio = blob
+        }
+      } catch {
+        audio = null
+      }
+      const copy = {text,language,rows,at:Date.now(),audio}
       await set('sj-public-pack',copy)
       setPack(copy)
     } catch {toast.error(l('सहेज नहीं पाए','Save failed'))} finally {working(false)}
@@ -265,6 +275,7 @@ export function Offline() {
         <p>{pack.text}</p>
         <p>{pack.audio ? l('ऑडियो सहेजा','Audio saved') : l('ऑडियो सहेजा नहीं गया','No audio downloaded')}</p>
         <button onClick={() => {
+          stopAllVoiceAudio()
           if (!pack.audio) return speak(pack.text,pack.language)
           const url = URL.createObjectURL(pack.audio)
           const audio = new Audio(url)

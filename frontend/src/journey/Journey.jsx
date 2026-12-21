@@ -4,6 +4,14 @@ import { ArrowLeft, Mic, Search, Settings2 } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
 import { useAuth } from '../context/AuthContext'
 import { useJournal } from './JournalProvider'
+import { stopSpeaking } from './journal'
+import {
+  getVoiceProviderConfig,
+  startMediaRecorderCapture,
+  stopAllVoiceAudio,
+  transcribeAudio,
+  warmVoiceBackend,
+} from '../api/voiceClient'
 import BodyMap from './BodyMap'
 import { Guest } from './ConsultTools'
 import { History, Memory, Settings, Garden } from './Records'
@@ -14,35 +22,114 @@ function Finder({ tools }) {
   const { l,lang } = useLanguage()
   const [q, search] = useState('')
   const [status, setStatus] = useState('')
+  const [listening, setListening] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
   const mic = useRef(null)
+  const recorderRef = useRef(null)
+  const streamRef = useRef(null)
   const navigate = useNavigate()
-  useEffect(() => () => mic.current?.abort(),[])
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+  const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
+  const canRecord = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined'
+
+  useEffect(() => () => {
+    mic.current?.abort()
+    const ctrl = recorderRef.current
+    recorderRef.current = null
+    try { ctrl?.recorder?.stop() } catch {}
+    try { streamRef.current?.getTracks().forEach(t => t.stop()) } catch {}
+    streamRef.current = null
+  },[])
+
   const match = value => {
     const term = value.trim().toLowerCase().replace(/[.।?!]+$/,'')
     return tools.filter(([path,name,words]) => [name,words,path.split('/').pop()].join(' ').toLowerCase().includes(term))
   }
-  const listen = () => {
+  const applyVoiceResult = text => {
+    const cleaned = (text || '').trim()
+    if (!cleaned) {
+      setStatus(l('आवाज़ स्पष्ट नहीं मिली। दोबारा बोलें या लिखें।','Could not hear clearly. Try again or type.'))
+      return
+    }
+    search(cleaned)
+    setStatus('')
+    const results = match(cleaned)
+    if (results.length === 1) navigate(results[0][0])
+  }
+  const stopAndTranscribe = async () => {
+    const ctrl = recorderRef.current
+    recorderRef.current = null
+    setListening(false)
+    let blob = null
+    try { blob = ctrl ? await ctrl.stop() : null } catch {}
+    try { streamRef.current?.getTracks().forEach(t => t.stop()) } catch {}
+    streamRef.current = null
+    if (!blob || blob.size < 150) {
+      setStatus(l('कोई आवाज़ रिकॉर्ड नहीं हुई।','No audio recorded.'))
+      return
+    }
+    setTranscribing(true)
+    setStatus(l('समझ रहे हैं…','Transcribing…'))
+    try {
+      const res = await transcribeAudio(blob, { language: lang === 'en' ? 'en-IN' : 'hi-IN' })
+      applyVoiceResult(res?.transcript || '')
+    } catch {
+      setStatus(l('बोलकर खोज नहीं हुई। लिखें।','Voice unavailable. Try typing.'))
+    } finally {
+      setTranscribing(false)
+    }
+  }
+  const listen = async () => {
+    if (listening) {
+      if (recorderRef.current) {
+        await stopAndTranscribe()
+      } else {
+        mic.current?.stop()
+        setListening(false)
+      }
+      return
+    }
+    // Prefer backend Sarvam / Bhashini STT when online and MediaRecorder is supported.
+    if (canRecord && navigator.onLine !== false) {
+      try {
+        warmVoiceBackend()
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        streamRef.current = stream
+        recorderRef.current = startMediaRecorderCapture(stream, 200)
+        setListening(true)
+        setStatus(l('सुन रहे हैं… बोलकर दोबारा दबाएं','Listening… tap again to search'))
+        return
+      } catch {
+        try { streamRef.current?.getTracks().forEach(t => t.stop()) } catch {}
+        streamRef.current = null
+        recorderRef.current = null
+      }
+    }
+    if (!Recognition) {
+      setStatus(l('बोलकर खोज नहीं हुई। लिखें।','Voice unavailable. Try typing.'))
+      return
+    }
     mic.current?.abort()
     const recognizer = new Recognition()
     mic.current = recognizer
     recognizer.lang = lang === 'en' ? 'en-IN':'hi-IN'
-    recognizer.onresult = e => {
-      const text = e.results[0][0].transcript
-      search(text)
-      const results = match(text)
-      if (results.length === 1) navigate(results[0][0])
+    recognizer.onresult = e => applyVoiceResult(e.results[0][0].transcript)
+    recognizer.onerror = () => {
+      setListening(false)
+      setStatus(l('बोलकर खोज नहीं हुई। लिखें।','Voice unavailable. Try typing.'))
     }
-    recognizer.onerror = () => setStatus(l('बोलकर खोज नहीं हुई। लिखें।','Voice unavailable. Try typing.'))
-    recognizer.onend = () => setStatus(s => s === '…' ? '' : s)
+    recognizer.onend = () => {
+      setListening(false)
+      setStatus(s => s === '…' ? '' : s)
+    }
+    setListening(true)
     setStatus('…')
     recognizer.start()
   }
   return <>
     <section className="jr-card">
       <label>{l('कौन सी सेवा चाहिए?','What do you need?')}<input type="search" value={q} onChange={e => search(e.target.value)}/></label>
-      {Recognition && <><button onClick={listen}><Mic/>{l('सेवा का नाम बोलें','Say a tool name')}</button>
-        <small>{l('ब्राउज़र आवाज़ ऑनलाइन भेज सकता है। केवल सेवा का नाम बोलें।','Browser speech recognition may use the network. Say only the tool name.')}</small></>}
+      {(canRecord || Recognition) && <><button disabled={transcribing} onClick={listen}><Mic/>{listening ? l('रोकें और खोजें','Stop & search') : l('सेवा का नाम बोलें','Say a tool name')}</button>
+        <small>{l('आवाज़ संजीवनी की Sarvam / Bhashini सेवा से पहचानी जाती है। केवल सेवा का नाम बोलें।','Voice is transcribed via Sanjeevani’s Sarvam / Bhashini speech service. Say only the tool name.')}</small></>}
       <p role="status">{status || (!match(q).length && l('कोई परिणाम नहीं','No matches'))}</p>
     </section>
     <div className="jr-grid">{match(q).map(([to,name]) => <Link className="jr-tile" key={to} to={to}>{name}</Link>)}</div>
@@ -56,8 +143,14 @@ export default function Journey() {
   const { isAuthenticated } = useAuth()
   const { member,draft,carry } = useJournal()
   useEffect(() => {
+    getVoiceProviderConfig().catch(() => {})
+  },[])
+  useEffect(() => {
     window.scrollTo(0,0)
-    return () => window.speechSynthesis?.cancel()
+    return () => {
+      stopSpeaking()
+      stopAllVoiceAudio()
+    }
   },[pane])
   const pages = {
     body:[l('शरीर का नक्शा','Body map'),BodyMap,'pain दर्द शरीर'],

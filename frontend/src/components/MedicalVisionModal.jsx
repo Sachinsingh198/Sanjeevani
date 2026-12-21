@@ -22,6 +22,7 @@ export default function MedicalVisionModal({
   patientContext = null,
   onScanComplete,
   initialScanType = 'auto',
+  initialFile = null,
   preferredLanguage = null,
 }) {
   const { lang, l } = useLanguage();
@@ -36,8 +37,15 @@ export default function MedicalVisionModal({
   useEffect(() => {
     if (isOpen) {
       setScanType(initialScanType || 'auto');
+      if (initialFile && initialFile.type?.startsWith('image/')) {
+        setSelectedFile(initialFile);
+        setPreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(initialFile);
+        });
+      }
     }
-  }, [isOpen, initialScanType]);
+  }, [isOpen, initialScanType, initialFile]);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];

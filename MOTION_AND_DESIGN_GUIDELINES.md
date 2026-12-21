@@ -16,9 +16,9 @@
    - Body typography must always be >= 16px. Never use hover-only actions. Always pair icons with text labels.
 3. **Tri-Theme Architecture:**
    - Every view must look exceptional in:
-     - **Light Mode ("Himalayan Mist"):** Calming off-white (`#F8F7F2`) with deep alpine sage (`#164E41`).
-     - **Dark Mode ("Night Sanctuary"):** Low-glare midnight slate (`#16222C`) with soothing mint accents (`#6BE2B8`).
-     - **High-Contrast Mode ("Dhoop Mode / धूप मोड"):** High-visibility stark contrast with prominent borders designed for direct sunlight in high-altitude terrain.
+     - **Light Mode ("Himalayan Dawn"):** Calming alpine mist (`#F7F9F6`) with deep pine forest (`#174B3D`) and terracotta accents (`#9A3F1A`).
+     - **Dark Mode ("Night Sanctuary"):** Low-glare obsidian teal (`#081414` / `#132325`) with soothing sage-mint accents (`#99E9CA`).
+     - **High-Contrast Mode ("Dhoop Mode / धूप मोड"):** High-visibility stark contrast (`#FFFFFF` / `#000000`) with prominent borders designed for direct sunlight in high-altitude terrain.
 
 ---
 

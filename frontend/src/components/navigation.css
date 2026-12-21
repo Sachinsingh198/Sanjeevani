@@ -107,13 +107,19 @@
   border-radius:50%;
 }
 .nav-sos {
-  background:var(--tier-red-bg);
-  color:var(--tier-red-accent);
-  margin-inline:6px;
-  padding-inline:15px;
+  background: #B42824;
+  color: #FFFFFF;
+  border: 1px solid #8E1C19;
+  margin-inline: 6px;
+  padding-inline: 15px;
+  box-shadow: 0 2px 8px -2px rgba(180, 40, 36, 0.35);
 }
-.dark .nav-sos { color:var(--tier-red-text); }
-.nav-sos:hover { background:var(--tier-red-border); color:var(--tier-red-text); }
+.dark .nav-sos {
+  background: #B42824;
+  color: #FFFFFF;
+  border-color: #F2B8B566;
+}
+.nav-sos:hover { background: #8E1C19; color: #FFFFFF; }
 .nav-signin {
   padding-inline:20px;
   margin-left:6px;

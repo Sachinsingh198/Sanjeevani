@@ -7,9 +7,10 @@ from time import monotonic
 from fastapi import Form
 from starlette.concurrency import run_in_threadpool
 from typing import Optional
-from fastapi import APIRouter, HTTPException, UploadFile, File, Request
+from fastapi import APIRouter, HTTPException, UploadFile, File, Request, Depends
 from fastapi.responses import StreamingResponse
 from app.config import settings
+from app.core.auth import get_optional_current_user
 from app.schemas.voice_schemas import (
     TTSRequest, TTSResponse, STTResponse,
     VoiceProviderConfigRequest, VoiceProviderConfigResponse,
@@ -48,6 +49,7 @@ async def _synthesize_fallback(clean_text: str, req: TTSRequest) -> TTSResponse:
             provider=req.provider,
             model=req.model,
             speaker=req.speaker,
+            speed=req.speed,
         ), timeout=15)
         fmt = "wav" if "wav" in content_type else "mp3"
         provider = getattr(
@@ -92,12 +94,22 @@ async def set_voice_provider(req: VoiceProviderConfigRequest):
 
 
 @router.get("/settings", response_model=AppSettingsResponse)
-async def get_app_settings():
+async def get_app_settings(user: Optional[dict] = Depends(get_optional_current_user)):
     """
-    Returns persisted general application settings (audio speed, dialect assistance,
-    health alerts, default language) that survive backend restarts.
+    Returns persisted application settings scoped to the authenticated user (stored in
+    user.settings_json), falling back cleanly to disk/default settings for guests.
     """
+    import json
     data = await run_in_threadpool(load_persisted_app_settings)
+    if user and user.get("settings_json"):
+        try:
+            user_cfg = json.loads(user["settings_json"])
+            if isinstance(user_cfg, dict):
+                for key in ("tts_speed", "dialect_assistance", "health_alerts", "language_preference"):
+                    if key in user_cfg and user_cfg[key] is not None:
+                        data[key] = user_cfg[key]
+        except Exception:
+            pass
     current_speed = getattr(_indic_tts_engine, "tts_speed", 1.0)
     return AppSettingsResponse(
         tts_speed=float(data.get("tts_speed", current_speed)),
@@ -108,10 +120,46 @@ async def get_app_settings():
 
 
 @router.post("/settings", response_model=AppSettingsResponse)
-async def set_app_settings(req: AppSettingsRequest):
-    """Return the resolved settings to the client for account-local storage."""
-    defaults = await get_app_settings()
-    return defaults.model_copy(update=req.model_dump(exclude_none=True))
+async def set_app_settings(
+    req: AppSettingsRequest,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
+    """
+    Persists settings to the authenticated user's account without mutating global
+    defaults for other sessions. Guests receive resolved overrides for local storage.
+    """
+    import json
+    updates = req.model_dump(exclude_none=True)
+    defaults = await get_app_settings(user)
+    resolved = defaults.model_copy(update=updates)
+
+    if user and user.get("id") and updates:
+        def _persist_user_settings():
+            from app.db import get_db_connection, users_table
+            from sqlalchemy import select, update
+            with get_db_connection() as conn:
+                row = conn.execute(
+                    select(users_table.c.settings_json).where(users_table.c.id == user["id"])
+                ).fetchone()
+                existing = {}
+                if row and row[0]:
+                    try:
+                        parsed = json.loads(row[0])
+                        if isinstance(parsed, dict):
+                            existing = parsed
+                    except Exception:
+                        existing = {}
+                existing.update(updates)
+                conn.execute(
+                    update(users_table)
+                    .where(users_table.c.id == user["id"])
+                    .values(settings_json=json.dumps(existing, ensure_ascii=False))
+                )
+        try:
+            await run_in_threadpool(_persist_user_settings)
+        except Exception as err:
+            logger.warning(f"[Voice Settings] Failed to persist user settings: {type(err).__name__}")
+    return resolved
 
 
 @router.post("/tts", response_model=TTSResponse)
@@ -132,6 +180,7 @@ async def _create_tts_stream_response(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     speaker: Optional[str] = None,
+    speed: Optional[float] = None,
 ) -> StreamingResponse:
     if not clean_text:
         clean_text = "Namaste."
@@ -143,6 +192,8 @@ async def _create_tts_stream_response(
         stream_kwargs["model"] = model
     if speaker:
         stream_kwargs["speaker"] = speaker
+    if speed is not None:
+        stream_kwargs["speed"] = speed
 
     source = copy(_indic_tts_engine).synthesize_stream(
         text=clean_text, language=language, gender=gender, **stream_kwargs
@@ -181,6 +232,7 @@ async def synthesize_speech_stream(request: Request, req: TTSRequest):
         provider=req.provider,
         model=req.model,
         speaker=req.speaker,
+        speed=req.speed,
     )
 
 

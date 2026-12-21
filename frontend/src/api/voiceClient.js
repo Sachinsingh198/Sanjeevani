@@ -7,6 +7,15 @@ const voiceApi = axios.create({
   timeout: 45000,
 });
 
+// Attach Bearer token when available so per-account voice settings persist server-side
+voiceApi.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem('sanjeevani_token');
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+  } catch {}
+  return config;
+});
+
 let lastWarmPingTs = 0;
 
 /**
@@ -268,8 +277,11 @@ export const transcribeAudio = async (blob, {language = 'auto', signal} = {}) =>
     return { transcript: '', language_code: 'hi-IN' };
   }
 
-  // Pre-convert to 16kHz mono WAV for guaranteed Sarvam STT & Bhashini compatibility
-  const audioToSend = await convertBlobToWav(blob);
+  // Skip redundant client-side PCM decode/resample when the browser already recorded a
+  // container format accepted natively by backend PyAV (/voice/stt), saving mobile CPU & latency.
+  const origMime = (blob.type || '').split(';')[0].trim().toLowerCase();
+  const serverNativeMime = ['audio/webm', 'audio/mp4', 'audio/m4a', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/x-wav'].includes(origMime);
+  const audioToSend = serverNativeMime ? blob : await convertBlobToWav(blob);
 
   const formData = new FormData();
   const rawMime = audioToSend.type || 'audio/wav';
@@ -759,8 +771,9 @@ export const synthesizeSpeech = async (text, language = 'hi', gender, options = 
   const speaker = activeSettings.speaker;
   const effectiveGender = activeSettings.gender || 'female';
   const effectiveLang = typeof lang === 'string' ? lang : 'hi';
+  const effectiveSpeed = Number(activeSettings.tts_speed) || 1.0;
 
-  const cacheKey = `${cleanText}_${effectiveLang}_${effectiveGender}_${provider}_${model}_${speaker}`;
+  const cacheKey = `${cleanText}_${effectiveLang}_${effectiveGender}_${provider}_${model}_${speaker}_${effectiveSpeed.toFixed(2)}`;
   if (audioBlobCache.has(cacheKey)) {
     return audioBlobCache.get(cacheKey);
   }
@@ -774,6 +787,7 @@ export const synthesizeSpeech = async (text, language = 'hi', gender, options = 
       provider,
       model,
       speaker,
+      speed: effectiveSpeed,
     },
     { signal: opts.signal, timeout: 18000 }
   );
@@ -798,7 +812,7 @@ export const synthesizeSpeech = async (text, language = 'hi', gender, options = 
  * Honors user's chosen provider, model, and speaker.
  * Returns a cancel function.
  */
-export const streamSpeech = (text, { language = 'hi', gender, provider, model, speaker, player, onStart, onEnd, onError } = {}) => {
+export const streamSpeech = (text, { language = 'hi', gender, provider, model, speaker, speed, player, onStart, onEnd, onError } = {}) => {
   let cancelled = false;
   let audioEl = null;
   const abortController = new AbortController();
@@ -809,6 +823,7 @@ export const streamSpeech = (text, { language = 'hi', gender, provider, model, s
     model,
     speaker,
     gender,
+    tts_speed: speed,
   });
 
   let url;
@@ -844,6 +859,7 @@ export const streamSpeech = (text, { language = 'hi', gender, provider, model, s
           provider: activeSettings.provider,
           model: activeSettings.model,
           speaker: activeSettings.speaker,
+          speed: Number(activeSettings.tts_speed) || 1.0,
         }),
         signal: abortController.signal,
       });
@@ -970,7 +986,7 @@ function pickBestHindiVoice(voices, language) {
  * Callers that manage a live microphone must distinguish failure from completion.
  */
 export const speakText = (text, {
-  language = 'hi', gender, provider, model, speaker, browserOnly = false,
+  language = 'hi', gender, provider, model, speaker, speed, browserOnly = false,
   player, clipUrl, onStart, onEnd, onError,
 } = {}) => {
   stopAllVoiceAudio();
@@ -1033,7 +1049,7 @@ export const speakText = (text, {
       // The voice list may still be loading. Let the OS resolve the requested language.
       if (voice) utterance.voice = voice;
       utterance.lang = voice?.lang || (/^en/i.test(language) ? 'en-IN' : 'hi-IN');
-      utterance.rate = Math.min(2, Math.max(0.5, getPlaybackRate() * 0.95));
+      utterance.rate = Math.min(2, Math.max(0.5, (Number(speed) || getPlaybackRate()) * 0.95));
       utterance.onstart = playing;
       utterance.onend = () => finish(started ? null : new Error('Device speech never started'));
       utterance.onerror = event => finish(new Error(event.error || 'Device speech failed'));
@@ -1049,12 +1065,17 @@ export const speakText = (text, {
     deviceSpeech(new Error('Device speech unavailable'));
   } else {
     const clip = clipUrl ? Promise.resolve(clipUrl)
-      : synthesizeSpeech(clean, language, gender, { provider, model, speaker, signal: controller.signal });
+      : synthesizeSpeech(clean, language, gender, { provider, model, speaker, tts_speed: speed, signal: controller.signal });
     clip
       .then(url => {
         if (settled) return;
         audio = player || new Audio();
-        applyPlaybackRate(audio);
+        if (speed !== undefined && speed !== null) {
+          audio.playbackRate = Math.min(2, Math.max(0.5, Number(speed)));
+          audio.defaultPlaybackRate = audio.playbackRate;
+        } else {
+          applyPlaybackRate(audio);
+        }
         audio.onplaying = playing;
         audio.onended = () => finish(started && audio.currentTime > 0 ? null : new Error('Empty audio'));
         audio.onerror = () => deviceSpeech(new Error('Speech playback failed'));

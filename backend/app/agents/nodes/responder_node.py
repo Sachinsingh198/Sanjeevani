@@ -2714,6 +2714,11 @@ def doctor_consultation_node(state: AgentState) -> AgentState:
         out["spoken_reply_text"] = _limit_to_single_question(out["spoken_reply_text"])
         if out.get("voice_mode"):
             out["final_reply_text"] = _limit_to_single_question(out.get("final_reply_text", ""))
+    elif out.get("voice_mode") and out.get("spoken_reply_text"):
+        # Keep live voice answers crisp, removing parenthetical translations and slashes
+        spoken_compact = re.sub(r"\([^)]*\)", "", out["spoken_reply_text"])
+        spoken_compact = re.sub(r"\s*/\s*", " ", spoken_compact)
+        out["spoken_reply_text"] = re.sub(r"\s+", " ", spoken_compact).strip()
 
     def _clean_unicode_and_markdown(s: str) -> str:
         out = (

@@ -112,15 +112,25 @@ export default function PatientDashboard() {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
 
-  // Active Conditions
+  // Active Conditions (user-scoped to match Chat.jsx cleanly)
+  const conditionStorageKey = user?.id ? `sanjeevani_conditions:${user.id}` : 'sanjeevani_conditions:guest';
   const [knownConditions, setKnownConditions] = useState(() => {
     try {
-      const saved = localStorage.getItem('sanjeevani_conditions') || localStorage.getItem('sanjeevani_known_conditions');
+      const saved = localStorage.getItem(conditionStorageKey) || (!user?.id ? localStorage.getItem('sanjeevani_conditions') : null);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(conditionStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setKnownConditions(parsed);
+      }
+    } catch {}
+  }, [conditionStorageKey]);
 
   // Daily Remedies Checklist (automatically resets completed checkmarks on new calendar day)
   const [remedies, setRemedies] = useState(() => {
@@ -302,8 +312,7 @@ export default function PatientDashboard() {
     setKnownConditions((prev) => {
       const next = prev.includes(condId) ? prev.filter((c) => c !== condId) : [...prev, condId];
       try {
-        localStorage.setItem('sanjeevani_conditions', JSON.stringify(next));
-        localStorage.setItem('sanjeevani_known_conditions', JSON.stringify(next));
+        localStorage.setItem(conditionStorageKey, JSON.stringify(next));
       } catch {}
       syncDashboardDataToServer(next, null);
       return next;
@@ -453,6 +462,32 @@ export default function PatientDashboard() {
       <div
         className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
       >
+        {/* Unified /mitra view switcher keeping Today & Dashboard seamless */}
+        <nav aria-label={l('मेरा स्वास्थ्य दृश्य', 'My Health view')} className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-surface-secondary border border-border-subtle">
+          <Link to="/mitra" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-secondary hover:text-primary min-h-[40px] inline-flex items-center">
+            {l('आज', 'Today')}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            aria-current={activeTab !== 'remedies' ? 'page' : undefined}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold min-h-[40px] inline-flex items-center cursor-pointer transition-colors ${
+              activeTab !== 'remedies' ? 'bg-surface text-primary shadow-2xs border border-border-subtle' : 'text-secondary hover:text-primary'
+            }`}
+          >
+            {l('डैशबोर्ड व इतिहास', 'Dashboard & Records')}
+          </button>
+          <button
+            type="button"
+            onClick={openChecklist}
+            aria-current={activeTab === 'remedies' ? 'page' : undefined}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold min-h-[40px] inline-flex items-center cursor-pointer transition-colors ${
+              activeTab === 'remedies' ? 'bg-surface text-primary shadow-2xs border border-border-subtle' : 'text-secondary hover:text-primary'
+            }`}
+          >
+            {l('दैनिक सूची', 'Daily Checklist')}
+          </button>
+        </nav>
 
 
         {/* District Advisory Banner (Only renders if genuine broadcast exists) */}
@@ -495,9 +530,9 @@ export default function PatientDashboard() {
               </p>
             </div>
 
-            {/* Family Switcher */}
+            {/* Family Switcher (embedded borderless to avoid box-inside-box nesting) */}
             <div className="w-full lg:w-auto lg:min-w-[300px]">
-              <FamilyProfileSelector onProfileChange={setActiveFamilyMember} />
+              <FamilyProfileSelector embedded onProfileChange={setActiveFamilyMember} />
             </div>
           </div>
 
@@ -626,36 +661,93 @@ export default function PatientDashboard() {
         </section>
 
         <PageVoiceGuide pageKey="mitra" />
-        {/* ── REAL ACTIVITY SNAPSHOT (Honest Tracked Data Only) ── */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <StatTile
-            icon={Stethoscope}
-            label={l('सहेजे गए परामर्श', 'Saved Consultations')}
-            value={consultations.length}
-            meta={consultations.length > 0 ? l('इतिहास व QR उपलब्ध', 'History & QR ready') : l('अभी कोई सत्र दर्ज नहीं', 'Start your first check')}
-            tone="forest"
-            onClick={() => setActiveTab('overview')}
-          />
-          <StatTile
-            icon={Sparkles}
-            label={l('वेलनेस अभ्यास सत्र', 'Wellness Sessions')}
-            value={wellnessSummary.totalSessions || 0}
-            meta={
-              wellnessSummary.streakDays > 0
-                ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिन स्ट्रीक', 'day streak')}`
-                : l('प्राणायाम से शुरुआत करें', 'Begin Pranayama practice')
-            }
-            tone="terracotta"
-            onClick={() => navigate('/mitra/wellness')}
-          />
-          <StatTile
-            icon={ShieldCheck}
-            label={l('स्वास्थ्य सावधानियां', 'Safety Flags')}
-            value={knownConditions.length}
-            meta={knownConditions.length > 0 ? l('परामर्श में स्वतः सुरक्षित', 'Applied in consults') : l('कोई शर्त चिह्नित नहीं', 'Tap below to set')}
-            tone="info"
-          />
-        </section>
+        {/* ── REAL ACTIVITY SNAPSHOT OR FIRST-RUN SETUP CHECKLIST ── */}
+        {consultations.length === 0 && (wellnessSummary.totalSessions || 0) === 0 && knownConditions.length === 0 ? (
+          <section className="clean-card p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif font-bold text-lg sm:text-xl text-primary">
+                  {l('अपना स्वास्थ्य खाता तैयार करें', 'Start your care setup')}
+                </h2>
+                <p className="text-xs sm:text-sm text-secondary">
+                  {l('3 आसान चरणों में संजीवनी को अपने और अपने परिवार के लिए सुरक्षित बनाएं।', 'Personalize Sanjeevani in 3 quick steps so safety checks apply automatically.')}
+                </p>
+              </div>
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-sage-wash text-forest dark:text-sage self-start sm:self-center">
+                {l('नया खाता', 'Getting started')}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Link
+                to="/profile"
+                className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3"
+              >
+                <span className="w-9 h-9 rounded-xl bg-info-bg text-info-text flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm text-primary">{l('1. स्वास्थ्य सुरक्षा जोड़ें', '1. Add health conditions')}</strong>
+                  <span className="text-xs text-muted">{l('BP, एलर्जी व आपातकालीन संपर्क', 'BP, allergies & emergency contact')}</span>
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => { enableLiveSpeaker(); navigate('/mitra/chat?live=true'); }}
+                className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3 text-left cursor-pointer"
+              >
+                <span className="w-9 h-9 rounded-xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center shrink-0">
+                  <Mic className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm text-primary">{l('2. पहला आवाज़ परामर्श', '2. Try a voice check')}</strong>
+                  <span className="text-xs text-muted">{l('बोलकर सेहत की जानकारी पाएं', 'Ask a question in your language')}</span>
+                </span>
+              </button>
+              <Link
+                to="/mitra/wellness"
+                className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3"
+              >
+                <span className="w-9 h-9 rounded-xl bg-tier-green-bg text-tier-green-text flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm text-primary">{l('3. 2-मिनट प्राणायाम', '3. 2-min breathing')}</strong>
+                  <span className="text-xs text-muted">{l('तनाव कम करने से शुरुआत करें', 'Begin your wellness streak')}</span>
+                </span>
+              </Link>
+            </div>
+          </section>
+        ) : (
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatTile
+              icon={Stethoscope}
+              label={l('सहेजे गए परामर्श', 'Saved Consultations')}
+              value={consultations.length}
+              meta={consultations.length > 0 ? l('इतिहास व QR उपलब्ध', 'History & QR ready') : l('अभी कोई सत्र दर्ज नहीं', 'Start your first check')}
+              tone="forest"
+              onClick={() => setActiveTab('overview')}
+            />
+            <StatTile
+              icon={Sparkles}
+              label={l('वेलनेस अभ्यास सत्र', 'Wellness Sessions')}
+              value={wellnessSummary.totalSessions || 0}
+              meta={
+                wellnessSummary.streakDays > 0
+                  ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिन स्ट्रीक', 'day streak')}`
+                  : l('प्राणायाम से शुरुआत करें', 'Begin Pranayama practice')
+              }
+              tone="terracotta"
+              onClick={() => navigate('/mitra/wellness')}
+            />
+            <StatTile
+              icon={ShieldCheck}
+              label={l('स्वास्थ्य सावधानियां', 'Safety Flags')}
+              value={knownConditions.length}
+              meta={knownConditions.length > 0 ? l('परामर्श में स्वतः सुरक्षित', 'Applied in consults') : l('कोई शर्त चिह्नित नहीं', 'Tap below to set')}
+              tone="info"
+            />
+          </section>
+        )}
 
         {/* ── REAL 7-DAY CONSISTENCY & LIVE TIME-OF-DAY TRACKER ── */}
         <section className="clean-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">

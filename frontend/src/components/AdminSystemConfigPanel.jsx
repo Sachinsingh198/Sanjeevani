@@ -344,7 +344,7 @@ export default function AdminSystemConfigPanel() {
       </div>
 
       {/* ── Section 2: Voice & Speech Engine Controls ───────────────────── */}
-      <div className="bg-white dark:bg-warm-indigo rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-5">
+      <div className="bg-white dark:bg-surface rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-5">
         <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100 dark:border-gray-800">
           <div className="w-9 h-9 rounded-xl bg-gold-warm/20 text-gold-warm flex items-center justify-center">
             <Volume2 className="w-5 h-5" />

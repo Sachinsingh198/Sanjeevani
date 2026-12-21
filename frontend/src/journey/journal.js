@@ -56,11 +56,41 @@ export function compareValues(earlier, later) {
   return Number((Number(later.value) - Number(earlier.value)).toPrecision(10))
 }
 
+let speakSeq = 0
+let activeStop = null
+
+export function stopSpeaking() {
+  speakSeq += 1
+  if (activeStop) {
+    try { activeStop() } catch {}
+    activeStop = null
+  }
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    try { window.speechSynthesis.cancel() } catch {}
+  }
+}
+
 export function speak(text, lang) {
-  if (!window.speechSynthesis) return false
-  speechSynthesis.cancel()
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = lang === 'en' ? 'en-IN' : 'hi-IN'
-  speechSynthesis.speak(utterance)
+  if (typeof window === 'undefined' || !text?.trim()) return false
+  stopSpeaking()
+  const seq = speakSeq
+  const language = /^en/i.test(lang || '') ? 'en' : 'hi'
+  // Lazy-import keeps this module runnable in plain Node tests while routing
+  // browser speech through the user's configured Sarvam / Bhashini voice engine.
+  import('../api/voiceClient.js')
+    .then(({ speakText }) => {
+      if (seq !== speakSeq) return
+      activeStop = speakText(text, {
+        language,
+        onEnd: () => { if (seq === speakSeq) activeStop = null },
+      })
+    })
+    .catch(() => {
+      if (seq !== speakSeq || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return
+      window.speechSynthesis.cancel()
+      const utterance = new SpeechSynthesisUtterance(text)
+      utterance.lang = language === 'en' ? 'en-IN' : 'hi-IN'
+      window.speechSynthesis.speak(utterance)
+    })
   return true
 }

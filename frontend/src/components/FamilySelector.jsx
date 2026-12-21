@@ -104,7 +104,7 @@ export default function FamilySelector({ onMemberChange }) {
       {isOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-warm-indigo border border-sage/20 dark:border-gray-700 shadow-xl z-50 p-2 animate-fadeIn">
+          <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-surface border border-sage/20 dark:border-gray-700 shadow-xl z-50 p-2 animate-fadeIn">
             <div className="px-2 py-1.5 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {l('किसके लिए परामर्श ले रहे हैं?', 'Consulting for which member?')}
             </div>

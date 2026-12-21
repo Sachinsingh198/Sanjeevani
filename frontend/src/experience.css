@@ -186,10 +186,16 @@ html.dark:not(.high-contrast) .valley {
 .practice-action::after { content:''; position:absolute; inset:0; border-radius:24px; }
 .practice-card:has(.practice-action:focus-visible) { outline:3px solid var(--sage); outline-offset:3px; }
 @media(max-width:640px) {
-  [data-route] [role=tablist]:not(.auth-switch,[aria-label="Triage tiers preview"]) {
-    display:grid;
-    grid-template-columns:repeat(2,minmax(0,1fr));
-    width:100%;
+  [data-route] [role=tablist] {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 6px;
   }
-  [data-route] [role=tablist] button { min-width:0; padding:.55rem; justify-content:center; }
+  [data-route] [role=tablist] button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: .55rem .75rem;
+    justify-content: center;
+  }
 }

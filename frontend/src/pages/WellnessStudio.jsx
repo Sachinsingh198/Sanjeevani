@@ -44,492 +44,7 @@ import {
 import toast from 'react-hot-toast';
 
 // ── PRANAYAMA PRESETS ────────────────────────────────────────────────────────
-const PRANAYAMA_PATTERNS = [
-  {
-    id: 'anulom-vilom',
-    name: 'Anulom Vilom (Nadi Shodhana)',
-    hindiName: 'अनुलोम-विलोम प्राणायाम',
-    description: 'Balances nervous system hemispheres, purifies subtle energy nadis, and clears mental fog.',
-    inhaleSec: 4,
-    holdInSec: 4,
-    exhaleSec: 4,
-    holdOutSec: 2,
-    benefits: 'Calms anxiety, steadies heartbeat, relieves altitude headaches.',
-    audioIntro: 'Anulom Vilom sharir aur mastishk ko shant karne ke liye sabse uttam pranayama hai.',
-  },
-  {
-    id: 'box-breathing',
-    name: 'Box Breathing',
-    hindiName: 'समवृत्ति प्राणायाम',
-    description: 'Equal 4-part rhythmic breath used by yogis to enter a state of deep calm under stress.',
-    inhaleSec: 4,
-    holdInSec: 4,
-    exhaleSec: 4,
-    holdOutSec: 4,
-    benefits: 'Resets the autonomic nervous system and relieves sharp emotional panic.',
-    audioIntro: 'Samavritti pranayama tanaav ko turant door karta hai.',
-  },
-  {
-    id: 'bhramari',
-    name: 'Bhramari (Humming Bee Breath)',
-    hindiName: 'भ्रामरी प्राणायाम',
-    description: 'Gentle humming sound like a bee on exhale produces nitric oxide, soothing the brain immediately.',
-    inhaleSec: 4,
-    holdInSec: 2,
-    exhaleSec: 7,
-    holdOutSec: 1,
-    benefits: 'Instant release of cerebral tension, high blood pressure, and sleeplessness.',
-    audioIntro: 'Bhramari me saans chhodte samay bhawre jaisi gungunahat karein.',
-  },
-  {
-    id: 'relax-478',
-    name: '4-7-8 Deep Sleep Breathing',
-    hindiName: '4-7-8 सुखद निद्रा श्वास',
-    description: 'Scientifically proven sedative breath pattern to calm runaway thoughts and drift into peaceful sleep.',
-    inhaleSec: 4,
-    holdInSec: 7,
-    exhaleSec: 8,
-    holdOutSec: 1,
-    benefits: 'Natural tranquilizer for anxious thoughts and insomnia.',
-    audioIntro: 'Chaar saat aath vidhi gehri sukhad neend ke liye anukool hai.',
-  },
-  {
-    id: 'sahaj',
-    name: 'Sahaj Dhyan',
-    hindiName: 'सहज ध्यान',
-    description: 'Gentle, natural wave of breath that requires no force. Perfect for beginners and elderly folks.',
-    inhaleSec: 5,
-    holdInSec: 0,
-    exhaleSec: 5,
-    holdOutSec: 0,
-    benefits: 'Deep physical relaxation without breath retention effort.',
-    audioIntro: 'Sahaj dhyan bina kisi dabav ke prakritik saans lene ka saral abhyas hai.',
-  },
-];
-
-// ── TRI-DOSHA QUESTIONS ──────────────────────────────────────────────────────
-const DOSHA_QUESTIONS = [
-  {
-    id: 'energy',
-    questionEn: 'How does your daily physical energy feel?',
-    questionHi: 'आपकी शारीरिक ऊर्जा सामान्यतः कैसी रहती है?',
-    options: [
-      { labelEn: 'Fast, variable, gets tired quickly', labelHi: 'चंचल, जल्दी थकने वाली', dosha: 'vata' },
-      { labelEn: 'Intense, strong, goal-oriented', labelHi: 'तीव्र, केंद्रित और उत्साही', dosha: 'pitta' },
-      { labelEn: 'Calm, steady, slow to start', labelHi: 'धीमी, स्थिर और टिकाऊ', dosha: 'kapha' },
-    ],
-  },
-  {
-    id: 'digestion',
-    questionEn: 'How is your appetite & digestion?',
-    questionHi: 'आपकी भूख और पाचन क्रिया कैसी है?',
-    options: [
-      { labelEn: 'Irregular, prone to gas or bloating', labelHi: 'अनियमित, गैस की समस्या', dosha: 'vata' },
-      { labelEn: 'Strong, irritable if meals delayed', labelHi: 'तीव्र भूख, पित्त या एसिडिटी', dosha: 'pitta' },
-      { labelEn: 'Slow, feels heavy after food', labelHi: 'धीमी, भोजन के बाद भारीपन', dosha: 'kapha' },
-    ],
-  },
-  {
-    id: 'mind',
-    questionEn: 'How is your mind & sleep rhythm?',
-    questionHi: 'मन की स्थिति और नींद कैसी रहती है?',
-    options: [
-      { labelEn: 'Overthinking, light and broken sleep', labelHi: 'अधिक सोचना, कच्ची नींद', dosha: 'vata' },
-      { labelEn: 'Sharp mind, intense and vivid dreams', labelHi: 'सक्रिय बुद्धि, गहरी पर छोटी नींद', dosha: 'pitta' },
-      { labelEn: 'Peaceful, heavy, loves long sleep', labelHi: 'गहरी नींद, उठने में भारीपन', dosha: 'kapha' },
-    ],
-  },
-  {
-    id: 'climate',
-    questionEn: 'What mountain weather suits your body best?',
-    questionHi: 'आपको कैसा मौसम सबसे अनुकूल लगता है?',
-    options: [
-      { labelEn: 'Craves warmth & sun, sensitive to cold wind', labelHi: 'धूप व गर्माहट पसंद, ठंडी हवा से परेशानी', dosha: 'vata' },
-      { labelEn: 'Craves cool breeze, easily feels overheated', labelHi: 'ठंडी हवा व छांव पसंद, जल्दी गर्मी लगना', dosha: 'pitta' },
-      { labelEn: 'Craves dry warmth, dislikes damp chilly fog', labelHi: 'सूखा व गर्म मौसम पसंद, कोहरे से असुविधा', dosha: 'kapha' },
-    ],
-  },
-];
-
-// ── HIMALAYAN MARMA POINTS ───────────────────────────────────────────────────
-const MARMA_POINTS = [
-  {
-    id: 'adhipati',
-    name: 'Adhipati Marma',
-    nameHi: 'अधिपति मर्म',
-    location: 'Crown of Head',
-    locationHi: 'सिर का शीर्ष',
-    category: 'Cerebral Calm & Insomnia',
-    categoryHi: 'मानसिक शांति व अनिद्रा निवारण',
-    instruction: 'Place your palm on the crown. Apply gentle circular pressure with your middle three fingers.',
-    instructionHi: 'हथेली को सिर के शीर्ष पर रखें। बीच की तीन उंगलियों से हल्के गोलाकार दबाव दें।',
-    benefits: 'Calms sensory overload, relieves mountain headaches, and induces deep alpha brainwave stillness.',
-    benefitsHi: 'सिरदर्द और मानसिक तनाव को दूर कर शांति प्रदान करता है।',
-    idealHoldSec: 30,
-  },
-  {
-    id: 'kshipra',
-    name: 'Kshipra Marma',
-    nameHi: 'क्षिप्र मर्म',
-    location: 'Hand Web',
-    locationHi: 'अंगूठे व तर्जनी के मध्य',
-    category: 'Rapid Tension & Joint Relief',
-    categoryHi: 'तनाव व जोड़ों का दर्द निवारण',
-    instruction: 'Pinch the webbing between thumb and index finger firmly with the opposite thumb.',
-    instructionHi: 'अंगूठे और तर्जनी के बीच के भाग को दूसरे हाथ के अंगूठे से दृढ़ता से दबाएं।',
-    benefits: 'Releases shoulder tension, reduces altitude nausea, and relieves acute neck stiffness.',
-    benefitsHi: 'कंधों और गर्दन की जकड़न दूर करता है और ऊंचाई पर होने वाली मतली घटाता है।',
-    idealHoldSec: 30,
-  },
-  {
-    id: 'hridaya',
-    name: 'Hridaya Marma',
-    nameHi: 'हृदय मर्म',
-    location: 'Center of Sternum',
-    locationHi: 'छाती का केंद्र',
-    category: 'Emotional Courage & Anahata',
-    categoryHi: 'धैर्य व अनाहत चक्र शांति',
-    instruction: 'Place right palm flat over sternum center. Breathe deeply and tap or apply gentle warmth.',
-    instructionHi: 'दाहिनी हथेली छाती के मध्य पर रखें। गहरी सांस लें और हल्का स्पर्श या गर्माहट दें।',
-    benefits: 'Steadies palpitations, dispels grief and loneliness, and opens respiratory breath capacity.',
-    benefitsHi: 'घबराहट व दिल की धड़कन संतुलित करता है और श्वसन क्षमता बढ़ाता है।',
-    idealHoldSec: 30,
-  },
-  {
-    id: 'nabhi',
-    name: 'Nabhi Marma',
-    nameHi: 'नाभि मर्म',
-    location: 'Navel Center',
-    locationHi: 'नाभि केंद्र',
-    category: 'Digestive Fire (Samana Vayu)',
-    categoryHi: 'पाचन अग्नि व समान वायु',
-    instruction: 'Lie down gently. Place fingertips around the navel and apply soft rhythmic pulsing.',
-    instructionHi: 'पीठ के बल लेटें। नाभि के चारों ओर उंगलियां रखें और हल्का लयबद्ध दबाव दें।',
-    benefits: 'Kindles metabolic agni, reduces stomach cramping, and anchors scattered vitality.',
-    benefitsHi: 'पाचन अग्नि तेज करता है, पेट दर्द घटाता है और ऊर्जा को संतुलित करता है।',
-    idealHoldSec: 30,
-  },
-  {
-    id: 'janu',
-    name: 'Janu Marma',
-    nameHi: 'जानु मर्म',
-    location: 'Knee Joint Crease',
-    locationHi: 'घुटने का जोड़',
-    category: 'Mountain Trail Mobility',
-    categoryHi: 'पहाड़ी चढ़ाई गतिशीलता',
-    instruction: 'Cup both palms over the kneecap while seated. Massage clockwise with warm gentle pressure.',
-    instructionHi: 'बैठकर दोनों हथेलियों से घुटने को ढकें। दक्षिणावर्त हल्के दबाव से मालिश करें।',
-    benefits: 'Essential for Pahadi villagers climbing steep terraced slopes; lubricates synovial fluid.',
-    benefitsHi: 'सीधी चढ़ाई चढ़ने में घुटनों के जोड़ों को चिकनाई और शक्ति प्रदान करता है।',
-    idealHoldSec: 30,
-  },
-];
-
-// ── ALPINE HERBARIUM & TEAS ──────────────────────────────────────────────────
-const HIMALAYAN_HERBS = [
-  {
-    id: 'tulsi',
-    name: 'Himalayan Krishna Tulsi',
-    nameHi: 'कृष्ण तुलसी',
-    botanical: 'Ocimum sanctum',
-    icon: '🌿',
-    benefit: 'Powerful adaptogen that lowers cortisol and shields against altitude lung irritation.',
-    benefitHi: 'रोग-प्रतिरोधक क्षमता बढ़ाती है और फेफड़ों को सर्दी से बचाती है।',
-    tag: 'Immunity & Breath',
-    tagHi: 'प्रतिरोधक व श्वसन',
-    flavor: 'Peppery, warm, sacred herbal note',
-    recipe: 'Boil 5-6 fresh leaves with crushed ginger and honey for 3 minutes.',
-    recipeHi: '5-6 ताजी पत्तियां अदरक और शहद के साथ 3 मिनट तक उबालें।',
-    hindiSpoken: 'Krishna Tulsi: Pahaadi sardi, kaph aur gala kharab hone par sabse uttam hai. Paani mein ubaal kar piyein.',
-  },
-  {
-    id: 'buransh',
-    name: 'Wild Buransh Petals',
-    nameHi: 'जंगली बुरांश पंखुड़ियां',
-    botanical: 'Rhododendron arboreum',
-    icon: '🌺',
-    benefit: 'State flower of Uttarakhand. Rich in flavonoids, supports heart health and reduces inflammation.',
-    benefitHi: 'उत्तराखंड का राज्य फूल। हृदय को शक्ति देता है और सूजन कम करता है।',
-    tag: 'Heart & Vitality',
-    tagHi: 'हृदय व जीवनी शक्ति',
-    flavor: 'Tangy, floral, refreshing nectar note',
-    recipe: 'Steep dried crimson petals in hot mountain spring water with a hint of rock sugar.',
-    recipeHi: 'सूखी लाल पंखुड़ियों को गर्म पानी और मिश्री के साथ उबालें।',
-    hindiSpoken: 'Buransh Phool: Uttarakhand ka rajya phool. Yeh dil ko taazgi aur takat deta hai aur jalan shaant karta hai.',
-  },
-  {
-    id: 'giloy',
-    name: 'Pahadi Giloy',
-    nameHi: 'पहाड़ी गिलोय',
-    botanical: 'Tinospora cordifolia',
-    icon: '🌱',
-    benefit: 'The divine nectar vine. Cleanses deep metabolic toxins and strengthens systemic immunity.',
-    benefitHi: 'दिव्य अमृत बेल। शरीर से विषैले तत्व बाहर कर रोग-प्रतिरोधक क्षमता बढ़ाती है।',
-    tag: 'Immunity Shield',
-    tagHi: 'रोग-प्रतिरोधक ढाल',
-    flavor: 'Deeply bitter, purifying earthy tonic',
-    recipe: 'Crush a 2-inch stem and boil down until water reduces to half. Drink warm.',
-    recipeHi: '2 इंच तने को कूटकर पानी आधा रहने तक उबालें। गुनगुना पिएं।',
-    hindiSpoken: 'Pahadi Giloy: Shareer ki rog-pratirodhak kshamta badhati hai aur bukhar mein shanti deti hai.',
-  },
-  {
-    id: 'timur',
-    name: 'Chamoli Timur Berry',
-    nameHi: 'चमोली तिम्मूर',
-    botanical: 'Zanthoxylum armatum',
-    icon: '🌶️',
-    benefit: 'High-altitude wild prickly ash. Warms peripheral circulation and relieves joint stiffness.',
-    benefitHi: 'पर्वतीय जड़ी। शरीर में गर्माहट लाती है और जोड़ों की जकड़न दूर करती है।',
-    tag: 'Warmth & Joints',
-    tagHi: 'ऊष्मा व जोड़ राहत',
-    flavor: 'Citrusy, tingling, invigorating aroma',
-    recipe: 'Lightly crush 3-4 seeds into hot black tea during freezing winter mornings.',
-    recipeHi: 'कड़ाके की ठंड में 3-4 दाने कूटकर गर्म चाय में डालकर पिएं।',
-    hindiSpoken: 'Chamoli Timur: Thand mein shareer ko garmi deta hai aur jodon ke dard mein turant aaram deta hai.',
-  },
-  {
-    id: 'jatamansi',
-    name: 'Alpine Jatamansi',
-    nameHi: 'हिमालयी जटामांसी',
-    botanical: 'Nardostachys jatamansi',
-    icon: '🪵',
-    benefit: 'Rare Himalayan rhizome. Renowned in Charaka Samhita as the premier natural neural sedative.',
-    benefitHi: 'दुर्लभ पर्वतीय औषधि। चरक संहिता के अनुसार मस्तिष्क को शांत कर गहरी नींद लाती है।',
-    tag: 'Deep Sleep & Mind',
-    tagHi: 'गहरी नींद व मन शांति',
-    flavor: 'Woody, earthy, deeply grounded scent',
-    recipe: 'Infuse a pinch with warm milk or chamomile 30 minutes before sleep.',
-    recipeHi: 'सोने से 30 मिनट पहले एक चुटकी गर्म दूध के साथ लें।',
-    hindiSpoken: 'Alpine Jatamansi: Mann ko shaant karti hai aur gehri sukhad neend laane mein madad karti hai.',
-  },
-];
-
-const TEA_RECIPES = [
-  {
-    id: 'buransh-tulsi',
-    title: 'Buransh-Tulsi Mountain Kadha',
-    hindiTitle: 'बुरांश-तुलसी पर्वतीय काढ़ा',
-    steepSeconds: 60,
-    herbs: ['Wild Buransh', 'Krishna Tulsi', 'Ginger'],
-    benefits: 'Antioxidant heart shield, soothes sore throat from cold mountain drafts.',
-    spokenGuide: 'Buransh-Tulsi Kadha: Ek cup paani mein Buransh phool aur Tulsi ke patte daalkar ek minute tak ubaalein. Yeh dil aur gale ke liye amrit hai.',
-  },
-  {
-    id: 'timur-chai',
-    title: 'Timur Winter Hearth Infusion',
-    hindiTitle: 'तिम्मूर उष्णता चाय',
-    steepSeconds: 90,
-    herbs: ['Chamoli Timur', 'Cinnamon', 'Black Tea'],
-    benefits: 'Warms icy feet and fingers, stimulates sluggish morning circulation.',
-    spokenGuide: 'Timur Chai: Chamoli Timur ke dane aur dalchini ko garam chai mein daalein. Yeh thandi subah mein shareer ko garmi aur urja deta hai.',
-  },
-  {
-    id: 'jatamansi-shanti',
-    title: 'Alpine Nidra Night Brew',
-    hindiTitle: 'जटामांसी सुखद निद्रा पेय',
-    steepSeconds: 120,
-    herbs: ['Jatamansi', 'Cardamom', 'Chamomile'],
-    benefits: 'Melts away cerebral tension for deep restorative Himalayan sleep.',
-    spokenGuide: 'Jatamansi Nidra Peya: Sone se aadha ghanta pehle jatamansi aur elaichi ko ubaalkar piyein. Isse chinta door hogi aur gehri neend aayegi.',
-  },
-];
-
-// ── CURATED WELLNESS JOURNEYS ────────────────────────────────────────────────
-const WELLNESS_JOURNEYS = [
-  {
-    id: 'morning-vitality',
-    title: 'Himalayan Morning Vitality',
-    titleHi: 'प्रातःकालीन ऊर्जा साधना',
-    duration: '15 Mins',
-    icon: Sun,
-    badge: 'Morning Vitality',
-    badgeHi: 'सुबह की साधना',
-    tag: 'ऊर्जा व प्राण',
-    tagEn: 'Vitality & Prana',
-    description: 'Awaken your spine, kindle digestive fire, and center your mind for the day ahead in the hills.',
-    descriptionHi: 'रीढ़ को सक्रिय करें, पाचन अग्नि प्रज्वलित करें और दिन की शुरुआत शांति से करें।',
-    steps: [
-      { type: 'pranayama', title: 'Anulom Vilom • 3 Mins', titleHi: 'अनुलोम विलोम • 3 मिनट' },
-      { type: 'yoga', title: 'Tadasana Alignment • 4 Mins', titleHi: 'ताड़ासन मुद्रा जांच • 4 मिनट' },
-      { type: 'herbs', title: 'Timur Morning Tea Brew', titleHi: 'तिम्मूर हर्बल चाय' },
-      { type: 'sound', title: 'Singing Bowl Centering', titleHi: 'कांस्य पात्र नाद' },
-    ],
-  },
-  {
-    id: 'joint-relief',
-    title: 'Mountain Joint & Back Relief',
-    titleHi: 'जोड़ों व कमर का सुख',
-    duration: '12 Mins',
-    icon: Mountain,
-    badge: 'Gentle & Safe',
-    badgeHi: 'सुगम व सुरक्षित',
-    tag: 'कमर व घुटने',
-    tagEn: 'Joints & Back',
-    description: 'Special low-impact mobility asanas and warming breathwork designed for rural arthritis & back ache.',
-    descriptionHi: 'पहाड़ी चढ़ाई से जोड़ों और कमर के दर्द में राहत देने वाले सुगम आसन व वार्मिंग प्राणायाम।',
-    steps: [
-      { type: 'marma', title: 'Janu Knee Marma Stimulation', titleHi: 'जानु मर्म उद्दीपन' },
-      { type: 'yoga', title: 'Bhadrasana Hip Opening • 5 Mins', titleHi: 'भद्रासन • 5 मिनट' },
-      { type: 'pranayama', title: 'Sahaj Flow Breath • 3 Mins', titleHi: 'सहज श्वास • 3 मिनट' },
-    ],
-  },
-  {
-    id: 'evening-nidra',
-    title: 'Evening Calm & Restful Sleep',
-    titleHi: 'संध्या शांति व सुखद निद्रा',
-    duration: '14 Mins',
-    icon: Moon,
-    badge: 'Night Care',
-    badgeHi: 'रात्रि विश्राम',
-    tag: 'तनाव मुक्ति',
-    tagEn: 'Stress Relief',
-    description: 'Release physical fatigue from climbing steep village paths and soothe runaway thoughts.',
-    descriptionHi: 'दिनभर की शारीरिक थकान दूर करें, मन को शांत करें और सुखद गहरी नींद प्राप्त करें।',
-    steps: [
-      { type: 'pranayama', title: 'Bhramari Humming Breath • 4 Mins', titleHi: 'भ्रामरी प्राणायाम • 4 मिनट' },
-      { type: 'marma', title: 'Adhipati Crown Pressure Point', titleHi: 'अधिपति मर्म बिंदु' },
-      { type: 'herbs', title: 'Alpine Nidra Tea Brew', titleHi: 'जटामांसी निद्रा पेय' },
-      { type: 'sound', title: 'Alaknanda Stream Soundscape', titleHi: 'अलकनंदा शांत धारा' },
-    ],
-  },
-];
-
-// ── 7 INTERACTIVE SACRED WELLNESS PILLARS (PAGES INSIDE PAGE) ───────────────
-const WELLNESS_PILLARS = [
-  {
-    id: 'pranayama',
-    title: 'वैदिक प्राणायाम व ध्यान',
-    titleEn: 'Sacred Breathwork & Meditation',
-    shortTitle: 'प्राणायाम',
-    shortTitleEn: 'Breathwork',
-    tag: 'श्वास व ध्यान',
-    tagEn: 'Breath & Meditation',
-    duration: '5-15 Mins',
-    icon: Wind,
-    badge: 'सर्वाधिक प्रिय',
-    badgeEn: 'Most Loved',
-    badgeColor: 'bg-info-bg text-info-text border-info-border',
-    description: '5 प्रामाणिक हिमालयी श्वास विधियां: अनुलोम-विलोम, 4-7-8 सुखद निद्रा, भ्रामरी और समवृत्ति प्राणायाम।',
-    descriptionEn: '5 authentic Himalayan breathing techniques: Anulom-Vilom, 4-7-8 Deep Sleep, Bhramari, and Box Breathing with audio cues.',
-    actionText: 'श्वास अभ्यास करें',
-    actionTextEn: 'Start Breathwork',
-    speakPrompt: 'Praanaayaam aur dhyaan kaksh: Yahaan saans lene ke pahaadi abhyaas hain jo mann ko turant shaant karte hain.',
-  },
-  {
-    id: 'dosha',
-    title: 'त्रि-दोष प्रकृति परीक्षण',
-    titleEn: 'Tri-Dosha Assessment',
-    shortTitle: 'दोष परीक्षण',
-    shortTitleEn: 'Dosha Scan',
-    tag: 'आयुर्वेद',
-    tagEn: 'Ayurveda',
-    duration: '3 Mins',
-    icon: Compass,
-    badge: 'आत्म-ज्ञान',
-    badgeEn: 'Self-Discovery',
-    badgeColor: 'bg-tier-green-bg text-tier-green-text border-tier-green-border',
-    description: '4 सरल जीवनशैली प्रश्नों से अपनी वात, पित्त और कफ प्रकृति पहचानें और अनुकूल आहार जानें।',
-    descriptionEn: 'Discover your unique body constitution (Vata, Pitta, Kapha) through 4 intuitive lifestyle questions with tailored Himalayan dietary advice.',
-    actionText: 'दोष परीक्षण करें',
-    actionTextEn: 'Scan Dosha',
-    speakPrompt: 'Tri-dosha pareekshan: Chaar saral prashnon se jaanein ki aapka shareer Vaat, Pitta ya Kaph prakriti ka hai.',
-  },
-  {
-    id: 'marma',
-    title: 'मर्म बिंदु चिकित्सा',
-    titleEn: 'Himalayan Marma Points',
-    shortTitle: 'मर्म चिकित्सा',
-    shortTitleEn: 'Marma Points',
-    tag: 'ऊर्जा बिंदु',
-    tagEn: 'Acupressure',
-    duration: '5 Mins',
-    icon: Heart,
-    badge: 'त्वरित राहत',
-    badgeEn: 'Instant Relief',
-    badgeColor: 'bg-tier-red-bg text-tier-red-text border-tier-red-border',
-    description: 'सिरदर्द, थकान व जोड़ों के दर्द को दूर करने वाले 5 मुख्य पर्वतीय एक्यूप्रेशर मर्म बिंदु।',
-    descriptionEn: '5 vital high-altitude acupressure points (Adhipati crown, Kshipra hand web, Hridaya heart center, Janu knee) with hold timers.',
-    actionText: 'मर्म बिंदु देखें',
-    actionTextEn: 'Explore Marma',
-    speakPrompt: 'Marma bindu chikitsa: Shareer ke mukhya dabaav binduon ko dabaakar sar dard, kamar aur jodon ka dard door karein.',
-  },
-  {
-    id: 'herbs',
-    title: 'हिमालयी औषधि व चाय',
-    titleEn: 'Alpine Herbalist & Teas',
-    shortTitle: 'औषधि व चाय',
-    shortTitleEn: 'Herbal Teas',
-    tag: 'जड़ी-बूटी',
-    tagEn: 'Natural Herbs',
-    duration: 'Kitchen Brew',
-    icon: Coffee,
-    badge: 'पहाड़ी नुस्खे',
-    badgeEn: 'Mountain Teas',
-    badgeColor: 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border',
-    description: 'तिम्मूर चाय, बुरांश अमृत रस, तुलसी-अदरक काढ़ा और जटामांसी निद्रा पेय की पारंपरिक विधियां।',
-    descriptionEn: 'Timur pepper tea, Buransh heart nectar, Tulsi-Ginger mountain kadha and traditional recipes for altitude vitality.',
-    actionText: 'हर्बल चाय बनाएं',
-    actionTextEn: 'Brew Teas',
-    speakPrompt: 'Pahaadi aushadhi aur chai: Tulsi, adrak, timur aur buransh ka garam kaadha banayein aur uski aawaz mein vidhi sunein.',
-  },
-  {
-    id: 'sound',
-    title: 'ध्वनि चिकित्सा व नाद',
-    titleEn: 'Sacred Sound Healing',
-    shortTitle: 'ध्वनि ध्यान',
-    shortTitleEn: 'Soundscapes',
-    tag: 'ध्वनि तरंग',
-    tagEn: 'Acoustic Waves',
-    duration: 'Continuous',
-    icon: Bell,
-    badge: '136.1Hz Om / 528Hz',
-    badgeEn: '136.1Hz Om / 528Hz',
-    badgeColor: 'bg-forest-subtle text-forest dark:text-sage border-border-subtle',
-    description: 'तिब्बती गायन पात्र, पहाड़ी मंदिर घंटियां, सोल्फेजियो 528Hz और अलकनंदा की शांत ध्वनियां।',
-    descriptionEn: 'Tibetan singing bowls, mountain temple bronze bells, Solfeggio 528Hz tone, and pure Alaknanda river stream acoustic noise.',
-    actionText: 'ध्वनि ध्यान सुनें',
-    actionTextEn: 'Play Soundscapes',
-    speakPrompt: 'Dhwani dhyan: Mandir ki ghanti, alaknanda nadi aur kangsya katora ki pavitra dhwani sunein.',
-  },
-  {
-    id: 'yoga',
-    title: 'योगाभ्यास व मुद्रा',
-    titleEn: 'AI Yoga & Posture Coach',
-    shortTitle: 'योगाभ्यास',
-    shortTitleEn: 'Yoga AI',
-    tag: 'आसन',
-    tagEn: 'Asana Practice',
-    duration: '10 Mins',
-    icon: Trophy,
-    badge: 'कैमरा एआई',
-    badgeEn: 'Camera AI',
-    badgeColor: 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border',
-    description: 'ताड़ासन, भद्रासन, वृक्षासन और वीरभद्रासन के लिए रीयल-टाइम कैमरा मुद्रा सुधार और ऑडियो निर्देश।',
-    descriptionEn: 'Real-time on-device MediaPipe pose tracking for Tadasana, Bhadrasana, Vrikshasana & Virabhadrasana with auditory cues.',
-    actionText: 'योगाभ्यास करें',
-    actionTextEn: 'Start Yoga AI',
-    speakPrompt: 'Yogabhyas: Camera AI se aasanon ki sahi mudra seekhein aur shareer ko lacheela banayein.',
-  },
-  {
-    id: 'flow',
-    title: 'दैनिक स्वास्थ्य दिनचर्या',
-    titleEn: 'Curated Wellness Journeys',
-    shortTitle: 'दैनिक यात्रा',
-    shortTitleEn: 'Daily Flows',
-    tag: 'दिनचर्या',
-    tagEn: 'Daily Flow',
-    duration: '12-15 Mins',
-    icon: Sparkles,
-    badge: 'सम्पूर्ण यात्रा',
-    badgeEn: 'Full Routine',
-    badgeColor: 'bg-info-bg text-info-text border-info-border',
-    description: 'प्रातः ऊर्जा, जोड़ों का सुख और संध्या निद्रा के लिए प्राणायाम, आसन, चाय और नाद की मिली-जुली यात्रा।',
-    descriptionEn: 'Holistic step-by-step journeys: Morning Vitality, Mountain Joint Relief, and Evening Nidra combining breathing, movement, tea, and soundscapes.',
-    actionText: 'दैनिक यात्रा चुनें',
-    actionTextEn: 'Choose Journey',
-    speakPrompt: 'Dainik dincharya yatra: Subah se raat tak ke poorna swasthya abhyaas ek sath karein.',
-  },
-];
+import { PRANAYAMA_PATTERNS, DOSHA_QUESTIONS, MARMA_POINTS, HIMALAYAN_HERBS, TEA_RECIPES, WELLNESS_JOURNEYS, WELLNESS_PILLARS } from '../components/wellness/wellnessData';
 
 export default function WellnessStudio({ defaultTab = 'hub' }) {
   const { section } = useParams();
@@ -1402,7 +917,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 return (
                   <div
                     key={pillar.id}
-                    className="practice-card group relative bg-white/95 dark:bg-[#131E2B] border border-gray-200/80 dark:border-gray-800 hover:border-sage/50 dark:hover:border-sage/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
+                    className="practice-card group relative bg-white/95 dark:bg-surface border border-gray-200/80 dark:border-gray-800 hover:border-sage/50 dark:hover:border-sage/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
                   >
                     <div>
                       {/* Top Badges & Icon */}
@@ -1676,7 +1191,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               <button
                 type="button"
                 onClick={() => handleTabChange('hub')}
-                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-mist dark:bg-[#131E2B] text-muted hover:text-primary transition-all cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-mist dark:bg-surface text-muted hover:text-primary transition-all cursor-pointer"
               >
                 🏠 {l('हब', 'Hub')}
               </button>
@@ -1691,7 +1206,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-sage text-white shadow-xs'
-                        : 'bg-mist dark:bg-[#131E2B] text-muted hover:text-primary'
+                        : 'bg-mist dark:bg-surface text-muted hover:text-primary'
                     }`}
                   >
                     <Icon className="w-3 h-3" />
@@ -1959,7 +1474,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'dosha' && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-800 rounded-3xl p-5 sm:p-8 shadow-xs">
+            <div className="bg-white dark:bg-surface border border-gray-200 dark:border-gray-800 rounded-3xl p-5 sm:p-8 shadow-xs">
               <div className="max-w-xl mx-auto text-center space-y-2 mb-6">
                 <div className="w-12 h-12 rounded-2xl bg-gold-warm/20 text-gold-warm mx-auto flex items-center justify-center">
                   <Compass className="w-6 h-6" />
@@ -1994,7 +1509,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                             className={`w-full text-left p-2.5 rounded-xl text-xs font-medium border transition-all cursor-pointer flex items-center justify-between ${
                               isChosen
                                 ? 'bg-sage text-white border-sage shadow-xs'
-                                : 'bg-white dark:bg-warm-indigo border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-sage/50'
+                                : 'bg-white dark:bg-surface border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:border-sage/50'
                             }`}
                           >
                             <span>{isHindi ? opt.labelHi : opt.labelEn}</span>
@@ -2101,7 +1616,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                         className={`p-3 rounded-2xl border transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-sage text-white border-sage shadow-xs'
-                            : 'bg-white dark:bg-warm-indigo border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-sage/50'
+                            : 'bg-white dark:bg-surface border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-sage/50'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -2123,7 +1638,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               </div>
 
               {/* TACTILE 30-SECOND PRESSURE COACH */}
-              <div className="lg:col-span-7 bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-800 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden min-h-[460px]">
+              <div className="lg:col-span-7 bg-white dark:bg-surface border border-gray-200 dark:border-gray-800 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden min-h-[460px]">
                 <div className="max-w-md mx-auto space-y-2 mb-6">
                   <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-1 rounded-full bg-sage/15 text-sage">
                     {isHindi ? selectedMarma.locationHi : selectedMarma.location}
@@ -2221,7 +1736,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
               </div>
 
               {/* 4-Step Visual Brewing Pictograms for Low-Literacy / Illiterate Users */}
-              <div className="p-3.5 sm:p-4 bg-white dark:bg-[#131E2B] text-primary dark:text-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2.5 border-t border-amber-500/20 text-center">
+              <div className="p-3.5 sm:p-4 bg-white dark:bg-surface text-primary dark:text-gray-100 grid grid-cols-2 sm:grid-cols-4 gap-2.5 border-t border-amber-500/20 text-center">
                 <div className="p-2 sm:p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex flex-col items-center">
                   <span className="text-2xl sm:text-3xl mb-0.5">💧</span>
                   <span className="text-xs font-bold text-primary dark:text-white">{l('1. पानी उबालें', '1. Boil Water')}</span>
@@ -2327,7 +1842,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                       handleDrinkWater(wellnessStats.waterGlassesToday);
                       toast.success(l('चाय पीकर जल साधना में दर्ज किया गया!', 'Tea logged to hydration log!'), { icon: '☕' });
                     }}
-                    className="px-4 py-3 bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-700 rounded-2xl text-xs sm:text-sm font-bold text-gray-700 dark:text-gray-300 hover:bg-gold-warm/20 flex items-center gap-1.5 cursor-pointer active:scale-95 min-h-[44px]"
+                    className="px-4 py-3 bg-white dark:bg-surface border border-gray-200 dark:border-gray-700 rounded-2xl text-xs sm:text-sm font-bold text-gray-700 dark:text-gray-300 hover:bg-gold-warm/20 flex items-center gap-1.5 cursor-pointer active:scale-95 min-h-[44px]"
                   >
                     <Check className="w-4 h-4 text-emerald-500" />
                     <span>{l('कप पिएं', 'Log Cup')}</span>
@@ -2353,7 +1868,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 {HIMALAYAN_HERBS.map((herb) => (
                   <div
                     key={herb.id}
-                    className="bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-800 rounded-2xl p-4 space-y-2.5 shadow-xs hover:border-sage transition-all"
+                    className="bg-white dark:bg-surface border border-gray-200 dark:border-gray-800 rounded-2xl p-4 space-y-2.5 shadow-xs hover:border-sage transition-all"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
@@ -2395,7 +1910,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'sound' && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-800 rounded-3xl p-6 sm:p-8 shadow-xs">
+            <div className="bg-white dark:bg-surface border border-gray-200 dark:border-gray-800 rounded-3xl p-6 sm:p-8 shadow-xs">
               <div className="max-w-xl mx-auto text-center space-y-2 mb-6">
                 <div className="w-12 h-12 rounded-2xl bg-gold-warm/20 text-gold-warm mx-auto flex items-center justify-center">
                   <Music className="w-6 h-6" />
@@ -2540,7 +2055,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                         className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
                           isSelected
                             ? 'bg-sage text-white border-sage shadow-xs'
-                            : 'bg-white dark:bg-warm-indigo border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-sage/50'
+                            : 'bg-white dark:bg-surface border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-sage/50'
                         }`}
                       >
                         <div>
@@ -2563,7 +2078,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                 </div>
 
                 {/* Target Joint Alignment & Key Focus Info */}
-                <div className="bg-white dark:bg-warm-indigo border border-gray-200 dark:border-gray-800 rounded-2xl p-4 text-xs space-y-2.5">
+                <div className="bg-white dark:bg-surface border border-gray-200 dark:border-gray-800 rounded-2xl p-4 text-xs space-y-2.5">
                   <div>
                     <strong className="font-bold text-gray-700 dark:text-gray-300 block mb-0.5">
                       {l('मुद्रा संरेखण मुख्य बिंदु:', 'Key Alignment Focus:')}
@@ -2764,7 +2279,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
                   return (
                   <div
                     key={journey.id}
-                    className={`bg-white dark:bg-warm-indigo rounded-3xl p-5 flex flex-col justify-between shadow-xs transition-all ${
+                    className={`bg-white dark:bg-surface rounded-3xl p-5 flex flex-col justify-between shadow-xs transition-all ${
                       isRecommendedNow
                         ? 'border-2 border-sage ring-2 ring-sage/20'
                         : 'border border-gray-200 dark:border-gray-800 hover:border-sage'

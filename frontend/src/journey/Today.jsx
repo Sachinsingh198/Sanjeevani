@@ -6,8 +6,9 @@ import { useJournal } from './JournalProvider'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import FamilyProfileSelector from '../components/FamilyProfileSelector'
 import FollowUpBanner from '../components/FollowUpBanner'
-import { speak } from './journal'
-import { useState } from 'react'
+import { speak, stopSpeaking } from './journal'
+import { getVoiceProviderConfig } from '../api/voiceClient'
+import { useEffect, useState } from 'react'
 
 export default function Today() {
   const { data, add, member, save, carry } = useJournal()
@@ -15,6 +16,10 @@ export default function Today() {
   const { schedules } = useNotifications()
   const navigate = useNavigate()
   const [simple, setSimple] = useState(() => localStorage.sjSimple === '1')
+  useEffect(() => {
+    getVoiceProviderConfig().catch(() => {})
+    return () => stopSpeaking()
+  }, [])
   const hour = new Date().getHours()
   const today = getLocalDateKey()
   const mood = data.events.find(e => e.kind === 'mood' && getLocalDateKey(e.at) === today)
@@ -43,6 +48,17 @@ export default function Today() {
   const setFeeling = i => mood ? save(d => ({...d,events:d.events.map(e => e.id === mood.id ? {...e,title:feelings[i],value:i} : e)}))
     : add({kind:'mood',title:feelings[i],value:i})
   return <div className={'journey jr-home ' + (simple ? 'jr-simple' : '')}>
+    <nav aria-label={l('मेरा स्वास्थ्य दृश्य', 'My Health view')} className="inline-flex flex-wrap items-center gap-1 p-1 mb-2 rounded-2xl bg-surface-secondary border border-border-subtle">
+      <span aria-current="page" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-surface text-primary shadow-2xs border border-border-subtle min-h-[40px] inline-flex items-center">
+        {l('आज', 'Today')}
+      </span>
+      <Link to="/mitra?tab=overview" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-secondary hover:text-primary min-h-[40px] inline-flex items-center">
+        {l('डैशबोर्ड व इतिहास', 'Dashboard & Records')}
+      </Link>
+      <Link to="/mitra?tab=remedies" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-secondary hover:text-primary min-h-[40px] inline-flex items-center">
+        {l('दैनिक सूची', 'Daily Checklist')}
+      </Link>
+    </nav>
     <div className="jr-row jr-between">
       <button aria-pressed={simple} onClick={() => { localStorage.sjSimple = simple ? '0':'1'; setSimple(!simple) }}>
         <Accessibility/>{simple ? l('पूरा मोड','Full mode') : l('सरल मोड','Simple mode')}</button>

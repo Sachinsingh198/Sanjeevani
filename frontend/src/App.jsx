@@ -270,7 +270,7 @@ function AppContent() {
             </motion.div>
           </AnimatePresence>
         </main>
-        {compact && <MobileBottomNav items={nav.mobile} />}
+        {compact && !isChatPage && <MobileBottomNav items={nav.mobile} />}
         <PwaInstallPrompt />
 
         {isAuthenticated ? (

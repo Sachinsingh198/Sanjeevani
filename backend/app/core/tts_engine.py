@@ -98,13 +98,15 @@ def get_audio_cache_key(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     speaker: Optional[str] = None,
+    speed: Optional[float] = None,
 ) -> str:
-    """Generates a stable SHA-256 cache key including provider, model, and speaker."""
+    """Generates a stable SHA-256 cache key including provider, model, speaker, and speed."""
     clean = re.sub(r"\s+", " ", (text or "").strip().lower())
     p = (provider or "").strip().lower()
     m = (model or "").strip().lower()
     s = (speaker or "").strip().lower()
-    raw = f"{clean}_{language.lower()}_{gender.lower()}_{p}_{m}_{s}"
+    sp = f"{round(float(speed), 2)}" if speed is not None else "1.0"
+    raw = f"{clean}_{language.lower()}_{gender.lower()}_{p}_{m}_{s}_{sp}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -541,7 +543,7 @@ class IndicTTSEngine:
 
         return t.strip()
 
-    async def _synthesize_neural_indic(self, text: str, language: str = "hi", gender: str = "female") -> Optional[bytes]:
+    async def _synthesize_neural_indic(self, text: str, language: str = "hi", gender: str = "female", speed: Optional[float] = None) -> Optional[bytes]:
         """
         Synthesizes speech with authentic native Indian accent and cadence using edge-tts.
         Applies gentle rate, pitch, and volume prosody directly to edge-tts for a warm,
@@ -557,9 +559,13 @@ class IndicTTSEngine:
             pitch_val = str(prosody.get("pitch", "+0Hz")).strip()
             if pitch_val and not pitch_val.startswith(("+", "-")):
                 pitch_val = f"+{pitch_val}"
-            rate_val = str(prosody.get("rate", "+0%")).strip()
-            if rate_val and not rate_val.startswith(("+", "-")):
-                rate_val = f"+{rate_val}"
+            if speed is not None and abs(float(speed) - 1.0) > 0.02:
+                pct = max(-50, min(100, int(round((float(speed) - 1.0) * 100))))
+                rate_val = f"{pct:+d}%"
+            else:
+                rate_val = str(prosody.get("rate", "+0%")).strip()
+                if rate_val and not rate_val.startswith(("+", "-")):
+                    rate_val = f"+{rate_val}"
             volume_val = str(prosody.get("volume", "+0%")).strip()
             if volume_val and not volume_val.startswith(("+", "-")):
                 volume_val = f"+{volume_val}"
@@ -696,7 +702,7 @@ class IndicTTSEngine:
 
     async def _synthesize_sarvam(
         self, text: str, language: str = "hi", gender: str = "female",
-        model: Optional[str] = None, speaker: Optional[str] = None
+        model: Optional[str] = None, speaker: Optional[str] = None, speed: Optional[float] = None
     ) -> Optional[Tuple[bytes, str]]:
         """
         Synthesizes speech using Sarvam AI's state-of-the-art Indic audio model (bulbul:v3).
@@ -744,6 +750,7 @@ class IndicTTSEngine:
             chunks = self._chunk_text_for_sarvam(text, max_chunk_len=450)
             # Sarvam AI API enforces schema: List should have at most 3 items
             valid_chunks = chunks[:3]
+            eff_pace = max(0.5, min(2.0, float(speed if speed is not None else getattr(self, "tts_speed", 1.0))))
             payload = {
                 "inputs": valid_chunks,
                 "target_language_code": target_lang,
@@ -751,7 +758,7 @@ class IndicTTSEngine:
                 "speech_sample_rate": 22050,
                 "enable_preprocessing": True,
                 "model": "bulbul:v3",
-                "pace": 1.0,
+                "pace": round(eff_pace, 2),
                 "temperature": 0.6,
             }
 
@@ -822,6 +829,7 @@ class IndicTTSEngine:
         gender: str = "female",
         model: Optional[str] = None,
         speaker: Optional[str] = None,
+        speed: Optional[float] = None,
     ) -> AsyncGenerator[bytes, None]:
         """
         Synthesizes speech via Sarvam AI's streaming text-to-speech endpoint,
@@ -848,12 +856,13 @@ class IndicTTSEngine:
         chunks = self._chunk_text_for_sarvam(text, max_chunk_len=450)
         client = self._get_client()
 
+        eff_pace = max(0.5, min(2.0, float(speed if speed is not None else getattr(self, "tts_speed", 1.0))))
         for chunk_text in chunks:
             payload = {
                 "text": chunk_text,
                 "target_language_code": target_lang,
                 "speaker": eff_speaker,
-                "pace": 1.0,
+                "pace": round(eff_pace, 2),
                 "speech_sample_rate": 22050,
                 "model": model or self.sarvam_model or settings.SARVAM_TTS_MODEL or "bulbul:v3",
             }
@@ -877,6 +886,7 @@ class IndicTTSEngine:
         provider: Optional[str] = None,
         model: Optional[str] = None,
         speaker: Optional[str] = None,
+        speed: Optional[float] = None,
     ) -> AsyncGenerator[bytes, None]:
         """
         Main streaming entry point:
@@ -899,6 +909,7 @@ class IndicTTSEngine:
                     gender=gender,
                     model=model,
                     speaker=speaker,
+                    speed=speed,
                 ):
                     streamed = True
                     self.last_provider = "sarvam_stream"
@@ -914,6 +925,7 @@ class IndicTTSEngine:
                 provider=provider,
                 model=model,
                 speaker=speaker,
+                speed=speed,
             )
             yield audio_bytes
 
@@ -925,6 +937,7 @@ class IndicTTSEngine:
         provider: Optional[str] = None,
         model: Optional[str] = None,
         speaker: Optional[str] = None,
+        speed: Optional[float] = None,
     ) -> Tuple[bytes, str]:
         """
         Main TTS entry point:
@@ -952,7 +965,8 @@ class IndicTTSEngine:
         else:
             effective_gender = "male" if effective_speaker.lower() == "male" else "female"
 
-        # Differentiated cache key guarantees never serving audio from another provider or model
+        # Differentiated cache key guarantees never serving audio from another provider, model, or speed
+        effective_speed = speed if speed is not None else getattr(self, "tts_speed", 1.0)
         cache_key = get_audio_cache_key(
             clean_text,
             language=language,
@@ -960,6 +974,7 @@ class IndicTTSEngine:
             provider=primary,
             model=effective_model,
             speaker=effective_speaker,
+            speed=effective_speed,
         )
 
         # 0. Check in-memory LRU cache (< 5ms response time)
@@ -984,7 +999,9 @@ class IndicTTSEngine:
             lang_voice=voice_name,
             ext="wav",
         )
-        if os.path.exists(cache_wav) and os.path.getsize(cache_wav) > 100:
+        # Check disk cache only for default 1.0x speed
+        is_default_speed = abs(float(effective_speed) - 1.0) <= 0.02
+        if is_default_speed and os.path.exists(cache_wav) and os.path.getsize(cache_wav) > 100:
             self.last_provider = primary
             with open(cache_wav, "rb") as f:
                 data = f.read()
@@ -999,7 +1016,7 @@ class IndicTTSEngine:
             lang_voice=voice_name,
             ext="mp3",
         )
-        if os.path.exists(cache_mp3) and os.path.getsize(cache_mp3) > 100:
+        if is_default_speed and os.path.exists(cache_mp3) and os.path.getsize(cache_mp3) > 100:
             self.last_provider = "neural_indic"
             with open(cache_mp3, "rb") as f:
                 data = f.read()
@@ -1015,7 +1032,7 @@ class IndicTTSEngine:
             if has_sarvam:
                 try:
                     sarvam_res = await self._synthesize_sarvam(
-                        clean_text, language=language, gender=effective_gender, model=effective_model, speaker=effective_speaker
+                        clean_text, language=language, gender=effective_gender, model=effective_model, speaker=effective_speaker, speed=effective_speed
                     )
                     if sarvam_res:
                         audio_data, content_type = sarvam_res
@@ -1038,7 +1055,7 @@ class IndicTTSEngine:
             # 3. Automatic Fallback 2: Neural Indian Accent engine (edge-tts)
             if not audio_data:
                 try:
-                    audio_data = await self._synthesize_neural_indic(clean_text, language=language, gender=effective_gender)
+                    audio_data = await self._synthesize_neural_indic(clean_text, language=language, gender=effective_gender, speed=effective_speed)
                     if audio_data:
                         content_type = "audio/mpeg"
                         self.last_provider = "neural_indic"
@@ -1068,7 +1085,7 @@ class IndicTTSEngine:
                         if sarvam_fallback_speaker not in valid_male_spks:
                             sarvam_fallback_speaker = "shubh"
                     sarvam_res = await self._synthesize_sarvam(
-                        clean_text, language=language, gender=effective_gender, model=self.sarvam_model, speaker=sarvam_fallback_speaker
+                        clean_text, language=language, gender=effective_gender, model=self.sarvam_model, speaker=sarvam_fallback_speaker, speed=effective_speed
                     )
                     if sarvam_res:
                         audio_data, content_type = sarvam_res
@@ -1079,7 +1096,7 @@ class IndicTTSEngine:
             # 3. Automatic Fallback 2: Neural Indian Accent engine (edge-tts)
             if not audio_data:
                 try:
-                    audio_data = await self._synthesize_neural_indic(clean_text, language=language, gender=effective_gender)
+                    audio_data = await self._synthesize_neural_indic(clean_text, language=language, gender=effective_gender, speed=effective_speed)
                     if audio_data:
                         content_type = "audio/mpeg"
                         self.last_provider = "neural_indic"

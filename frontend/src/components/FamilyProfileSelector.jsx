@@ -21,7 +21,7 @@ const CONDITION_CHOICES = [
   { id: 'thyroid', hi: 'थायराइड', en: 'Thyroid' },
 ];
 
-export default function FamilyProfileSelector({ onProfileChange }) {
+export default function FamilyProfileSelector({ onProfileChange, embedded = false }) {
   const { user, updateUser } = useAuth();
   const { l, toEnglishDigits } = useLanguage();
 
@@ -165,7 +165,7 @@ export default function FamilyProfileSelector({ onProfileChange }) {
   const confirmTargetMember = members.find((m) => m.id === confirmDeleteId);
 
   return (
-    <div className="clean-card p-3 sm:p-4 shadow-card border border-border-subtle">
+    <div className={embedded ? 'p-1' : 'clean-card p-3 sm:p-4 shadow-card border border-border-subtle'}>
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
           <Users className="w-4 h-4 text-forest dark:text-sage" />
