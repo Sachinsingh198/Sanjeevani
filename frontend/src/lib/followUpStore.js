@@ -4,13 +4,18 @@
  * at user-chosen delays or exact timestamps.
  */
 
-const STORAGE_KEY = 'sanjeevani_followups';
+function storageKey() {
+  const user = JSON.parse(localStorage.getItem('sanjeevani_user_profile') || 'null')
+  const member = user?.id && localStorage.getItem('sanjeevani_active_family_member_u_' + user.id)
+  return 'sanjeevani_followups/' + (user?.id || 'guest') + '/' + (member || 'self')
+}
 
 export function scheduleFollowUp({
   conversationId,
   condition = 'Lakshan',
   tier = 'Green',
   patientName = 'Self',
+  scope = null,
   hours = 24,
   delayMinutes = null,
   dueAt = null,
@@ -34,14 +39,15 @@ export function scheduleFollowUp({
       condition,
       tier,
       patientName,
+      scope,
       queryText: (queryText || '').slice(0, 180),
       scheduledAt,
       dueAt: Number.isFinite(computedDueAt) ? computedDueAt : scheduledAt + 24 * 60 * 60 * 1000,
       status: 'pending', // 'pending' | 'better' | 'same' | 'worsened' | 'resolved' | 'dismissed'
     };
 
-    const existing = getAllFollowUps().filter((f) => f.id !== followUp.id && f.status === 'pending');
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([followUp, ...existing].slice(0, 10)));
+    const existing = getAllFollowUps().filter((f) => f.id !== followUp.id);
+    localStorage.setItem(storageKey(), JSON.stringify([followUp, ...existing].slice(0, 10)));
     return followUp;
   } catch (e) {
     console.warn('Failed scheduling follow-up:', e);
@@ -51,7 +57,7 @@ export function scheduleFollowUp({
 
 export function getAllFollowUps() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(storageKey());
     return saved ? JSON.parse(saved) : [];
   } catch {
     return [];
@@ -81,7 +87,7 @@ export function updateFollowUpStatus(id, outcome) {
       }
       return f;
     });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    localStorage.setItem(storageKey(), JSON.stringify(updated));
     return updated;
   } catch {
     return [];

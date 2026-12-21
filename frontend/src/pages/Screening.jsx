@@ -1,3 +1,4 @@
+import { useJournal } from '../journey/JournalProvider';
 import FluidSelection from '../components/visuals/FluidSelection';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useRef, useEffect } from 'react';
@@ -19,6 +20,7 @@ const formatDate = (date) =>
   new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Screening() {
+  const { add } = useJournal();
   const { lang, l, isEnglish, toEnglishDigits } = useLanguage();
   const { openEmergencyModal } = useEmergency();
   const [screeningType, setScreeningType] = useState('ANEMIA');
@@ -934,6 +936,9 @@ export default function Screening() {
                   {canSharePhoto && <Button onClick={sharePhoto}>{l('तस्वीर और विवरण शेयर करें', 'Share photo and note')}</Button>}
                   <Button onClick={handlePlayResult}>{l('सुनें', 'Listen')}</Button>
                   <Button onClick={handleCopySummary}>{copiedSummary ? l('कॉपी हुआ', 'Copied') : l('कॉपी करें', 'Copy summary')}</Button>
+                  {!result.is_demo && <Button onClick={async () => {
+                    if (await add({kind:'screening', title:result.type, detail:summary})) toast.success(l('सहेजा','Saved to journal'));
+                  }}>{l('जर्नल में सहेजें','Save to journal')}</Button>}
                   {result.fhir_report && <Button onClick={handleDownload}>{l('माप डाउनलोड करें', 'Download observation')}</Button>}
                   <Button onClick={() => window.print()}>{l('प्रिंट या PDF', 'Print or save PDF')}</Button>
                 </div>

@@ -1,3 +1,13 @@
+async function showReminder(title, options) {
+  const hidden = await caches.match('/sj-private', {cacheName:'sj-preferences'}).catch(() => true);
+  if (hidden) {
+    return self.registration.showNotification('Sanjeevani', {
+      body:'Open Sanjeevani • संजीवनी खोलें', icon:'/pwa-192x192.svg', data:{targetUrl:'/mitra'}
+    });
+  }
+  return self.registration.showNotification(title, options);
+}
+
 /* Sanjeevani Service Worker Notification Handler (loaded via workbox importScripts) */
 
 self.addEventListener('push', (event) => {
@@ -25,14 +35,14 @@ self.addEventListener('push', (event) => {
       category: payload.category || 'medicine',
     },
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(showReminder(title, options));
 });
 
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'SHOW_NOTIFICATION') return;
   const { title, options } = event.data;
   if (!title) return;
-  event.waitUntil(self.registration.showNotification(title, options || {}));
+  event.waitUntil(showReminder(title, options || {}));
 });
 
 self.addEventListener('notificationclick', (event) => {

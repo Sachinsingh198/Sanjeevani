@@ -18,6 +18,10 @@
 
 ---
 
+## Patient and community tools
+
+See the [care tools guide](docs/care-journey.md) for the mobile dashboard, body map, family journal, visit preparation, offline packs, caregiver permissions, staff verification and pilot setup.
+
 ## 📌 Table of Contents
 1. [Executive Summary & Regional Context](#-executive-summary--regional-context)
 2. [Key Architectural Highlights](#-key-architectural-highlights)

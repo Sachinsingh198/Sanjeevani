@@ -90,6 +90,11 @@ export default function PatientDashboard() {
     return 'overview';
   }); // overview | remedies | facilities | firstaid
   const careSection = React.useRef(null);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'remedies') {
+      careSection.current?.scrollIntoView({ block:'start' });
+    }
+  }, []);
   const openChecklist = () => {
     setActiveTab('remedies');
     requestAnimationFrame(() => {

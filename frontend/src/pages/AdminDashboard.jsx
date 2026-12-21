@@ -1,7 +1,7 @@
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   fetchAllUsers,
@@ -684,6 +684,7 @@ export default function AdminDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <Link className="btn-secondary p-3" to="/care/community">{l('समुदाय समीक्षा','Community review')}</Link>
               {/* Command Palette Trigger Button */}
               <button
                 type="button"

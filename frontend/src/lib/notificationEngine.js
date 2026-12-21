@@ -377,14 +377,16 @@ export async function triggerBrowserNotification(schedule) {
             { action: 'done', title: 'Mark Done' },
           ];
 
+  const privateAlert = typeof localStorage !== 'undefined' && localStorage.sjShared === '1';
+  const title = privateAlert ? 'Sanjeevani' : schedule.title;
   const options = {
-    body: schedule.body || catMeta.labelHi,
+    body: privateAlert ? 'Open Sanjeevani • संजीवनी खोलें' : schedule.body || catMeta.labelHi,
     icon: '/pwa-192x192.svg',
     badge: '/pwa-192x192.svg',
     tag: `${catMeta.tag}-${schedule.client_uid || schedule.id || 'item'}`,
     renotify: true,
     requireInteraction: schedule.category === 'medicine' || schedule.category === 'followup',
-    actions,
+    actions: privateAlert ? [] : actions,
     data: {
       targetUrl: schedule.target_url || catMeta.defaultUrl,
       scheduleId: schedule.id || null,
@@ -397,7 +399,7 @@ export async function triggerBrowserNotification(schedule) {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(schedule.title, options);
+        await reg.showNotification(title, options);
         return true;
       }
     }
@@ -408,7 +410,7 @@ export async function triggerBrowserNotification(schedule) {
   try {
     // Desktop browser fallback (non-SW dev environments & Chromium tests)
     const { actions: _omitActions, ...desktopOpts } = options;
-    const notif = new Notification(schedule.title, desktopOpts);
+    const notif = new Notification(title, desktopOpts);
     notif.onclick = () => {
       window.focus();
       if (schedule.target_url) {

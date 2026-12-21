@@ -209,12 +209,8 @@ export async function syncAllPendingData() {
       }
     }
 
-    // 3. Sync Offline Screenings
-    const pendingScreenings = readQueue(QUEUE_KEYS.SCREENING).filter(s => !s.synced);
-    if (pendingScreenings.length > 0) {
-      totalSynced += pendingScreenings.length;
-      writeQueue(QUEUE_KEYS.SCREENING, []);
-    }
+    // No upload endpoint exists for offline screenings. Retain local records
+    // until a server can acknowledge individual uploads.
 
     // 4. Sync ASHA Field Encounters
     const userRole = getCurrentUserRole();
@@ -297,7 +293,7 @@ export function initOfflineSyncListeners() {
   // Periodically check if online with pending records
   setInterval(() => {
     const counts = getPendingSyncCounts();
-    if (counts.total > 0 && navigator.onLine && !isSyncing) {
+    if ((counts.chat || counts.asha) && navigator.onLine && !isSyncing) {
       syncAllPendingData();
     }
   }, 30000);

@@ -85,7 +85,14 @@ export function useNavigation() {
     about,
   ])
   const profile = link(isAuthenticated ? '/profile' : '/login', l('प्रोफ़ाइल', 'Profile'), UserRound)
+  const tools = link('/care/search', l('सेवा खोजें','Find care'), Compass)
+  const community = link('/care/community', l('समुदाय','Community'), HeartHandshake)
+  const preferences = link('/care/settings', l('प्राथमिकताएँ','Preferences'), UserRound)
+  const more = group(l('अन्य','More'), Layers, [
+    tools, ...ai.items, ...explore.items.slice(1), ...(isAuthenticated ? [community,preferences] : []), profile,
+  ])
   const account = isAuthenticated ? [
+    tools, community, preferences,
     link('/profile', l('प्रोफ़ाइल और सेटिंग्स', 'Profile & settings'), UserRound),
     about, link('/design-system', l('डिज़ाइन सिस्टम', 'Design system'), Layers),
     { label: l('लॉग आउट', 'Sign out'), icon: LogOut, action: () => {
@@ -101,6 +108,8 @@ export function useNavigation() {
   return {
     home, user, account, health, work,
     desktop: [work.length ? group(health.label, House, [health, ...work]) : health, ai, consult, explore],
-    mobile: [home, ai, consult, explore, profile],
+    mobile: isAuthenticated
+      ? [home, consult, link('/mitra/screen',l('जाँच','Scan'),Eye), link('/care/history',l('सेहत','My health'),HeartHandshake), more]
+      : [home, ai, consult, explore, profile],
   }
 }

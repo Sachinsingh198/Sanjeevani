@@ -345,6 +345,7 @@ export default function AshaDashboard() {
                 <span>{isSyncing ? l('सिंक जारी...', 'Syncing...') : l(`सिंक (${toEnglishDigits(pendingCount)})`, `Sync (${toEnglishDigits(pendingCount)})`)}</span>
               </button>
 
+              <Link className="btn-secondary p-3" to="/care/community">{l('समुदाय के अनुरोध','Community requests')}</Link>
               <Link
                 to="/profile"
                 className="btn-secondary min-h-[48px] flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-2xl"

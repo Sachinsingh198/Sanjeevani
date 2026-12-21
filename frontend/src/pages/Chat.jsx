@@ -1,6 +1,8 @@
 import { enableLiveSpeaker } from '../api/liveSpeaker';
 import './consultation.css';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { ReviewTurn } from '../journey/ConsultTools';
+import { useJournal } from '../journey/JournalProvider';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   Send, Mic, RefreshCw, User, AlertTriangle, AlertCircle, RotateCcw,
@@ -119,6 +121,7 @@ export default function Chat() {
   const { openEmergencyModal } = useEmergency();
   const { scheduleReminder } = useNotifications();
   const [searchParams] = useSearchParams();
+  const { scope, data: journal, draft } = useJournal();
   const convQueryParam = searchParams.get('conv');
   const followupQueryParam = searchParams.get('followup');
 
@@ -129,7 +132,7 @@ export default function Chat() {
   }
   const [messages, setMessages] = useState(() => [getInitialBotMessage(lang)]);
   const [inputText, setInputText] = useState(() =>
-    followupQueryParam ? `Follow-up regarding "${followupQueryParam}": ` : ''
+    draft || (followupQueryParam ? `Follow-up regarding "${followupQueryParam}": ` : '')
   );
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -1036,6 +1039,7 @@ export default function Chat() {
         if (res.clinical_turn ?? (res.tier !== 'NOT_ASSESSED' && phase !== 'GREETING')) recordSessionTurn({
           conversationId: conversationIdRef.current,
           summary: trimmed,
+          memberId: currentFamilyMember?.id,
           tier: res.tier,
           userId: user?.id,
           messages: nextMsgs,
@@ -1072,6 +1076,7 @@ export default function Chat() {
       if (phase === 'CONCLUDED' && res.remedies?.length > 0) {
         const fuCondition = res.consultation_summary?.condition || trimmed;
         const createdFu = scheduleFollowUp({
+          scope,
           conversationId: conversationIdRef.current,
           condition: fuCondition,
           tier: res.tier,
@@ -1133,7 +1138,7 @@ export default function Chat() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, knownConditions, currentPhase, refreshSessions, messages, currentFamilyMember, lang, user]);
+  }, [loading, knownConditions, currentPhase, refreshSessions, messages, currentFamilyMember, lang, user, scope]);
 
   const handleCorrectionSubmit = useCallback((e) => {
     e?.preventDefault();
@@ -1547,6 +1552,11 @@ export default function Chat() {
                   </p>
                 </section>
 
+                <div className="jr-row justify-center">
+                  <Link className="btn-secondary p-3" to="/care/body">{l('शरीर का नक्शा','Body map')}</Link>
+                  <Link className="btn-secondary p-3" to="/care/memory">{l('मेरी जानकारी','Health memory')} ({journal.facts.length})</Link>
+                  <Link className="btn-secondary p-3" to="/ai-care">{l('देखभाल योजना','Plan care')}</Link>
+                </div>
                 <div className="consult-topics">
                   {[
                     [Stethoscope, l('आप क्या कर सकती हैं?', 'What can you do?'), l('आप क्या कर सकती हैं?', 'What can you do?')],
@@ -1599,6 +1609,9 @@ export default function Chat() {
                         setShowVisionModal(true);
                       }}
                     />
+                    {idx === lastBotIdx && !loading && msg.sender === 'bot' && msg.text && !msg.isLiveStreaming && msg.tier !== 'Red' && !msg.escalation && (
+                      <ReviewTurn msg={msg} question={lastUserText} onAsk={sendText}/>
+                    )}
                   </div>
                 ))}
                 {loading && !messages.at(-1)?.isLiveStreaming && (
@@ -1805,7 +1818,7 @@ export default function Chat() {
           isOpen={!!qrModalData}
           onClose={() => setQrModalData(null)}
           consultation={qrModalData}
-          patientName={user?.name || 'Aapka Naam'}
+          patientName={currentFamilyMember?.name || user?.name}
         />
       )}
 

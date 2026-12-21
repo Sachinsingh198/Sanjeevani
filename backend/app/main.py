@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import chat, screen
 from app.api import auth_api, admin_api, activity_api, notifications
-from app.api import asha
+from app.api import asha, community
 from app.models import create_tables, seed_default_admin, get_db
 from app.config import settings
 from app.api import voice
@@ -147,6 +147,7 @@ app.include_router(voice.router)
 app.include_router(reports.router)
 app.include_router(companion.router)
 app.include_router(asha.router)
+app.include_router(community.router)
 app.include_router(activity_api.router)
 app.include_router(notifications.router)
 app.include_router(mcp_router)

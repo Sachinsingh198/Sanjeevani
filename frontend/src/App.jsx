@@ -8,6 +8,7 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { EmergencyProvider } from './context/EmergencyContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import JournalProvider from './journey/JournalProvider';
 import Navbar from './components/Navbar';
 import NotificationCenter, { LiveNotificationBanner } from './components/NotificationCenter';
 import { NotificationProvider } from './context/NotificationContext';
@@ -39,6 +40,8 @@ const Register = React.lazy(() => import('./pages/Register'));
 const DesignSystemShowcase = React.lazy(() => import('./design-system/Showcase'));
 
 // Protected pages (lazy loaded)
+const Journey = React.lazy(() => import('./journey/Journey'));
+const Today = React.lazy(() => import('./journey/Today'));
 const PatientDashboard = React.lazy(() => import('./pages/PatientDashboard'));
 const Chat = React.lazy(() => import('./pages/Chat'));
 const Screening = React.lazy(() => import('./pages/Screening'));
@@ -156,6 +159,7 @@ function AppContent() {
                   <Routes location={location}>
                     {/* ── Public Routes ──────────────────────────────────── */}
                     <Route path="/" element={<Home />} />
+                    <Route path="/care/:pane" element={<Journey />} />
                     <Route path="/about" element={<About />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/register" element={<Register />} />
@@ -165,7 +169,7 @@ function AppContent() {
                     {/* Canonical Mitra Hub (Dashboard) */}
                     <Route path="/mitra" element={
                       <ProtectedRoute allowedRoles={['patient', 'asha', 'admin']}>
-                        <PatientDashboard />
+                        {new URLSearchParams(location.search).has('tab') ? <PatientDashboard /> : <Today />}
                       </ProtectedRoute>
                     } />
 
@@ -286,7 +290,7 @@ export default function App() {
         <AuthProvider>
           <NotificationProvider>
             <EmergencyProvider>
-              <AppContent />
+              <JournalProvider><AppContent /></JournalProvider>
             </EmergencyProvider>
           </NotificationProvider>
         </AuthProvider>

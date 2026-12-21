@@ -73,6 +73,7 @@ export default defineConfig(({ mode }) => {
             {
               // NEVER cache chat, auth, or sensitive API endpoints
               urlPattern: ({ url }) =>
+                url.pathname.startsWith('/community') ||
                 url.pathname.startsWith('/chat') ||
                 url.pathname.startsWith('/auth') ||
                 url.pathname.startsWith('/admin') ||
@@ -108,6 +109,7 @@ export default defineConfig(({ mode }) => {
     plugins,
     server: {
       proxy: {
+        '/community': 'http://localhost:8000',
         '/companion': 'http://localhost:8000',
         '/screen': 'http://localhost:8000',
         '/auth': 'http://localhost:8000',

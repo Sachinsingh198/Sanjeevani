@@ -27,6 +27,7 @@ export default function Home() {
   const { l } = useLanguage();
   const { reducedMotion, highContrast, saveData } = useTheme();
   const [activeTriageTier, setActiveTriageTier] = useState('green');
+  const [allowVideo,setAllowVideo] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState('overview');
 
   const { hash } = useLocation();
@@ -207,6 +208,10 @@ export default function Home() {
               <Link to="/mitra/chat" className="btn-secondary"><GlassLens/>{l('चैट करें', 'Start chat')}</Link>
             </div>
             <div className="quick-help">
+              {!isAuthenticated && <Link to="/care/guest">{l('बिना लॉगिन मदद','Try as guest')}</Link>}
+              <Link to="/care/search">{l('सेवा खोजें','Find care')}</Link>
+            </div>
+            <div className="quick-help">
               <a href="#video-walkthroughs"><CirclePlay size={20}/>{l('कैसे इस्तेमाल करें', 'How it works')}</a>
               {isAuthenticated && <Link to={portalRoute}><Activity size={18}/>{l('मेरा डैशबोर्ड', 'My workspace')}</Link>}
               <a href="tel:104"><PhoneCall size={16}/>{l('हेल्पलाइन', 'Helpline')} 104</a>
@@ -275,6 +280,7 @@ export default function Home() {
             </div>
           </div>
 
+          {saveData && !allowVideo ? <button className="btn-secondary p-3" onClick={() => setAllowVideo(true)}>{l('वीडियो लोड करें','Load videos')}</button> : <>
           {/* 4-Tab Selector */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             {VIDEO_GUIDES.map((guide) => {
@@ -355,6 +361,7 @@ export default function Home() {
               </Link>
             </div>
           </div>
+          </>}
         </section>
 
         {/* ── INTERACTIVE TRIAGE SAFETY EXPLAINER ── */}

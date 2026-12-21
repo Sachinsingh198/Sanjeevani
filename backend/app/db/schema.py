@@ -5,6 +5,21 @@ from app.core.logger import logger
 
 metadata = MetaData()
 
+# Public, reviewed district information and private, explicitly addressed requests.
+care_items = Table(
+    "care_items", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("kind", String(20), nullable=False),
+    Column("owner", Integer, nullable=False, index=True),
+    Column("recipient", Integer, index=True),
+    Column("status", String(16), nullable=False),
+    Column("body", Text, nullable=False),
+    Column("created", DateTime, nullable=False),
+    Column("reviewed", DateTime),
+    Column("expires", DateTime, nullable=False, index=True),
+)
+
+
 # Unique across workers. No patient text, audio or answer is stored in this receipt.
 chat_receipts = Table(
     "chat_receipts", metadata,

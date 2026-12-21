@@ -44,8 +44,10 @@ export async function fetchServerSessions(userId) {
     const { getChatHistory } = await import('../api/client');
     const data = await getChatHistory();
     if (Array.isArray(data)) {
+      const members = new Map(listSessions(userId).map(s => [s.conversationId,s.memberId]));
       const formatted = data.map((item) => ({
         conversationId: item.conversation_id || item.conversationId,
+        memberId: members.get(item.conversation_id || item.conversationId),
         summary: item.summary || 'Consultation',
         tier: item.tier || 'NOT_ASSESSED',
         updatedAt: item.updatedAt || item.created_at || new Date().toISOString(),
@@ -84,7 +86,7 @@ export function loadSessionMessages(conversationId, userId) {
   }
 }
 
-export function recordSessionTurn({ conversationId, summary, tier, userId, messages }) {
+export function recordSessionTurn({ conversationId, summary, tier, userId, messages, memberId }) {
   try {
     if (messages && Array.isArray(messages)) {
       saveSessionMessages(conversationId, messages, userId);
@@ -93,7 +95,7 @@ export function recordSessionTurn({ conversationId, summary, tier, userId, messa
     const all = listSessions(userId);
     const existingIdx = all.findIndex((s) => s.conversationId === conversationId);
     const entry = {
-      conversationId,
+      conversationId, memberId,
       summary: summary?.slice(0, 80) || 'Consultation',
       tier: tier || 'NOT_ASSESSED',
       updatedAt: new Date().toISOString(),

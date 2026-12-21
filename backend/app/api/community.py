@@ -1,0 +1,179 @@
+'''Verified directory, private requests and limited caregiver invitations.'''
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from typing_extensions import Annotated
+from sqlalchemy import and_, delete, insert, or_, select, update
+
+from app.core.auth import get_current_user
+from app.db import get_db_connection, users_table as users
+from app.db.schema import care_items as items
+
+router = APIRouter(prefix="/community", tags=["Community care"])
+PUBLIC = ("facility", "event", "road")
+REQUESTS = ("visit", "callback")
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+c = items.c
+
+
+def now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def staff_ids():
+    # No automatic access for demo logins or self-declared districts.
+    return [int(x) for x in os.getenv("CARE_STAFF_IDS", "").split(",") if x.strip().isdigit()]
+
+
+def staff(user):
+    return user["role"] in ("asha", "admin") and user["id"] in staff_ids()
+
+
+def reviewer(user):
+    return staff(user) and user["role"] == "admin"
+
+
+class Entry(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: Literal["facility", "event", "road", "callback", "visit", "dialect", "share", "proposal"]
+    title: str = Field(min_length=1, max_length=140)
+    detail: str = Field(default="", max_length=1200)
+    place: Short = ""
+    source: Short = ""
+    phone: str = Field(default="", pattern=r"^(?:\+?[0-9]{6,15})?$")
+    when: datetime | None = None
+    hours: Short = ""
+    access: Short = ""
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+    recipient: int | None = None
+    parent: Short = ""
+    allow_proposals: bool = False
+    consent: Literal[True]
+
+
+def render(row, uid=None):
+    return dict(json.loads(row.body), id=row.id, kind=row.kind, status=row.status,
+                mine=row.owner == uid, created=row.created.isoformat() + "Z",
+                reviewed=row.reviewed.isoformat() + "Z" if row.reviewed else None,
+                expires=row.expires.isoformat() + "Z")
+
+
+@router.get("/directory")
+def directory():
+    with get_db_connection() as db:
+        rows = db.execute(select(items).where(c.kind.in_(PUBLIC), c.status == "published",
+                                              c.expires > now()).order_by(c.created.desc()))
+        return [render(r) for r in rows]
+
+
+@router.get("/inbox")
+def inbox(response: Response, user=Depends(get_current_user)):
+    response.headers["Cache-Control"] = "private, no-store"
+    uid = user["id"]
+    visible = [c.owner == uid, and_(c.recipient == uid, ~c.kind.in_(REQUESTS))]
+    if staff(user):
+        visible.append(c.recipient == uid)
+    if reviewer(user):
+        visible.append(c.kind.in_((*PUBLIC, "dialect")))
+    with get_db_connection() as db:
+        workers = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
+            users.c.id.in_(staff_ids()), users.c.role == "asha")).mappings().all()
+        rows = db.execute(select(items).where(or_(*visible), c.expires > now()).order_by(c.created.desc()))
+        return dict(staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
+                    items=[render(r, uid) for r in rows])
+
+
+@router.post("/items", status_code=201)
+def create(entry: Entry, user=Depends(get_current_user)):
+    uid, kind, stamp = user["id"], entry.kind, now()
+    recipient = None
+    status = "pending"
+    expires = stamp + timedelta(days=7)
+    body = dict(title=entry.title, detail=entry.detail)
+    when = entry.when
+    if when is not None:
+        if not when.tzinfo:
+            raise HTTPException(422, "Use a timezone")
+        when = when.astimezone(timezone.utc).replace(tzinfo=None)
+        if when <= stamp or when > stamp + timedelta(days=366):
+            raise HTTPException(422, "Choose a future time within one year")
+        body["when"] = when.isoformat() + "Z"
+    with get_db_connection() as db:
+        # Clear expired content without waiting for a dedicated scheduler.
+        db.execute(delete(items).where(c.expires <= stamp))
+        if kind in PUBLIC:
+            if not staff(user):
+                raise HTTPException(403)
+            if not entry.place or not entry.source or (kind == "event" and not when):
+                raise HTTPException(422, "Missing location, source or event time")
+            body.update(place=entry.place, source=entry.source, phone=entry.phone, hours=entry.hours,
+                        access=entry.access, lat=entry.lat, lng=entry.lng)
+            expires = when if kind == "event" else stamp + timedelta(days=1 if kind == "road" else 30)
+            if reviewer(user):
+                status = "published"
+        elif kind in REQUESTS:
+            recipient = entry.recipient
+            if recipient not in staff_ids() or not db.scalar(select(users.c.id).where(
+                    users.c.id == recipient, users.c.role == "asha")):
+                raise HTTPException(422, "Select an available worker")
+            if not entry.phone or not entry.place:
+                raise HTTPException(422, "Contact and village required")
+            body.update(place=entry.place, phone=entry.phone)
+        elif kind == "share":
+            recipient = entry.recipient
+            if uid == recipient or not db.scalar(select(users.c.id).where(users.c.id == recipient)):
+                raise HTTPException(422, "Invalid caregiver")
+            status = "shared"
+            body.update(allow_proposals=entry.allow_proposals)
+        elif kind == "proposal":
+            parent = db.execute(select(items).where(c.id == entry.parent, c.kind == "share",
+                                                     c.recipient == uid, c.expires > stamp)).first()
+            if not parent or not json.loads(parent.body)["allow_proposals"] or not when:
+                raise HTTPException(403)
+            recipient, expires = parent.owner, parent.expires
+            body["parent"] = parent.id
+        elif not entry.detail:
+            raise HTTPException(422, "Correction required")
+        record_id = str(uuid4())
+        db.execute(insert(items).values(id=record_id, owner=uid, recipient=recipient, kind=kind,
+                   status=status, body=json.dumps(body, ensure_ascii=False), created=stamp,
+                   expires=expires, reviewed=stamp if status == "published" else None))
+        return {"id": record_id, "status": status}
+
+
+@router.post("/items/{item_id}/{action}")
+def change(item_id: str, action: Literal["publish", "accept", "complete", "remove"], user=Depends(get_current_user)):
+    uid = user["id"]
+    with get_db_connection() as db:
+        row = db.execute(select(items).where(c.id == item_id, c.expires > now())).first()
+        if not row:
+            raise HTTPException(404)
+        review = reviewer(user) and row.kind in (*PUBLIC, "dialect")
+        assigned = row.recipient == uid and staff(user) and row.kind in REQUESTS
+        if action == "remove" and (row.owner == uid or review or (row.recipient == uid and row.kind in ("share", "proposal"))):
+            db.execute(delete(items).where(c.id == item_id))
+            if row.kind == "share":
+                for r in db.execute(select(items).where(c.kind == "proposal", c.owner == row.recipient,
+                                                         c.recipient == row.owner)).all():
+                    if json.loads(r.body)["parent"] == item_id:
+                        db.execute(delete(items).where(c.id == r.id))
+            return {"status": "removed"}
+        if action == "publish" and review and row.kind in PUBLIC and row.status == "pending":
+            status = "published"
+        elif action == "accept" and assigned and row.status == "pending":
+            status = "accepted"
+        elif action == "complete" and ((assigned and row.status == "accepted") or
+                                        (review and row.kind == "dialect")):
+            status = "done"
+        else:
+            raise HTTPException(403)
+        if not db.execute(update(items).where(c.id == item_id, c.status == row.status)
+                          .values(status=status, reviewed=now())).rowcount:
+            raise HTTPException(409)
+        return {"status": status}

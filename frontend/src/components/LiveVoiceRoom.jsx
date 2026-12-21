@@ -1,3 +1,4 @@
+import { evaluateLocalRedFlags } from '../lib/localTriageFallback';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PhoneOff, Volume2, VolumeX, Mic, X, AlertCircle, Sparkles, PhoneCall, CheckCircle2, BookOpen } from 'lucide-react';
 
@@ -46,6 +47,7 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
   const transcription = useRef(null);
   const { openEmergencyModal } = useEmergency();
   const [convState, setConvState] = useState('idle'); // idle | listening | thinking | speaking
+  const [pendingSpeech, setPendingSpeech] = useState(null);
   const [latestUserText, setLatestUserText] = useState('');
   const [interimUserText, setInterimUserText] = useState('');
   const [latestReply, setLatestReply] = useState(greeting);
@@ -621,7 +623,13 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
     }
   }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, l, lang, sttLangOverride]);
 
-  dispatchUserMessageRef.current = dispatchUserMessage;
+  dispatchUserMessageRef.current = text => {
+    if (localStorage.sjVoiceReview === '1' && !evaluateLocalRedFlags(text).isRed) {
+      setInterimUserText('');
+      updateConvState('idle');
+      setPendingSpeech(text);
+    } else dispatchUserMessage(text);
+  };
 
   /* ── Initialize Voice Pipeline (Desktop WebSpeech + Mobile VAD Recorder) ── */
   useEffect(() => {
@@ -877,6 +885,19 @@ export default function LiveVoiceRoom({ onClose, onTurn }) {
       data-motion={!reducedMotion && !highContrast && !saveData && stageState !== 'disconnected' && tier !== 'Red'}
       className="aurora-room fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col justify-between overflow-hidden select-none text-[#EEF3F0]"
     >
+      {pendingSpeech !== null && <div className="absolute inset-0 z-[60] bg-black/80 flex items-center overflow-auto">
+        <form className="journey jr-card jr-narrow" onSubmit={event => {
+          event.preventDefault();
+          setPendingSpeech(null);
+          dispatchUserMessage(pendingSpeech);
+        }}>
+          <label>{l('मैंने यह सुना। भेजने से पहले जाँचें।','What I heard. Check before sending.')}
+            <textarea autoFocus value={pendingSpeech} onChange={e => setPendingSpeech(e.target.value)}/>
+          </label>
+          <button className="jr-primary" disabled={!pendingSpeech.trim()}>{l('भेजें','Confirm & send')}</button>
+          <button type="button" onClick={() => setPendingSpeech(null)}>{l('रद्द करें','Discard')}</button>
+        </form>
+      </div>}
       {/* Visual Pulse Frame for Red Emergency Tier */}
       {(isRedAlert || tier === 'Red') && (
         <div className="absolute inset-0 pointer-events-none z-50 border-4 sm:border-8 border-[#B42824] animate-pulse bg-[#B42824]/10" />

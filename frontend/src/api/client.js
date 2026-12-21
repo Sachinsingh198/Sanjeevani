@@ -5,7 +5,7 @@ import { attachAuthRefreshInterceptor, isJwtExpiredOrMalformed, refreshAccessTok
 
 const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) || 'http://localhost:8000';
 
-const api = axios.create({
+export const api = axios.create({
   baseURL: API_BASE,
   // LLM inference + vector search can take up to 20s on cold start.
   // 5s was causing premature timeouts and triggering the offline fallback.

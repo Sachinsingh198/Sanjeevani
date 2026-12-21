@@ -213,6 +213,7 @@ export function saveFamilyMember(member, user = null, onUserUpdated = null, opti
     }
 
     persistFamilyToServer(updated, activeId, user, onUserUpdated);
+    window.dispatchEvent(new Event('sj-member'));
     return updated;
   } catch (e) {
     console.warn('Failed saving family member:', e);
@@ -239,6 +240,7 @@ export function deleteFamilyMember(memberId, user = null, onUserUpdated = null) 
     }
 
     persistFamilyToServer(updated, nextActiveId || null, user, onUserUpdated);
+    window.dispatchEvent(new Event('sj-member'));
     return {
       members: updated,
       activeMember: updated.find((m) => m.id === nextActiveId) || updated[0] || buildSelfProfile(user),
@@ -274,5 +276,6 @@ export function setActiveFamilyMember(id, user = null, onUserUpdated = null) {
     const members = getFamilyMembers(user);
     localStorage.setItem(`${getStorageKey(user)}_ts`, String(Date.now()));
     persistFamilyToServer(members, id || null, user, onUserUpdated);
+    window.dispatchEvent(new Event('sj-member'));
   } catch {}
 }

@@ -21,7 +21,13 @@ export const ThemeProvider = ({ children }) => {
     return localStorage.getItem('sanjeevani_high_contrast') === 'true';
   });
 
-  const saveData = Boolean(navigator.connection?.saveData);
+  const [lite,setLite] = useState(() => localStorage.sjLite === '1');
+  useEffect(() => {
+    const sync = () => setLite(localStorage.sjLite === '1');
+    window.addEventListener('sj-preferences',sync);
+    return () => window.removeEventListener('sj-preferences',sync);
+  }, []);
+  const saveData = lite || Boolean(navigator.connection?.saveData);
   const [systemReduced, setSystemReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,9 +82,9 @@ export const ThemeProvider = ({ children }) => {
 
   useEffect(() => {
     const root = window.document.documentElement;
-    root.classList.toggle('reduce-motion', Boolean(reducedMotion || systemReduced));
+    root.classList.toggle('reduce-motion', Boolean(reducedMotion || systemReduced || lite));
     localStorage.setItem('sanjeevani_reduced_motion', String(reducedMotion));
-  }, [reducedMotion, systemReduced]);
+  }, [reducedMotion, systemReduced, lite]);
 
   const toggleTheme = (event) => {
     const switchPalette = () => setTheme(previous => previous === 'light' ? 'dark' : 'light');
@@ -113,7 +119,7 @@ export const ThemeProvider = ({ children }) => {
       toggleTheme,
       highContrast,
       toggleHighContrast,
-      reducedMotion: reducedMotion || systemReduced,
+      reducedMotion: reducedMotion || systemReduced || lite,
       saveData,
       systemReduced,
       setReducedMotion,
