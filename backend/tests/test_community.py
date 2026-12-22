@@ -78,3 +78,66 @@ def test_revocation(service, allowed):
     account.update(id=2)
     assert not client.get("/community/inbox").json()["items"]
     assert client.post("/community/items", json=payload).status_code == 403
+
+
+def test_clinician_consent_scope_and_revocation(service, monkeypatch):
+    client, account = service
+    req = {"kind": "appointment", "recipient": 2, "consent": True, "title": "Visit",
+           "detail": "Approved summary", "when": (datetime.now(timezone.utc)+timedelta(days=10)).isoformat()}
+    assert client.post("/community/items", json=req).status_code == 422
+    monkeypatch.setenv("CARE_CLINICIAN_IDS", "2")
+    assert client.get("/community/inbox").json()["doctors"][0]["id"] == 2
+    path = "/community/items/" + client.post("/community/items", json=req).json()["id"]
+    account.update(id=5, role="admin")
+    assert not client.get("/community/inbox").json()["items"]
+    assert client.post(path + "/accept").status_code == 403
+    account.update(id=2, role="patient")
+    assert client.post(path + "/accept").json()["status"] == "accepted"
+    monkeypatch.setenv("CARE_CLINICIAN_IDS", "")
+    assert not client.get("/community/inbox").json()["items"]
+    assert client.post(path + "/complete").status_code == 403
+    account.update(id=1)
+    assert client.post(path + "/remove").status_code == 200
+
+
+def test_worker_scoping_and_replay(service, monkeypatch):
+    from app.api import asha
+    from app.core import activity_logger
+    from app.db.schema import patient_encounters_table, emergency_alerts_table
+
+    with care.get_db_connection() as conn:
+        patient_encounters_table.create(conn)
+        emergency_alerts_table.create(conn)
+    monkeypatch.setattr(asha, "get_db_connection", care.get_db_connection)
+    monkeypatch.setattr(activity_logger, "log_activity", lambda **kwargs: None)
+    user = {"id": 3, "role": "asha", "name": "Worker"}
+    record = asha.PatientEncounterItem(id="REC-1", name="A", tier="Red")
+    request = asha.SyncBatchRequest(encounters=[record])
+    for _ in range(2):
+        assert asha.sync_batch_encounters(request, user).ids == ["REC-1"]
+    with care.get_db_connection() as conn:
+        assert len(conn.execute(care.select(emergency_alerts_table)).all()) == 1
+    request.encounters[0].name = "B"
+    with pytest.raises(asha.HTTPException) as conflict:
+        asha.sync_batch_encounters(request, user)
+    assert conflict.value.status_code == 409
+    second = dict(user, id=4)
+    assert not asha.list_synced_encounters(user=second)
+    asha.sync_batch_encounters(request, second)
+    assert asha.list_synced_encounters(user=user)[0]["name"] == "A"
+    assert asha.list_synced_encounters(user=second)[0]["name"] == "B"
+
+
+def test_review_response_is_private(service,monkeypatch):
+    client, account = service
+    monkeypatch.setenv("CARE_CLINICIAN_IDS", "2")
+    req = {"kind":"review","title":"Review","detail":"Patient-approved text","member":"child","recipient":2,"consent":True}
+    path = "/community/items/" + client.post("/community/items",json=req).json()["id"]
+    account.update(id=2)
+    assert "member" not in client.get("/community/inbox").json()["items"][0]
+    assert client.post(path+"/accept").status_code == 200
+    assert client.post(path+"/complete").status_code == 422
+    assert client.post(path+"/complete",json={"note":"Reviewed"}).status_code == 200
+    account.update(id=1)
+    row = client.get("/community/inbox").json()["items"][0]
+    assert row["response"] == "Reviewed" and row["member"] == "child"

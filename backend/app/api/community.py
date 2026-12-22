@@ -30,6 +30,17 @@ def staff_ids():
     return [int(x) for x in os.getenv("CARE_STAFF_IDS", "").split(",") if x.strip().isdigit()]
 
 
+CLINICAL = ("appointment", "review")
+
+
+def clinician_ids():
+    return [int(x) for x in os.getenv("CARE_CLINICIAN_IDS", "").split(",") if x.strip().isdigit()]
+
+
+def clinician(user):
+    return user["id"] in clinician_ids()
+
+
 def staff(user):
     return user["role"] in ("asha", "admin") and user["id"] in staff_ids()
 
@@ -40,7 +51,7 @@ def reviewer(user):
 
 class Entry(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kind: Literal["facility", "event", "road", "callback", "visit", "dialect", "share", "proposal"]
+    kind: Literal["facility", "event", "road", "callback", "visit", "dialect", "share", "proposal", "appointment", "review"]
     title: str = Field(min_length=1, max_length=140)
     detail: str = Field(default="", max_length=1200)
     place: Short = ""
@@ -53,12 +64,17 @@ class Entry(BaseModel):
     lng: float | None = Field(None, ge=-180, le=180)
     recipient: int | None = None
     parent: Short = ""
+    member: Short = ""
+    transport: Short = ""
     allow_proposals: bool = False
     consent: Literal[True]
 
 
 def render(row, uid=None):
-    return dict(json.loads(row.body), id=row.id, kind=row.kind, status=row.status,
+    body = json.loads(row.body)
+    if row.owner != uid:
+        body.pop("member", None)
+    return dict(body, id=row.id, kind=row.kind, status=row.status,
                 mine=row.owner == uid, created=row.created.isoformat() + "Z",
                 reviewed=row.reviewed.isoformat() + "Z" if row.reviewed else None,
                 expires=row.expires.isoformat() + "Z")
@@ -76,16 +92,20 @@ def directory():
 def inbox(response: Response, user=Depends(get_current_user)):
     response.headers["Cache-Control"] = "private, no-store"
     uid = user["id"]
-    visible = [c.owner == uid, and_(c.recipient == uid, ~c.kind.in_(REQUESTS))]
+    visible = [c.owner == uid, and_(c.recipient == uid, ~c.kind.in_((*REQUESTS, *CLINICAL)))]
+    if clinician(user):
+        visible.append(and_(c.recipient == uid, c.kind.in_(CLINICAL)))
     if staff(user):
-        visible.append(c.recipient == uid)
+        visible.append(and_(c.recipient == uid, c.kind.in_(REQUESTS)))
     if reviewer(user):
         visible.append(c.kind.in_((*PUBLIC, "dialect")))
     with get_db_connection() as db:
+        doctors = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
+            users.c.id.in_(clinician_ids()))).mappings().all()
         workers = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
             users.c.id.in_(staff_ids()), users.c.role == "asha")).mappings().all()
         rows = db.execute(select(items).where(or_(*visible), c.expires > now()).order_by(c.created.desc()))
-        return dict(staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
+        return dict(clinician=clinician(user), doctors=[dict(d) for d in doctors], staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
                     items=[render(r, uid) for r in rows])
 
 
@@ -113,10 +133,21 @@ def create(entry: Entry, user=Depends(get_current_user)):
             if not entry.place or not entry.source or (kind == "event" and not when):
                 raise HTTPException(422, "Missing location, source or event time")
             body.update(place=entry.place, source=entry.source, phone=entry.phone, hours=entry.hours,
-                        access=entry.access, lat=entry.lat, lng=entry.lng)
+                        access=entry.access, transport=entry.transport, lat=entry.lat, lng=entry.lng)
             expires = when if kind == "event" else stamp + timedelta(days=1 if kind == "road" else 30)
             if reviewer(user):
                 status = "published"
+        elif kind in CLINICAL:
+            body["member"] = entry.member
+            recipient = entry.recipient
+            if recipient == uid or recipient not in clinician_ids() or not db.scalar(
+                    select(users.c.id).where(users.c.id == recipient)):
+                raise HTTPException(422, "Select an available clinician")
+            body["clinician_name"] = db.scalar(select(users.c.name).where(users.c.id == recipient))
+            if not entry.detail or (kind == "appointment" and not when):
+                raise HTTPException(422, "Missing request details or appointment time")
+            if kind == "appointment":
+                expires = when + timedelta(days=7)
         elif kind in REQUESTS:
             recipient = entry.recipient
             if recipient not in staff_ids() or not db.scalar(select(users.c.id).where(
@@ -147,15 +178,21 @@ def create(entry: Entry, user=Depends(get_current_user)):
         return {"id": record_id, "status": status}
 
 
+class ReviewResponse(BaseModel):
+    note: str = Field(min_length=1, max_length=1200)
+
+
 @router.post("/items/{item_id}/{action}")
-def change(item_id: str, action: Literal["publish", "accept", "complete", "remove"], user=Depends(get_current_user)):
+def change(item_id: str, action: Literal["publish", "accept", "complete", "remove"],
+           reply: ReviewResponse | None = None, user=Depends(get_current_user)):
     uid = user["id"]
     with get_db_connection() as db:
         row = db.execute(select(items).where(c.id == item_id, c.expires > now())).first()
         if not row:
             raise HTTPException(404)
         review = reviewer(user) and row.kind in (*PUBLIC, "dialect")
-        assigned = row.recipient == uid and staff(user) and row.kind in REQUESTS
+        assigned = row.recipient == uid and (
+            (staff(user) and row.kind in REQUESTS) or (clinician(user) and row.kind in CLINICAL))
         if action == "remove" and (row.owner == uid or review or (row.recipient == uid and row.kind in ("share", "proposal"))):
             db.execute(delete(items).where(c.id == item_id))
             if row.kind == "share":
@@ -167,13 +204,24 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         if action == "publish" and review and row.kind in PUBLIC and row.status == "pending":
             status = "published"
         elif action == "accept" and assigned and row.status == "pending":
+            if row.kind == "appointment":
+                when = json.loads(row.body)["when"]
+                if datetime.fromisoformat(when.replace("Z", "+00:00")).replace(tzinfo=None) <= now():
+                    raise HTTPException(409, "Requested time has passed")
             status = "accepted"
         elif action == "complete" and ((assigned and row.status == "accepted") or
                                         (review and row.kind == "dialect")):
             status = "done"
         else:
             raise HTTPException(403)
+        values = dict(status=status, reviewed=now())
+        if row.kind == "review" and status == "done":
+            if not reply or not reply.note.strip():
+                raise HTTPException(422, "Add a review note")
+            body = json.loads(row.body)
+            body["response"] = reply.note.strip()
+            values["body"] = json.dumps(body, ensure_ascii=False)
         if not db.execute(update(items).where(c.id == item_id, c.status == row.status)
-                          .values(status=status, reviewed=now())).rowcount:
+                          .values(**values)).rowcount:
             raise HTTPException(409)
         return {"status": status}

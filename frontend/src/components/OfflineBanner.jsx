@@ -67,6 +67,7 @@ export default function OfflineBanner() {
 
   const handleClearQueues = (e) => {
     e.stopPropagation();
+    if (!confirm(l('बिना सिंक हुए रिकॉर्ड हटाएँ?', 'Delete unsynced chats and scans from this device?'))) return;
     clearAllOfflineQueues();
     setPendingCounts({ chat: 0, screening: 0, asha: 0, total: 0 });
     setIsDismissed(true);

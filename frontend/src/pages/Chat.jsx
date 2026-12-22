@@ -101,7 +101,7 @@ export default function Chat() {
   const { openEmergencyModal } = useEmergency();
   const { scheduleReminder } = useNotifications();
   const [searchParams] = useSearchParams();
-  const { scope, data: journal, draft } = useJournal();
+  const { scope, data: journal, draft, save: saveJournal } = useJournal();
   const convQueryParam = searchParams.get('conv');
   const followupQueryParam = searchParams.get('followup');
 
@@ -1078,24 +1078,14 @@ export default function Chat() {
         (res.tier === 'Red' ? 'Emergency alert. ' : '') + String(res.reply_text || '').replace(/[*_#`]/g, '').slice(0, 260)
       );
 
-      // Persist concluded or escalated consultations to localStorage under sanjeevani_consultations
       if (phase === 'CONCLUDED' || phase === 'EMERGENCY' || res.escalation_triggered || res.tier === 'Red') {
-        try {
-          const stored = JSON.parse(localStorage.getItem('sanjeevani_consultations') || '[]');
-          const firstUserSymptom = res.symptom_profile?.chief_complaint || res.consultation_summary?.condition || trimmed;
-          const newEntry = {
-            id: Date.now(),
-            date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-            symptom: firstUserSymptom,
-            tier: res.tier || (phase === 'EMERGENCY' ? 'Red' : 'Green'),
-            status: res.remedies?.length
-              ? res.remedies[0].remedy_name
-              : (res.tier === 'Red' || phase === 'EMERGENCY' ? '108 Emergency Alert' : 'PHC Referral'),
-          };
-          localStorage.setItem('sanjeevani_consultations', JSON.stringify([newEntry, ...stored.filter(item => item.id !== newEntry.id)].slice(0, 20)));
-        } catch (e) {
-          console.warn('Failed to sync consultation to localStorage:', e);
-        }
+        const conversationId = conversationIdRef.current;
+        const record = { id: crypto.randomUUID(), kind: 'consult', conversationId, at: new Date().toISOString(),
+          title: res.symptom_profile?.chief_complaint || res.consultation_summary?.condition || trimmed,
+          source: l('परामर्श सारांश · पुष्टि करें', 'Consultation summary · verify details') };
+        // Keep emergency actions independent of storage latency.
+        void saveJournal(d => d.events.some(e => e.kind === 'consult' && e.conversationId === conversationId)
+          ? d : { ...d, events: [record, ...d.events] });
       }
 
       if (phase === 'EMERGENCY' || res.escalation_triggered || res.tier === 'Red') {
@@ -1115,17 +1105,13 @@ export default function Chat() {
         scheduleReminder({
           client_uid: createdFu?.id || `fu-${conversationIdRef.current}`,
           category: 'followup',
-          title: `Health Check-In: ${fuCondition}`,
-          body: trimmed
-            ? `How is "${trimmed.slice(0, 90)}" feeling now?`
-            : `How are your symptoms for ${fuCondition} progressing?`,
+          title: l('तबीयत जाँचें','Health check-in'),
+          body: l('अपनी योजना खोलें।','Open your recovery plan.'),
           schedule_kind: 'once',
           delay_minutes: 24 * 60,
-          target_url: `/mitra/chat?conv=${encodeURIComponent(conversationIdRef.current)}&followup=${encodeURIComponent(fuCondition)}`,
+          target_url: '/care/recovery',
           meta: {
             conversationId: conversationIdRef.current,
-            condition: fuCondition,
-            queryText: trimmed,
             followUpId: createdFu?.id,
           },
         });
@@ -1691,6 +1677,7 @@ export default function Chat() {
                 </div>
 
                 <div className="jr-row justify-center">
+                  <Link className="btn-secondary p-3" to="/care/community?service=review">{l('डॉक्टर से समीक्षा', 'Request clinician review')}</Link>
                   <Link className="btn-secondary p-3" to="/care/body">{l('शरीर का नक्शा', 'Body map')}</Link>
                   <Link className="btn-secondary p-3" to="/mitra/screen">{l('आंखों की जांच', 'Eye screening')}</Link>
                   <Link className="btn-secondary p-3" to="/care/memory">{l('मेरी जानकारी', 'Health memory')} ({journal.facts.length})</Link>

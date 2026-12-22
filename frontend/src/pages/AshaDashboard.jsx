@@ -1,3 +1,4 @@
+import { uploadEncounters } from '../journey/care';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -19,15 +20,15 @@ import { checkBackendHealth, syncAshaBatch } from '../api/client';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import BackButton from '../components/BackButton';
 
-const QUEUE_STORAGE_KEY = 'sanjeevani_asha_queue';
+import { useJournal } from '../journey/JournalProvider';
 const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL)) || 'http://localhost:8000';
 
-const DEFAULT_PATIENTS = [
+const DEFAULT_PATIENTS = import.meta.env.VITE_ENABLE_DEMO === 'true' ? [
   { id: 'REC-101', name: 'Sunita Devi', village: 'Mandal, Chamoli', tier: 'Green', symptom: 'Dry Cough (Hill Cold)', vitals: { spo2: '97', temp: '98.6', pulse: '74' }, synced: true, followedUp: true },
   { id: 'REC-102', name: 'Birendra Rawat', village: 'Gopeshwar Ward 3', tier: 'Yellow', symptom: 'Fever 4 days with mild dehydration', vitals: { spo2: '94', temp: '101.4', pulse: '88' }, synced: true, followedUp: false },
   { id: 'REC-103', name: 'Manorama Negi', village: 'Joshimath Outskirts', tier: 'Red', symptom: 'Acute chest tightness & hypoxia (108 SOS Sent)', vitals: { spo2: '88', temp: '99.0', pulse: '110' }, synced: true, followedUp: false },
   { id: 'REC-104', name: 'Deepak Joshi', village: 'Pipalkoti', tier: 'Yellow', symptom: 'Severe abdominal pain & persistent vomiting', vitals: { spo2: '96', temp: '100.2', pulse: '92' }, synced: true, followedUp: false },
-];
+] : [];
 
 export default function AshaDashboard() {
   const { user } = useAuth();
@@ -44,19 +45,11 @@ export default function AshaDashboard() {
     }, { replace: true });
   };
 
-  const [offlineQueue, setOfflineQueue] = useState(() => {
-    try {
-      const saved = localStorage.getItem(QUEUE_STORAGE_KEY) || localStorage.getItem('sanjeevani_asha_queue_v2');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-      return [];
-    } catch {
-      return [];
-    }
-  });
-
+  const { data, save } = useJournal();
+  const [demo, setDemo] = useState(false);
+  const offlineQueue = useMemo(() => demo ? DEFAULT_PATIENTS : data.encounters || [], [demo, data.encounters]);
+  const setOfflineQueue = change => save(d => ({ ...d, encounters: change(d.encounters || []) }));
+  const [failure, setFailure] = useState('');
   const [alerts, setAlerts] = useState([]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -75,14 +68,6 @@ export default function AshaDashboard() {
     temp: '',
     pulse: '',
   });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(offlineQueue));
-    } catch (e) {
-      console.warn('Failed to save ASHA offline queue', e);
-    }
-  }, [offlineQueue]);
 
   const handleSyncAllRef = useRef(null);
 
@@ -132,7 +117,7 @@ export default function AshaDashboard() {
       await axios.post(`${API_BASE}/asha/alerts/${alertId}/acknowledge`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      toast.success('Emergency alert marked as handled. 108 dispatch noted. 🚑');
+      toast.success('Emergency alert marked as handled. Dispatch requires separate confirmation. 🚑');
     } catch (err) {
       setAlerts(prev);
       toast.error('Could not acknowledge alert. State restored.');
@@ -140,7 +125,7 @@ export default function AshaDashboard() {
   };
 
   const handleLoadSamplePatients = () => {
-    setOfflineQueue(DEFAULT_PATIENTS);
+    setDemo(true);
     toast.success('Sample patient records loaded for demonstration.');
   };
 
@@ -150,6 +135,8 @@ export default function AshaDashboard() {
       return;
     }
 
+    if (isSyncing || demo) return;
+    setFailure('');
     setIsSyncing(true);
     try {
       const isOnline = await checkBackendHealth();
@@ -164,14 +151,15 @@ export default function AshaDashboard() {
         return;
       }
 
-      const res = await syncAshaBatch(pending);
-      const syncedIds = new Set(res.ids || []);
-      setOfflineQueue((prev) =>
-        prev.map((p) => (syncedIds.has(p.id) ? { ...p, synced: true } : p))
-      );
-      toast.success(`${res.synced_count || pending.length} records PHC server par safalta-poorvak sync ho gaye! ✨`);
+      const total = await uploadEncounters(pending, batch => {
+        if (String(JSON.parse(localStorage.getItem('sanjeevani_user_profile') || '{}').id) !== String(user.id)) {
+          throw new Error('Account changed');
+        }
+        return syncAshaBatch(batch);
+      }, ids => setOfflineQueue(prev => prev.map(p => ids.has(p.id) ? { ...p, synced:true } : p)));
+      toast.success(l(total + ' रिकॉर्ड सिंक हुए', total + ' records synchronized'));
     } catch (err) {
-      console.error('[ASHA Sync Error]:', err);
+      setFailure(err.response?.status === 409 ? l('रिकॉर्ड मेल नहीं खाते। सहायता लें।','Conflicting record. Keep this copy for review.') : l('सिंक बाकी है। फिर से प्रयास करें।','Upload failed. Retry sync when online.'));
       toast.error('Sync asafal raha. Kripya dobara prayas karein.');
     } finally {
       setIsSyncing(false);
@@ -179,10 +167,11 @@ export default function AshaDashboard() {
   };
   handleSyncAllRef.current = handleSyncAll;
 
-  const handleMarkFollowedUp = (patientId) => {
-    setOfflineQueue((prev) =>
+  const handleMarkFollowedUp = async (patientId) => {
+    if (demo) return;
+    if (!await setOfflineQueue((prev) =>
       prev.map((p) => (p.id === patientId ? { ...p, followedUp: true } : p))
-    );
+    )) return;
     toast.success('Patient check-in recorded as complete! ✨');
   };
 
@@ -227,12 +216,12 @@ export default function AshaDashboard() {
     return selectedTier || 'Green';
   };
 
-  const handleAddPatient = (e) => {
+  const handleAddPatient = async (e) => {
     e.preventDefault();
     if (!newPatient.name || !newPatient.symptom) return;
     const classifiedTier = classifyEncounterTier(newPatient.symptom, newPatient.spo2, newPatient.temp, newPatient.tier);
     const newRecord = {
-      id: `REC-${100 + offlineQueue.length + 1}`,
+      id: crypto.randomUUID(),
       name: newPatient.name.trim(),
       village: newPatient.village.trim() || user?.village || 'Local Ward',
       tier: classifiedTier,
@@ -246,7 +235,8 @@ export default function AshaDashboard() {
       followedUp: false,
     };
 
-    setOfflineQueue((prev) => [newRecord, ...prev]);
+    if (!await setOfflineQueue((prev) => [newRecord, ...prev])) return;
+    setDemo(false);
     toast.success(`${newPatient.name} ka record darz hua (Tier ${newRecord.tier})`);
     setNewPatient({ name: '', village: '', symptom: '', tier: 'Green', spo2: '', temp: '', pulse: '' });
     setShowAddForm(false);
@@ -292,6 +282,10 @@ export default function AshaDashboard() {
           </span>
         </div>
 
+        {failure && <p role="alert">{failure}</p>}
+        {demo && <button className="btn-secondary p-3" onClick={() => setDemo(false)}>{l('डेमो बंद करें','Exit sample view')}</button>}
+        <Link className="btn-secondary p-3" to="/care/camps">{l('शिविर उपस्थिति','Camp attendance')}</Link>
+        <Link className="btn-secondary p-3" to="/care/settings">{l('जर्नल लॉक','Protect field records')}</Link>
         {/* ── Header Command Card ────────────────────────────────────────── */}
         <div className="flow-panel ocean clean-card p-6 sm:p-8">
         <Liquid />
@@ -904,7 +898,7 @@ export default function AshaDashboard() {
                       </button>
                       <button
                         type="button"
-                        onClick={handleLoadSamplePatients}
+                        hidden={import.meta.env.VITE_ENABLE_DEMO !== 'true'} onClick={handleLoadSamplePatients}
                         className="btn-secondary min-h-[44px] font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer"
                       >
                         {l('नमूना डेटा लोड करें', 'Load Sample Data')}
@@ -1024,7 +1018,7 @@ export default function AshaDashboard() {
                 </h4>
               </div>
               <p className="text-xs text-muted leading-relaxed">
-                {l('आशा कार्यकर्ता टैबलेट या मोबाइल पर दर्ज रिकॉर्ड बिना इंटरनेट के ब्राउज़र में सुरक्षित रहते हैं।', 'Encounters recorded by ASHA workers on tablets or mobiles remain securely stored offline in browser local storage.')}
+                {l('आशा कार्यकर्ता टैबलेट या मोबाइल पर दर्ज रिकॉर्ड बिना इंटरनेट के ब्राउज़र में सुरक्षित रहते हैं।', 'Encounters recorded by ASHA workers on tablets or mobiles stay in this device journal. Enable its passphrase lock in preferences.')}
               </p>
               <div className="bg-surface-secondary p-3.5 rounded-xl border border-border-subtle text-xs text-secondary space-y-1.5">
                 <p>• <strong className="text-tier-red-text">{l('लाल श्रेणी:', 'Red Tier:')}</strong> {l('तुरंत 108 एम्बुलेंस बुलाएं या नजदीकी उप-केंद्र ले जाएं।', 'Immediately dispatch 108 SOS or transfer to nearest health sub-centre.')}</p>

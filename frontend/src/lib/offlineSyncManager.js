@@ -8,17 +8,19 @@
  * Queues:
  * - Offline Chat Consultations
  * - Offline CV Screenings
- * - Offline ASHA Field Logs
+ * Field logs sync separately from the unlocked ASHA journal.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import axios from 'axios';
 
-const QUEUE_KEYS = {
-  CHAT: 'sanjeevani_offline_chat_queue_v1',
-  SCREENING: 'sanjeevani_offline_screening_queue_v1',
-  ASHA: 'sanjeevani_asha_queue_v2',
-};
+// Never assign legacy, unowned queues to the next person who signs in.
+function queueKeys() {
+  let account = 'guest';
+  try { account = JSON.parse(localStorage.getItem('sanjeevani_user_profile') || 'null')?.id || 'guest'; }
+  catch { /* Ignore incomplete profiles. */ }
+  return { CHAT: 'sj-chat-v2/' + account, SCREENING: 'sj-scans-v2/' + account };
+}
 
 const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL)) || 'http://localhost:8000';
 
@@ -44,7 +46,7 @@ function writeQueue(key, data) {
 
 export function queueOfflineChat(consultation) {
   if (!consultation || !consultation.conversation_id) return;
-  const queue = readQueue(QUEUE_KEYS.CHAT);
+  const queue = readQueue(queueKeys().CHAT);
   
   // Deduplicate by conversation_id
   const existingIdx = queue.findIndex(item => item.conversation_id === consultation.conversation_id);
@@ -60,13 +62,13 @@ export function queueOfflineChat(consultation) {
     queue.push(record);
   }
 
-  writeQueue(QUEUE_KEYS.CHAT, queue);
+  writeQueue(queueKeys().CHAT, queue);
   notifyQueueChanged();
 }
 
 export function queueOfflineScreening(screening) {
   if (!screening) return;
-  const queue = readQueue(QUEUE_KEYS.SCREENING);
+  const queue = readQueue(queueKeys().SCREENING);
   const record = {
     ...screening,
     id: `SCREEN-OFFLINE-${Date.now()}`,
@@ -74,71 +76,31 @@ export function queueOfflineScreening(screening) {
     synced: false,
   };
   queue.push(record);
-  writeQueue(QUEUE_KEYS.SCREENING, queue);
+  writeQueue(queueKeys().SCREENING, queue);
   notifyQueueChanged();
 }
 
-export function queueOfflineAshaEncounter(encounter) {
-  if (!encounter || !encounter.id) return;
-  const queue = readQueue(QUEUE_KEYS.ASHA);
-  const existingIdx = queue.findIndex(item => item.id === encounter.id);
-  const record = {
-    ...encounter,
-    queued_at: new Date().toISOString(),
-    synced: false,
-  };
-
-  if (existingIdx >= 0) {
-    queue[existingIdx] = record;
-  } else {
-    queue.push(record);
-  }
-
-  writeQueue(QUEUE_KEYS.ASHA, queue);
+export function discardPending(kind) {
+  if (!['CHAT', 'SCREENING'].includes(kind)) return;
+  writeQueue(queueKeys()[kind], []);
   notifyQueueChanged();
-}
-
-export function getCurrentUserRole() {
-  if (typeof localStorage === 'undefined') return null;
-  const storedRole = localStorage.getItem('sanjeevani_user_role');
-  if (storedRole) return storedRole;
-
-  const token = localStorage.getItem('sanjeevani_token');
-  if (!token) return null;
-  try {
-    const parts = token.split('.');
-    if (parts.length >= 2) {
-      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return payload.role || null;
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 export function clearAllOfflineQueues() {
-  writeQueue(QUEUE_KEYS.CHAT, []);
-  writeQueue(QUEUE_KEYS.SCREENING, []);
-  const asha = readQueue(QUEUE_KEYS.ASHA).map(a => ({ ...a, synced: true }));
-  writeQueue(QUEUE_KEYS.ASHA, asha);
+  writeQueue(queueKeys().CHAT, []);
+  writeQueue(queueKeys().SCREENING, []);
   notifyQueueChanged();
 }
 
 export function getPendingSyncCounts() {
-  const userRole = getCurrentUserRole();
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('sanjeevani_token') : null;
-  const canSyncAsha = (userRole === 'asha' || userRole === 'admin') && Boolean(token);
-
-  const chats = readQueue(QUEUE_KEYS.CHAT).filter(c => !c.synced);
-  const screenings = readQueue(QUEUE_KEYS.SCREENING).filter(s => !s.synced);
-  const asha = canSyncAsha ? readQueue(QUEUE_KEYS.ASHA).filter(a => !a.synced) : [];
+  const chats = readQueue(queueKeys().CHAT).filter(c => !c.synced);
+  const screenings = readQueue(queueKeys().SCREENING).filter(s => !s.synced);
 
   return {
     chat: chats.length,
     screening: screenings.length,
-    asha: asha.length,
-    total: chats.length + screenings.length + asha.length,
+    asha: 0,
+    total: chats.length + screenings.length,
   };
 }
 
@@ -159,6 +121,7 @@ export async function syncAllPendingData() {
     return { success: false, syncedCount: 0, reason: 'Offline or sync in progress' };
   }
 
+  const keys = queueKeys();
   isSyncing = true;
   let totalSynced = 0;
 
@@ -176,13 +139,14 @@ export async function syncAllPendingData() {
     const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
     // 2. Sync Offline Chat Consultations
-    const pendingChats = readQueue(QUEUE_KEYS.CHAT).filter(c => !c.synced);
+    if (queueKeys().CHAT !== keys.CHAT || !token) return { success:false, syncedCount:0 };
+    const pendingChats = readQueue(keys.CHAT).filter(c => !c.synced);
     if (pendingChats.length > 0) {
       try {
         const payload = {
           consultations: pendingChats.map(c => ({
             conversation_id: c.conversation_id,
-            summary: c.consultation_summary || c.reply_text?.slice(0, 120) || 'Offline Consultation',
+            summary: c.consultation_summary?.condition || c.reply_text?.slice(0, 120) || 'Offline Consultation',
             tier: c.tier || 'Green',
             user_message: c.raw_user_message || '',
             created_at: c.offline_cached_at || new Date().toISOString(),
@@ -196,62 +160,20 @@ export async function syncAllPendingData() {
 
         if (res.data && res.data.synced_count > 0) {
           totalSynced += res.data.synced_count;
-          const allChats = readQueue(QUEUE_KEYS.CHAT).filter(c => !res.data.synced_ids?.includes(c.conversation_id));
-          writeQueue(QUEUE_KEYS.CHAT, allChats);
-        } else {
-          writeQueue(QUEUE_KEYS.CHAT, []);
+          const sent = new Map(pendingChats.map(c => [c.conversation_id, c.queued_at]));
+          const left = readQueue(keys.CHAT).filter(c => !res.data.synced_ids?.includes(c.conversation_id) ||
+            sent.get(c.conversation_id) !== c.queued_at);
+          writeQueue(keys.CHAT, left);
         }
-      } catch (chatErr) {
-        console.warn('[SyncManager] Chat sync batch failed:', chatErr);
-        if (chatErr?.response?.status >= 400 && chatErr?.response?.status < 500) {
-          writeQueue(QUEUE_KEYS.CHAT, []);
-        }
+      } catch {
+        return { success:false, syncedCount:0, reason:'Upload failed' };
       }
     }
 
     // No upload endpoint exists for offline screenings. Retain local records
     // until a server can acknowledge individual uploads.
 
-    // 4. Sync ASHA Field Encounters
-    const userRole = getCurrentUserRole();
-    const canSyncAsha = (userRole === 'asha' || userRole === 'admin') && Boolean(token);
-    const pendingAsha = readQueue(QUEUE_KEYS.ASHA).filter(a => !a.synced);
-    if (pendingAsha.length > 0) {
-      if (canSyncAsha) {
-        try {
-          const res = await axios.post(`${API_BASE}/asha/sync-batch`, {
-            encounters: pendingAsha.map(enc => ({
-              id: enc.id,
-              name: enc.name,
-              village: enc.village || '',
-              tier: enc.tier || 'Green',
-              symptom: enc.symptom || '',
-              vitals: enc.vitals || {},
-              synced: true,
-              followedUp: Boolean(enc.followedUp),
-            }))
-          }, {
-            headers: authHeaders,
-            timeout: 12000,
-          });
-
-          if (res.data && res.data.synced_count > 0) {
-            totalSynced += res.data.synced_count;
-            const allAsha = readQueue(QUEUE_KEYS.ASHA).map(a => 
-              res.data.ids?.includes(a.id) ? { ...a, synced: true } : a
-            );
-            writeQueue(QUEUE_KEYS.ASHA, allAsha);
-          }
-        } catch (ashaErr) {
-          console.warn('[SyncManager] ASHA sync batch note:', ashaErr?.message);
-        }
-      } else {
-        // Clear mock demo items for non-ASHA users so banner does not get stuck
-        const allAsha = readQueue(QUEUE_KEYS.ASHA).map(a => ({ ...a, synced: true }));
-        writeQueue(QUEUE_KEYS.ASHA, allAsha);
-      }
-    }
-
+    // Field logs are managed by the unlocked ASHA journal.
     // 4. Dispatch Event on Completion
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sanjeevani-sync-completed', {

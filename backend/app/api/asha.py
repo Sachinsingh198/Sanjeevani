@@ -6,7 +6,7 @@ import json
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select, insert, update, func
+from sqlalchemy import select, insert
 from app.db import get_db_connection, patient_encounters_table, row_to_dict, rows_to_dicts
 from app.core.auth import require_role
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/asha", tags=["ASHA Field Operations"])
 
 
 class PatientEncounterItem(BaseModel):
-    id: str
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
     name: str
     village: Optional[str] = ""
     tier: Optional[str] = "Green"
@@ -48,56 +48,28 @@ def sync_batch_encounters(
     synced_ids = []
     with get_db_connection() as conn:
         for enc in req.encounters:
-            vitals_str = json.dumps(enc.vitals) if enc.vitals is not None else "{}"
-            
-            existing = conn.execute(
-                select(patient_encounters_table.c.id).where(patient_encounters_table.c.id == enc.id)
-            ).fetchone()
-
+            # Namespace opaque client IDs by authenticated worker. Legacy unowned
+            # rows remain untouched. Encounter payloads are immutable on replay.
+            key = f"worker:{user['id']}:{enc.id}"
+            values = dict(name=enc.name.strip(), village=(enc.village or "").strip(),
+                          tier=enc.tier or "Green", symptom=(enc.symptom or "").strip(),
+                          vitals=json.dumps(enc.vitals or {}, sort_keys=True))
+            existing = conn.execute(select(patient_encounters_table).where(
+                patient_encounters_table.c.id == key)).mappings().first()
             if existing:
-                upd = (
-                    update(patient_encounters_table)
-                    .where(patient_encounters_table.c.id == enc.id)
-                    .values(
-                        name=enc.name.strip(),
-                        village=(enc.village or "").strip(),
-                        tier=enc.tier or "Green",
-                        symptom=(enc.symptom or "").strip(),
-                        vitals=vitals_str,
-                        synced_at=func.now(),
-                    )
-                )
-                conn.execute(upd)
+                if any(existing[k] != v for k, v in values.items()):
+                    raise HTTPException(409, "Encounter ID already saved with different details")
             else:
-                ins = insert(patient_encounters_table).values(
-                    id=enc.id,
-                    name=enc.name.strip(),
-                    village=(enc.village or "").strip(),
-                    tier=enc.tier or "Green",
-                    symptom=(enc.symptom or "").strip(),
-                    vitals=vitals_str,
-                    synced_at=func.now(),
-                )
-                conn.execute(ins)
-
-            # If encounter is Red-tier emergency, trigger real-time alert dispatch
-            if (enc.tier or "").lower() == "red":
-                try:
+                conn.execute(insert(patient_encounters_table).values(id=key, **values))
+                if values["tier"].lower() == "red":
                     from app.core.alerts_service import record_emergency_alert
-                    record_emergency_alert(
-                        conversation_id=f"asha-{enc.id}",
-                        user_id=user.get("id"),
-                        patient_name=enc.name,
-                        village=enc.village or user.get("village", ""),
-                        phone=user.get("phone", ""),
-                        symptoms=enc.symptom or "Severe vitals / acute emergency reported by ASHA",
-                        clinical_flags=[f"ASHA_VITALS: {vitals_str}"],
-                        tier="Red",
-                        conn=conn,
-                    )
-                except Exception as alert_err:
-                    pass
-
+                    alert = record_emergency_alert(
+                        conversation_id=f"asha-{key}", user_id=user["id"],
+                        patient_name=enc.name, village=enc.village or user.get("village", ""),
+                        phone=user.get("phone", ""), symptoms=enc.symptom or "ASHA encounter",
+                        clinical_flags=["ASHA_VITALS: " + values["vitals"]], tier="Red", conn=conn)
+                    if alert is None:
+                        raise HTTPException(503, "Unable to record alert. Retry sync.")
             synced_ids.append(enc.id)
 
     if synced_ids:
@@ -163,11 +135,15 @@ def list_synced_encounters(
             .order_by(patient_encounters_table.c.synced_at.desc())
             .limit(limit)
         )
+        prefix = f"worker:{user['id']}:"
+        if user["role"] != "admin":
+            stmt = stmt.where(patient_encounters_table.c.id.startswith(prefix))
         rows = conn.execute(stmt).fetchall()
 
         result = []
         for r in rows:
             item = row_to_dict(r)
+            item["id"] = item["id"].removeprefix(prefix)
             try:
                 item["vitals"] = json.loads(item["vitals"]) if item.get("vitals") else {}
             except Exception:

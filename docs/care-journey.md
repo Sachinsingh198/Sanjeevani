@@ -1,5 +1,7 @@
 # Sanjeevani care tools
 
+See [the pilot guide](care-pilot.md) for current member reminders, clinical requests and field records.
+
 The new signed-in home is at `/mitra`. The existing dashboard, checklist and first-aid pages are still available at `/mitra?tab=overview`, `/mitra?tab=remedies` and `/mitra?tab=firstaid`. Use **Find care** or `/care/search` to find a tool by name. Browser speech recognition is optional and may send audio to the browser provider. Use it for navigation commands only.
 
 ## Pilot setup
@@ -9,7 +11,7 @@ The new signed-in home is at `/mitra`. The existing dashboard, checklist and fir
 3. ASHA workers open **Community requests**. Admins open **Community review**. Workers submit facility information, hours, access details, events and road updates. An approved admin publishes after checking the source. Admin submissions publish immediately. Remove and replace stale entries. Published entries are public. Never include personal data. Facilities expire after 30 days, road updates after 24 hours, and events at their start. Cached entries can remain visible offline until expiry even if withdrawn on the server.
 4. **Nearby care** sorts by straight-line distance when the user allows geolocation and coordinates are available. Walking and driving estimates open Google Maps. These are external routes, not live road or ambulance dispatch feeds.
 5. **ASHA & family** sends an explicitly addressed callback or visit request to a selected worker’s inbox. The worker can accept and mark it complete. There is no automated dispatch. An optional **VITE_CALLBACK_NUMBER** in the frontend build environment adds a dial link for a partner’s existing missed-call line. Configure only a verified partner number. The partner handles actual calls. Dialect corrections go to human review. They never change a model automatically.
-6. A caregiver receives only the selected note for seven days. Confirm the numeric recipient ID directly with them. With permission they can propose reminders. The owner must accept to create an account reminder. Removing the share revokes access and deletes pending proposals. It cannot undo copies or accepted reminders. The inbox refreshes on focus, every minute and on request. Private items expire after seven days. Expired rows are hidden on reads and purged on the next submission.
+6. A caregiver receives only the selected note for seven days. Confirm the numeric recipient ID directly with them. With permission they can propose reminders. The owner must accept to create an account reminder. Removing the share revokes access and deletes pending proposals. It cannot undo copies or accepted reminders. The inbox refreshes on focus, every minute and on request. Private items expire after seven days, except appointment requests which expire seven days after the proposed time. Expired rows are hidden on reads and purged on the next submission.
 
 ## Privacy and device behavior
 
@@ -19,7 +21,7 @@ The new signed-in home is at `/mitra`. The existing dashboard, checklist and fir
 - **Reports** accepts manual entry or opt-in upload to the existing document service. Extraction depends on the configured provider. Check each value against the original. Changes are numeric only, with exact matching units and different chronological dates. There is no automatic dose calculation. The visit planner combines selected notes with bilingual headings and preserves original wording. Downloaded copies are plain text.
 - **Referral passes** render selected fields locally. A scanner can read all included fields. No clinical information is sent to a QR service.
 - **Offline pack** saves a selected language guide and public directory in the browser. Audio is optional and depends on the speech service. The production PWA needs a successful online installation. Clearing site data removes local journals and offline packs. Queued screenings stay on this device because there is no offline screening upload endpoint.
-- The timeline displays new member-tagged consultations, saved notes and local follow-ups. Older account consultations remain in the full dashboard. Old unscoped follow-ups are not automatically assigned to a family member. Account reminders remain account-wide. Garden contributions share only a count on this device.
+- The timeline displays new member-tagged consultations, saved notes and local follow-ups. Older account consultations remain in the full dashboard. Old unscoped follow-ups are not automatically assigned to a family member. New account reminders carry a family member ID. Legacy reminders appear under Self. Garden contributions share only a count on this device.
 
 ## Verification
 

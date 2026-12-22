@@ -381,6 +381,9 @@ export function EmergencyProvider({ children }) {
               </p>
             )}
 
+            <p className="text-sm font-semibold">
+              {l('अलर्ट भेजने से एम्बुलेंस आने की पुष्टि नहीं होती।','A call or alert does not confirm ambulance dispatch.')}
+            </p>
             {dispatchResult?.free_notification_channels?.length > 0 && (
               <p className="text-[11px] font-semibold text-forest dark:text-sage">
                 {l('भेजे गए निःशुल्क अलर्ट:', 'Free alerts sent via:')}{' '}

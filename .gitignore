@@ -1,0 +1,19 @@
+# Runtime records and generated indexes
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+**/qdrant_data/
+**/models_cache/
+.env
+.env.*
+!.env.example
+*.key
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv*/
+node_modules/
+dist/
+test-results/
+playwright-report/

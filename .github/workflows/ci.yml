@@ -68,7 +68,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
@@ -80,3 +80,13 @@ jobs:
 
       - name: Run Vite production build
         run: npm run build
+
+      - name: Check typed care logic and unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Mobile patient journeys
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser

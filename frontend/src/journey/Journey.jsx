@@ -1,3 +1,8 @@
+import Cabinet from './Cabinet'
+import Recovery from './Recovery'
+import VoiceMenu from './VoiceMenu'
+import { Family, Summary, Women } from './Personal'
+import { Schemes, Camps } from './FieldTools'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Mic, Search, Settings2 } from 'lucide-react'
@@ -153,6 +158,14 @@ export default function Journey() {
     }
   },[pane])
   const pages = {
+    cabinet:[l('दवा सूची','Medicine cabinet'),Cabinet,'medicine stock tablet refill expiry दवा'],
+    recovery:[l('तबीयत की निगरानी','Recovery tracker'),Recovery,'plan recovery follow-up referral'],
+    summary:[l('मासिक सारांश','Monthly summary'),Summary,'trends reports monthly'],
+    family:[l('परिवार की सेहत','Family overview'),Family,'family check-ins reminders परिवार'],
+    schemes:[l('सरकारी योजनाएँ','Government schemes'),Schemes,'PM-JAY coverage maternity benefits'],
+    women:[l('महिला स्वास्थ्य','Women’s health'),Women,'period maternal pregnancy private महिला'],
+    voice:[l('आवाज़ से चुनें','Voice menu'),VoiceMenu,'offline speak hands-free'],
+    camps:[l('शिविर रजिस्टर','Camp attendance'),Camps,'camp registration ASHA'],
     body:[l('शरीर का नक्शा','Body map'),BodyMap,'pain दर्द शरीर'],
     memory:[l('मेरी जानकारी','Health memory'),Memory,'allergies medicine history दवा एलर्जी'],
     history:[l('मेरी सेहत','My health'),History,'timeline week recap health history इतिहास'],
@@ -160,14 +173,14 @@ export default function Journey() {
     reports:[l('रिपोर्ट की तुलना','Compare reports'),Reports,'lab result report रिपोर्ट'],
     garden:[l('स्वास्थ्य बगीचा','My garden'),Garden,'goal journey बगीचा'],
     nearby:[l('पास की सेवाएँ','Nearby care'),Nearby,'hospital clinic phc calendar road map अस्पताल शिविर'],
-    community:[l('आशा और परिवार','ASHA & family'),Community,'callback visit caregiver language dialect help आशा परिवार'],
+    community:[l('आशा और परिवार','ASHA & family'),Community,'doctor appointment review callback visit caregiver language dialect help आशा परिवार'],
     offline:[l('ऑफ़लाइन पैक','Offline pack'),Offline,'sync download data बिना इंटरनेट'],
     guest:[l('अतिथि सहायता','Guest consult'),Guest,'guest अतिथि'],
     settings:[l('प्राथमिकताएँ','Preferences'),Settings,'privacy simple mode settings lock सरल'],
     search:[l('सेवा खोजें','Find care'),Finder,''],
   }
   if (!pages[pane]) return <Navigate replace to="/care/search"/>
-  if (!isAuthenticated && !['guest','search','nearby','offline'].includes(pane)) return <Navigate to="/login" replace state={{careTool:'/care/'+pane}}/>
+  if (!isAuthenticated && !['guest','search','nearby','offline','schemes','voice'].includes(pane)) return <Navigate to="/login" replace state={{careTool:'/care/'+pane}}/>
   const [title,Page] = pages[pane]
   const tools = [
     ['/mitra/chat',l('परामर्श','Consult'),'chat speak चैट परामर्श'],
@@ -186,6 +199,6 @@ export default function Journey() {
       {isAuthenticated && <Link className="jr-btn" aria-label={l('प्राथमिकताएँ','Preferences')} to="/care/settings"><Settings2/></Link>}
     </div>
     <h1>{title}</h1>
-    <Page tools={tools} question={draft} onDraft={careDraft => navigate('/mitra/chat',carry(careDraft))}/>
+    <Page key={pane} tools={tools} question={draft} onDraft={careDraft => navigate('/mitra/chat',carry(careDraft))}/>
   </div>
 }

@@ -373,6 +373,7 @@ export default function Screening() {
   useEffect(() => () => { if (selectedImage?.startsWith('blob:')) URL.revokeObjectURL(selectedImage); }, [selectedImage]);
 
   const handleRunScreening = async () => {
+    if (!isDemoSample && !window.confirm(l('माप के लिए यह तस्वीर संजीवनी सर्वर पर भेजें? यह निदान नहीं है।', 'Upload this photo to the Sanjeevani server for color measurement? This does not diagnose a condition.'))) return;
     const id = ++requestId.current;
     setResult(null);
     if (!selectedFile && !selectedImage) {
@@ -412,13 +413,6 @@ export default function Screening() {
       setResult(observation);
       setShowAnnotated(true);
       setActiveStep(4);
-      try {
-        const history = JSON.parse(localStorage.getItem('sanjeevani_screenings') || '[]');
-        localStorage.setItem('sanjeevani_screenings', JSON.stringify([{
-          id: Date.now(), date: observation.dateFormatted, type: observation.type, risk: data.risk_level,
-          biomarker: observation.biomarker, calculated_index: observation.score,
-        }, ...history.slice(0, 19)]));
-      } catch { /* The observation remains available in this session. */ }
     } catch (err) {
       if (id !== requestId.current) return;
       setActiveStep(2);
@@ -610,7 +604,7 @@ export default function Screening() {
                       <span className="absolute -top-1 -right-1 w-6 h-6 border-t-3 border-r-3 border-forest rounded-tr-xl" />
                       <span className="absolute -bottom-1 -left-1 w-6 h-6 border-b-3 border-l-3 border-forest rounded-bl-xl" />
                       <span className="absolute -bottom-1 -right-1 w-6 h-6 border-b-3 border-r-3 border-forest rounded-br-xl" />
-                      
+
                       {/* Center Target Crosshair & Alignment arc */}
                       <div className="absolute inset-x-6 bottom-4 h-8 border-b-2 border-warning rounded-b-full flex items-center justify-center">
                         <span className="text-xs font-bold text-white bg-black/80 px-2.5 py-0.5 rounded-full shadow-xs">

@@ -203,14 +203,13 @@ export default function RemedyCard({ remedy, remedies, index = 0 }) {
               </h3>
               <Badge variant="sage" size="sm">
                 <ShieldCheck className="w-3 h-3 text-forest dark:text-sage inline mr-1" />
-                <span>{l('आयुष प्रमाणित', 'AYUSH Verified')}</span>
+                <span>{l('आयुष संदर्भ', 'AYUSH reference')}</span>
               </Badge>
             </div>
-            {currentRemedy.source && (
-              <p className="text-xs text-muted mt-0.5 font-medium break-words">
-                {currentRemedy.source}
-              </p>
-            )}
+            <p className="text-xs text-secondary mt-1 break-words">
+              {l('स्रोत','Source')} · {currentRemedy.record_source || currentRemedy.source_file || currentRemedy.source || l('उपलब्ध नहीं','Unavailable')}
+              <br/>{l('समीक्षा','Reviewed')} · {currentRemedy.reviewed_at || currentRemedy.review_date || l('तारीख नहीं मिली','Date unavailable')}
+            </p>
           </div>
         </div>
 

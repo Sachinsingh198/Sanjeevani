@@ -43,7 +43,7 @@ function Scoped({ scope, member, children }) {
   }
   const current = useRef(null)
   const queue = useRef(Promise.resolve())
-  const publicPage = ['/', '/about','/login','/register','/care/guest','/care/nearby','/care/offline','/care/search'].includes(pathname)
+  const publicPage = ['/', '/about','/login','/register','/care/guest','/care/voice','/care/schemes','/care/nearby','/care/offline','/care/search'].includes(pathname)
   const replace = value => {
     if (value.locked) setHandoff(null)
     current.current = value

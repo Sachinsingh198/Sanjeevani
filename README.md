@@ -20,6 +20,8 @@
 
 ## Patient and community tools
 
+See the [care pilot guide](docs/care-pilot.md) for the medicine cabinet, recovery plans, appointments, clinician review, camp registers, offline operation and migration notes.
+
 See the [care tools guide](docs/care-journey.md) for the mobile dashboard, body map, family journal, visit preparation, offline packs, caregiver permissions, staff verification and pilot setup.
 
 ## 📌 Table of Contents

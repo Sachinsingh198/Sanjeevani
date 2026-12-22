@@ -1,3 +1,6 @@
+import { useJournal } from './JournalProvider'
+import { useSearchParams } from 'react-router-dom'
+import { VillageMap, FieldReadiness } from './FieldTools'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -7,7 +10,7 @@ import { useAuth } from '../context/AuthContext'
 import { useNotifications } from '../context/NotificationContext'
 import { api } from '../api/client'
 import { synthesizeSpeech, stopAllVoiceAudio } from '../api/voiceClient'
-import { getPendingSyncCounts, syncAllPendingData } from '../lib/offlineSyncManager'
+import { discardPending, getPendingSyncCounts, syncAllPendingData } from '../lib/offlineSyncManager'
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder'
 import { speak } from './journal'
 
@@ -68,11 +71,14 @@ export function Nearby() {
     {kind === 'facility' && navigator.geolocation && <button onClick={() => navigator.geolocation.getCurrentPosition(p => locate(p.coords),() => toast.error(l('स्थान उपलब्ध नहीं','Location unavailable')),{timeout:8000})}>{l('दूरी के अनुसार','Sort by straight-line distance')}</button>}
     <p>{source === 'cached' ? l('ऑफलाइन प्रति • जाने से पहले पुष्टि करें','Saved copy · confirm before travelling') : l('लाइव जानकारी नहीं। पहले केंद्र से पुष्टि करें।','Updates are periodic. Confirm with the facility before travelling.')}</p>
     {!show.length && <div className="jr-note" role="status">{source === 'loading' ? l('खोज जारी…','Searching…') : l('कोई सत्यापित जानकारी नहीं मिली।','No verified matches available.')}</div>}
+    {kind === 'facility' && <VillageMap rows={show} position={position}/>}
     {show.map(r => <section className="jr-card" key={r.id}>
       <h2>{r.title}</h2>
       <strong>{r.place}{Number.isFinite(distance(r)) && ' · '+distance(r).toFixed(1)+' km'}</strong>
       <p>{r.detail}</p>
-      <p>{[r.hours,r.access].filter(Boolean).join(' · ')}</p>
+      {kind === 'facility' && items.filter(a => a.kind === 'road' && a.place.trim().toLowerCase() === r.place.trim().toLowerCase()).map(a =>
+        <p className="jr-note" key={a.id}>{l('स्थानीय सड़क सूचना','Local road report')} · {a.title} · {a.detail} · {new Date(a.reviewed).toLocaleString()}</p>)}
+      <p>{[r.hours,r.access,r.transport].filter(Boolean).join(' · ')}</p>
       {r.when && <b>{new Date(r.when).toLocaleString()}</b>}
       <small>{l('स्रोत','Source')} · {r.source} · {new Date(r.reviewed).toLocaleString()}</small>
       <div className="jr-row">{r.phone && <a className="jr-btn" href={'tel:'+r.phone}>{r.phone}</a>}
@@ -98,12 +104,16 @@ function CallbackLine() {
   return <a className="jr-btn" href={'tel:'+number}>{l('मिस्ड कॉल सहायता','Missed-call support')} · {number}</a>
 }
 
-export function Community() {
+export function Community({ question }) {
   const now = useClock()
   const { user } = useAuth()
   const { l } = useLanguage()
   const { scheduleReminder } = useNotifications()
-  const [kind,choose] = useState('visit')
+  const {member} = useJournal()
+  const [params] = useSearchParams()
+  const service = params.get('service')
+  const [kind,choose] = useState(['appointment','review','share','callback','event'].includes(service) ? service : 'visit')
+  const clinical = ['appointment','review'].includes(kind)
   const [info,load] = useState(null)
   const [busy,setBusy] = useState(false)
   const refresh = async () => {
@@ -120,6 +130,7 @@ export function Community() {
     return () => { clearInterval(timer); window.removeEventListener('focus',refresh) }
   },[])
   const names = { visit:l('आशा भेंट','ASHA visit'),callback:l('वापस कॉल','Callback'),dialect:l('बोली सुधार','Dialect correction'),
+    appointment:l('डॉक्टर का समय','Doctor appointment'),review:l('डॉक्टर से समीक्षा','Clinician review'),
     share:l('देखभाल साझा करें','Caregiver access'),proposal:l('सुझाव','Propose reminder'),facility:l('केंद्र','Facility'),event:l('शिविर','Event'),road:l('सड़क','Road alert') }
   const directory = ['facility','event','road'].includes(kind)
   const request = ['visit','callback'].includes(kind)
@@ -139,7 +150,7 @@ export function Community() {
     const form = e.currentTarget
     const fields = Object.fromEntries([...new FormData(form)].filter(([,value]) => value !== ''))
     if (fields.when) fields.when = new Date(fields.when).toISOString()
-    send('',{ ...fields, kind:fields.parent ? 'proposal':kind, consent:true, allow_proposals:!!fields.allow_proposals },form)
+    send('',{ ...fields, ...(clinical && !fields.parent ? {member:member.id}:{}), kind:fields.parent ? 'proposal':kind, consent:true, allow_proposals:!!fields.allow_proposals },form)
   }
   const input = (name,label,type='text',required=true,props={}) => <label>{label}<input name={name} type={type} required={required} maxLength={120} {...props}/></label>
   const consent = <label className="jr-check"><input type="checkbox" required/>{l('ऊपर दी गई जानकारी साझा करने की अनुमति है।','I have permission to share these details with the indicated recipient.')}</label>
@@ -148,11 +159,18 @@ export function Community() {
     <div className="jr-row jr-between"><b>{l('मेरी खाता आईडी','My account ID')} · {user.id}</b><button onClick={refresh}>{l('ताज़ा करें','Refresh')}</button></div>
     {!info ? <p role="status">{info === false ? l('सेवा उपलब्ध नहीं है। बाद में कोशिश करें।','Service unavailable. Try again later.') : l('खुल रहा है…','Loading…')}</p> : <>
       <label>{l('सेवा','Service')}<select value={kind} onChange={e => choose(e.target.value)}>
-        {['visit','callback','share','dialect',...(info.staff ? ['facility','event','road'] : [])].map(k => <option value={k} key={k}>{names[k]}</option>)}
+        {['visit','appointment','review','callback','share','dialect',...(info.staff ? ['facility','event','road'] : [])].map(k => <option value={k} key={k}>{names[k]}</option>)}
       </select></label>
       {request && <p className="jr-note">{l('आपात सेवा नहीं। चुने हुए कर्मचारी को अनुरोध जाता है। समय की पुष्टि नहीं है।','For non-urgent requests. Goes to the selected worker’s inbox. A visit or call is not guaranteed.')}</p>}
-      {request && !info.workers.length ? <p>{l('अभी कोई सत्यापित कर्मचारी उपलब्ध नहीं है।','No verified worker available yet.')}</p> :
+      {info.clinician && <p className="jr-note">{l('डॉक्टर इनबॉक्स नीचे देखें।','Clinician inbox · review incoming requests below.')}</p>}
+      {clinical && <p className="jr-note">{l('केवल सामान्य अनुरोध। डॉक्टर के स्वीकार करने तक समय तय नहीं है। विवरण चुने गए डॉक्टर को भेजे जाएँगे।','For routine requests. The selected clinician sees the submitted details. Wait for acceptance before treating a time as booked.')}</p>}
+      {clinical && !(info.doctors || []).some(d => d.id !== user.id) ? <p>{l('अभी कोई सत्यापित डॉक्टर उपलब्ध नहीं है।','No verified clinician available yet.')}</p> :
+      request && !info.workers.length ? <p>{l('अभी कोई सत्यापित कर्मचारी उपलब्ध नहीं है।','No verified worker available yet.')}</p> :
       <form className="jr-card" key={kind} onSubmit={submit}>
+        {clinical && question?.length > 1200 && <p role="alert">{l('सारांश छोटा करें।','Shorten the summary to 1200 characters before sending.')}</p>}
+        {clinical && <label>{l('डॉक्टर','Clinician')}<select name="recipient" required defaultValue=""><option value="">—</option>
+          {info.doctors.filter(d => d.id !== user.id).map(d => <option key={d.id} value={d.id}>{d.name} · {d.assigned_phc}</option>)}</select></label>}
+        {kind === 'appointment' && input('when',l('प्रस्तावित समय','Requested time'),'datetime-local')}
         {request && <label>{l('कार्यकर्ता','Worker')}<select name="recipient" required defaultValue=""><option value="">—</option>
           {info.workers.map(w => <option value={w.id} key={w.id}>{w.name} · {w.assigned_phc}</option>)}</select></label>}
         {kind === 'share' && <>
@@ -162,7 +180,7 @@ export function Community() {
         </>}
         {kind === 'dialect' && <p>{l('मानव समीक्षा के लिए वाक्य भेजें। पहचान की जानकारी न लिखें।','Send phrases for human review. Leave out identifying information.')}</p>}
         {input('title',kind === 'dialect' ? l('स्थानीय वाक्य','Local phrase') : l('शीर्षक','Title'))}
-        <label>{kind === 'dialect' ? l('सही अर्थ','Correct meaning') : l('विवरण','Details')}<textarea name="detail" maxLength={1200} required/></label>
+        <label>{kind === 'dialect' ? l('सही अर्थ','Correct meaning') : l('विवरण','Details')}<textarea name="detail" defaultValue={clinical || kind === 'share' ? question || '' : ''} maxLength={1200} required/></label>
         {(directory || request) && <>
           {input('place',l('गाँव, जिला','Village, district'))}
           {input('phone',l('फ़ोन','Phone'),'tel',request,{pattern:'[+]?[0-9]{6,15}'})}
@@ -172,22 +190,38 @@ export function Community() {
           {input('source',l('सत्यापन स्रोत','Verification source'))}
           {kind === 'event' && input('when',l('कार्यक्रम','Starts'),'datetime-local')}
           {kind === 'facility' && <>
+            {input('transport',l('स्थानीय परिवहन','Public transport details'),'text',false)}
             {input('hours',l('समय','Hours'))}{input('access',l('सेवाएँ और एम्बुलेंस पहुँच','Services & ambulance access'))}
             {input('lat',l('अक्षांश','Latitude'),'number',false,{step:'any'})}{input('lng',l('देशांतर','Longitude'),'number',false,{step:'any'})}
           </>}
         </>}
+        {clinical && <small>{l('जानकारी अनुरोध के सात दिन या मुलाक़ात के सात दिन बाद तक रहेगी।','Details remain available for seven days after submission or seven days after the appointment.')}</small>}
         {consent}<button className="jr-primary" disabled={busy}>{l('भेजें','Submit')}</button>
       </form>}
       <h2>{l('अनुरोध और संदेश','Requests & messages')}</h2>
       {!info.items.length && <p>{l('अभी कोई संदेश नहीं।','No requests yet.')}</p>}
-      {info.items.filter(r => Date.parse(r.expires) > now).map(r => {
+      {info.items.filter(r => Date.parse(r.expires) > now && (!r.member || r.member === member.id)).map(r => {
         const action = (key,label) => <button disabled={busy} onClick={() => send('/'+r.id+'/'+key)}>{label}</button>
         return <section key={r.id} className="jr-card">
           <small>{names[r.kind]} · {r.status} · {new Date(r.created).toLocaleDateString()}</small>
           <h3>{r.title}</h3><p>{r.detail}</p>
+          {r.kind === 'appointment' && r.mine && <small>{l('संपर्क','Clinician')} · {r.clinician_name}</small>}
+          {r.response && <p className="jr-note">{l('डॉक्टर का उत्तर','Clinician response')} · {r.response}</p>}
+          {!r.mine && info.clinician && r.kind === 'review' && r.status === 'accepted' &&
+            <form onSubmit={e => {
+              e.preventDefault()
+              send('/'+r.id+'/complete',{note:e.currentTarget.elements.note.value},e.currentTarget)
+            }}>
+              <label>{l('समीक्षा का उत्तर','Review note for patient')}<textarea required maxLength={1200} name="note"/></label>
+              <button disabled={busy}>{l('उत्तर भेजें','Send response')}</button>
+            </form>}
           <p>{[r.place,r.source,r.hours,r.access].filter(Boolean).join(' · ')}</p>
           {r.phone && <a href={'tel:'+r.phone}>{r.phone}</a>}
           {r.when && <b>{new Date(r.when).toLocaleString()}</b>}
+          {r.mine && r.kind === 'appointment' && r.status === 'accepted' && Date.parse(r.when) > now && <button onClick={async () => {
+            await scheduleReminder({category:'followup',client_uid:'visit-'+r.id,title:l('डॉक्टर का समय','Doctor visit'),body:l('अनुरोध देखें','Check your appointment'),schedule_kind:'once',next_due_at:r.when,target_url:'/care/community'})
+            toast.success(l('सहेजा','Reminder saved'))
+          }}>{l('समय याद दिलाएँ','Remind me at visit time')}</button>}
           {r.kind === 'proposal' && !r.mine && Date.parse(r.when)>now && <button disabled={busy} onClick={async () => {
             await scheduleReminder({client_uid:'care-'+r.id,category:'followup',title:r.title,body:r.detail,next_due_at:r.when,schedule_kind:'once'})
             send('/'+r.id+'/remove')
@@ -199,9 +233,9 @@ export function Community() {
           <div className="jr-row">
             {info.reviewer && r.status === 'pending' && ['event','road','facility'].includes(r.kind) && action('publish',l('सत्यापित करें और प्रकाशित करें','Verify & publish'))}
             {info.reviewer && r.kind === 'dialect' && r.status === 'pending' && action('complete',l('समीक्षा पूरी','Mark reviewed'))}
-            {!r.mine && info.staff && ['visit','callback'].includes(r.kind) && r.status !== 'done' &&
+            {!r.mine && ((info.staff && ['visit','callback'].includes(r.kind)) || (info.clinician && ['appointment','review'].includes(r.kind))) && r.status !== 'done' && !(r.kind === 'review' && r.status === 'accepted') &&
               (r.status === 'pending' ? action('accept',l('स्वीकारें','Accept')) : action('complete',l('पूर्ण','Complete')))}
-            {(r.mine || r.kind === 'share' || r.kind === 'proposal' || (info.reviewer && !['visit','callback'].includes(r.kind))) &&
+            {(r.mine || r.kind === 'share' || r.kind === 'proposal' || (info.reviewer && ['dialect','event','road','facility'].includes(r.kind))) &&
               action('remove',l('हटाएँ','Remove / revoke'))}
           </div>
         </section>
@@ -216,12 +250,14 @@ export function Offline() {
   const [rows,source] = useDirectory()
   const [pack,setPack] = useState(null)
   const [counts,update] = useState(getPendingSyncCounts)
+  const [syncResult,report] = useState('')
   const [busy,working] = useState(false)
   const [language,choose] = useState(lang === 'en'?'en':'hi')
   const [online,connect] = useState(navigator.onLine)
-  const {isAuthenticated} = useAuth()
+  const {isAuthenticated,user} = useAuth()
+  const {data} = useJournal()
   useEffect(() => {
-    get('sj-public-pack').then(setPack).catch(() => {})
+    get('sj-public-pack').then(p => {if (p) {setPack(p);choose(p.language)}}).catch(() => {})
     const refresh = () => {update(getPendingSyncCounts()); connect(navigator.onLine)}
     const names = ['online','offline','sanjeevani-queue-changed']
     names.forEach(n => window.addEventListener(n,refresh))
@@ -245,22 +281,31 @@ export function Offline() {
         audio = null
       }
       const copy = {text,language,rows,at:Date.now(),audio}
+      await set('sj-guide-'+language,copy)
       await set('sj-public-pack',copy)
       setPack(copy)
     } catch {toast.error(l('सहेज नहीं पाए','Save failed'))} finally {working(false)}
   }
   return <>
     <div className="jr-card">
+      <h2>{l('सिंक और स्टोरेज','Sync & storage')}</h2>
+      <p role="status">{syncResult}</p>
+      <FieldReadiness pack={pack} user={user} data={data}/>
       <b>{online ? l('नेटवर्क उपलब्ध','Network detected') : l('ऑफ़लाइन','Offline')}</b>
       <p>{navigator.serviceWorker?.controller ? l('ऐप कैश सक्रिय','App cache active') : l('ऑफ़लाइन ऐप की पुष्टि नहीं हुई।','Offline app shell not confirmed.')}</p>
-      <p>{l('सिंक बाकी','Pending sync')} · {counts.chat} {l('चैट','chats')} · {counts.screening} {l('जाँच','scans')} · {counts.asha} ASHA</p>
+      <p>{l('सिंक बाकी','Pending sync')} · {counts.chat} {l('चैट','chats')} · {counts.screening} {l('जाँच','scans')}</p>
+      {['CHAT','SCREENING'].filter(k => counts[k.toLowerCase()]).map(k =>
+        <button key={k} onClick={() => {if (confirm(l('स्थानीय कतार हटाएँ?', 'Permanently discard these unsynced records?'))) discardPending(k)}}>
+          {k === 'CHAT' ? l('बाकी चैट हटाएँ','Discard pending chats') : l('बाकी जाँच हटाएँ','Discard pending scans')}
+        </button>)}
       {counts.screening > 0 && <p>{l('जाँच इस फ़ोन पर ही रहेगी।','Screening records stay on this phone.')}</p>}
       {isAuthenticated && <button disabled={busy || !online || !(counts.chat + counts.asha)} onClick={async () => {
         working(true)
         try {
           const result = await syncAllPendingData()
           update(getPendingSyncCounts())
-          if (!result.syncedCount) toast(l('कोई नया रिकॉर्ड सिंक नहीं हुआ','No new records synced'))
+          report(result.success && result.syncedCount ? l('सिंक हुए','Synced')+' · '+result.syncedCount :
+            l('पुष्टि नहीं मिली। बाकी रिकॉर्ड फिर भेजें।','No confirmation. Retry pending records.'))
         } finally {working(false)}
       }}>{l('सिंक करें','Sync now')}</button>}
       <CallbackLine/>
@@ -268,7 +313,11 @@ export function Offline() {
     </div>
     <div className="jr-card">
       <h2>{l('ऑफ़लाइन पैक','Offline pack')}</h2>
-      <select value={language} aria-label={l('भाषा','Language')} onChange={e => choose(e.target.value)}><option value="hi">हिन्दी</option><option value="en">English</option></select>
+      <select value={language} aria-label={l('भाषा','Language')} onChange={async e => {
+        const choice = e.target.value
+        choose(choice)
+        setPack(await get('sj-guide-'+choice) || null)
+      }}><option value="hi">हिन्दी</option><option value="en">English</option></select>
       <button disabled={busy || !online || source === 'loading'} onClick={download}>{busy ? '…' : l('इस फ़ोन पर सहेजें','Save guide & directory on this phone')}</button>
       {pack && <>
         <p>{new Date(pack.at).toLocaleString()} · {pack.rows.filter(r => Date.parse(r.expires)>now).length} {l('स्थान और सूचनाएँ','directory entries')}</p>
@@ -283,7 +332,13 @@ export function Offline() {
           audio.play().catch(() => {URL.revokeObjectURL(url); speak(pack.text,pack.language)})
         }}>{l('सुनें','Listen')}</button>
         <Link to="/care/nearby">{l('सूची खोलें','Open directory')}</Link>
-        <button onClick={async () => {await del('sj-public-pack'); setPack(null)}}>{l('पैक हटाएँ','Remove pack')}</button>
+        <button onClick={async () => {await del('sj-guide-'+pack.language)
+          if ((await get('sj-public-pack'))?.language === pack.language) {
+            const other = await get('sj-guide-'+(pack.language === 'en'?'hi':'en'))
+            if (other) await set('sj-public-pack',other)
+            else await del('sj-public-pack')
+          }
+          setPack(null)}}>{l('पैक हटाएँ','Remove pack')}</button>
       </>}
     </div>
   </>

@@ -8,7 +8,7 @@ import { uploadMedicalDocuments } from '../api/aiCareClient'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import toast from 'react-hot-toast'
 
-function Extract({ onPick }) {
+export function Extract({ onPick }) {
   const { l } = useLanguage()
   const [fields, setFields] = useState([])
   const [status, setStatus] = useState('')
@@ -102,7 +102,12 @@ export function Reports() {
         {pair.map(x => <div key={x.date}><b>{x.date} · {reading(x)}</b>
           <div className="jr-bar"><div style={{width:100*Math.abs(Number(x.value))/Math.max(...pair.map(r => Math.abs(Number(r.value))),0.0001)+'%'}}/></div></div>)}
         <h3>{l('अंतर','Change')} {diff>0?'+':''}{diff} {pair[1].unit}</h3>
+        <p>{l('पुराने माप की तुलना में नया मान','Compared to the earlier result, the new measurement is')} {diff === 0 ? l('समान है','unchanged') :
+          Math.abs(diff)+' '+pair[1].unit+' '+(diff > 0 ? l('अधिक है','higher') : l('कम है','lower'))}.</p>
         <p>{question}</p>
+        <p>{l('केवल संख्यात्मक बदलाव। कारण या बीमारी का निष्कर्ष नहीं निकाला गया।','This compares measured values only. The cause and clinical significance are unknown.')}</p>
+        <button onClick={() => navigate('/mitra/chat',carry('गढ़वाली मा इन मापों का अंतर सरल शब्दों में समझाएँ। रोग या दवा का अनुमान न लगाएँ। '+pair.map(x => x.date+' · '+reading(x)).join(' → ')))}>
+          {l('गढ़वाली में समझने के लिए चैट में देखें','Review a Garhwali explanation request in chat')}</button>
         <button onClick={() => navigate('/care/visit',carry(pair.map(reading).join(' → ')+' · '+question))}>{l('डॉक्टर के लिए जोड़ें','Add to visit questions')} →</button>
       </>)}
     </section>
@@ -110,13 +115,14 @@ export function Reports() {
 }
 
 export function Visit({ question }) {
-  const { data,add } = useJournal()
+  const { data,add,carry } = useJournal()
+  const navigate = useNavigate()
   const { l } = useLanguage()
   const [chosen, select] = useState([])
   const [questions, setQuestions] = useState(question || '')
   const [instruction, setInstruction] = useState('')
   const [confirmed, setConfirmed] = useState('')
-  const records = [...data.facts,...data.events.filter(e => ['report','consult','screening','visit'].includes(e.kind))]
+  const records = [...data.facts,...(data.medicines || []).map(m => ({...m,title:m.name,detail:m.instructions})), ...data.events.filter(e => ['report','consult','screening','visit','followup'].includes(e.kind))]
   const labels = ['एलर्जी / Allergies','दवा / Medication','स्वास्थ्य / Condition','परिवार / Family history','पसंद / Preferences','अन्य / Notes']
   const lines = records.map(r => ({id:r.id,text:[new Date(r.at).toLocaleDateString(),r.title || labels[r.category],r.detail].filter(Boolean).join(' · ')}))
   const note = ['Sanjeevani · डॉक्टर के लिए / Visit notes', ...lines.filter(r => chosen.includes(r.id)).map(r => r.text),
@@ -137,6 +143,7 @@ export function Visit({ question }) {
           a.download = 'visit.txt'; a.click()
           setTimeout(() => URL.revokeObjectURL(a.href),1000)
         }}>{l('ऑफ़लाइन प्रति','Download offline copy')}</button>
+        <button disabled={!chosen.length && !questions.trim()} onClick={() => navigate('/care/community?service=appointment',carry(note))}>{l('डॉक्टर को भेजने से पहले देखें','Review with appointment request')}</button>
         {navigator.share && <button onClick={() => navigator.share({text:note}).catch(() => {})}>{l('साझा करें','Share preview')}</button>}
       </div>
     </section>

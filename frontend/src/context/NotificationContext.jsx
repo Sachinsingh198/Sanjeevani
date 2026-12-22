@@ -1,3 +1,4 @@
+import { getActiveFamilyMember } from '../lib/familyStore';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import {
@@ -57,6 +58,11 @@ function mergeSchedules(baseItems, incomingItems) {
 }
 
 export function NotificationProvider({ children }) {
+  const { user } = useAuth();
+  return <AccountNotifications key={user?.id || 'guest'}>{children}</AccountNotifications>;
+}
+
+function AccountNotifications({ children }) {
   const { user, isAuthenticated } = useAuth();
   const userId = user?.id || null;
 
@@ -96,8 +102,7 @@ export function NotificationProvider({ children }) {
   // Reload local cache & sync with backend whenever authenticated user changes
   useEffect(() => {
     const localForUser = loadLocalSchedules(userId);
-    const guestLocal = userId ? loadLocalSchedules(null) : [];
-    const combinedInitial = rollForwardExpiredSchedules(mergeSchedules(guestLocal, localForUser)).items;
+    const combinedInitial = rollForwardExpiredSchedules(localForUser).items;
     setSchedules(combinedInitial);
 
     if (!isAuthenticated || !userId) {
@@ -115,14 +120,13 @@ export function NotificationProvider({ children }) {
 
     (async () => {
       try {
-        // Upload ONLY genuinely unsynced guest/offline changes; otherwise fetch authoritative server schedules
+        // Upload ONLY genuinely unsynced offline changes; otherwise fetch authoritative server schedules
         const unsyncedOnly = combinedInitial.filter((s) => s.id == null || s._dirty);
         const serverList =
           unsyncedOnly.length > 0 ? await syncSchedulesApi(unsyncedOnly) : await fetchSchedulesApi();
         if (!cancelled) {
           const { items: rolledServer } = rollForwardExpiredSchedules(serverList || []);
           setSchedules(rolledServer);
-          if (guestLocal.length > 0) saveLocalSchedules([], null);
         }
       } catch {
         // Keep rolled-forward local schedules intact during transient cold starts / offline mode
@@ -248,7 +252,9 @@ export function NotificationProvider({ children }) {
 
   const scheduleReminder = useCallback(
     async (input) => {
-      const normalized = normalizeScheduleInput(input);
+      const memberId = getActiveFamilyMember(user).id;
+      const normalized = normalizeScheduleInput({ ...input, meta: { ...input.meta, memberId } });
+      if (memberId !== 'self') normalized.client_uid += '-' + memberId;
       clearScheduleCooldown(normalized);
       setDismissedToastMap((prev) => {
         const copy = { ...prev };
@@ -277,7 +283,7 @@ export function NotificationProvider({ children }) {
       }
       return localEntry;
     },
-    [isAuthenticated]
+    [isAuthenticated, user]
   );
 
   const updateReminder = useCallback(
@@ -511,9 +517,20 @@ export function NotificationProvider({ children }) {
     return { permission: perm, browserDelivered, remoteResult };
   }, [isAuthenticated, requestPermission]);
 
+  const [memberId, setMemberId] = useState(() => getActiveFamilyMember(user).id);
+  useEffect(() => {
+    const refresh = () => setMemberId(getActiveFamilyMember(user).id);
+    window.addEventListener('sj-member', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener('sj-member', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [user]);
+  const memberSchedules = useMemo(() => schedules.filter(s => (s.meta?.memberId ?? 'self') === memberId), [schedules, memberId]);
   const dueAlerts = useMemo(
-    () => schedules.filter((item) => isScheduleDue(item, nowTick)),
-    [schedules, nowTick]
+    () => memberSchedules.filter((item) => isScheduleDue(item, nowTick)),
+    [memberSchedules, nowTick]
   );
 
   const visibleDueToasts = useMemo(
@@ -536,7 +553,8 @@ export function NotificationProvider({ children }) {
   }, []);
 
   const value = {
-    schedules,
+    schedules: memberSchedules,
+    familySchedules: schedules,
     dueAlerts,
     visibleDueToasts,
     dueCount: dueAlerts.length,

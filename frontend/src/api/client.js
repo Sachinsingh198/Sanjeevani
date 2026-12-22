@@ -429,7 +429,7 @@ export const syncAshaBatch = async (encounters, token = null) => {
     const res = await api.post('/asha/encounters/sync', { encounters }, { headers, timeout: 15000 });
     return res.data;
   } catch (err) {
-    // Fallback to legacy route if proxy or server uses sync-batch
+    if (![404, 405].includes(err.response?.status)) throw err;
     const res = await api.post('/asha/sync-batch', { encounters }, { headers, timeout: 15000 });
     return res.data;
   }

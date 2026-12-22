@@ -101,10 +101,10 @@ export function History() {
   const labels = { consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
   const sessions = listSessions(user.id).filter(s => s.memberId === member.id)
   const follow = getAllFollowUps().filter(f => f.scope === user.id+'/'+member.id)
-  const reminders = schedules.filter(s => s.status === 'active' && s.next_due_at && member.id === 'self')
+  const reminders = schedules.filter(s => s.status === 'active' && s.next_due_at)
   const rows = [
     ...data.events.filter(e => e.kind !== 'flower'),
-    ...sessions.map(s => ({kind:'consult', conversationId:s.conversationId, at:s.updatedAt, title:s.summary, url:'/mitra/chat?conv='+encodeURIComponent(s.conversationId)})),
+    ...sessions.filter(s => !data.events.some(e => e.conversationId === s.conversationId)).map(s => ({kind:'consult', conversationId:s.conversationId, at:s.updatedAt, title:s.summary, url:'/mitra/chat?conv='+encodeURIComponent(s.conversationId)})),
     ...follow.map(f => ({kind:'followup', at:f.completedAt || f.dueAt, title:f.condition, detail:f.status})),
     ...reminders.map(s => ({kind:'reminder',at:s.next_due_at,title:s.title})),
   ].sort((a,b) => Date.parse(b.at)-Date.parse(a.at))
@@ -124,7 +124,8 @@ export function History() {
       <div className="jr-row"><button onClick={() => speak(recap.join('. '),lang)}><Volume2/>{l('सुनें','Listen to recap')}</button>
         <Link to="/care/garden">{l('मेरे लक्ष्य','My goals')}</Link></div>
     </section>
-    <Link className="jr-line" to="/mitra?tab=overview">{l('पुराना इतिहास और खाते के रिकॉर्ड','Older history & account records')} →</Link>
+    <Link className="jr-line" to="/care/summary">{l('मासिक सारांश','Monthly summary & trends')} →</Link>
+    <Link className="jr-line" to="/mitra?tab=overview" >{l('पुराना इतिहास और खाते के रिकॉर्ड','Older history & account records')} →</Link>
     <label>{l('दिखाएँ','View')}<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{l('सभी','All activity')}</option>
       {Object.entries(labels).map(([k,label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     <ol className="jr-timeline">{rows.filter(r => !filter || filter === r.kind).map((r,i) => <li key={r.id || i}>

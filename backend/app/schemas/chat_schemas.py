@@ -26,6 +26,7 @@ class RemedyItem(BaseModel):
     remedy_text: str
     ayurvedic_note: Optional[str] = None
     source: str
+    review_date: Optional[str] = None
     safety_check: str
 
 class ConsultationSummary(BaseModel):

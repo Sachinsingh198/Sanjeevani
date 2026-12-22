@@ -1,3 +1,5 @@
+import { Pill, ClipboardCheck, CalendarCheck, Heart, AudioLines, Landmark, Pin } from 'lucide-react'
+import { activeCases, forMember, remaining } from './care'
 import { Link, useNavigate } from 'react-router-dom'
 import { Accessibility, CalendarDays, Camera, ChevronRight, FileHeart, Footprints, HeartPulse, MapPin, MessageCircle, Mic, NotebookPen, Search, Sprout, Stethoscope, Users, Volume2, WifiOff } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
@@ -11,7 +13,7 @@ import { getVoiceProviderConfig } from '../api/voiceClient'
 import { useEffect, useState } from 'react'
 
 export default function Today() {
-  const { data, add, member, save, carry } = useJournal()
+  const { data, add, member, save } = useJournal()
   const { l, lang } = useLanguage()
   const { schedules } = useNotifications()
   const navigate = useNavigate()
@@ -23,11 +25,15 @@ export default function Today() {
   const hour = new Date().getHours()
   const today = getLocalDateKey()
   const mood = data.events.find(e => e.kind === 'mood' && getLocalDateKey(e.at) === today)
-  const next = member?.id === 'self' && schedules.filter(s => s.status === 'active' && s.next_due_at)
-    .sort((a,b) => Date.parse(a.next_due_at)-Date.parse(b.next_due_at))[0]
-  const concern = data.events.find(e => e.kind === 'consult' && !data.events.some(x => x.followUpOf === e.id))
+  const next = forMember(schedules,member.id)[0]
+  const concern = activeCases(data.events)[0]
+  const low = (data.medicines || []).filter(m => remaining(m) <= m.low)
   const greeting = hour < 12 ? l('सुप्रभात','Good morning') : hour < 17 ? l('नमस्ते','Good afternoon') : l('शुभ संध्या','Good evening')
   const tools = [
+    ['/care/cabinet',Pill,l('दवा सूची','Medicine cabinet')],
+    ['/care/recovery',ClipboardCheck,l('तबीयत','Recovery tracker')],
+    ['/care/family',Users,l('परिवार','Family overview')],
+    ['/care/community?service=appointment',CalendarCheck,l('डॉक्टर का समय','Doctor appointment')],
     ['/care/body',Footprints,l('शरीर का नक्शा','Body map')],
     ['/mitra/screen',Camera,l('कैमरा जाँच','Scan')],
     ['/care/reports',FileHeart,l('रिपोर्ट','Reports')],
@@ -38,11 +44,17 @@ export default function Today() {
     ['/care/community',Users,l('आशा व परिवार','ASHA & family')],
     ['/care/garden',Sprout,l('मेरा बगीचा','My garden')],
     ['/care/offline',WifiOff,l('ऑफलाइन पैक','Offline pack')],
+    ['/care/summary',HeartPulse,l('मासिक सारांश','Monthly summary')],
+    ['/care/voice',AudioLines,l('आवाज़ से चुनें','Voice menu')],
+    ['/care/schemes',Landmark,l('सरकारी योजनाएँ','Government schemes')],
+    ['/care/women',Heart,l('महिला स्वास्थ्य','Women’s health')],
   ]
+  const pins = data.pins || []
+  const ordered = [...tools.filter(t => pins.includes(t[0])),...tools.filter(t => !pins.includes(t[0]))]
   const large = [
     ['/mitra/chat?voice=true',Mic,l('अपनी समस्या बताएं','Speak about symptoms')],
     ['/mitra?tab=remedies',CalendarDays,l('मेरी दवाइयाँ','My checklist')],
-    tools[0],tools[6],['/care/search',Search,l('अन्य सेवाएँ','Find other services')],
+    tools[0],tools[4],tools[10],['/care/voice',AudioLines,l('आवाज़ से चुनें','Voice menu')],['/care/search',Search,l('अन्य सेवाएँ','Find other services')],
   ]
   const feelings = [l('अच्छा','Well'),l('ठीक','Okay'),l('उदास','Low'),l('परेशान','Worried')]
   const setFeeling = i => mood ? save(d => ({...d,events:d.events.map(e => e.id === mood.id ? {...e,title:feelings[i],value:i} : e)}))
@@ -90,22 +102,25 @@ export default function Today() {
         <Link className="jr-btn jr-primary" to="/mitra/chat?voice=true"><Mic/>{l('बोलकर पूछें','Start voice consult')}</Link>
         <Link className="jr-btn" to="/mitra/chat"><MessageCircle/>{l('चैट','Chat')}</Link>
       </div>
-      <div className="jr-grid">{tools.slice(0,4).map(([path,Icon,name]) =>
+      {(next || low.length > 0 || concern) && <section className="jr-card">
+        <h2>{l('अगले कदम','Up next')}</h2>
+        {next && <Link to={next.target_url?.startsWith('/care/') ? next.target_url : '/care/history'}>{localStorage.sjShared === '1' ? l('रिमाइंडर','Reminder') : next.title} · {new Date(next.next_due_at).toLocaleString()}</Link>}
+        {concern && <Link to="/care/recovery">{l('तबीयत दर्ज करें','Check in')} · {concern.title}</Link>}
+        {low.length > 0 && <Link to="/care/cabinet">{l('कम स्टॉक','Low stock')} · {low.length}</Link>}
+      </section>}
+      <details><summary><Pin/> {l('पसंदीदा सेवाएँ','Pin favourite tools')} · {pins.length}/3</summary>
+        <div className="jr-grid">{tools.map(([path,Icon,label]) => <button key={path} disabled={!pins.includes(path) && pins.length >= 3}
+          aria-pressed={pins.includes(path)} onClick={() => save(d => ({...d,pins:pins.includes(path) ? pins.filter(p => p !== path):[...pins,path]}))}>
+          <Icon/>{label}</button>)}</div></details>
+      <div className="jr-grid">{ordered.slice(0,4).map(([path,Icon,name]) =>
         <Link className="jr-tile" key={path} to={path}><Icon/>{name}</Link>)}</div>
       <section className="jr-card">
         <h2>{l('आज की देखभाल','Today’s care')}</h2>
-        {next && <Link className="jr-line" to="/care/history"><CalendarDays/>{localStorage.sjShared === '1' ? l('रिमाइंडर','Reminder') : next.title} · {new Date(next.next_due_at).toLocaleString()}<ChevronRight/></Link>}
-        {concern && <div className="jr-note"><b>{concern.title}</b><p>{l('अब कैसा है?','How are things now?')}</p>
-          <div className="jr-row">{[l('बेहतर','Better'),l('वही','Same'),l('बदतर','Worse')].map((result,i) =>
-            <button key={result} onClick={async () => {
-              await add({kind:'followup',title:concern.title,detail:result,followUpOf:concern.id})
-              navigate(i === 2 ? '/mitra/chat' : '/care/history',i === 2 ? carry(concern.title+' — '+result) : undefined)
-            }}>{result}</button>)}</div></div>}
         <button className="jr-line" onClick={() => navigate('/mitra?tab=remedies')}><CalendarDays/>{l('दैनिक देखभाल सूची','Daily Care Checklist')}<ChevronRight/></button>
         <Link className="jr-line" to="/ai-care"><NotebookPen/>{l('अगले कदम की योजना बनाएँ','Plan my next steps')}<ChevronRight/></Link>
         <Link className="jr-line" to="/mitra?tab=overview"><HeartPulse/>{l('मेरा पूरा डैशबोर्ड','Full dashboard & consultations')}<ChevronRight/></Link>
       </section>
-      <div className="jr-grid">{tools.slice(4).map(([path,Icon,name]) =>
+      <div className="jr-grid">{ordered.slice(4).map(([path,Icon,name]) =>
         <Link className="jr-tile" key={path} to={path}><Icon/>{name}</Link>)}</div>
       <Link to="/care/settings" className="jr-line">{l('गोपनीयता और प्राथमिकताएँ','Privacy & preferences')}<ChevronRight/></Link>
     </>}

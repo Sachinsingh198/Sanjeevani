@@ -456,6 +456,7 @@ def _run_consultation(
                 remedy_name=r.get("remedy_name", "Unknown Remedy"),
                 remedy_text=r.get("remedy_text", ""),
                 ayurvedic_note=r.get("ayurvedic_note"),
+                review_date=str(r.get("reviewed_at") or r.get("review_date") or "") or None,
                 source=r.get("record_source") or r.get("source") or "Source unavailable",
                 safety_check=r.get("safety_check") or "Verification unavailable",
             )

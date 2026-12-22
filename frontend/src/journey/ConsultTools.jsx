@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../context/LanguageContext'
 import { useJournal } from './JournalProvider'
 import { processOfflineConsultation } from '../lib/offlineTriageEngine'
@@ -77,7 +77,8 @@ export function Guest() {
 
 export function ReviewTurn({ msg, question, onAsk }) {
   const { l, lang } = useLanguage()
-  const { add } = useJournal()
+  const { save,carry } = useJournal()
+  const navigate = useNavigate()
   const [recount, setRecount] = useState('')
   const [saved, setSaved] = useState(false)
   const flags = (Array.isArray(msg.flags) ? msg.flags : []).filter(x => typeof x === 'string')
@@ -98,11 +99,18 @@ export function ReviewTurn({ msg, question, onAsk }) {
     <div className="jr-row">
       <button onClick={() => speak(msg.text,lang)}>{l('दोहराएँ','Listen again')}</button>
       <button disabled={saved} onClick={async () => {
-        if (await add({ kind:'consult', title:plan, detail:msg.text, tier:msg.tier, conversationId:msg.conversation_id })) {
+        if (await save(d => {
+          const match = d.events.find(e => msg.conversation_id && e.kind === 'consult' && e.conversationId === msg.conversation_id)
+          const entry = {kind:'consult',id:crypto.randomUUID(),at:new Date().toISOString(),title:plan,detail:msg.text,tier:msg.tier,conversationId:msg.conversation_id}
+          return {...d,events:match ? d.events.map(e => e === match ? {...e,answer:msg.text} : e) : [entry,...d.events]}
+        })) {
           setSaved(true)
           toast.success(l('सहेजा गया','Saved on this device'))
         }
       }}>{saved ? '✓' : l('जर्नल में सहेजें','Save to journal')}</button>
+      <button onClick={() => navigate('/care/community?service=review',carry([question,msg.text].filter(Boolean).join(' → ').slice(0,1200)))}>
+        {l('डॉक्टर से उत्तर की समीक्षा कराएँ','Flag for clinician review')}</button>
+      <Link to="/care/recovery">{l('तबीयत दर्ज करें','Track recovery')}</Link>
       <Link to="/care/visit">{l('डॉक्टर की तैयारी','Prepare visit')}</Link>
       <Link to="/ai-care">{l('योजना बनाएँ','Plan care')}</Link>
     </div>

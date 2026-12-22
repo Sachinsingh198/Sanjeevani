@@ -128,3 +128,16 @@ details.journey { display:block; width:100%; padding: .6rem 1rem; margin:.6rem 0
   .jr-home .jr-hero { padding-bottom:3.6rem; }
   .jr-home .jr-hero .jr-peaks { width:68%; }
 }
+
+.jr-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+.journey details[open]>summary {margin-bottom:.75rem}
+.journey .jr-stack details:not([open]) {display:block}
+.journey .jr-card > svg:not(.lucide) {max-width:100%}
+.journey :is(input,select,textarea) {min-width:0;max-width:100%}
+@media print {
+  body:has(.jr-print) * {visibility:hidden}
+  body:has(.jr-print) .jr-print,body:has(.jr-print) .jr-print * {visibility:visible}
+  .jr-print {position:absolute;inset:0 auto auto 0;width:100%;color:#111}
+  .jr-print .jr-control,.jr-print details,.jr-print button {display:none!important}
+  .jr-print .jr-card {break-inside:avoid;box-shadow:none}
+}
