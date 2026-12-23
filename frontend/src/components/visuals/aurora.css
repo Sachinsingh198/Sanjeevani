@@ -113,3 +113,167 @@
   .aurora-room header { padding:8px; gap:4px; }
   .aurora-room header > button { padding-inline:8px; }
 }
+
+/* Use the same visible bounds as the chat behind the room, including the keyboard. */
+.aurora-room {
+  top:var(--chat-top,0);
+  height:var(--chat-height,100dvh);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  container:voice-room / size;
+}
+.voice-conversation {
+  padding:12px 16px;
+  overscroll-behavior:contain;
+  overflow-wrap:anywhere;
+}
+.voice-content { flex:none; gap:10px; }
+.voice-content > * { flex-shrink:0; }
+.voice-presentation { width:100%; display:grid; gap:inherit; }
+.voice-content .sj-modes,.voice-content .sj-flow,.voice-content > :is([role=alert],[role=status]) { margin:0; }
+.voice-content .sj-modes button { min-height:44px; }
+.voice-content .aurora-stage:not(:has(.sj-presence)) { min-height:0; justify-content:center; }
+.voice-content .sj-presence { width:clamp(105px,17cqh,205px); }
+.voice-controls {
+  flex:none;
+  display:grid;
+  justify-items:center;
+  gap:10px;
+  padding:10px 12px 12px;
+  border-top:1px solid #ffffff21;
+  background:linear-gradient(#121629,#080a14);
+}
+.voice-controls > * {
+  display:flex;
+  width:min(100%,32rem);
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-width:0;
+}
+.voice-tools button { min-height:44px; line-height:1.2; }
+.voice-call-row .aurora-dock { padding:5px 10px; gap:clamp(8px,3vw,18px); }
+.voice-call-row .aurora-mic { height:56px; width:56px; touch-action:none; }
+.voice-call-row .aurora-dock > button:not(.aurora-mic) { width:46px; height:46px; }
+.voice-call-row .aurora-dock > button:not(.aurora-mic) svg { width:20px; height:20px; }
+.voice-end {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding:0 18px;
+  min-height:54px;
+  border-radius:32px;
+  background:#c33136;
+  border:1px solid #ffabae66;
+  color:white;
+  font-size:.88rem;
+  font-weight:700;
+  line-height:1.2;
+  cursor:pointer;
+}
+.voice-end:hover { background:#ab252a; }
+.voice-end svg { flex:none; }
+.voice-compose input { min-width:0; font-size:16px; }
+.voice-dismiss { display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:#ffffff18; }
+.voice-review {
+  display:grid;
+  gap:10px;
+  margin:auto;
+  width:min(100%,32rem);
+}
+.voice-review textarea {
+  display:block; width:100%; min-height:70px; margin-top:8px; padding:12px;
+  font-size:16px; background:#0004; border:1px solid #ffffff55; border-radius:14px;
+}
+.voice-review button { min-height:44px; border-radius:14px; background:#ffffff17; }
+.voice-review button[type=submit] { background:#bcf2d7; color:#133b32; }
+
+@container voice-room (width < 640px) or (height < 840px) {
+  .aurora-room header { flex-wrap:nowrap; padding:6px 10px; gap:6px; }
+  .aurora-room header > button,.aurora-room header button[title] {
+    min-height:44px; padding-inline:10px; flex:none;
+  }
+  .voice-conversation { padding:10px 12px; }
+  .voice-content { gap:8px; }
+  .voice-content .aurora-stage {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    place-items:center;
+    align-content:center;
+    min-height:0;
+    padding:10px;
+    gap:4px;
+    border-radius:22px;
+  }
+  .voice-content .aurora-stage:has(.sj-presence) {
+    grid-template-columns:auto minmax(0,1fr);
+    column-gap:10px;
+  }
+  .voice-content .sj-presence { grid-row:1 / 3; width:clamp(72px,min(16cqh,30cqw),142px); }
+  .voice-content .aurora-status { align-self:end; gap:6px; padding:7px 10px; font-size:.88rem; line-height:1.3; }
+  .voice-content .aurora-status::after { flex:none; }
+  .voice-content .aurora-bars { align-self:start; height:24px; gap:clamp(1px,.65cqw,4px); }
+  .voice-content .sj-modes { gap:5px; }
+  .voice-content .sj-modes button { padding:4px 12px; font-size:.8rem; }
+  .voice-hint { font-size:.875rem; line-height:1.4; }
+  .voice-content .aurora-reply { padding:12px; border-radius:18px; }
+  .voice-reply-actions { gap:5px; }
+  .voice-reply-actions button { min-height:44px; padding-inline:8px; }
+  .voice-content .sj-flow { padding:0 12px; }
+  .voice-content .sj-flow summary { padding-block:12px; }
+  .voice-controls { padding:7px 10px 10px; gap:7px; }
+  .voice-tools button { padding-inline:10px; }
+  .voice-end { padding-inline:14px; }
+}
+@container voice-room (width < 370px) {
+  .aurora-room header > div:first-child { gap:4px; }
+  .aurora-room header > div:first-child > :first-child { display:none; }
+  .voice-reply-actions button { min-width:44px; padding-inline:7px; }
+  .voice-reply-actions svg { display:none; }
+  .voice-content .sj-modes button { padding-inline:9px; }
+  .voice-compose button[type=submit] { padding-inline:10px; }
+  .aurora-room header > button,.aurora-room header button[title] { padding-inline:6px; }
+  .voice-tools { gap:5px; }
+  .voice-tools button { padding-inline:7px; }
+  .voice-end { flex-direction:column; padding:5px 13px; gap:3px; font-size:.78rem; border-radius:20px; }
+  .voice-call-row .aurora-dock { padding-inline:7px; gap:8px; }
+  .voice-content .aurora-bars { gap:1.5px; }
+}
+@container voice-room (height < 640px) {
+  .voice-conversation { padding-block:5px; }
+  .voice-content { gap:6px; }
+  .voice-content .aurora-stage { padding:6px; }
+  .voice-content .sj-presence { width:72px; }
+  .voice-content .aurora-reply { padding:9px; }
+  .voice-controls { padding-block:6px; gap:5px; }
+}
+@container voice-room (height < 550px) {
+  .voice-controls { gap:5px; padding-block:6px 10px; }
+  .voice-call-row .aurora-dock { padding-block:2px; }
+  .voice-call-row .aurora-mic { width:48px; height:48px; }
+  .voice-call-row .aurora-mic::after { inset:-3px; }
+  .voice-end { min-height:48px; }
+  .voice-alert { padding-block:3px; }
+  .aurora-room header { padding-block:2px; }
+}
+/* Use both sides of a landscape phone instead of stacking all controls. */
+@container voice-room (width >= 650px) and (height < 550px) {
+  .voice-controls { display:flex; justify-content:center; gap:18px; }
+  .voice-controls > * { width:auto; }
+  .voice-compose { flex:1; max-width:26rem; }
+  .voice-content {
+    max-width:56rem;
+    display:grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1.12fr);
+    align-items:start;
+    column-gap:14px;
+  }
+  .voice-presentation { grid-column:1; grid-row:1 / span 4; }
+  .voice-content > :not(.voice-presentation) { grid-column:2; }
+  .voice-content .sj-modes button { padding-inline:9px; }
+  .voice-tools button { padding-inline:7px; }
+}
+@container voice-room (height < 320px) {
+  .aurora-room header { display:none; }
+  .voice-alert { padding-block:0; }
+}

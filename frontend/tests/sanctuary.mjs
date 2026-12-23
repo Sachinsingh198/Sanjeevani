@@ -126,12 +126,47 @@ try {
   await page.locator('.sj-flow').getByText('Reference search').waitFor()
   await page.goto(base+'/mitra/chat?live=true',{waitUntil:'domcontentloaded'})
   await page.locator('.sj-modes').waitFor()
+  // Assert before clicking. Playwright would otherwise scroll a hidden control into view.
+  const checkDock = async (width, height) => {
+    await page.setViewportSize({width, height})
+    await page.waitForFunction(() => Math.abs(document.querySelector('.aurora-room').clientHeight - visualViewport.height) <= 1)
+    const controls = page.locator('.voice-controls button, .voice-compose input')
+    assert.ok(await controls.count() >= 4)
+    for (const control of await controls.all()) {
+      const box = await control.boundingBox()
+      assert.ok(box && box.height >= 44 && box.width >= 44 &&
+        box.x >= 0 && box.x + box.width <= width + 1 &&
+        box.y >= 0 && box.y + box.height <= height + 1, JSON.stringify({width,height,box}))
+    }
+    assert.equal(await page.locator('.voice-end').evaluate(button => {
+      const rect = button.getBoundingClientRect()
+      return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))
+    }), true)
+  }
   await click('AI companion')
   await page.locator('.sj-guide').waitFor()
+  await checkDock(360,785)
   await capture('companion')
   await click('Simple')
+  await checkDock(320,568)
   await click('Orb')
+  await checkDock(740,320)
+  await page.locator('.voice-tools').getByText('Type',{exact:true}).click()
+  await checkDock(320,300)
+  await page.getByRole('button',{name:'Close keyboard'}).click()
+  await checkDock(390,860)
   await capture('orb')
+  const end = page.locator('.voice-end')
+  const position = await end.boundingBox()
+  await page.locator('.voice-conversation').evaluate(panel => {
+    const extra = document.createElement('div')
+    extra.style.minHeight = '1800px'
+    panel.appendChild(extra)
+    panel.scrollTop = panel.scrollHeight
+  })
+  assert.deepEqual(await end.boundingBox(),position)
+  await end.click()
+  await page.locator('.voice-controls').waitFor({state:'hidden'})
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.addInitScript(()=>{
     const context=HTMLCanvasElement.prototype.getContext

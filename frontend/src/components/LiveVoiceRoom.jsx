@@ -931,18 +931,13 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
   };
 
   const handleEndCall = (skipSummary = false) => {
+    performFullTeardown();
     if (!skipSummary && transcript.length > 0 && !showEndSummary) {
-      stopVadMonitor();
-      stopBargeInMonitor();
-      stopBargeInMonitor();
-      abortInFlightRequest();
-      stopCurrentAudio();
-      try { recognitionRef.current?.abort(); } catch { /* ignore */ }
+      setPendingSpeech(null);
       setShowEndSummary(true);
       updateConvState('idle');
       return;
     }
-    performFullTeardown();
     onClose();
   };
 
@@ -1020,15 +1015,15 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
     : playback === 'preparing' ? l('आवाज़ तैयार हो रही है…', 'Preparing voice reply…') : {
     idle: l('तैयार हूँ…', 'Ready to listen…', 'Taiyar hoon…'),
     listening: l('सुन रहे हैं', 'Listening', 'Sun rahe hain'),
-    thinking: l('संजीवनी AI समझ रही हैं…', 'Sanjeevani AI is analyzing…', 'Soch raha hoon…'),
-    speaking: l('संजीवनी AI बोल रही हैं…', 'Sanjeevani AI is speaking…', 'Bol raha hoon…'),
+    thinking: l('सोच रही हूँ…', 'Thinking…', 'Soch raha hoon…'),
+    speaking: l('बोल रही हूँ…', 'Speaking…', 'Bol raha hoon…'),
   }[convState];
 
   const statusHint = playback === 'failed' ? l('उत्तर सुनने के लिए सुनें दबाएँ।', 'Tap Play reply to try again, or use the mic to continue.')
     : playback === 'preparing' ? l('माइक रुका है।', 'Microphone paused') : {
     idle: l('बोलना शुरू करें या माइक बटन दबाएं', 'Start speaking or tap the mic button', 'Bolna shuru karein ya mic dabayein'),
     listening: vadMode
-      ? l('बोलिए — रुकने पर या माइक/✓ दबाने पर तुरंत उत्तर मिलेगा', 'Speak — auto-sends on pause, or tap Mic / ✓ to send', 'Baat karke Mic ya ✓ dabayein')
+      ? l('रुकने पर संदेश जाएगा। अभी भेजने के लिए ✓ दबाएँ।', 'Pause to send, or tap ✓ to send now.', 'Rukne par message jayega, ya ✓ dabayein.')
       : l('बोलते रहिए (थोड़ा रुकने पर उत्तर मिलेगा)', 'Keep speaking (responds when you pause)', 'Baat karte rahiye'),
     thinking: l('चिकित्सीय सलाह तैयार हो रही है…', 'Preparing clinical guidance…', 'Sanjeevani uttar taiyar kar rahi hai…'),
     speaking: l('रोकने के लिए बीच में बोलें या बटन दबाएं', 'To pause, speak or tap the button', 'Rokne ke liye tap karein'),
@@ -1039,21 +1034,8 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
     <div
       data-state={stageState}
       data-motion={!reducedMotion && !highContrast && !saveData && stageState !== 'disconnected' && tier !== 'Red'}
-      className="aurora-room fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col justify-between overflow-hidden select-none text-[#EEF3F0]"
+      className="aurora-room fixed inset-x-0 z-[99999] flex flex-col overflow-hidden select-none text-[#EEF3F0]"
     >
-      {pendingSpeech !== null && <div className="absolute inset-0 z-[60] bg-black/80 flex items-center overflow-auto">
-        <form className="journey jr-card jr-narrow" onSubmit={event => {
-          event.preventDefault();
-          setPendingSpeech(null);
-          dispatchUserMessage(pendingSpeech);
-        }}>
-          <label>{l('मैंने यह सुना। भेजने से पहले जाँचें।','What I heard. Check before sending.')}
-            <textarea autoFocus value={pendingSpeech} onChange={e => setPendingSpeech(e.target.value)}/>
-          </label>
-          <button className="jr-primary" disabled={!pendingSpeech.trim()}>{l('भेजें','Confirm & send')}</button>
-          <button type="button" onClick={() => setPendingSpeech(null)}>{l('रद्द करें','Discard')}</button>
-        </form>
-      </div>}
       {/* Visual Pulse Frame for Red Emergency Tier */}
       {(isRedAlert || tier === 'Red') && (
         <div className="absolute inset-0 pointer-events-none z-50 border-4 sm:border-8 border-[#B42824] animate-pulse bg-[#B42824]/10" />
@@ -1104,8 +1086,20 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
       </header>
 
       {/* Center Stage */}
-      <div className="flex-1 flex flex-col items-center px-4 py-3 min-h-0 overflow-y-auto">
-        {showEndSummary ? (
+      <div className="voice-conversation flex-1 flex flex-col items-center min-h-0 overflow-y-auto">
+        {pendingSpeech !== null ? (
+        <form className="voice-review" onSubmit={event => {
+          event.preventDefault();
+          setPendingSpeech(null);
+          dispatchUserMessage(pendingSpeech);
+        }}>
+          <label>{l('मैंने यह सुना। भेजने से पहले जाँचें।','What I heard. Check before sending.')}
+            <textarea autoFocus value={pendingSpeech} onChange={e => setPendingSpeech(e.target.value)}/>
+          </label>
+          <button type="submit" disabled={!pendingSpeech.trim()}>{l('भेजें','Confirm & send')}</button>
+          <button type="button" onClick={() => setPendingSpeech(null)}>{l('रद्द करें','Discard')}</button>
+        </form>
+        ) : showEndSummary ? (
           <div className="w-full max-w-md my-auto rounded-3xl bg-[#102622]/95 border border-white/15 p-6 space-y-5 text-center shadow-2xl">
             <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
               <CheckCircle2 className="w-6 h-6" />
@@ -1153,7 +1147,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
             </div>
           </div>
         ) : (
-        <div className="w-full max-w-lg flex flex-col items-center my-auto">
+        <div className="voice-content w-full max-w-lg flex flex-col items-center my-auto">
           {/* Paused-by-background resume banner */}
           {pausedByBg && (
             <div role="status" className="w-full mb-3 px-4 py-3 rounded-2xl bg-[#1C4A40]/90 border border-emerald-400/35 text-white text-xs flex items-center justify-between gap-3">
@@ -1207,32 +1201,33 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
             </div>
           )}
 
-          <button type="button" className="aurora-stage" onClick={toggleListeningOrInterrupt}
-            aria-label={micAction} data-state={stageState}>
-            {safeMode !== 'simple' && <Presence mode={safeMode} state={stageState} level={energyRef} busy={progress === 'retriever_node'}/>}
-            <span className="aurora-status" role="status" aria-live="polite">
-              <Sparkles size={18} aria-hidden="true"/>
-              {micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}
-            </span>
-            <span ref={barsRef} className="aurora-bars" aria-hidden="true">
-              {Array.from({ length: 31 }, (_, i) => (
-                <i key={i} style={{
-                  height: 4 + 7 * Math.abs(Math.sin(i * .54) * Math.cos(i * .17)),
-                  transform: 'scaleY(1)',
-                }}/>
-              ))}
-            </span>
-          </button>
-          {!reducedMotion && !highContrast && !saveData && tier !== 'Red' && <div className="sj-modes">
-            {[['orb',l('आभा','Orb')],['guide',l('AI साथी','AI companion')],['simple',l('सरल','Simple')]].map(([id,label])=>
-              <button key={id} aria-pressed={mode===id} onClick={()=>{localStorage.sjVoiceStyle=id; setMode(id)}}>{label}</button>)}
-          </div>}
-          <Workflow trace={trace}/>
-          <p className="mt-4 text-base text-white/85 text-center">{micNotice && convState === 'idle'
-            ? l('फिर प्रयास करें या चैट में लिखें।', 'Retry or exit to type in chat.') : statusHint}</p>
+          <div className="voice-presentation">
+            <button type="button" className="aurora-stage" onClick={toggleListeningOrInterrupt}
+              aria-label={micAction} data-state={stageState}>
+              {safeMode !== 'simple' && <Presence mode={safeMode} state={stageState} level={energyRef} busy={progress === 'retriever_node'}/>}
+              <span className="aurora-status" role="status" aria-live="polite">
+                <Sparkles size={18} aria-hidden="true"/>
+                {micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}
+              </span>
+              <span ref={barsRef} className="aurora-bars" aria-hidden="true">
+                {Array.from({ length: 31 }, (_, i) => (
+                  <i key={i} style={{
+                    height: 4 + 7 * Math.abs(Math.sin(i * .54) * Math.cos(i * .17)),
+                    transform: 'scaleY(1)',
+                  }}/>
+                ))}
+              </span>
+            </button>
+            {!reducedMotion && !highContrast && !saveData && tier !== 'Red' && <div className="sj-modes">
+              {[['orb',l('आभा','Orb')],['guide',l('AI साथी','AI companion')],['simple',l('सरल','Simple')]].map(([id,label])=>
+                <button key={id} aria-pressed={mode===id} onClick={()=>{localStorage.sjVoiceStyle=id; setMode(id)}}>{label}</button>)}
+            </div>}
+            <p className="voice-hint text-base text-white/85 text-center">{micNotice && convState === 'idle'
+              ? l('फिर प्रयास करें या लिखें दबाएँ।', 'Try again or tap Type to write a reply.') : statusHint}</p>
+          </div>
 
           {/* Live Patient Speech Transcript */}
-          <div className="my-2 empty:hidden max-h-32 overflow-y-auto w-full px-3 text-center flex items-center justify-center no-scrollbar">
+          <div className="voice-heard empty:hidden w-full text-center">
             {interimUserText ? (
               <p className="text-base sm:text-xl font-bold text-[#F5C19E] leading-snug">"{interimUserText}"</p>
             ) : latestUserText ? (
@@ -1241,13 +1236,13 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
           </div>
 
           {/* Live Doctor Guidance Card */}
-          <div className="aurora-reply w-full rounded-3xl p-4 mt-1 space-y-2">
+          <div className="aurora-reply w-full rounded-3xl p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-bold uppercase tracking-wider text-cyan-200">
                 Dr. Sanjeevani
               </span>
 
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="voice-reply-actions flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setIsSlowSpeed((s) => !s)}
@@ -1367,12 +1362,20 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
             )}
           </div>
 
-          {/* Collapsible Type-a-Reply Fallback inside Voice Room */}
-          {showTypedInput && (
-            <form onSubmit={handleTypedSubmit} className="w-full mt-3 flex items-center gap-2">
+          <Workflow trace={trace}/>
+        </div>
+        )}
+      </div>
+
+      {/* Keep the call controls outside the scrollable conversation. */}
+      {!showEndSummary && (
+        <div className="voice-controls">
+          {pendingSpeech === null && (showTypedInput ? (
+            <form onSubmit={handleTypedSubmit} className="voice-compose">
               <input
                 type="text"
                 autoFocus
+                aria-label={l('अपना उत्तर लिखें', 'Type your reply')}
                 value={typedDraft}
                 onChange={(e) => setTypedDraft(e.target.value)}
                 placeholder={l('शोर है? यहाँ लिखकर भेजें…', 'Type your reply here…')}
@@ -1386,12 +1389,13 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
                 <Send className="w-4 h-4" />
                 <span>{l('भेजें', 'Send')}</span>
               </button>
+              <button type="button" className="voice-dismiss" onClick={() => setShowTypedInput(false)}
+                aria-label={l('लिखना बंद करें', 'Close keyboard')}>
+                <X size={19}/>
+              </button>
             </form>
-          )}
-
-          {/* Accessible Control Dock */}
-          <div className="w-full mt-4 flex flex-col items-center gap-3">
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+          ) : (
+            <div className="voice-tools text-xs">
               <button
                 type="button"
                 aria-pressed={pushToTalk}
@@ -1413,7 +1417,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
               </button>
               <button
                 type="button"
-                onClick={() => setShowTypedInput((p) => !p)}
+                onClick={() => setShowTypedInput(true)}
                 className="px-3 py-1.5 rounded-full border border-white/15 bg-white/10 hover:bg-white/20 text-white/90 font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <Keyboard className="w-3.5 h-3.5" />
@@ -1433,8 +1437,10 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
                 </button>
               )}
             </div>
+          ))}
 
-            <div className="aurora-dock rounded-full px-5 py-3 flex items-center gap-5">
+          <div className="voice-call-row">
+            {pendingSpeech === null && <div className="aurora-dock rounded-full flex items-center">
               <button
                 type="button"
                 onClick={() => {
@@ -1497,24 +1503,19 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
               >
                 <CheckCircle2 className="w-5 h-5" />
               </button>
-            </div>
+            </div>}
 
-            <button
-              type="button"
-              onClick={() => handleEndCall(false)}
-              className="btn-emergency w-full max-w-xs min-h-[50px] flex items-center justify-center gap-2 rounded-2xl text-sm font-bold cursor-pointer"
-            >
-              <PhoneOff className="w-4 h-4" />
-              <span>{l('वार्तालाप समाप्त करें', 'End Voice Consultation')}</span>
+            <button type="button" onClick={() => handleEndCall(false)} className="voice-end">
+              <PhoneOff size={19} aria-hidden="true" />
+              <span>{l('कॉल काटें', 'End call')}</span>
             </button>
           </div>
         </div>
-        )}
-      </div>
+      )}
 
       {/* Persistent Red Tier 108 Bar */}
       {tier === 'Red' && (
-        <div className="shrink-0 z-40 bg-[#B42824] px-4 py-3 border-t border-white/25 flex items-center justify-between gap-3">
+        <div className="voice-alert shrink-0 z-40 bg-[#B42824] px-4 py-3 border-t border-white/25 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-white min-w-0">
             <AlertCircle className="w-5 h-5 shrink-0" />
             <div className="min-w-0">

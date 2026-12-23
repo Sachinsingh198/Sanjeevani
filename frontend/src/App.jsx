@@ -132,8 +132,10 @@ function AppContent() {
         style={
           isChatPage
             ? {
-              height: chatViewportBox ? `${chatViewportBox.height}px` : '100dvh',
-              top: chatViewportBox ? `${chatViewportBox.top}px` : '0px',
+              '--chat-height': chatViewportBox ? `${chatViewportBox.height}px` : '100dvh',
+              '--chat-top': chatViewportBox ? `${chatViewportBox.top}px` : '0px',
+              height: 'var(--chat-height)',
+              top: 'var(--chat-top)',
             }
             : undefined
         }

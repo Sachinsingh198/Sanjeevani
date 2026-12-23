@@ -52,6 +52,7 @@ try {
     navigator.mediaDevices.getUserMedia=async()=>{
       const ctx=new AudioContext()
       const destination=ctx.createMediaStreamDestination()
+      window.testMicrophone = destination.stream
       return destination.stream
     }
     window.SpeechRecognition=window.webkitSpeechRecognition=class {
@@ -137,7 +138,12 @@ try {
   assert.ok(await page.evaluate(()=>window.playbacks.at(-1).seconds>0.5))
   assert.equal(audio.length,requestsBeforeRetry)
   assert.equal(turns.length,2)
-  await page.getByText('Exit Room').click()
+  await page.getByRole('button',{name:'End call',exact:true}).click()
+  const back = page.getByRole('button',{name:/Back to Chat/})
+  await back.waitFor()
+  assert.equal(await page.evaluate(()=>window.testMicrophone.active),false)
+  await back.click()
+  await page.locator('.aurora-room').waitFor({state:'hidden'})
   await page.getByText('Fixture response 2',{exact:false}).first().waitFor()
   await send('broken')
   await page.waitForTimeout(800)
