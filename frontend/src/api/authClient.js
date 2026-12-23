@@ -507,8 +507,8 @@ export const updateUserDetails = async (userId, data) => {
 
 // ── District CMO Health Advisory Broadcasts ──────────────────────────────
 
-export const fetchCurrentBroadcast = async () => {
-  const res = await authApi.get('/admin/broadcast');
+export const fetchCurrentBroadcast = async (village = 'all') => {
+  const res = await authApi.get('/admin/broadcast', { params: { village: village || 'all' } });
   return res.data;
 };
 
@@ -554,3 +554,7 @@ export const broadcastOutbreakAlert = async (payload) => {
   return res.data;
 };
 
+
+// Staff requests use the same token refresh and error handling as account tools.
+export const staffGet = (path, params) => authApi.get(path, {params}).then(res => res.data);
+export const staffPost = (path, data = {}) => authApi.post(path, data).then(res => res.data);

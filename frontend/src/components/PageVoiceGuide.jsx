@@ -14,14 +14,14 @@ const DEFAULT_PAGE_GUIDES = {
   asha: {
     titleHi: 'आशा साथी ऑडियो निर्देश',
     titleEn: 'ASHA Audio Guide',
-    hi: 'नमस्ते आशा दीदी। यहाँ आप अपने गांव के मरीजों की सूची देख सकती हैं, नया मरीज दर्ज कर सकती हैं, और बिना इंटरनेट के भी ऑफलाइन जांच सुरक्षित कर सकती हैं।',
-    en: 'Welcome ASHA worker. View your village registry, record new encounters, send 108 emergency coordinates, and operate offline seamlessly.',
+    hi: 'नया दौरा चुनें, नाम और लक्षण लिखें, फिर सहेजें। बिना इंटरनेट के रिकॉर्ड इसी उपकरण पर रहता है। सिंक में बाकी दौरे देखें। इनबॉक्स में गाँव के अनुरोध मिलेंगे।',
+    en: 'Choose New visit, enter a name and symptoms, then save. When offline, visits stay on this device. Open Sync to check pending visits, or Inbox for village requests.',
   },
   admin: {
     titleHi: 'प्रशासन ऑडियो निर्देश',
     titleEn: 'Admin Audio Guide',
-    hi: 'यह संजीवनी जिला स्वास्थ्य कमांड सेंटर है। यहाँ आप चमोली और अन्य ब्लॉकों की स्थिति, रेड अलर्ट मामले और स्वास्थ्य एडवाइजरी प्रबंधित कर सकते हैं।',
-    en: 'Welcome to the District Health Command Center. Monitor block readiness, triage caseloads, disease surveillance, and health broadcasts.',
+    hi: 'फ़ील्ड कार्य में अलर्ट देखें और गाँव के लिए अनुरोध भेजें। रिपोर्ट में दर्ज आँकड़े मिलेंगे। सूचना प्रकाशन से पहले गाँव और संदेश जाँचें।',
+    en: 'Use the field desk to review alerts and post requests. Reports show recorded activity. Before publishing a notice, check the village and message in the preview.',
   },
   screening: {
     titleHi: 'स्क्रीनिंग निर्देश सुनें',

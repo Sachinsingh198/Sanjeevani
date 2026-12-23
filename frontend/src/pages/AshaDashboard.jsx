@@ -1,1037 +1,610 @@
-import { uploadEncounters } from '../journey/care';
-import Liquid from '../components/visuals/Liquid';
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
-import { useEmergency } from '../context/EmergencyContext';
-import FollowUpPanel from '../components/FollowUpPanel';
-import SkeletonLoader from '../components/SkeletonLoader';
-const tierOrder = { Red: 0, Yellow: 1, Green: 2 };
+import { useState, useEffect, useRef, useEffectEvent } from 'react'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import {
-  Users, WifiOff, RefreshCw, Plus, CheckCircle, Clock, MapPin,
-  UserPlus, Leaf, PhoneCall, AlertTriangle, Search, Filter,
-  Activity, Thermometer, Heart, ShieldAlert, Copy, Check, ChevronDown, CheckCircle2,
-  User, Bell, Stethoscope, LayoutGrid
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import { checkBackendHealth, syncAshaBatch } from '../api/client';
-import PageVoiceGuide from '../components/PageVoiceGuide';
-import BackButton from '../components/BackButton';
+  House,
+  ClipboardList,
+  Bell,
+  CalendarCheck,
+  Plus,
+  CloudUpload,
+  RefreshCw,
+  MapPin,
+  ArrowRight,
+  Users,
+  Clock,
+  Phone,
+  Copy,
+  Stethoscope,
+  ShieldCheck,
+  Activity,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import { useJournal } from '../journey/JournalProvider'
+import { useAuth } from '../context/AuthContext'
+import { useEmergency } from '../context/EmergencyContext'
+import { useLanguage } from '../context/LanguageContext'
+import { uploadEncounters } from '../journey/care'
+import { syncAshaBatch } from '../api/client'
+import { staffGet } from '../api/authClient'
+import { Workspace, Hero, Panel, Metric, Inbox, SearchBox } from '../staff/Workspace'
+import { useFeed, useInbox, list, when, message } from '../staff/useStaff'
+import { classifyEncounterTier, needsReview, today, mergeVisits } from '../staff/visits'
+import PageVoiceGuide from '../components/PageVoiceGuide'
 
-import { useJournal } from '../journey/JournalProvider';
-const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL)) || 'http://localhost:8000';
-
-const DEFAULT_PATIENTS = import.meta.env.VITE_ENABLE_DEMO === 'true' ? [
-  { id: 'REC-101', name: 'Sunita Devi', village: 'Mandal, Chamoli', tier: 'Green', symptom: 'Dry Cough (Hill Cold)', vitals: { spo2: '97', temp: '98.6', pulse: '74' }, synced: true, followedUp: true },
-  { id: 'REC-102', name: 'Birendra Rawat', village: 'Gopeshwar Ward 3', tier: 'Yellow', symptom: 'Fever 4 days with mild dehydration', vitals: { spo2: '94', temp: '101.4', pulse: '88' }, synced: true, followedUp: false },
-  { id: 'REC-103', name: 'Manorama Negi', village: 'Joshimath Outskirts', tier: 'Red', symptom: 'Acute chest tightness & hypoxia (108 SOS Sent)', vitals: { spo2: '88', temp: '99.0', pulse: '110' }, synced: true, followedUp: false },
-  { id: 'REC-104', name: 'Deepak Joshi', village: 'Pipalkoti', tier: 'Yellow', symptom: 'Severe abdominal pain & persistent vomiting', vitals: { spo2: '96', temp: '100.2', pulse: '92' }, synced: true, followedUp: false },
-] : [];
+const levels = ['Red', 'Yellow', 'Green']
+const empty = {
+  name: '',
+  village: '',
+  symptom: '',
+  tier: 'Green',
+  spo2: '',
+  temp: '',
+  pulse: '',
+  reviewOn: '',
+}
 
 export default function AshaDashboard() {
-  const { user } = useAuth();
-  const { l, isHindi, toEnglishDigits } = useLanguage();
-  const { openEmergencyModal } = useEmergency();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeSection = searchParams.get('tab') || 'overview';
-  const setActiveSection = (tab) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (tab === 'overview') next.delete('tab');
-      else next.set('tab', tab);
-      return next;
-    }, { replace: true });
-  };
+  const { user } = useAuth()
+  const { l } = useLanguage()
+  const { data, save, carry, protected: locked } = useJournal()
+  const navigate = useNavigate()
+  const { openEmergencyModal } = useEmergency()
+  const [params, setParams] = useSearchParams()
+  const inbox = useInbox('asha')
+  const notice = useFeed('/admin/broadcast', { village: user.village || 'all' }, 60000)
+  const [draft, edit] = useState(empty)
+  const [search, find] = useState('')
+  const filter = params.get('filter') || 'all'
+  function choose(value) {
+    const next = new URLSearchParams(params)
+    if (value === 'all') next.delete('filter')
+    else next.set('filter', value)
+    setParams(next, { replace: true })
+  }
+  const [busy, setBusy] = useState(false)
+  const [online, setOnline] = useState(navigator.onLine)
+  const writing = useRef(false)
+  const [error, fail] = useState('')
+  const [page, more] = useState(15)
+  const [recent, setRecent] = useState(null)
+  const rows = data.encounters || []
+  const pending = rows.filter((r) => !r.synced)
+  const review = rows.filter(needsReview)
+  const urgent = review.filter((r) => r.tier === 'Red')
+  const open = list(inbox.alerts).length + list(inbox.requests).filter((t) => !t.completed_at).length
+  const tabs = [
+    ['overview', l('आज', 'Today'), House],
+    ['patients', l('दौरे', 'Visits'), ClipboardList],
+    ['followups', l('फ़ॉलो-अप', 'Follow-ups'), CalendarCheck, review.length],
+    ['alerts', l('इनबॉक्स', 'Inbox'), Bell, open],
+    ['sync', l('सिंक', 'Sync'), CloudUpload, pending.length],
+  ]
+  const active = [...tabs.map((t) => t[0]), 'new'].includes(params.get('tab'))
+    ? params.get('tab')
+    : 'overview'
+  function go(tab, next = 'all') {
+    find('')
+    more(15)
+    setParams(tab === 'overview' ? {} : { tab, ...(next === 'all' ? {} : { filter: next }) })
+    window.scrollTo(0, 0)
+  }
+  const change = (update) => save((d) => ({ ...d, encounters: update(d.encounters || []) }))
+  const priority = classifyEncounterTier(draft.symptom, draft.spo2, draft.temp, draft.tier)
+  const update = (key) => (e) => edit({ ...draft, [key]: e.target.value })
 
-  const { data, save } = useJournal();
-  const [demo, setDemo] = useState(false);
-  const offlineQueue = useMemo(() => demo ? DEFAULT_PATIENTS : data.encounters || [], [demo, data.encounters]);
-  const setOfflineQueue = change => save(d => ({ ...d, encounters: change(d.encounters || []) }));
-  const [failure, setFailure] = useState('');
-  const [alerts, setAlerts] = useState([]);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [showSosCard, setShowSosCard] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [tierFilter, setTierFilter] = useState('all');
-  const [copiedSos, setCopiedSos] = useState(false);
-
-  // New encounter form state
-  const [newPatient, setNewPatient] = useState({
-    name: '',
-    village: '',
-    symptom: '',
-    tier: 'Green',
-    spo2: '',
-    temp: '',
-    pulse: '',
-  });
-
-  const handleSyncAllRef = useRef(null);
-
-  // Auto-replay queued encounters when connection is restored
-  useEffect(() => {
-    const handleOnlineAutoSync = () => {
-      const pending = offlineQueue.filter((p) => !p.synced);
-      if (pending.length > 0) {
-        toast('Network wapas aa gaya. Records sync ho rahe hain...', { icon: '🌐' });
-        handleSyncAllRef.current?.();
-      }
-    };
-    window.addEventListener('online', handleOnlineAutoSync);
-    return () => window.removeEventListener('online', handleOnlineAutoSync);
-  }, [offlineQueue]);
-
-  const fetchAlerts = useCallback(async () => {
+  async function guarded(task) {
+    if (writing.current) return
+    writing.current = true
+    setBusy(true)
+    fail('')
     try {
-      const token = localStorage.getItem('sanjeevani_token') || localStorage.getItem('sanjeevani_access_token');
-      if (!token) return;
-      const res = await axios.get(`${API_BASE}/asha/alerts`, {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: 5000,
-      });
-      const list = Array.isArray(res.data)
-        ? res.data
-        : Array.isArray(res.data?.data)
-        ? res.data.data
-        : Array.isArray(res.data?.alerts)
-        ? res.data.alerts
-        : [];
-      setAlerts(list);
-    } catch { }
-  }, []);
-
-  useEffect(() => {
-    fetchAlerts();
-    const interval = setInterval(fetchAlerts, 15000);
-    return () => clearInterval(interval);
-  }, [fetchAlerts]);
-
-  const handleAcknowledgeAlert = async (alertId) => {
-    const prev = [...alerts];
-    setAlerts(cur => cur.map(a => a.id === alertId ? { ...a, acknowledged: true } : a));
-    try {
-      const token = localStorage.getItem('sanjeevani_token') || localStorage.getItem('sanjeevani_access_token');
-      await axios.post(`${API_BASE}/asha/alerts/${alertId}/acknowledge`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      toast.success('Emergency alert marked as handled. Dispatch requires separate confirmation. 🚑');
-    } catch (err) {
-      setAlerts(prev);
-      toast.error('Could not acknowledge alert. State restored.');
-    }
-  };
-
-  const handleLoadSamplePatients = () => {
-    setDemo(true);
-    toast.success('Sample patient records loaded for demonstration.');
-  };
-
-  const handleSyncAll = async () => {
-    if (!navigator.onLine) {
-      toast.error('Internet ya server uplabdh nahi hai. Record surakshit hain, network aane par sync karein');
-      return;
-    }
-
-    if (isSyncing || demo) return;
-    setFailure('');
-    setIsSyncing(true);
-    try {
-      const isOnline = await checkBackendHealth();
-      if (!isOnline) {
-        toast.error('Internet ya server uplabdh nahi hai. Record surakshit hain, network aane par sync karein');
-        return;
-      }
-
-      const pending = offlineQueue.filter((p) => !p.synced);
-      if (pending.length === 0) {
-        toast.success('Koi pending record nahi hai.');
-        return;
-      }
-
-      const total = await uploadEncounters(pending, batch => {
-        if (String(JSON.parse(localStorage.getItem('sanjeevani_user_profile') || '{}').id) !== String(user.id)) {
-          throw new Error('Account changed');
-        }
-        return syncAshaBatch(batch);
-      }, ids => setOfflineQueue(prev => prev.map(p => ids.has(p.id) ? { ...p, synced:true } : p)));
-      toast.success(l(total + ' रिकॉर्ड सिंक हुए', total + ' records synchronized'));
-    } catch (err) {
-      setFailure(err.response?.status === 409 ? l('रिकॉर्ड मेल नहीं खाते। सहायता लें।','Conflicting record. Keep this copy for review.') : l('सिंक बाकी है। फिर से प्रयास करें।','Upload failed. Retry sync when online.'));
-      toast.error('Sync asafal raha. Kripya dobara prayas karein.');
+      await task()
+    } catch (e) {
+      const issue =
+        e.response?.status === 409
+          ? l(
+              'रिकॉर्ड में अंतर है। सहायता लें।',
+              'Conflicting visit. Keep this copy and contact your administrator.',
+            )
+          : message(
+              e,
+              l(
+                'सिंक नहीं हुआ। दोबारा प्रयास करें।',
+                'Could not finish. Your local records are unchanged for any unconfirmed visits.',
+              ),
+            )
+      fail(issue)
+      toast.error(issue)
     } finally {
-      setIsSyncing(false);
+      writing.current = false
+      setBusy(false)
     }
-  };
-  handleSyncAllRef.current = handleSyncAll;
-
-  const handleMarkFollowedUp = async (patientId) => {
-    if (demo) return;
-    if (!await setOfflineQueue((prev) =>
-      prev.map((p) => (p.id === patientId ? { ...p, followedUp: true } : p))
-    )) return;
-    toast.success('Patient check-in recorded as complete! ✨');
-  };
-
-  const updateVitalsAndAutoTier = (field, value) => {
-    const updated = { ...newPatient, [field]: value };
-    const spo2Num = parseFloat(updated.spo2);
-    const tempNum = parseFloat(updated.temp);
-
-    let suggestedTier = 'Green';
-    if ((spo2Num && spo2Num < 90) || (tempNum && tempNum >= 103)) {
-      suggestedTier = 'Red';
-    } else if ((spo2Num && spo2Num < 95) || (tempNum && tempNum >= 100)) {
-      suggestedTier = 'Yellow';
+  }
+  function assertAccount() {
+    if (String(JSON.parse(localStorage.getItem('sanjeevani_user_profile') || '{}').id) !== String(user.id))
+      throw Error()
+  }
+  const sync = (batch = pending) =>
+    guarded(async () => {
+      if (!navigator.onLine || !batch.length) return
+      const count = await uploadEncounters(
+        batch,
+        async (visits) => {
+          assertAccount()
+          const response = await syncAshaBatch(visits.map((v) => ({ ...v, reviewOn: v.reviewOn || null })))
+          // An older API can acknowledge the visit without saving its follow-up.
+          return {
+            ids: visits
+              .filter(
+                (v) =>
+                  response.ids?.includes(v.id) &&
+                  (!v.reviewOn || Array.isArray(response.completed_ids)) &&
+                  (!v.followedUp || response.completed_ids?.includes(v.id)),
+              )
+              .map((v) => v.id),
+          }
+        },
+        (ids) => change((prev) => prev.map((v) => (ids.has(v.id) ? { ...v, synced: true } : v))),
+      )
+      inbox.alerts.reload()
+      toast.success(count + ' ' + l('सिंक हुए', 'visits synced'))
+    })
+  const reconnect = useEffectEvent(() => {
+    if (pending.length) sync()
+  })
+  useEffect(() => {
+    const online = () => {
+      setOnline(true)
+      reconnect()
     }
-    updated.tier = suggestedTier;
-    setNewPatient(updated);
-  };
-
-  const classifyEncounterTier = (symptomText = '', spo2 = '', temp = '', selectedTier = 'Green') => {
-    const text = (symptomText || '').toLowerCase();
-    const spo2Num = parseFloat(spo2);
-    const tempNum = parseFloat(temp);
-
-    // Red urgency keywords or critical vitals
-    const redKeywords = [
-      'chest pain', 'breathing distress', 'saans', 'unconscious', 'behosh',
-      'heavy bleeding', 'khoon behna', 'hypoxia', 'seene me dard', 'heart'
-    ];
-    if (redKeywords.some((k) => text.includes(k)) || (spo2Num && spo2Num < 90) || (tempNum && tempNum >= 103)) {
-      return 'Red';
+    const offline = () => setOnline(false)
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', online)
+    return () => {
+      window.removeEventListener('online', online)
+      window.removeEventListener('offline', offline)
     }
-
-    // Yellow urgency keywords or warning vitals
-    const yellowKeywords = [
-      '3+ din', '3 din', '4 din', 'din se bukhar', 'severe pain', 'tez dard',
-      'dehydration', 'vomiting', 'ulti', 'chakkar'
-    ];
-    if (yellowKeywords.some((k) => text.includes(k)) || (spo2Num && spo2Num < 95) || (tempNum && tempNum >= 100)) {
-      return 'Yellow';
+  }, [])
+  const restore = () =>
+    guarded(async () => {
+      assertAccount()
+      const items = await staffGet('/asha/encounters', { mine: true, limit: 500 })
+      if (!Array.isArray(items) || items.some((t) => !t.id || t.id.includes(':') || !t.synced)) throw Error()
+      assertAccount()
+      if (await change((prev) => mergeVisits(prev, items)))
+        toast.success(l('दौरे मिलाए गए', 'Visit register updated'))
+    })
+  function record(e) {
+    e.preventDefault()
+    if (!draft.name.trim() || !draft.symptom.trim())
+      return toast.error(l('नाम व लक्षण आवश्यक हैं।', 'Enter a name and symptoms.'))
+    guarded(async () => {
+      const row = {
+        id: crypto.randomUUID(),
+        name: draft.name.trim(),
+        village: draft.village.trim() || user.village || '',
+        symptom: draft.symptom.trim(),
+        tier: priority,
+        createdAt: new Date().toISOString(),
+        reviewOn: draft.reviewOn,
+        vitals: { spo2: draft.spo2 || '--', temp: draft.temp || '--', pulse: draft.pulse || '--' },
+        synced: false,
+        followedUp: false,
+      }
+      if (await change((prev) => [row, ...prev])) {
+        setRecent(row.id)
+        edit(empty)
+        go('patients')
+        toast.success(l('डिवाइस पर सहेजा', 'Visit saved on this device'))
+      }
+    })
+  }
+  const complete = (row) =>
+    guarded(async () => {
+      if (
+        await change((prev) =>
+          prev.map((v) => (v.id === row.id ? { ...v, followedUp: true, synced: false } : v)),
+        )
+      ) {
+        toast.success(l('फ़ॉलो-अप सहेजा। सिंक बाकी है।', 'Follow-up saved. Sync pending.'))
+      }
+    })
+  async function copyUrgent() {
+    try {
+      await navigator.clipboard.writeText(
+        urgent.map((r) => [r.name, r.village, r.symptom].join(' · ')).join('\n'),
+      )
+      toast.success(l('कॉपी हो गया', 'Copied to clipboard'))
+    } catch {
+      toast.error(l('कॉपी नहीं हो सका', 'Clipboard unavailable'))
     }
-
-    return selectedTier || 'Green';
-  };
-
-  const handleAddPatient = async (e) => {
-    e.preventDefault();
-    if (!newPatient.name || !newPatient.symptom) return;
-    const classifiedTier = classifyEncounterTier(newPatient.symptom, newPatient.spo2, newPatient.temp, newPatient.tier);
-    const newRecord = {
-      id: crypto.randomUUID(),
-      name: newPatient.name.trim(),
-      village: newPatient.village.trim() || user?.village || 'Local Ward',
-      tier: classifiedTier,
-      symptom: newPatient.symptom.trim(),
-      vitals: {
-        spo2: newPatient.spo2 || '--',
-        temp: newPatient.temp || '--',
-        pulse: newPatient.pulse || '--',
-      },
-      synced: false,
-      followedUp: false,
-    };
-
-    if (!await setOfflineQueue((prev) => [newRecord, ...prev])) return;
-    setDemo(false);
-    toast.success(`${newPatient.name} ka record darz hua (Tier ${newRecord.tier})`);
-    setNewPatient({ name: '', village: '', symptom: '', tier: 'Green', spo2: '', temp: '', pulse: '' });
-    setShowAddForm(false);
-  };
-
-  const pendingCount = offlineQueue.filter((p) => !p.synced).length;
-  const priorityCount = offlineQueue.filter((p) => p.tier === 'Red' || p.tier === 'Yellow').length;
-
-  const filteredPatients = useMemo(() => {
-    return offlineQueue.filter((p) => {
-      const matchesSearch =
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.village.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.symptom.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchesTier =
-        tierFilter === 'all' ||
-        (tierFilter === 'pending' ? !p.synced :
-          tierFilter === 'priority' ? (p.tier === 'Red' || p.tier === 'Yellow') :
-            tierFilter === 'needsFollowUp' ? (p.tier === 'Red' || p.tier === 'Yellow') && !p.followedUp :
-              p.tier === tierFilter);
-
-      return matchesSearch && matchesTier;
-    }).sort((a,b) => (tierOrder[a.tier] ?? 3) - (tierOrder[b.tier] ?? 3));
-  }, [offlineQueue, searchQuery, tierFilter]);
-
-  const handleCopySosDetails = () => {
-    const urgentList = offlineQueue.filter(p => p.tier === 'Red' && !p.followedUp);
-    const text = `🚨 EMERGENCY DISPATCH (ASHA Field Uplink)\nWorker: ${user?.name || 'ASHA Field'}\nLocation: ${user?.village || 'Chamoli District'}\nUrgent Cases: ${urgentList.length > 0 ? urgentList.map(p => `${p.name} (${p.village}) - ${p.symptom}`).join('; ') : 'Routine SOS standby'}`;
-    navigator.clipboard.writeText(text);
-    setCopiedSos(true);
-    setTimeout(() => setCopiedSos(false), 2000);
-    toast.success('Emergency dispatch notes copied to clipboard');
-  };
-
-  return (
-    <div className="min-h-screen bg-mist bg-topo-pattern text-primary transition-colors duration-200 pb-24 safe-bottom-nav">
-      <div className="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-6">
-        <div className="flex items-center justify-between pb-1">
-          <BackButton fallback="/mitra" label={l('वापस जाएं', 'Back')} />
-          <span className="text-xs text-muted font-semibold hidden sm:inline">
-            {l('आशा कार्यकर्ता फील्ड डेस्क', 'ASHA Community Field Desk')}
-          </span>
-        </div>
-
-        {failure && <p role="alert">{failure}</p>}
-        {demo && <button className="btn-secondary p-3" onClick={() => setDemo(false)}>{l('डेमो बंद करें','Exit sample view')}</button>}
-        <Link className="btn-secondary p-3" to="/care/camps">{l('शिविर उपस्थिति','Camp attendance')}</Link>
-        <Link className="btn-secondary p-3" to="/care/settings">{l('जर्नल लॉक','Protect field records')}</Link>
-        {/* ── Header Command Card ────────────────────────────────────────── */}
-        <div className="flow-panel ocean clean-card p-6 sm:p-8">
-        <Liquid />
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div>
-              <div className="inline-flex items-center gap-1.5 bg-sage-wash text-forest dark:text-sage border border-forest/15 text-xs font-bold px-3.5 py-1 rounded-full uppercase tracking-wider mb-2">
-                <Users className="w-3.5 h-3.5 shrink-0" />
-                <span>{l('आशा सहायिका फील्ड पोर्टल', 'ASHA Field Portal')}</span>
-              </div>
-              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-primary leading-tight tracking-tight">
-                {l('नमस्ते', 'Welcome')}, {user?.name || (isHindi ? 'आशा कार्यकर्ता' : 'ASHA Worker')}
-              </h1>
-              <p className="text-xs sm:text-sm text-secondary mt-1 flex items-center gap-1.5 font-medium">
-                <MapPin className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
-                <span>{user?.village || (isHindi ? 'चमोली जिला' : 'Chamoli District')} • {l('ऑफ़लाइन ट्राइएज व ऑटो-सिंक सक्रिय', 'Offline Triage & Auto-Sync Ready')}</span>
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setShowSosCard(!showSosCard)}
-                className={`min-h-[48px] flex items-center gap-2 px-4 py-2.5 rounded-2xl font-bold text-xs transition-colors cursor-pointer ${
-                  showSosCard
-                    ? 'bg-tier-red-bg text-tier-red-text border border-tier-red-border'
-                    : 'btn-emergency'
-                }`}
-              >
-                <PhoneCall className="w-4 h-4" />
-                <span>{l('108 आपातकालीन सहायता', '108 SOS Dispatch')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowAddForm(!showAddForm)}
-                className={`min-h-[48px] flex items-center gap-2 px-4 py-2.5 rounded-2xl font-bold text-xs transition-colors cursor-pointer ${
-                  showAddForm ? 'btn-secondary' : 'btn-primary'
-                }`}
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{l('नया मरीज जोड़ें', 'Add New Patient')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSyncAll}
-                disabled={isSyncing || pendingCount === 0}
-                className="btn-secondary min-h-[48px] flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-2xl disabled:opacity-45 cursor-pointer"
-              >
-                <RefreshCw className={`w-4 h-4 text-forest dark:text-sage ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{isSyncing ? l('सिंक जारी...', 'Syncing...') : l(`सिंक (${toEnglishDigits(pendingCount)})`, `Sync (${toEnglishDigits(pendingCount)})`)}</span>
-              </button>
-
-              <Link className="btn-secondary p-3" to="/care/community">{l('समुदाय के अनुरोध','Community requests')}</Link>
-              <Link
-                to="/profile"
-                className="btn-secondary min-h-[48px] flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-2xl"
-                title={l('आशा प्रोफ़ाइल व फील्ड गतिविधियां', 'ASHA Profile & Field Activities')}
-              >
-                <User className="w-4 h-4 text-forest dark:text-sage" />
-                <span>{l('फील्ड प्रोफ़ाइल', 'Field Profile')}</span>
-              </Link>
-            </div>
+  }
+  const start = (
+    <button className="st-btn primary" onClick={() => go('new')}>
+      <Plus />
+      {l('नया दौरा', 'New visit')}
+    </button>
+  )
+  const syncButton = (
+    <button className="st-btn primary" disabled={busy || !pending.length || !online} onClick={() => sync()}>
+      <CloudUpload />
+      {busy ? l('कृपया रुकें', 'Working…') : l('सिंक करें', 'Sync now')}
+    </button>
+  )
+  function visits(items) {
+    return items.length ? (
+      items.map((r) => (
+        <article key={r.id} className="st-item st-visit">
+          <div className="st-between">
+            <strong>{r.name}</strong>
+            <span className={'st-tag ' + r.tier?.toLowerCase()}>{r.tier}</span>
           </div>
-
-          {/* Inline Sync Status Bar (Replaces overlapping fixed bottom dock) */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">
-            <div role="status" className={`flex items-center gap-2 text-xs font-semibold ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
-              {pendingCount > 0 ? <WifiOff className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-              <span>
-                {pendingCount > 0
-                  ? l(`${toEnglishDigits(pendingCount)} रिकॉर्ड्स ऑफ़लाइन सुरक्षित हैं (सिंक प्रतीक्षित)`, `${toEnglishDigits(pendingCount)} encounters queued for PHC sync`)
-                  : l('सभी रिकॉर्ड्स PHC सर्वर पर सिंक हो चुके हैं', 'All records synchronized with PHC server')}
-              </span>
-            </div>
-            <span className="text-xs font-mono text-muted">
-              {navigator.onLine ? l('ऑनलाइन • ऑटो-अपलिंक सक्रिय', 'Online • Auto-Uplink Active') : l('ऑफ़लाइन • लोकल स्टोरेज सुरक्षित', 'Offline • Stored Locally')}
+          <small>
+            <MapPin /> {r.village || '—'} · {when(r.createdAt || r.synced_at)}
+          </small>
+          <p>{r.symptom}</p>
+          <div className="st-line">
+            <small>
+              SpO₂ {r.vitals?.spo2 || '—'}% · {r.vitals?.temp || '—'} °F · {r.vitals?.pulse || '—'} bpm
+            </small>
+          </div>
+          <div className="st-line">
+            <span className={'st-tag ' + (r.synced ? '' : 'amber')}>
+              {r.synced ? l('सिंक हुआ', 'Synced') : l('सिंक बाकी', 'Pending sync')}
             </span>
+            {r.followedUp ? (
+              <span className="st-tag">{l('फ़ॉलो-अप पूरा', 'Followed up')}</span>
+            ) : (
+              r.reviewOn && (
+                <span className={'st-tag ' + (r.reviewOn < today() ? 'red' : '')}>{r.reviewOn}</span>
+              )
+            )}
           </div>
+          <div className="st-line">
+            {r.tier === 'Red' && !r.followedUp && (
+              <button
+                className="st-btn danger"
+                onClick={() => openEmergencyModal({ source: 'asha_patient_row', reason: r.symptom })}
+              >
+                <Phone /> SOS
+              </button>
+            )}
+            {!r.followedUp && (
+              <button className="st-btn" disabled={busy} onClick={() => complete(r)}>
+                <CalendarCheck />
+                {l('फ़ॉलो-अप पूरा करें', 'Mark followed up')}
+              </button>
+            )}
+            {!r.synced && (
+              <button className="st-btn" disabled={busy || !online} onClick={() => sync([r])}>
+                <CloudUpload />
+                {l('सिंक करें', 'Sync visit')}
+              </button>
+            )}
+            <button
+              className="st-btn"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    l(
+                      'परामर्श में मौजूदा प्रोफ़ाइल का उपयोग होगा। लक्षण ड्राफ़्ट में ले जाएँ?',
+                      'Chat uses the currently selected profile. Copy symptoms into a draft for review?',
+                    ),
+                  )
+                )
+                  navigate('/mitra/chat', carry(r.symptom))
+              }}
+            >
+              <Stethoscope />
+              {l('परामर्श', 'Consult')}
+            </button>
+          </div>
+        </article>
+      ))
+    ) : (
+      <div className="st-empty">{l('इस सूची में कोई दौरा नहीं है।', 'No visits in this list.')}</div>
+    )
+  }
+  const source = active === 'followups' ? review : active === 'sync' ? pending : rows
+  const matches = source
+    .filter((r) => {
+      const hit = [r.name, r.village, r.symptom].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+      return (
+        hit &&
+        (filter === 'all' ||
+          r.tier === filter ||
+          (filter === 'priority' && ['Red', 'Yellow'].includes(r.tier)) ||
+          (filter === 'pending' && !r.synced) ||
+          (filter === 'due' && r.reviewOn && r.reviewOn <= today() && !r.followedUp) ||
+          (filter === 'done' && r.followedUp))
+      )
+    })
+    .sort((a, b) =>
+      active === 'patients'
+        ? (b.id === recent) - (a.id === recent)
+        : levels.indexOf(a.tier) - levels.indexOf(b.tier) ||
+          (a.reviewOn || 'z').localeCompare(b.reviewOn || 'z'),
+    )
+  return (
+    <Workspace tabs={tabs} active={active} select={go} action={active === 'new' ? null : start}>
+      {error && (
+        <div className="st-note amber" role="alert">
+          {error}
         </div>
-
-        {/* ── Real-Time Red-Tier Emergency Alerts (Live Field Dispatch) ── */}
-        {alerts.filter(a => !a.acknowledged).length > 0 && (
-          <div className="bg-emergency/10 border-2 border-emergency/40 rounded-2xl p-5 sm:p-6 shadow-sm animate-pulse-gentle">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center font-bold text-sm shadow-md animate-bounce">
-                  🚨
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-serif font-bold text-base text-tier-red-text">
-                      {l('आपातकालीन अलर्ट', 'Emergency Alert')} • {l('सक्रिय लाल श्रेणी आपातकाल', 'Active Red-Tier Emergency')} ({toEnglishDigits(alerts.filter(a => !a.acknowledged).length)})
-                    </h3>
-                    <span className="text-xs bg-[#B42824] text-white font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">
-                      {l('कार्रवाई आवश्यक', 'Action Required')}
-                    </span>
-                  </div>
-                  <p className="text-xs text-tier-red-text mt-0.5">
-                    {l('आपके क्षेत्र में गंभीर हाइपोक्सिया या लक्षण मिले हैं। 108 एम्बुलेंस से समन्वय करें।', 'Critical hypoxia or severe symptoms reported in your sector. Coordinate 108 ambulance dispatch.')}
-                  </p>
-                </div>
+      )}
+      {(active === 'overview' || active === 'alerts') && notice.data?.message && (
+        <div className="st-note">
+          <strong>{notice.data.title}</strong> {notice.data.message}
+        </div>
+      )}
+      {active === 'overview' && (
+        <>
+          <Hero
+            label={user.village || l('फ़ील्ड कार्य', 'Field work')}
+            title={l('नमस्ते, ', 'Hello, ') + (user.name || '').split(' ')[0]}
+          >
+            <p>
+              {review.length
+                ? review.length +
+                  ' ' +
+                  l('फ़ॉलो-अप खुले हैं।', review.length === 1 ? 'follow-up is open.' : 'follow-ups are open.')
+                : l('दौरा दर्ज करें।', 'Ready to record a visit.')}
+            </p>
+            <button className="st-btn" onClick={() => go(review.length ? 'followups' : 'new')}>
+              {review.length ? l('सूची खोलें', 'View follow-ups') : l('दौरा शुरू करें', 'Start a visit')}
+              <ArrowRight />
+            </button>
+          </Hero>
+          <div className="st-metrics">
+            <Metric
+              icon={Users}
+              value={rows.length}
+              label={l('कुल दौरे', 'Visits')}
+              onClick={() => go('patients')}
+            />
+            <Metric
+              icon={Activity}
+              value={urgent.length}
+              tone="red"
+              label={l('लाल श्रेणी', 'Open red')}
+              onClick={() => go('followups', 'Red')}
+            />
+            <Metric
+              icon={Clock}
+              value={review.length}
+              label={l('फ़ॉलो-अप', 'Follow-ups')}
+              onClick={() => go('followups')}
+            />
+            <Metric
+              icon={CloudUpload}
+              value={pending.length}
+              tone="amber"
+              label={l('सिंक बाकी', 'Pending sync')}
+              onClick={() => go('sync')}
+            />
+          </div>
+          {!!open && (
+            <button className="st-note amber" onClick={() => go('alerts')}>
+              <Bell />
+              {open} {l('अलर्ट और खुले अनुरोध', 'alerts and open requests')}
+              <ArrowRight />
+            </button>
+          )}
+          {(inbox.alerts.error || inbox.requests.error) && (
+            <Link to="?tab=alerts" className="st-note amber">
+              {l('इनबॉक्स जाँचें', 'Inbox update unavailable. Check inbox.')}
+            </Link>
+          )}
+          <div className="st-columns">
+            <Panel
+              icon={CalendarCheck}
+              title={l('अगले फ़ॉलो-अप', 'Next follow-ups')}
+              aside={
+                <button className="st-btn" onClick={() => go('followups')}>
+                  {l('सभी', 'View all')}
+                </button>
+              }
+            >
+              {!review.length && rows.length > 0 && (
+                <small>
+                  {l('कोई फ़ॉलो-अप बाकी नहीं।', 'No open follow-ups. Recent visits appear below.')}
+                </small>
+              )}
+              {!review.length && rows.length > 0
+                ? visits(rows.slice(0, 2))
+                : visits(
+                    [...review]
+                      .sort(
+                        (a, b) =>
+                          levels.indexOf(a.tier) - levels.indexOf(b.tier) ||
+                          (a.reviewOn || 'z').localeCompare(b.reviewOn || 'z'),
+                      )
+                      .slice(0, 3),
+                  )}
+              {!rows.length && (
+                <button className="st-btn" onClick={() => go('sync')}>
+                  {l('दौरे वापस लाएँ', 'Restore synced visits')}
+                </button>
+              )}
+            </Panel>
+            <Panel title={l('फ़ील्ड साधन', 'Field tools')}>
+              {[
+                [l('शिविर उपस्थिति', 'Camp attendance'), '/care/camps'],
+                [l('समुदाय अनुरोध', 'Community requests'), '/care/community'],
+                [l('ऑफ़लाइन जाँच', 'Offline readiness'), '/care/offline'],
+                [l('रिकॉर्ड सुरक्षा', 'Protect records'), '/care/settings'],
+              ].map(([label, url]) => (
+                <Link key={url} className="st-link" to={url}>
+                  {label}
+                  <ArrowRight />
+                </Link>
+              ))}
+              <div className="st-line">
+                <button
+                  className="st-btn danger"
+                  onClick={() => openEmergencyModal({ source: 'asha_dispatcher' })}
+                >
+                  <Phone />
+                  SOS
+                </button>
+                <a className="st-btn" href="tel:104">
+                  <Phone />
+                  104
+                </a>
               </div>
-            </div>
-
-            <div className="space-y-3">
-              {alerts.filter(a => !a.acknowledged).slice(0, 4).map((alert) => (
-                <div key={alert.id} className="bg-surface p-4 rounded-xl border border-tier-red-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-primary">{alert.patient_name || (isHindi ? 'नागरिक मरीज़' : 'Citizen Patient')}</span>
-                      <span className="text-xs text-muted">• {alert.village || user?.village || (isHindi ? 'स्थानीय क्षेत्र' : 'Local Sector')}</span>
-                      {alert.phone && <span className="text-xs font-mono text-muted">• 📞 {toEnglishDigits(alert.phone)}</span>}
-                    </div>
-                    <p className="text-xs text-tier-red-text font-medium">
-                      {l('लक्षण:', 'Symptoms:')} {alert.symptoms}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleAcknowledgeAlert(alert.id)}
-                    className="min-h-[44px] bg-[#B42824] hover:bg-[#911E1B] text-white font-bold text-xs px-4 py-2 rounded-xl transition-all shadow-xs self-start sm:self-auto cursor-pointer"
-                  >
-                    {l('108 भेजा / संभाल लिया ✓', '108 Dispatched / Handled ✓')}
-                  </button>
-                </div>
+              <PageVoiceGuide pageKey="asha" />
+            </Panel>
+          </div>
+        </>
+      )}
+      {active === 'new' && (
+        <Panel title={l('नया दौरा दर्ज करें', 'Record a visit')} icon={ClipboardList}>
+          <form className="st-grid" onSubmit={record}>
+            <label>
+              {l('रोगी का नाम', 'Patient name')}
+              <input required maxLength={150} value={draft.name} onChange={update('name')} />
+            </label>
+            <label>
+              {l('गाँव', 'Village')}
+              <input
+                maxLength={150}
+                value={draft.village}
+                placeholder={user.village || ''}
+                onChange={update('village')}
+              />
+            </label>
+            <label className="st-full">
+              {l('लक्षण और विवरण', 'Symptoms and notes')}
+              <textarea
+                required
+                maxLength={3000}
+                rows={3}
+                value={draft.symptom}
+                onChange={update('symptom')}
+              />
+            </label>
+            <div className="st-full st-vitals">
+              {[
+                ['spo2', 'SpO₂ (%)', 100],
+                ['temp', l('तापमान (°F)', 'Temp (°F)')],
+                ['pulse', l('नाड़ी (bpm)', 'Pulse (bpm)')],
+              ].map(([key, title, max]) => (
+                <label key={key}>
+                  {title}
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="1"
+                    max={max}
+                    step={key === 'temp' ? 0.1 : 1}
+                    value={draft[key]}
+                    onChange={update(key)}
+                  />
+                </label>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* ── 3 KPI Summary Cards ────────────────────────────────────────── */}
-        <div className="field-metrics grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="clean-card p-5 sm:p-6 flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                {l('कुल फील्ड मरीज', 'Total Field Encounters')}
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-primary font-serif mt-1">
-                {offlineQueue.length}
-              </h3>
-              <span className="text-xs text-tier-green-text font-semibold mt-0.5 block">
-                {l('ऑफ़लाइन लॉग में सुरक्षित', 'Stored in field log')}
-              </span>
+            <label>
+              {l('कार्यकर्ता की प्राथमिकता', 'Worker priority')}
+              <select value={draft.tier} onChange={update('tier')}>
+                {levels.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {l('अगला फ़ॉलो-अप (वैकल्पिक)', 'Follow-up date (optional)')}
+              <input type="date" min={today()} value={draft.reviewOn} onChange={update('reviewOn')} />
+            </label>
+            <div className="st-note st-full" role="status">
+              <span className={'st-tag ' + priority.toLowerCase()}>{priority}</span>
+              {l(
+                'प्राथमिकता केवल समीक्षा के लिए है। सिंक से पहले डेटा इस उपकरण पर रहता है।',
+                'Priority is a review flag. Visits stay on this device until sync.',
+              )}
+              {priority === 'Red' && (
+                <strong>{l('सहेजने से मदद नहीं बुलाई जाती।', 'Saving does not dispatch help.')}</strong>
+              )}
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center border border-forest/15">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className={`clean-card p-5 sm:p-6 flex items-center justify-between ${
-            pendingCount > 0 ? 'border-tier-yellow-border bg-tier-yellow-bg/35' : ''
-          }`}>
-            <div>
-              <span className={`text-xs font-bold uppercase tracking-wider ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-muted'}`}>
-                {l('सिंक प्रतीक्षित', 'Pending PHC Sync')}
-              </span>
-              <h3 className={`text-2xl sm:text-3xl font-bold font-serif mt-1 ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-primary'}`}>
-                {pendingCount}
-              </h3>
-              <span className={`text-xs font-semibold mt-0.5 block ${pendingCount > 0 ? 'text-tier-yellow-text' : 'text-tier-green-text'}`}>
-                {pendingCount > 0 ? l('इंटरनेट मिलने पर सिंक करें', 'Awaiting network sync') : l('सभी सिंक पूर्ण', 'Fully synchronized')}
-              </span>
-            </div>
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-              pendingCount > 0
-                ? 'bg-tier-yellow-bg text-tier-yellow-text border border-tier-yellow-border'
-                : 'bg-tier-green-bg text-tier-green-text border border-tier-green-border'
-            }`}>
-              {pendingCount > 0 ? <WifiOff className="w-6 h-6" /> : <CheckCircle className="w-6 h-6" />}
-            </div>
-          </div>
-
-          <div className={`clean-card p-5 sm:p-6 flex items-center justify-between ${
-            priorityCount > 0 ? 'border-tier-red-border bg-tier-red-bg/35' : ''
-          }`}>
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-tier-red-text">
-                {l('उच्च प्राथमिकता (लाल / पीली)', 'High-Priority Cases')}
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-tier-red-text font-serif mt-1">
-                {priorityCount}
-              </h3>
-              <span className="text-xs text-muted font-medium mt-0.5 block">
-                <button type="button" className="min-h-11 font-bold underline underline-offset-4 text-tier-red-text" onClick={() => {
-                  setSearchQuery('');
-                  setTierFilter('priority');
-                  setActiveSection('patients');
-                  requestAnimationFrame(() => document.getElementById('field-log')?.focus());
-                }}>{l('लाल और पीले मामले देखें', 'View red and yellow cases')}</button>
-              </span>
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-tier-red-bg text-tier-red-text flex items-center justify-center border border-tier-red-border">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-
-        {/* ── Page Voice Guide Banner ────────────────────────────────────────── */}
-        <PageVoiceGuide pageKey="asha" />
-
-        {/* ── Emergency SOS Dispatcher Card (Collapsible) ──────────── */}
-        {showSosCard && (
-          <div className="bg-rose-soft/10 dark:bg-rose-soft/20 border-2 border-rose-soft rounded-2xl p-5 sm:p-6 shadow-sm space-y-4 animate-fadeIn">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2.5 text-rose-soft dark:text-rose-soft">
-                <ShieldAlert className="w-6 h-6 shrink-0" />
-                <h3 className="font-serif font-bold text-base sm:text-lg text-primary">
-                  {l('उत्तराखंड 108 आपातकालीन एम्बुलेंस डिस्पैचर', 'Uttarakhand Emergency 108 Ambulance Dispatcher')}
-                </h3>
-              </div>
-              <span className="text-xs bg-rose-soft text-white px-3 py-1 rounded-full font-bold uppercase tracking-wider">
-                {l('आपातकालीन हेल्पलाइन', 'Emergency Hotline')}
-              </span>
-            </div>
-            <p className="text-xs text-muted dark:text-muted leading-relaxed">
-              {l('लाल श्रेणी के गंभीर मरीजों को तुरंत 108 एम्बुलेंस से भेजने के लिए हेल्पलाइन या डिस्पैच नोट्स का उपयोग करें।', 'Use hotline or dispatch notes to immediately dispatch 108 ambulance for red-tier critical patients.')}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="st-line st-full">
+              <button className="st-btn primary" disabled={busy}>
+                {l('दौरा सहेजें', 'Save visit')}
+              </button>
               <button
                 type="button"
-                onClick={() => openEmergencyModal({ source: 'asha_dispatcher', reason: 'ASHA Urgent Patient SOS Dispatch' })}
-                className="btn-emergency min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
+                className="st-btn"
+                onClick={() => {
+                  edit(empty)
+                  go('overview')
+                }}
               >
-                <PhoneCall className="w-4 h-4" />
-                <span>{l('108 / डेमो आपातकाल कॉल करें', 'Call SOS & Contacts')}</span>
-              </button>
-              <a
-                href="tel:104"
-                className="btn-secondary min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs"
-              >
-                <PhoneCall className="w-4 h-4" />
-                <span>{l('104 स्वास्थ्य सलाह', 'Call 104 Health Advice')}</span>
-              </a>
-              <button
-                onClick={handleCopySosDetails}
-                className="btn-secondary min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer"
-              >
-                {copiedSos ? <Check className="w-4 h-4 text-sage" /> : <Copy className="w-4 h-4 text-muted" />}
-                <span>{copiedSos ? l('कॉपी हो गया!', 'Copied!') : l('डिस्पैच नोट्स कॉपी करें', 'Copy Dispatch Notes')}</span>
+                {l('रद्द करें', 'Discard')}
               </button>
             </div>
-          </div>
-        )}
-
-        {/* ── Tab Navigation for ASHA Workspace ─────────────────── */}
-        <div className="fluid-tabs field-tabs flex items-center gap-1.5 p-1.5 rounded-2xl bg-surface-secondary border border-border-subtle overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            aria-pressed={activeSection === 'overview'} onClick={() => setActiveSection('overview')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
-              activeSection === 'overview'
-                ? 'bg-forest text-white shadow-xs'
-                : 'text-secondary hover:text-primary hover:bg-surface'
-            }`}
-          >
-            <LayoutGrid className="w-4 h-4" />
-            <span>{l('फील्ड विहंगावलोकन', 'Overview')}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={activeSection === 'patients'} onClick={() => setActiveSection('patients')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
-              activeSection === 'patients'
-                ? 'bg-forest text-white shadow-xs'
-                : 'text-secondary hover:text-primary hover:bg-surface'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>{l('मरीज सूची', 'Patients')} ({toEnglishDigits(offlineQueue.length)})</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={activeSection === 'followups'} onClick={() => setActiveSection('followups')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
-              activeSection === 'followups'
-                ? 'bg-forest text-white shadow-xs'
-                : 'text-secondary hover:text-primary hover:bg-surface'
-            }`}
-          >
-            <Bell className="w-4 h-4" />
-            <span>{l('फॉलो-अप केंद्र', 'Follow-up Center')}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={activeSection === 'new'} onClick={() => { setActiveSection('new'); setShowAddForm(true); }}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors min-h-[44px] cursor-pointer shrink-0 ${
-              activeSection === 'new'
-                ? 'bg-sage-wash text-forest dark:text-sage border border-forest/20'
-                : 'text-secondary hover:text-primary hover:bg-surface'
-            }`}
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>{l('नया मरीज जोड़ें', 'New Patient')}</span>
-          </button>
-        </div>
-
-        {/* ── 2-COLUMN ASHA WORKSPACE: FIELD LOG & FOLLOW-UP ────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-          {/* LEFT COLUMN: Patient Encounter Form & Offline Field Log (7 cols) */}
-          <div className={`${activeSection === 'followups' ? 'hidden' : activeSection === 'patients' || activeSection === 'new' ? 'lg:col-span-12' : 'lg:col-span-7'} space-y-6`}>
-
-            {/* Add Patient Form (collapsible) with Vitals & Auto-Tier */}
-            {showAddForm && (
-              <form onSubmit={handleAddPatient} className="clean-card p-5 sm:p-7 space-y-4 animate-fadeIn">
-                <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-                  <h3 className="font-serif font-bold text-base text-primary flex items-center gap-2">
-                    <UserPlus className="w-4 h-4 text-forest dark:text-sage" /> {l('नया फील्ड मरीज रिकॉर्ड', 'New Field Patient Encounter')}
-                  </h3>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                    newPatient.tier === 'Red'
-                      ? 'bg-tier-red-bg text-tier-red-text border-tier-red-border'
-                      : newPatient.tier === 'Yellow'
-                      ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border'
-                      : 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
-                  }`}>
-                    {l('ऑटो ट्राइएज:', 'Auto Triage:')} Tier {newPatient.tier}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('मरीज का नाम *', 'Patient Name *')}</label>
-                    <input
-                      type="text"
-                      value={newPatient.name}
-                      onChange={(e) => setNewPatient({ ...newPatient, name: e.target.value })}
-                      placeholder={l('जैसे: कमला रावत', 'e.g. Kamala Rawat')}
-                      required
-                      className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('गाँव / वार्ड', 'Village / Ward')}</label>
-                    <input
-                      type="text"
-                      value={newPatient.village}
-                      onChange={(e) => setNewPatient({ ...newPatient, village: e.target.value })}
-                      placeholder={user?.village || (isHindi ? 'मंडल / वार्ड 3' : 'Mandal / Ward 3')}
-                      className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('ट्राइएज श्रेणी', 'Triage Tier')}</label>
-                    <select
-                      value={newPatient.tier}
-                      onChange={(e) => setNewPatient({ ...newPatient, tier: e.target.value })}
-                      className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage min-h-[48px]"
-                    >
-                      <option value="Green">{l('हरा — सामान्य / घरेलू उपचार', 'Green — Mild / Home Remedies')}</option>
-                      <option value="Yellow">{l('पीला — PHC डॉक्टर परामर्श', 'Yellow — PHC Doctor Review')}</option>
-                      <option value="Red">{l('लाल — तत्काल अस्पताल रेफरल', 'Red — Urgent / Hospital Referral')}</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Vitals Assistant */}
-                <div className="bg-surface-secondary p-4 rounded-2xl border border-border-subtle">
-                  <span className="text-xs font-bold uppercase text-muted tracking-wider block mb-2.5">
-                    {l('फील्ड वाइटल्स सहायक (SpO2 व तापमान से स्वतः जोखिम गणना)', 'Field Vitals Assistant (SpO2 & Temp Auto-Calculates Risk)')}
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                    {/* SpO2 */}
-                    <div className="space-y-1">
-                      <span className="text-xs text-muted flex items-center justify-between font-medium">
-                        <span className="flex items-center gap-1"><Activity className="w-3.5 h-3.5 text-emergency" /> SpO2 (%)</span>
-                        <span className="text-xs text-muted">Normal: 95-100%</span>
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = parseFloat(newPatient.spo2) || 96;
-                            updateVitalsAndAutoTier('spo2', String(Math.max(70, cur - 1)));
-                          }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
-                          title="Decrease SpO2"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          value={newPatient.spo2}
-                          onChange={(e) => updateVitalsAndAutoTier('spo2', e.target.value)}
-                          placeholder="96"
-                          className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = parseFloat(newPatient.spo2) || 96;
-                            updateVitalsAndAutoTier('spo2', String(Math.min(100, cur + 1)));
-                          }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
-                          title="Increase SpO2"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Temp (°F) */}
-                    <div className="space-y-1">
-                      <span className="text-xs text-muted flex items-center justify-between font-medium">
-                        <span className="flex items-center gap-1"><Thermometer className="w-3.5 h-3.5 text-warning" /> Temp (°F)</span>
-                        <span className="text-xs text-muted">Normal: 98.6°F</span>
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = parseFloat(newPatient.temp) || 98.6;
-                            updateVitalsAndAutoTier('temp', (Math.max(94, cur - 0.5)).toFixed(1));
-                          }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
-                          title="Decrease Temp"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={newPatient.temp}
-                          onChange={(e) => updateVitalsAndAutoTier('temp', e.target.value)}
-                          placeholder="98.6"
-                          className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = parseFloat(newPatient.temp) || 98.6;
-                            updateVitalsAndAutoTier('temp', (Math.min(106, cur + 0.5)).toFixed(1));
-                          }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
-                          title="Increase Temp"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Pulse (bpm) */}
-                    <div className="space-y-1">
-                      <span className="text-xs text-muted flex items-center justify-between font-medium">
-                        <span className="flex items-center gap-1"><Heart className="w-3.5 h-3.5 text-sage" /> Pulse (bpm)</span>
-                        <span className="text-xs text-muted">Normal: 60-100</span>
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = parseFloat(newPatient.pulse) || 72;
-                            setNewPatient(p => ({ ...p, pulse: String(Math.max(40, cur - 2)) }));
-                          }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
-                          title="Decrease Pulse"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          value={newPatient.pulse}
-                          onChange={(e) => setNewPatient({ ...newPatient, pulse: e.target.value })}
-                          placeholder="72"
-                          className="flex-1 min-w-0 bg-surface border border-border-subtle rounded-xl px-2 py-2.5 text-sm text-center font-bold text-primary min-h-[44px]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cur = parseFloat(newPatient.pulse) || 72;
-                            setNewPatient(p => ({ ...p, pulse: String(Math.min(180, cur + 2)) }));
-                          }}
-                          className="touch-target w-10 h-11 rounded-xl bg-surface hover:bg-border-subtle border border-border-subtle font-bold text-lg flex items-center justify-center cursor-pointer active:scale-95 text-primary shrink-0"
-                          title="Increase Pulse"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold uppercase text-primary mb-1.5 block">{l('तकलीफ या मुख्य लक्षण *', 'Chief Complaint & Symptoms *')}</label>
-                  <textarea
-                    value={newPatient.symptom}
-                    onChange={(e) => setNewPatient({ ...newPatient, symptom: e.target.value })}
-                    placeholder={l('जैसे: 3 दिन से तेज बुखार है, शरीर दर्द और ठंड लगना', 'e.g. High fever for 3 days, body ache and chills')}
-                    rows={2}
-                    required
-                    className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sage"
-                  />
-                </div>
-
-                {/* Quick symptom presets */}
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {[
-                    { en: 'Cold & Dry Cough', hi: 'सर्दी व सूखी खांसी' },
-                    { en: 'Fever > 3 Days', hi: '3 दिन से तेज बुखार' },
-                    { en: 'Acute Hypoxia / Breathlessness', hi: 'सांस फूलना / हाइपोक्सिया' },
-                    { en: 'Diarrhea & Dehydration', hi: 'दस्त व निर्जलीकरण' },
-                    { en: 'Joint Pain / Arthritis', hi: 'जोड़ों का दर्द / गठिया' },
-                  ].map((s) => {
-                    const label = isHindi ? s.hi : s.en;
-                    return (
-                      <button
-                        type="button"
-                        key={s.en}
-                        onClick={() => setNewPatient((prev) => ({ ...prev, symptom: prev.symptom ? `${prev.symptom}, ${label}` : label }))}
-                        className="touch-target text-xs bg-surface-secondary border border-border-subtle hover:bg-sage/10 text-primary px-3.5 py-1.5 rounded-full transition-colors cursor-pointer"
-                      >
-                        + {label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-3 pt-3">
-                  <button
-                    type="submit"
-                    disabled={!newPatient.name || !newPatient.symptom}
-                    className="btn-primary min-h-[48px] text-xs sm:text-sm font-bold px-7 py-3 rounded-xl disabled:opacity-40 transition-all shadow-xs cursor-pointer"
-                  >
-                    {l('ऑफ़लाइन रिकॉर्ड दर्ज करें', 'Save Field Record (Offline)')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddForm(false)}
-                    className="btn-secondary min-h-[48px] text-xs font-semibold px-5 py-3 cursor-pointer"
-                  >
-                    {l('रद्द करें', 'Cancel')}
-                  </button>
-                </div>
-              </form>
+          </form>
+        </Panel>
+      )}
+      {active === 'alerts' && <Inbox inbox={inbox} />}
+      {active === 'sync' && (
+        <Panel title={l('डिवाइस पर रिकॉर्ड', 'Device records')} icon={ShieldCheck} aside={syncButton}>
+          <p>
+            {l(
+              'नेटवर्क लौटने पर दौरे और फ़ॉलो-अप की तारीखें सिंक होंगी।',
+              'Visits and follow-up dates retry when you reconnect with this page open.',
             )}
-
-            {/* Patient Queue & Search/Filter Controls */}
-            <div className="clean-card overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-secondary/60">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 tabIndex={-1} id="field-log" className="scroll-mt-28 font-serif font-bold text-base sm:text-lg text-primary">
-                      {l(`ऑफ़लाइन फील्ड लॉग (${toEnglishDigits(filteredPatients.length)} / ${toEnglishDigits(offlineQueue.length)})`, `Offline Field Log (${toEnglishDigits(filteredPatients.length)} of ${toEnglishDigits(offlineQueue.length)})`)}
-                    </h3>
-                    {offlineQueue === DEFAULT_PATIENTS && (
-                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
-                        {l('नमूना डेटा', 'Sample Data')}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs text-muted font-medium">{l('ब्राउज़र स्टोरेज में स्थानीय रूप से सुरक्षित', 'Auto-persisted to local browser storage')}</span>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  {/* Filter Pills */}
-                  <div className="flex items-center gap-1 bg-surface p-1 rounded-xl border border-border-subtle overflow-x-auto no-scrollbar">
-                    {[
-                      { id: 'all', label: l('सभी', 'All') },
-                      { id: 'pending', label: l(`प्रतीक्षित (${pendingCount})`, `Pending (${pendingCount})`) },
-                      { id: 'priority', label: l(`प्राथमिकता (${priorityCount})`, `Priority (${priorityCount})`) },
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        aria-pressed={tierFilter === tab.id} onClick={() => setTierFilter(tab.id)}
-                        className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${tierFilter === tab.id
-                          ? 'bg-forest text-white shadow-xs'
-                          : 'text-secondary hover:text-primary hover:bg-surface-secondary'
-                          }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Search Input */}
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-                    <input
-                      type="search" aria-label={l('नाम, गाँव या लक्षण खोजें', 'Search by name, village or symptom')}
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={l('नाम या गाँव...', 'Name or village...')}
-                      className="bg-surface border border-border-subtle rounded-xl pl-9 pr-3 py-2 text-xs text-primary focus:outline-none focus:ring-2 focus:ring-forest/30 w-full sm:w-64 min-h-11"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Patient List */}
-              <div className="divide-y divide-border-subtle overflow-x-auto">
-                {offlineQueue.length === 0 ? (
-                  <div className="py-12 px-6 text-center flex flex-col items-center justify-center">
-                    <div className="w-14 h-14 rounded-2xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center mb-3 border border-forest/15">
-                      <Users className="w-7 h-7" />
-                    </div>
-                    <h4 className="font-serif font-bold text-base text-primary mb-1">
-                      {l('कोई मरीज़ रिकॉर्ड नहीं है', 'No Patient Records Yet')}
-                    </h4>
-                    <p className="text-xs text-secondary max-w-sm mb-5 leading-relaxed">
-                      {l('गाँव के भ्रमण के दौरान नए मरीज़ का विवरण दर्ज करें, या परीक्षण के लिए नमूना डेटा लोड करें।', 'Record new patient details during field visits, or load sample data for testing.')}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setShowAddForm(true)}
-                        className="btn-primary min-h-[44px] font-bold text-xs px-5 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" /> {l('नया मरीज़ जोड़ें', 'Add New Patient')}
-                      </button>
-                      <button
-                        type="button"
-                        hidden={import.meta.env.VITE_ENABLE_DEMO !== 'true'} onClick={handleLoadSamplePatients}
-                        className="btn-secondary min-h-[44px] font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer"
-                      >
-                        {l('नमूना डेटा लोड करें', 'Load Sample Data')}
-                      </button>
-                    </div>
-                  </div>
-                ) : filteredPatients.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-muted">{l('फ़िल्टर के अनुसार कोई रिकॉर्ड नहीं मिला।', 'No matching records found.')}</div>
-                ) : (
-                  filteredPatients.map((patient) => (
-                    <div key={patient.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface/60 transition-colors">
-                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                        <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-white text-sm font-bold shadow-xs shrink-0 ${patient.tier === 'Red' ? 'bg-[#B42824]' :
-                          patient.tier === 'Yellow' ? 'bg-[#9A5B13]' :
-                            'bg-forest'
-                          }`}>
-                          {patient.name.charAt(0)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="font-bold text-primary text-sm sm:text-base flex flex-wrap items-center gap-2">
-                            <span>{patient.name}</span>
-                            <span className="text-xs font-normal text-muted">• {patient.village}</span>
-                            {patient.followedUp && (
-                              <span className="text-xs bg-sage/15 text-sage px-2 py-0.5 rounded-full font-bold">
-                                {l('फॉलो-अप पूर्ण ✓', 'Followed Up ✓')}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted mt-0.5 line-clamp-1">
-                            {l('लक्षण:', 'Symptoms:')} <span className="font-medium text-primary">{patient.symptom}</span>
-                          </div>
-                          {patient.vitals && (
-                            <div className="flex flex-wrap items-center gap-3 text-xs text-muted mt-1 font-mono">
-                              {patient.vitals.spo2 !== '--' && <span>SpO2: <b className="text-primary">{toEnglishDigits(patient.vitals.spo2)}%</b></span>}
-                              {patient.vitals.temp !== '--' && <span>Temp: <b className="text-primary">{toEnglishDigits(patient.vitals.temp)}°F</b></span>}
-                              {patient.vitals.pulse !== '--' && <span>Pulse: <b className="text-primary">{toEnglishDigits(patient.vitals.pulse)} bpm</b></span>}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0 flex-wrap">
-                        {/* Action 1: Follow-Up Done Toggle */}
-                        <button
-                          type="button"
-                          onClick={() => handleMarkFollowedUp(patient.id)}
-                          className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                            patient.followedUp
-                              ? 'bg-forest/15 text-forest dark:bg-sage/20 dark:text-sage border border-forest/30 dark:border-sage/40'
-                              : 'bg-surface-secondary text-primary hover:bg-forest/10 hover:text-forest dark:hover:text-sage border border-border-subtle'
-                          }`}
-                          title={l('फॉलो-अप पूर्ण मार्क करें', 'Mark Follow-up Complete')}
-                        >
-                          <CheckCircle2 className="w-4 h-4 text-forest dark:text-sage" />
-                          <span>{patient.followedUp ? l('फॉलो-अप पूर्ण', 'Done') : l('फॉलो-अप लें', 'Follow Up')}</span>
-                        </button>
-
-                        {/* Action 2: 108 Hotline Call */}
-                        <button
-                          type="button"
-                          onClick={() => openEmergencyModal({ source: 'asha_patient_row', reason: `${patient.name}: ${patient.symptom}` })}
-                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-tier-red-bg hover:opacity-90 text-tier-red-text text-xs font-bold border border-tier-red-border transition-all flex items-center gap-1.5 cursor-pointer"
-                          title={l('आपातकाल व परिवार कॉल खोलें', 'Open Safe SOS Call')}
-                        >
-                          <PhoneCall className="w-3.5 h-3.5" />
-                          <span>108</span>
-                        </button>
-
-                        {/* Action 3: Triage in Chat */}
-                        <Link
-                          to={`/mitra/chat?symptom=${encodeURIComponent(patient.symptom)}`}
-                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-forest/10 dark:bg-sage/15 hover:bg-forest/20 text-forest dark:text-sage text-xs font-bold border border-forest/25 dark:border-sage/35 transition-all flex items-center gap-1.5 shadow-2xs"
-                          title={l('चैट में ट्राइएज करें', 'Triage in Chat')}
-                        >
-                          <Stethoscope className="w-3.5 h-3.5" />
-                          <span>{l('ट्राइएज', 'Triage')}</span>
-                        </Link>
-
-                        <span className={`text-xs font-bold px-2.5 py-1 rounded-xl border ${
-                          patient.tier === 'Red'
-                            ? 'bg-[#B42824] text-white border-transparent'
-                            : patient.tier === 'Yellow'
-                              ? 'bg-tier-yellow-bg text-tier-yellow-text border-tier-yellow-border font-bold'
-                              : 'bg-tier-green-bg text-tier-green-text border-tier-green-border'
-                        }`}>
-                          Tier {patient.tier}
-                        </span>
-
-                        <span className={`inline-flex items-center gap-1 text-xs font-bold px-1.5 ${patient.synced ? 'text-forest dark:text-sage' : 'text-tier-yellow-text'}`}>
-                          {patient.synced ? <CheckCircle className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-                          <span>{patient.synced ? l('सिंक पूर्ण', 'Synced') : l('प्रतीक्षित', 'Pending')}</span>
-                        </span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
+          </p>
+          <div className="st-line">
+            <button className="st-btn" disabled={busy || !online} onClick={restore}>
+              <RefreshCw />
+              {l('सिंक किए दौरे वापस लाएँ', 'Restore synced visits')}
+            </button>
+            <Link className="st-btn" to="/care/settings">
+              {locked ? l('लॉक चालू', 'Lock enabled') : l('लॉक लगाएँ', 'Protect records')}
+            </Link>
           </div>
-
-          {/* RIGHT COLUMN: Follow-Up Action Center & Operational Guidance (5 cols) */}
-          <div className={`${activeSection === 'patients' || activeSection === 'new' ? 'hidden' : activeSection === 'followups' ? 'lg:col-span-12' : 'lg:col-span-5'} space-y-6`}>
-
-            {/* INTEGRATED FollowUpPanel */}
-            <FollowUpPanel
-              patients={offlineQueue}
-              onMarkFollowedUp={handleMarkFollowedUp}
+          <small>
+            {l(
+              'इस खाते के हाल के 500 दौरे उपकरण पर जोड़े जाएँगे।',
+              'Restore adds up to 500 recent visits from your account to this device.',
+            )}
+          </small>
+        </Panel>
+      )}
+      {['patients', 'followups', 'sync'].includes(active) && (
+        <Panel
+          title={tabs.find((t) => t[0] === active)[1] + ' · ' + matches.length}
+          aside={active === 'patients' && pending.length > 0 ? syncButton : null}
+        >
+          <div className="st-filters">
+            <SearchBox
+              label={l('नाम, गाँव या लक्षण', 'Name, village or symptom')}
+              value={search}
+              set={find}
             />
-
-            {/* ASHA Field Guidance & Connectivity Card */}
-            <div className="clean-card p-6 space-y-3">
-              <div className="flex items-center gap-2">
-                <Leaf className="w-4 h-4 text-forest" />
-                <h4 className="font-serif font-bold text-sm text-primary">
-                  {l('ऑफ़लाइन फील्ड ट्राइएज प्रोटोकॉल', 'Offline Field Triage Protocol')}
-                </h4>
-              </div>
-              <p className="text-xs text-muted leading-relaxed">
-                {l('आशा कार्यकर्ता टैबलेट या मोबाइल पर दर्ज रिकॉर्ड बिना इंटरनेट के ब्राउज़र में सुरक्षित रहते हैं।', 'Encounters recorded by ASHA workers on tablets or mobiles stay in this device journal. Enable its passphrase lock in preferences.')}
-              </p>
-              <div className="bg-surface-secondary p-3.5 rounded-xl border border-border-subtle text-xs text-secondary space-y-1.5">
-                <p>• <strong className="text-tier-red-text">{l('लाल श्रेणी:', 'Red Tier:')}</strong> {l('तुरंत 108 एम्बुलेंस बुलाएं या नजदीकी उप-केंद्र ले जाएं।', 'Immediately dispatch 108 SOS or transfer to nearest health sub-centre.')}</p>
-                <p>• <strong className="text-tier-yellow-text">{l('पीली श्रेणी:', 'Yellow Tier:')}</strong> {l('24 घंटे के भीतर PHC डॉक्टर या CHC से परामर्श कराएं।', 'Consult PHC doctor or CHC within 24 hours.')}</p>
-                <p>• <strong className="text-forest dark:text-sage">{l('हरी श्रेणी:', 'Green Tier:')}</strong> {l('संजीवनी घरेलू उपचार व दिनचर्या का पालन करें।', 'Follow Sanjeevani home remedies and wellness routine.')}</p>
-              </div>
-            </div>
-
+            <select aria-label="Filter visits" value={filter} onChange={(e) => choose(e.target.value)}>
+              <option value="all">{l('सभी', 'All priorities')}</option>
+              <option value="priority">{l('लाल और पीला', 'Red and yellow')}</option>
+              {levels.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+              <option value="due">{l('आज तक', 'Due or overdue')}</option>
+              {active !== 'sync' && <option value="pending">{l('सिंक बाकी', 'Pending sync')}</option>}
+              {active !== 'followups' && <option value="done">{l('फ़ॉलो-अप पूरा', 'Followed up')}</option>}
+            </select>
           </div>
-
-        </div>
-
-      </div>
-    </div>
-  );
+          {active === 'followups' && urgent.length > 0 && (
+            <button className="st-btn" onClick={copyUrgent}>
+              <Copy />
+              {l('लाल श्रेणी का विवरण कॉपी करें', 'Copy all open red visit details')}
+            </button>
+          )}
+          {visits(matches.slice(0, page))}
+          {matches.length > page && (
+            <button className="st-btn" onClick={() => more(page + 15)}>
+              {l('और देखें', 'Show more')}
+            </button>
+          )}
+        </Panel>
+      )}
+    </Workspace>
+  )
 }

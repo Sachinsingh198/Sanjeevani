@@ -33,7 +33,7 @@ try {
    }
    await page.setViewportSize({width:1366,height:850})
    await page.goto(base+'/'+path,{waitUntil:'domcontentloaded'})
-   await page.locator('.flow-panel,.consult-start').first().waitFor({timeout:15000}).catch(()=>failures.push(path+' failed to load '+page.url()))
+   await page.locator('.staff,.flow-panel,.consult-start').first().waitFor({timeout:15000}).catch(()=>failures.push(path+' failed to load '+page.url()))
    await page.waitForTimeout(650)
    console.log(path)
    for(const width of [1366,390,320,768]){
@@ -44,11 +44,12 @@ try {
      if(output && [1366,390].includes(width))await page.screenshot({path:output+'/'+path.replace('/','-')+width+'.png'})
    }
    if(path==='admin'){
-     await page.getByText('District data unavailable',{exact:true}).waitFor({timeout:6000})
-     await center(page.getByText('District data unavailable',{exact:true}).locator('..'))
-     if(output)await page.getByText('District data unavailable',{exact:true}).locator('..').screenshot({path:output+'/district-offline.png'})
-     await page.getByText('Try again',{exact:true}).first().click()
-     await page.getByText('District data unavailable',{exact:true}).waitFor({timeout:6000})
+     const issue=page.locator('.staff [role=alert]').first()
+     await issue.waitFor({timeout:6000})
+     await center(issue)
+     if(output)await issue.screenshot({path:output+'/district-offline.png'})
+     await issue.getByText('Retry').click()
+     await issue.waitFor({timeout:6000})
    }
    if(path==='mitra' && output){
      const week=page.locator('main .grid-cols-7').first()
@@ -56,12 +57,12 @@ try {
      await page.screenshot({path:output+'/week.png'})
    }
    if(path==='asha'){
-     await page.getByText('View red and yellow cases').click({timeout:5000})
-     await page.locator('#field-log').waitFor()
-     await center(page.locator('#field-log'))
+     await page.locator('.staff .st-metric').filter({hasText:'Open red'}).click({timeout:5000})
+     const search=page.getByRole('searchbox',{name:'Name, village or symptom'})
+     await center(search)
      if(output)await page.screenshot({path:output+'/priority.png'})
-     await page.getByRole('searchbox',{name:'Search by name, village or symptom'}).fill('test')
-     assert.equal(await page.getByRole('button',{name:/^Priority \(/}).getAttribute('aria-pressed'),'true')
+     await search.fill('test')
+     assert.equal(await page.getByLabel('Filter visits').inputValue(),'Red')
    }
    if(path==='mitra/screen'){
      page.setDefaultTimeout(8000)

@@ -1,609 +1,223 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react'
+import { Settings, Activity, RefreshCw } from 'lucide-react'
+import { useLanguage } from '../context/LanguageContext'
 import {
-  fetchSystemConfig,
   updateSystemConfig,
   resetSystemConfig,
   testLlmLatency,
   purgeSystemCache,
   reindexKnowledgeStore,
-} from '../api/authClient';
-import {
-  Sliders, Cpu, Mic, ShieldAlert, Sparkles, RefreshCw,
-  Zap, Save, RotateCcw, CheckCircle2, AlertTriangle, Trash2,
-  Database, Gauge, Shield, Server, Volume2, Globe, Plus, X
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import ConfirmModal from './ConfirmModal';
+} from '../api/authClient'
+import { Panel, FeedState } from '../staff/Workspace'
+import { useFeed, message } from '../staff/useStaff'
 
+const fields = [
+  ['primary_llm_provider', 'Provider', ['groq', 'gemini', 'sarvam']],
+  ['groq_model', 'Groq model'],
+  ['gemini_model', 'Gemini model'],
+  ['sarvam_model', 'Sarvam model'],
+  ['temperature', 'Temperature', [0, 2, 0.01]],
+  ['max_tokens', 'Maximum tokens', [1, 32768, 1]],
+]
+const preferences = [
+  ['primary_voice_provider', 'Voice provider', ['bhashini', 'sarvam']],
+  ['preferred_speaker_gender', 'Speaker', ['male', 'female']],
+  ['tts_speed', 'Speech rate', [0.5, 2, 0.05]],
+  ['dialect_assistance', 'Dialect assistance', 'check'],
+  ['max_triage_turns', 'Turn limit', [1, 20, 1]],
+  ['auto_dispatch_sos', 'Automatic SOS preference', 'check'],
+  ['offline_sync_mode', 'Offline sync preference', 'check'],
+  ['enable_rate_limiting', 'Rate limit preference', 'check'],
+  ['custom_system_prompt', 'Prompt', 'text'],
+  ['safety_disclaimer_text', 'Disclaimer', 'text'],
+  ['emergency_keywords', 'Keywords, one per line', 'text'],
+]
 export default function AdminSystemConfigPanel() {
-  const [config, setConfig] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  // Latency & Diagnostic Tests
-  const [latencyTest, setLatencyTest] = useState(null);
-  const [testingLatency, setTestingLatency] = useState(false);
-  const [reindexing, setReindexing] = useState(false);
-  const [purgingCache, setPurgingCache] = useState(false);
-
-  // New Keyword input
-  const [newKeyword, setNewKeyword] = useState('');
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-
-  useEffect(() => {
-    loadConfig();
-  }, []);
-
-  const loadConfig = async () => {
-    setLoading(true);
-    try {
-      const res = await fetchSystemConfig();
-      if (res?.config) {
-        setConfig(res.config);
-      }
-    } catch {
-      toast.error('Could not load dynamic system settings');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSave = async (e) => {
-    if (e) e.preventDefault();
-    setSaving(true);
-    try {
-      const res = await updateSystemConfig(config);
-      if (res?.config) {
-        setConfig(res.config);
-      }
-      toast.success('System configuration saved and applied in real-time! ⚡');
-    } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Failed to update system configuration');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleResetDefaults = () => {
-    setConfirmResetOpen(true);
-  };
-
-  const executeResetDefaults = async () => {
-    try {
-      const res = await resetSystemConfig();
-      if (res?.config) {
-        setConfig(res.config);
-      }
-      toast.success('System settings restored to defaults.');
-    } catch {
-      toast.error('Failed to reset configuration');
-    } finally {
-      setConfirmResetOpen(false);
-    }
-  };
-
-  const handleTestLatency = async () => {
-    setTestingLatency(true);
-    setLatencyTest(null);
-    try {
-      const res = await testLlmLatency();
-      setLatencyTest(res);
-      if (res.success) {
-        toast.success(`LLM Ping OK: ${res.latency_ms}ms`);
-      } else {
-        toast.error(res.message || 'LLM ping test failed');
-      }
-    } catch {
-      toast.error('LLM ping check failed');
-    } finally {
-      setTestingLatency(false);
-    }
-  };
-
-  const handleReindex = async () => {
-    setReindexing(true);
-    try {
-      const res = await reindexKnowledgeStore();
-      toast.success(res.message || 'AYUSH / CCRAS Knowledge Store verified & re-indexed!');
-    } catch {
-      toast.error('Failed to reindex knowledge store');
-    } finally {
-      setReindexing(false);
-    }
-  };
-
-  const handlePurgeCache = async () => {
-    setPurgingCache(true);
-    try {
-      const res = await purgeSystemCache();
-      toast.success(res.message || 'System caches purged successfully!');
-    } catch {
-      toast.error('Failed to clear cache');
-    } finally {
-      setPurgingCache(false);
-    }
-  };
-
-  const handleAddKeyword = () => {
-    if (!newKeyword.trim()) return;
-    const current = config?.emergency_keywords || [];
-    if (!current.includes(newKeyword.trim().toLowerCase())) {
-      setConfig({
-        ...config,
-        emergency_keywords: [...current, newKeyword.trim().toLowerCase()],
-      });
-      setNewKeyword('');
-    }
-  };
-
-  const handleRemoveKeyword = (kwToRemove) => {
-    setConfig({
-      ...config,
-      emergency_keywords: (config?.emergency_keywords || []).filter(kw => kw !== kwToRemove),
-    });
-  };
-
-  if (loading || !config) {
-    return (
-      <div className="clean-card p-8 text-center">
-        <RefreshCw className="w-8 h-8 mx-auto mb-2 text-sage animate-spin" />
-        <p className="text-xs text-muted font-mono">Loading dynamic system parameters...</p>
-      </div>
-    );
+  const { l } = useLanguage()
+  const config = useFeed('/admin/config')
+  const [changes, edit] = useState({})
+  const [confirm, ask] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [feedback, report] = useState('')
+  const saved = config.data?.config
+  const keys = Object.keys(changes)
+  const actions = {
+    save: () => updateSystemConfig(changes),
+    reset: resetSystemConfig,
+    ping: testLlmLatency,
+    cache: purgeSystemCache,
+    store: reindexKnowledgeStore,
   }
-
-  return (
-    <form onSubmit={handleSave} className="space-y-6">
-      {/* ── Control Panel Header ────────────────────────────────────────── */}
-      <div className="clean-card p-5 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 bg-sage/10 text-sage text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
-            <Sliders className="w-3.5 h-3.5" /> Zero-Downtime Live Governance
-          </div>
-          <h2 className="font-serif text-xl sm:text-2xl font-bold text-primary">
-            System Control & AI Model Orchestration
-          </h2>
-          <p className="text-xs text-muted mt-0.5">
-            Modify AI models, triage trigger keywords, voice engines, and operational thresholds instantly without editing code.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="btn-secondary px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
-            title="Reset to factory settings"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reset Defaults</span>
-          </button>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Applying...' : 'Save & Apply Live'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Section 1: AI & LLM Model Orchestration ─────────────────────── */}
-      <div className="clean-card p-6 shadow-sm space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-subtle">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-sage/15 text-sage flex items-center justify-center">
-              <Cpu className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-serif font-bold text-base text-primary">Primary Clinical LLM Engine</h3>
-              <p className="text-xs text-muted">Select active foundation model and fine-tune inference parameters.</p>
-            </div>
-          </div>
-
-          {/* Test Latency Action Button */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleTestLatency}
-              disabled={testingLatency}
-              className="touch-target flex items-center gap-1.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
-            >
-              <Zap className={`w-3.5 h-3.5 ${testingLatency ? 'animate-bounce' : ''}`} />
-              <span>{testingLatency ? 'Testing...' : 'Test LLM Latency'}</span>
-            </button>
-
-            {latencyTest && (
-              <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-xl border ${
-                latencyTest.success ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-rose-500/10 text-rose-600 border-rose-500/20'
-              }`}>
-                {latencyTest.success ? `⚡ ${latencyTest.latency_ms} ms` : '❌ Offline'}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Provider Switcher Tabs */}
-        <div>
-          <label className="text-xs font-bold text-muted uppercase block mb-2">Active LLM Provider</label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              { id: 'groq', label: 'Groq Cloud Llama', desc: 'Ultra-fast LPU inference (Primary CDSS)', badge: 'Recommended' },
-              { id: 'gemini', label: 'Google Gemini 1.5', desc: 'Deep multimodal & complex reasoning', badge: 'High Precision' },
-              { id: 'sarvam', label: 'Sarvam Indic LLM', desc: 'Indigenous Indic bilingual specialization', badge: 'Bilingual' },
-            ].map((p) => {
-              const active = config.primary_llm_provider === p.id;
-              return (
-                <div
-                  key={p.id}
-                  onClick={() => setConfig({ ...config, primary_llm_provider: p.id })}
-                  className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                    active
-                      ? 'border-sage bg-sage/5 dark:bg-sage/10 shadow-xs'
-                      : 'border-gray-200 dark:border-gray-800 hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-primary">{p.label}</span>
-                    <span className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                      active ? 'bg-sage text-white' : 'bg-gray-100 dark:bg-gray-800 text-muted'
-                    }`}>
-                      {p.badge}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted mt-1 leading-relaxed">{p.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Model Identifier Dropdowns according to Provider */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          {config.primary_llm_provider === 'groq' && (
-            <div>
-              <label className="text-xs font-bold text-muted uppercase block mb-1">Groq Model Identifier</label>
-              <select
-                value={config.groq_model || 'openai/gpt-oss-120b'}
-                onChange={(e) => setConfig({ ...config, groq_model: e.target.value })}
-                className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
-              >
-                <option value="openai/gpt-oss-120b">openai/gpt-oss-120b (Production Default)</option>
-                <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (State-of-the-Art)</option>
-                <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (Low Latency / Edge)</option>
-                <option value="mixtral-8x7b-32768">mixtral-8x7b-32768 (MoE Clinical)</option>
-              </select>
-            </div>
-          )}
-
-          {config.primary_llm_provider === 'gemini' && (
-            <div>
-              <label className="text-xs font-bold text-muted uppercase block mb-1">Gemini Model Identifier</label>
-              <select
-                value={config.gemini_model || 'gemini-1.5-flash'}
-                onChange={(e) => setConfig({ ...config, gemini_model: e.target.value })}
-                className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
-              >
-                <option value="gemini-1.5-flash">gemini-1.5-flash (Fast Clinical Response)</option>
-                <option value="gemini-1.5-pro">gemini-1.5-pro (Complex Diagnostic Synthesis)</option>
-                <option value="gemini-2.0-flash">gemini-2.0-flash (Experimental)</option>
-              </select>
-            </div>
-          )}
-
-          {config.primary_llm_provider === 'sarvam' && (
-            <div>
-              <label className="text-xs font-bold text-muted uppercase block mb-1">Sarvam Model Identifier</label>
-              <select
-                value={config.sarvam_model || 'sarvam-30b'}
-                onChange={(e) => setConfig({ ...config, sarvam_model: e.target.value })}
-                className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
-              >
-                <option value="sarvam-30b">sarvam-30b (Standard Indic LLM)</option>
-              </select>
-            </div>
-          )}
-
-          {/* Temperature & Token Controls */}
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <label className="text-xs font-bold text-muted uppercase">Inference Temperature</label>
-              <span className="text-xs font-mono font-bold text-sage">{config.temperature || 0.3}</span>
-            </div>
-            <input
-              type="range"
-              min="0.0"
-              max="1.0"
-              step="0.05"
-              value={config.temperature || 0.3}
-              onChange={(e) => setConfig({ ...config, temperature: parseFloat(e.target.value) })}
-              className="w-full accent-sage cursor-pointer"
-            />
-            <div className="flex justify-between text-xs text-muted font-mono mt-0.5">
-              <span>0.0 (Strict / Deterministic)</span>
-              <span>1.0 (Creative)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Custom Clinical System Prompt Override */}
-        <div>
-          <label className="text-xs font-bold text-muted uppercase block mb-1">
-            Clinical CDSS System Prompt Guidance (Optional Override)
-          </label>
+  async function perform(key) {
+    setBusy(true)
+    report('')
+    try {
+      const result = await actions[key]()
+      if (!result?.success) throw Error(result?.message || 'Operation unavailable')
+      if (['save', 'reset'].includes(key)) {
+        if (!result.config) throw Error('Settings were not confirmed.')
+        edit({})
+        await config.reload()
+      }
+      report(
+        key === 'ping'
+          ? 'Response time · ' + result.latency_ms + ' ms'
+          : key === 'save'
+            ? l('सहेजा गया', 'Settings saved')
+            : result.message,
+      )
+    } catch (e) {
+      report(message(e, e.message || 'Unable to complete action'))
+    } finally {
+      setBusy(false)
+      ask('')
+    }
+  }
+  function control([key, label, kind]) {
+    if (!(key in saved)) return null
+    const value = changes[key] ?? saved[key]
+    const change = (v) => {
+      edit((old) => {
+        const next = { ...old, [key]: v }
+        if (JSON.stringify(v) === JSON.stringify(saved[key])) delete next[key]
+        return next
+      })
+      ask('')
+      report('')
+    }
+    if (kind === 'check')
+      return (
+        <label key={key} className="st-check">
+          <input type="checkbox" checked={!!value} onChange={(e) => change(e.target.checked)} />
+          {label}
+        </label>
+      )
+    return (
+      <label key={key}>
+        {label}
+        {kind === 'text' ? (
           <textarea
-            rows={3}
-            value={config.custom_system_prompt || ''}
-            onChange={(e) => setConfig({ ...config, custom_system_prompt: e.target.value })}
-            placeholder="Add specific triage instructions or guidelines (e.g. Prioritize hydration and AYUSH remedies for elderly patients during monsoon season)..."
-            className="w-full bg-gray-50 dark:bg-card border border-gray-300 dark:border-gray-700 text-primary rounded-xl p-3 text-xs focus:outline-none focus:ring-2 focus:ring-sage"
+            rows={4}
+            value={Array.isArray(value) ? value.join('\n') : value}
+            onChange={(e) =>
+              change(key === 'emergency_keywords' ? e.target.value.split('\n') : e.target.value)
+            }
           />
-        </div>
-      </div>
-
-      {/* ── Section 2: Voice & Speech Engine Controls ───────────────────── */}
-      <div className="bg-white dark:bg-surface rounded-3xl p-6 border border-gray-200/80 dark:border-gray-800 shadow-sm space-y-5">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100 dark:border-gray-800">
-          <div className="w-9 h-9 rounded-xl bg-gold-warm/20 text-gold-warm flex items-center justify-center">
-            <Volume2 className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="font-serif font-bold text-base text-primary">Voice & Speech Synthesis (TTS / STT)</h3>
-            <p className="text-xs text-muted">Configure Indic neural voice models, speed rates, and dialect assistance.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="text-xs font-bold text-muted uppercase block mb-1">Primary Voice Engine</label>
-            <select
-              value={config.primary_voice_provider || 'bhashini'}
-              onChange={(e) => setConfig({ ...config, primary_voice_provider: e.target.value })}
-              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
-            >
-              <option value="bhashini">Bhashini (MeitY AI4Bharat) • Primary</option>
-              <option value="sarvam">Sarvam AI (Bulbul:v3) • Neural Indic</option>
-              <option value="indic_parler">Indic-Parler TTS • Local On-Device</option>
-              <option value="edge_tts">Microsoft Edge Neural (hi-IN) • Fallback</option>
-            </select>
-          </div>
-
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <label className="text-xs font-bold text-muted uppercase">Audio Speech Rate</label>
-              <span className="text-xs font-mono font-bold text-gold-warm">{config.tts_speed || 1.0}x</span>
-            </div>
-            <input
-              type="range"
-              min="0.75"
-              max="1.5"
-              step="0.05"
-              value={config.tts_speed || 1.0}
-              onChange={(e) => setConfig({ ...config, tts_speed: parseFloat(e.target.value) })}
-              className="w-full accent-gold-warm cursor-pointer"
-            />
-            <div className="flex justify-between text-xs text-muted font-mono mt-0.5">
-              <span>0.75x (Elderly Patient Friendly)</span>
-              <span>1.5x (Fast)</span>
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-muted uppercase block mb-1">Preferred Speaker Voice</label>
-            <select
-              value={config.preferred_speaker_gender || 'female'}
-              onChange={(e) => setConfig({ ...config, preferred_speaker_gender: e.target.value })}
-              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
-            >
-              <option value="female">Female Voice (Divya / Shreya / Swara)</option>
-              <option value="male">Male Voice (Rohit / Rahul / Madhur)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Dialect Assistance Toggle */}
-        <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle">
-          <div>
-            <span className="font-bold text-xs text-primary block">Himalayan Dialect Assistance (Garhwali / Kumaoni)</span>
-            <span className="text-xs text-muted">Auto-adapts clinical questions into conversational mountain phrasing.</span>
-          </div>
+        ) : !kind ? (
+          <input required value={value} onChange={(e) => change(e.target.value)} />
+        ) : typeof kind[0] === 'number' ? (
           <input
-            type="checkbox"
-            checked={!!config.dialect_assistance}
-            onChange={(e) => setConfig({ ...config, dialect_assistance: e.target.checked })}
-            className="w-4 h-4 accent-sage cursor-pointer"
+            required
+            type="number"
+            min={kind[0]}
+            max={kind[1]}
+            step={kind[2]}
+            value={value}
+            onChange={(e) => change(e.target.value === '' ? '' : +e.target.value)}
           />
-        </div>
-      </div>
-
-      {/* ── Section 3: Clinical Safety & Triage Thresholds ──────────────── */}
-      <div className="clean-card p-6 shadow-sm space-y-5">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
-          <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 flex items-center justify-center">
-            <ShieldAlert className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="font-serif font-bold text-base text-primary">Emergency Triage & Safety Thresholds</h3>
-            <p className="text-xs text-muted">Manage Red-tier escalation triggers and forced early conclusion limits.</p>
-          </div>
-        </div>
-
-        {/* Red Tier Trigger Keywords Manager */}
-        <div>
-          <label className="text-xs font-bold text-muted uppercase block mb-1">
-            Red-Tier Emergency Escalation Keywords ({config.emergency_keywords?.length || 0})
-          </label>
-          <p className="text-xs text-muted mb-2">When user message matches any of these, triage escalates immediately to Red Tier.</p>
-
-          <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-surface-secondary border border-border-subtle min-h-[60px]">
-            {config.emergency_keywords?.map((kw) => (
-              <span
-                key={kw}
-                className="inline-flex items-center gap-1.5 bg-emergency/15 text-emergency text-xs font-semibold px-2.5 py-1 rounded-lg border border-emergency/25"
-              >
-                <span>{kw}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveKeyword(kw)}
-                  className="hover:text-emergency cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
+        ) : (
+          <select value={value} onChange={(e) => change(e.target.value)}>
+            {[...new Set([...kind, value])].map((v) => (
+              <option key={v}>{v}</option>
             ))}
-          </div>
-
-          <div className="flex items-center gap-2 mt-2">
-            <input
-              type="text"
-              value={newKeyword}
-              onChange={(e) => setNewKeyword(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddKeyword(); } }}
-              placeholder="Add new emergency trigger phrase (e.g. chhati me tej dard)..."
-              className="bg-surface border border-border-subtle text-primary rounded-xl px-3 py-2 text-xs flex-1 focus:outline-none focus:ring-2 focus:ring-emergency"
-            />
-            <button
-              type="button"
-              onClick={handleAddKeyword}
-              className="btn-emergency text-xs px-4 py-2 rounded-xl transition-all cursor-pointer"
-            >
-              Add Keyword
+          </select>
+        )}
+      </label>
+    )
+  }
+  return (
+    <>
+      <Panel title={l('सिस्टम सेटिंग', 'System settings')} icon={Settings}>
+        <FeedState feed={config} />
+        {saved && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              ask('save')
+            }}
+          >
+            <fieldset className="st-stack" disabled={busy}>
+              <div className="st-grid">{fields.map(control)}</div>
+              <details>
+                <summary>{l('अन्य प्राथमिकताएँ', 'Stored preferences')}</summary>
+                <p>
+                  These values are saved for compatible clients. Operational safeguards remain governed by the
+                  running services.
+                </p>
+                <div className="st-grid">{preferences.map(control)}</div>
+              </details>
+              <div className="st-line">
+                <button className="st-btn primary" disabled={!keys.length}>
+                  {l('बदलाव देखें', 'Review changes')} ({keys.length})
+                </button>
+                <button
+                  className="st-btn"
+                  type="button"
+                  onClick={() => {
+                    edit({})
+                    ask('')
+                  }}
+                  disabled={!keys.length}
+                >
+                  Discard
+                </button>
+                <button type="button" className="st-btn danger" onClick={() => ask('reset')}>
+                  Reset defaults
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        )}
+        {!config.busy && !config.error && !saved && (
+          <button className="st-btn" onClick={config.reload}>
+            <RefreshCw />
+            Retry settings
+          </button>
+        )}
+      </Panel>
+      <Panel icon={Activity} title={l('सेवा जाँच', 'Service checks')}>
+        <div className="st-line">
+          <button className="st-btn" disabled={busy} onClick={() => perform('ping')}>
+            Test AI response
+          </button>
+          <button className="st-btn" disabled={busy} onClick={() => perform('store')}>
+            Check knowledge store
+          </button>
+          <button className="st-btn danger" disabled={busy} onClick={() => ask('cache')}>
+            Clear audio cache
+          </button>
+        </div>
+      </Panel>
+      {confirm && (
+        <div className="st-card st-panel">
+          <strong>
+            {confirm === 'reset'
+              ? 'Restore all defaults and discard changes?'
+              : confirm === 'cache'
+                ? 'Remove cached audio files?'
+                : 'Save these changes?'}
+          </strong>
+          {confirm === 'save' &&
+            keys.map((k) => (
+              <p key={k}>
+                {k.replaceAll('_', ' ')} · {String(saved[k])} → {String(changes[k])}
+              </p>
+            ))}
+          <div className="st-line">
+            <button className="st-btn primary" disabled={busy} onClick={() => perform(confirm)}>
+              {l('पुष्टि करें', 'Confirm')}
+            </button>
+            <button className="st-btn" disabled={busy} onClick={() => ask('')}>
+              {l('रद्द करें', 'Cancel')}
             </button>
           </div>
         </div>
-
-        {/* Max Turns & Auto-Dispatch Toggles */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-          <div>
-            <label className="text-xs font-bold text-muted uppercase block mb-1">Max Triage Turns Before Summary</label>
-            <select
-              value={config.max_triage_turns || 5}
-              onChange={(e) => setConfig({ ...config, max_triage_turns: parseInt(e.target.value) })}
-              className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage"
-            >
-              <option value="3">3 Turns (Rapid / High Emergency)</option>
-              <option value="4">4 Turns (Balanced)</option>
-              <option value="5">5 Turns (Standard Clinical CDSS)</option>
-              <option value="8">8 Turns (Thorough / Elder Exploration)</option>
-            </select>
-          </div>
-
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle">
-            <div>
-              <span className="font-bold text-xs text-primary block">Auto-Dispatch 108 EMS Alert</span>
-              <span className="text-xs text-muted">Automatically creates Red-tier alert on critical symptom.</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={!!config.auto_dispatch_sos}
-              onChange={(e) => setConfig({ ...config, auto_dispatch_sos: e.target.checked })}
-              className="w-4 h-4 accent-emergency cursor-pointer"
-            />
-          </div>
-        </div>
-
-        {/* Safety Disclaimer Editor */}
-        <div>
-          <label className="text-xs font-bold text-muted uppercase block mb-1">Safety Disclaimer Notice</label>
-          <input
-            type="text"
-            value={config.safety_disclaimer_text || ''}
-            onChange={(e) => setConfig({ ...config, safety_disclaimer_text: e.target.value })}
-            className="w-full bg-surface text-primary border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-sage"
-          />
-        </div>
-      </div>
-
-      {/* ── Section 4: Operational System Actions ───────────────────────── */}
-      <div className="clean-card p-6 shadow-sm space-y-4">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-border-subtle">
-          <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-600 flex items-center justify-center">
-            <Server className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="font-serif font-bold text-base text-primary">System Operations & Knowledge Store</h3>
-            <p className="text-xs text-muted">Trigger cluster vector re-indexing, cache purges, and maintenance controls.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
-            <div>
-              <span className="font-bold text-xs text-primary block">AYUSH & CCRAS Vector Knowledge Store</span>
-              <span className="text-xs text-muted">Reloads Qdrant remedy embeddings in memory.</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleReindex}
-              disabled={reindexing}
-              className="btn-primary text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer disabled:opacity-50"
-            >
-              {reindexing ? 'Syncing...' : 'Re-Index'}
-            </button>
-          </div>
-
-          <div className="p-4 rounded-xl bg-surface-secondary border border-border-subtle flex items-center justify-between">
-            <div>
-              <span className="font-bold text-xs text-primary block">Purge TTS & Audio Cache</span>
-              <span className="text-xs text-muted">Clears cached audio files from disk.</span>
-            </div>
-            <button
-              type="button"
-              onClick={handlePurgeCache}
-              disabled={purgingCache}
-              className="btn-secondary text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer disabled:opacity-50"
-            >
-              {purgingCache ? 'Purging...' : 'Purge Cache'}
-            </button>
-          </div>
-        </div>
-
-        {/* Feature Flags Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-          <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle cursor-pointer">
-            <span className="text-xs font-semibold text-primary">Rate Limiting</span>
-            <input
-              type="checkbox"
-              checked={!!config.enable_rate_limiting}
-              onChange={(e) => setConfig({ ...config, enable_rate_limiting: e.target.checked })}
-              className="w-4 h-4 accent-sage"
-            />
-          </label>
-
-          <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle cursor-pointer">
-            <span className="text-xs font-semibold text-primary">Dev OTP Hint / Bypass</span>
-            <input
-              type="checkbox"
-              checked={!!config.enable_dev_otp_hint}
-              onChange={(e) => setConfig({ ...config, enable_dev_otp_hint: e.target.checked })}
-              className="w-4 h-4 accent-gold-warm"
-            />
-          </label>
-
-          <label className="flex items-center justify-between p-3.5 rounded-xl bg-surface-secondary border border-border-subtle cursor-pointer">
-            <span className="text-xs font-semibold text-primary">Offline ASHA Sync</span>
-            <input
-              type="checkbox"
-              checked={!!config.offline_sync_mode}
-              onChange={(e) => setConfig({ ...config, offline_sync_mode: e.target.checked })}
-              className="w-4 h-4 accent-forest"
-            />
-          </label>
-        </div>
-      </div>
-
-      <ConfirmModal
-        isOpen={confirmResetOpen}
-        onClose={() => setConfirmResetOpen(false)}
-        onConfirm={executeResetDefaults}
-        title="Reset System Settings?"
-        message="Reset all system settings, AI providers, and triage thresholds back to factory defaults?"
-        confirmText="Reset Defaults"
-        cancelText="Cancel"
-        isDestructive={true}
-      />
-    </form>
-  );
+      )}
+      {(feedback || busy) && (
+        <p className="st-note" role="status">
+          {busy ? l('प्रतीक्षा करें…', 'Working…') : feedback}
+        </p>
+      )}
+    </>
+  )
 }

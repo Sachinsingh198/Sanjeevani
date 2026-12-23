@@ -57,7 +57,7 @@ import {
 } from '../design-system/primitives/Dialog';
 
 const REMEDIES_STORAGE_KEY = 'sanjeevani_patient_remedies_v1';
-const ADVISORY_STORAGE_KEY = 'sanjeevani_district_advisory';
+
 
 const DEFAULT_REMEDIES = [
   { id: 'rem-1', name: 'Tulsi & Adrak Kadha', timing: 'Subah (Morning)', note: 'Drink warm after light breakfast for dry throat', completed: false },
@@ -141,13 +141,8 @@ export default function PatientDashboard() {
     }
   });
   // District Advisory
-  const [advisory, setAdvisory] = useState(() => {
-    try {
-      return localStorage.getItem(ADVISORY_STORAGE_KEY) || '';
-    } catch {
-      return '';
-    }
-  });
+  const [advisory, setAdvisory] = useState('');
+
 
   // Real live clock + DB-synced daily wellness summary (midnight rollover, real streak & 7-day history)
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -258,17 +253,19 @@ export default function PatientDashboard() {
 
   useEffect(() => {
     loadConsultations();
-    fetchCurrentBroadcast()
-      .then((res) => {
-        const msg = res?.broadcast?.message || res?.message;
-        if (msg) {
-          setAdvisory(msg);
-          localStorage.setItem(ADVISORY_STORAGE_KEY, msg);
-        }
-      })
-      .catch(() => {});
     return () => stopCue();
   }, [loadConsultations]);
+
+  useEffect(() => {
+    let active = true;
+    setAdvisory('');
+    const refresh = () => fetchCurrentBroadcast(user?.village).then(notice => {
+      if (active) setAdvisory(notice?.message || '');
+    }).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [user?.village]);
 
   // Hydrate knownConditions & daily_remedies from backend DB profile (user.comorbidities / settings_json)
   useEffect(() => {

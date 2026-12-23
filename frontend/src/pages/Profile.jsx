@@ -482,7 +482,8 @@ export default function Profile() {
                 </select>
               </div>
               <Input
-                label={l('गांव / कस्बा', 'Village / Town')}
+                label={isAsha ? l('नियुक्त गाँव (प्रशासक से बदलवाएँ)', 'Assigned village (managed by admin)') : l('गांव / कस्बा', 'Village / Town')}
+                readOnly={isAsha}
                 value={profileForm.village}
                 onChange={(e) => setProfileForm({ ...profileForm, village: e.target.value })}
                 leftIcon={MapPin}

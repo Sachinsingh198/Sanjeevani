@@ -272,7 +272,7 @@ function AppContent() {
             </motion.div>
           </AnimatePresence>
         </main>
-        {compact && !isChatPage && <MobileBottomNav items={nav.mobile} />}
+        {compact && !isChatPage && !['/admin','/asha'].includes(location.pathname) && <MobileBottomNav items={nav.mobile} />}
         <PwaInstallPrompt />
 
         {isAuthenticated ? (
