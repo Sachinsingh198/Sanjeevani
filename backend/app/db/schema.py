@@ -101,6 +101,23 @@ patient_encounters_table = Table(
     Column("synced_at", DateTime, nullable=False, server_default=func.now()),
 )
 
+# Keep mutable completion state separate from immutable visit details.
+field_followups = Table(
+    "field_followups", metadata,
+    Column("encounter_id", String(255), primary_key=True),
+    Column("review_on", String(10)),
+    Column("completed_at", DateTime),
+)
+
+field_claims = Table(
+    "field_claims", metadata,
+    Column("action_id", Integer, primary_key=True),
+    Column("worker_id", Integer, nullable=False),
+    Column("worker_name", String(255), nullable=False),
+    Column("claimed_at", DateTime, nullable=False, server_default=func.now()),
+    Column("completed_at", DateTime),
+)
+
 # Alias
 asha_encounters_table = patient_encounters_table
 

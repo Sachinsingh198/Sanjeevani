@@ -3,10 +3,13 @@ ASHA Field Worker API: batch synchronization for rural offline-first health enco
 Migrated to SQLAlchemy Core abstraction layer.
 """
 import json
+from datetime import date
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select, insert
+from sqlalchemy import select, insert, func, update
+from sqlalchemy.exc import IntegrityError
+from app.db.schema import field_followups, field_claims, outbreak_actions_table as tasks
 from app.db import get_db_connection, patient_encounters_table, row_to_dict, rows_to_dicts
 from app.core.auth import require_role
 
@@ -22,6 +25,7 @@ class PatientEncounterItem(BaseModel):
     vitals: Optional[Dict[str, Any]] = None
     synced: Optional[bool] = False
     followedUp: Optional[bool] = False
+    reviewOn: Optional[date] = None
 
 
 class SyncBatchRequest(BaseModel):
@@ -31,6 +35,7 @@ class SyncBatchRequest(BaseModel):
 class SyncBatchResponse(BaseModel):
     synced_count: int
     ids: List[str]
+    completed_ids: List[str] = Field(default_factory=list)
 
 
 @router.post("/sync-batch", response_model=SyncBatchResponse)
@@ -46,6 +51,7 @@ def sync_batch_encounters(
         return SyncBatchResponse(synced_count=0, ids=[])
 
     synced_ids = []
+    completed_ids = []
     with get_db_connection() as conn:
         for enc in req.encounters:
             # Namespace opaque client IDs by authenticated worker. Legacy unowned
@@ -70,6 +76,20 @@ def sync_batch_encounters(
                         clinical_flags=["ASHA_VITALS: " + values["vitals"]], tier="Red", conn=conn)
                     if alert is None:
                         raise HTTPException(503, "Unable to record alert. Retry sync.")
+            if enc.followedUp or enc.reviewOn:
+                existing_review = conn.execute(select(field_followups).where(
+                    field_followups.c.encounter_id == key)).mappings().first()
+                if not existing_review:
+                    conn.execute(insert(field_followups).values(
+                        encounter_id=key,
+                        review_on=enc.reviewOn.isoformat() if enc.reviewOn else None,
+                        completed_at=func.now() if enc.followedUp else None))
+                elif enc.followedUp and not existing_review["completed_at"]:
+                    conn.execute(update(field_followups).where(
+                        field_followups.c.encounter_id == key, field_followups.c.completed_at.is_(None)
+                    ).values(completed_at=func.now()))
+                if enc.followedUp:
+                    completed_ids.append(enc.id)
             synced_ids.append(enc.id)
 
     if synced_ids:
@@ -84,7 +104,7 @@ def sync_batch_encounters(
             metadata={"synced_count": len(synced_ids), "encounter_ids": synced_ids}
         )
 
-    return SyncBatchResponse(synced_count=len(synced_ids), ids=synced_ids)
+    return SyncBatchResponse(synced_count=len(synced_ids), ids=synced_ids, completed_ids=completed_ids)
 
 
 @router.post("/encounters/sync", response_model=SyncBatchResponse)
@@ -105,7 +125,8 @@ def get_asha_alerts(
     """Returns active real-time Red-tier alerts for ASHA workers in their region."""
     from app.core.alerts_service import get_emergency_alerts
     v = village.strip() if (village and village.strip()) else None
-    return get_emergency_alerts(village=v, only_unacknowledged=only_unacknowledged, limit=50)
+    return get_emergency_alerts(village=v, only_unacknowledged=only_unacknowledged, limit=50,
+                                worker=user if user["role"] == "asha" else None)
 
 
 @router.post("/alerts/{alert_id}/acknowledge")
@@ -115,7 +136,8 @@ def acknowledge_asha_alert(
 ):
     """Marks an emergency alert as acknowledged by ASHA worker."""
     from app.core.alerts_service import acknowledge_emergency_alert
-    success = acknowledge_emergency_alert(alert_id, acknowledged_by=f"ASHA: {user.get('name', 'Worker')}")
+    success = acknowledge_emergency_alert(alert_id, acknowledged_by=f"ASHA: {user.get('name', 'Worker')}",
+                                          worker=user if user["role"] == "asha" else None)
     if not success:
         raise HTTPException(status_code=404, detail="Alert not found or already acknowledged.")
     return {"success": True, "alert_id": alert_id, "acknowledged": True}
@@ -124,6 +146,7 @@ def acknowledge_asha_alert(
 @router.get("/encounters")
 def list_synced_encounters(
     limit: int = 100,
+    mine: bool = False,
     user: Dict[str, Any] = Depends(require_role("asha", "admin")),
 ):
     """
@@ -131,18 +154,22 @@ def list_synced_encounters(
     """
     with get_db_connection() as conn:
         stmt = (
-            select(patient_encounters_table)
+            select(patient_encounters_table, field_followups.c.completed_at, field_followups.c.review_on)
+            .outerjoin(field_followups, field_followups.c.encounter_id == patient_encounters_table.c.id)
             .order_by(patient_encounters_table.c.synced_at.desc())
-            .limit(limit)
+            .limit(max(1, min(500, limit)))
         )
         prefix = f"worker:{user['id']}:"
-        if user["role"] != "admin":
+        if mine or user["role"] != "admin":
             stmt = stmt.where(patient_encounters_table.c.id.startswith(prefix))
         rows = conn.execute(stmt).fetchall()
 
         result = []
         for r in rows:
             item = row_to_dict(r)
+            item["followedUp"] = item["completed_at"] is not None
+            item["reviewOn"] = item.pop("review_on") or ""
+            item["synced"] = True
             item["id"] = item["id"].removeprefix(prefix)
             try:
                 item["vitals"] = json.loads(item["vitals"]) if item.get("vitals") else {}
@@ -150,3 +177,59 @@ def list_synced_encounters(
                 pass
             result.append(item)
         return result
+
+
+def _tasks_for(user):
+    # Only new, explicitly published requests enter the worker inbox.
+    stmt = select(tasks, field_claims).outerjoin(
+        field_claims, tasks.c.id == field_claims.c.action_id
+    ).where(tasks.c.action_type == "FIELD_REQUEST")
+    if user["role"] != "admin":
+        village = (user.get("village") or "").strip().lower()
+        if not village or village in ("all", "local ward", "unspecified ward"):
+            return stmt.where(False)
+        stmt = stmt.where(func.lower(func.trim(tasks.c.village)) == village)
+    return stmt
+
+
+@router.get("/requests")
+def list_field_requests(user: Dict[str, Any] = Depends(require_role("asha", "admin"))):
+    with get_db_connection() as conn:
+        rows = conn.execute(_tasks_for(user).order_by(
+            field_claims.c.completed_at.is_not(None), tasks.c.id.desc()
+        ).limit(200))
+        return [dict(row) for row in rows.mappings()]
+
+
+@router.post("/requests/{request_id}/{action}")
+def change_field_request(request_id: int, action: str,
+                         user: Dict[str, Any] = Depends(require_role("asha", "admin"))):
+    with get_db_connection() as conn:
+        row = conn.execute(_tasks_for(user).where(tasks.c.id == request_id)).mappings().first()
+        if not row:
+            raise HTTPException(404, "Request unavailable")
+        if action == "accept":
+            if row["worker_id"] is not None and row["worker_id"] != user["id"]:
+                raise HTTPException(409, "Another worker accepted this request")
+            if row["worker_id"] == user["id"]:
+                return {"success": True}
+            if row["worker_id"] is None:
+                try:
+                    conn.execute(insert(field_claims).values(
+                        action_id=request_id, worker_id=user["id"], worker_name=user["name"]))
+                except IntegrityError:
+                    raise HTTPException(409, "Already claimed. Refresh the list.")
+        elif action == "complete":
+            if row["worker_id"] != user["id"]:
+                raise HTTPException(403, "Only the assigned worker can complete this request")
+            changed = conn.execute(update(field_claims).where(
+                field_claims.c.action_id == request_id, field_claims.c.worker_id == user["id"],
+                field_claims.c.completed_at.is_(None)).values(completed_at=func.now()))
+            if changed.rowcount == 0:
+                return {"success": True}
+        else:
+            raise HTTPException(400, "Unsupported action")
+        from app.core.activity_logger import log_activity
+        log_activity(action="FIELD_" + action.upper(), user_id=user["id"], user_role=user["role"],
+                     user_name=user["name"], village=row["village"], description=f"Field request #{request_id} · {action}", conn=conn)
+        return {"success": True}

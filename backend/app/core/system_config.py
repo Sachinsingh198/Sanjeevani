@@ -155,8 +155,7 @@ def update_system_config(updates: Dict[str, Any], admin_name: str = "Admin") -> 
             except Exception:
                 sanitized[k] = v
 
-    _RUNTIME_CONFIG.update(sanitized)
-    _save_to_disk(_RUNTIME_CONFIG)
+
 
     # Persist to database
     try:
@@ -192,7 +191,11 @@ def update_system_config(updates: Dict[str, Any], admin_name: str = "Admin") -> 
                         )
                     )
     except Exception as db_err:
-        logger.warning(f"[SystemConfig] Database persistence warning: {db_err}")
+        logger.error("[SystemConfig] Could not persist settings")
+        raise RuntimeError("Settings could not be persisted") from db_err
+
+    _RUNTIME_CONFIG.update(sanitized)
+    _save_to_disk(_RUNTIME_CONFIG)
 
     logger.info(f"[SystemConfig] Config updated by {admin_name}: {list(sanitized.keys())}")
     return get_system_config()

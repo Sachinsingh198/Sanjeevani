@@ -103,11 +103,14 @@ def test_alert_lifecycle_and_acknowledgment():
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
     asha_headers = {"Authorization": f"Bearer {asha_token}"}
 
+    # A worker can acknowledge local reports only. Use the actual assignment.
+    assigned = client.get("/auth/me", headers=asha_headers).json()["village"]
+    assert assigned
     # 1. Directly record an emergency alert
     alert_id = record_emergency_alert(
         conversation_id="conv-live-sos-test",
         patient_name="Ramesh Chandra",
-        village="Pipalkoti",
+        village=assigned,
         phone="9876543210",
         symptoms="Hypoxia cyanosis and altered sensorium",
         clinical_flags=["HYPOXIA_RED_FLAG"],

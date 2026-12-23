@@ -105,7 +105,9 @@ async def get_asha_activity(
     if user["role"] not in ("asha", "admin"):
         raise HTTPException(status_code=403, detail="Keval ASHA karyakarti ya Admin is record ko dekh sakte hain.")
 
-    target_village = (village or user.get("village") or "").strip()
+    target_village = (user.get("village") or "").strip()
+    if user["role"] == "admin" and village:
+        target_village = village.strip()
 
     with get_db_connection() as conn:
         # ASHA sees their own activities OR activities in their assigned village

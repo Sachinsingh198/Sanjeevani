@@ -398,7 +398,7 @@ def get_llm():
     provider = cfg.get("primary_llm_provider", settings.PRIMARY_LLM_PROVIDER)
     groq_mod = cfg.get("groq_model", settings.GROQ_MODEL)
     gemini_mod = cfg.get("gemini_model", settings.GEMINI_MODEL)
-    sarvam_mod = settings.SARVAM_CHAT_MODEL or "sarvam-30b"
+    sarvam_mod = cfg.get("sarvam_model") or settings.SARVAM_CHAT_MODEL or "sarvam-30b"
     temp = float(cfg.get("temperature", 0.3))
     max_tok = int(cfg.get("max_tokens", 1200))
 

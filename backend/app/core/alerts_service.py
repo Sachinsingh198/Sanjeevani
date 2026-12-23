@@ -6,7 +6,7 @@ import json
 import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-from sqlalchemy import select, insert, update, and_, desc
+from sqlalchemy import select, insert, update, and_, desc, func, or_
 from app.db import get_db_connection, emergency_alerts_table, row_to_dict, rows_to_dicts
 
 logger = logging.getLogger("sanjeevani.alerts")
@@ -57,15 +57,25 @@ def record_emergency_alert(
         return None
 
 
+def _access(worker):
+    # Exact assignment or the worker's own report, including off-site visits.
+    own = emergency_alerts_table.c.user_id == worker["id"]
+    village = (worker.get("village") or "").strip().lower()
+    if not village or village in ("all", "unspecified ward", "local ward"):
+        return own
+    return or_(own, func.lower(func.trim(emergency_alerts_table.c.village)) == village)
+
+
 def get_emergency_alerts(
     village: Optional[str] = None,
     only_unacknowledged: bool = False,
     limit: int = 50,
+    worker=None,
 ) -> List[Dict[str, Any]]:
     """Fetches emergency triage alerts for ASHA workers and Admins."""
     try:
         with get_db_connection() as conn:
-            conditions = []
+            conditions = [_access(worker)] if worker else []
             if village and village.strip() and village.lower() != "all":
                 conditions.append(emergency_alerts_table.c.village.ilike(f"%{village.strip()}%"))
             if only_unacknowledged:
@@ -90,16 +100,18 @@ def get_emergency_alerts(
             return alerts
     except Exception as e:
         logger.error(f"[ALERT ERROR] Failed to fetch emergency alerts: {e}", exc_info=True)
-        return []
+        raise
 
 
-def acknowledge_emergency_alert(alert_id: int, acknowledged_by: str) -> bool:
+def acknowledge_emergency_alert(alert_id: int, acknowledged_by: str, worker=None) -> bool:
     """Marks an emergency alert as acknowledged/dispatched by ASHA worker or Admin."""
     try:
         with get_db_connection() as conn:
             stmt = (
                 update(emergency_alerts_table)
-                .where(emergency_alerts_table.c.id == alert_id)
+                .where(emergency_alerts_table.c.id == alert_id,
+                       emergency_alerts_table.c.acknowledged.is_(False),
+                       _access(worker) if worker else True)
                 .values(
                     acknowledged=True,
                     acknowledged_by=acknowledged_by,
@@ -109,4 +121,4 @@ def acknowledge_emergency_alert(alert_id: int, acknowledged_by: str) -> bool:
             return res.rowcount > 0
     except Exception as e:
         logger.error(f"[ALERT ERROR] Failed to acknowledge emergency alert {alert_id}: {e}", exc_info=True)
-        return False
+        raise

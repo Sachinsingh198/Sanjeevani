@@ -508,6 +508,8 @@ async def update_profile(
         if req.name is not None and req.name.strip():
             update_vals["name"] = req.name.strip()
         if req.village is not None:
+            if user["role"] == "asha" and req.village.strip() != (user.get("village") or "").strip():
+                raise HTTPException(403, "Contact an administrator to change your assigned village.")
             update_vals["village"] = req.village.strip()
         if req.age is not None:
             update_vals["age"] = req.age

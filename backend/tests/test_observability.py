@@ -19,6 +19,7 @@ def test_health_check_endpoint():
         data = res.json()
         assert "database" in data
         assert data["database"] == "ok"
+        assert data["dependencies"]["staff_storage"]["status"] == "ok"
         assert "qdrant" in data
         assert data["qdrant"] in ("ok", "unreachable")
         assert "llm_provider" in data
@@ -64,6 +65,9 @@ def test_health_check_low_memory_mode_reports_ok(monkeypatch):
     from app.core.hybrid_rag import HybridRemedyStore, get_shared_remedy_store
 
     monkeypatch.setenv("LOW_MEMORY_MODE", "true")
+    # Isolate the vector-store check from CI's intentionally empty provider configuration.
+    from app.config import settings
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-provider")
     low_mem_store = HybridRemedyStore()
     assert low_mem_store.low_memory_mode is True
     assert low_mem_store.client is None

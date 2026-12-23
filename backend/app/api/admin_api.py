@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Depends, Request
 from sqlalchemy import select, insert, delete, func
 from app.schemas.auth_schemas import RegisterRequest, UserProfile
+from app.core.activity_logger import log_activity
 from app.core.auth import hash_password, require_role
 from app.db import (
     get_db_connection,
@@ -21,6 +22,11 @@ from app.core.analytics import get_analytics_summary
 from app.core.access_logger import log_access
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+def _audit(admin, action, description, conn=None, village=None):
+    log_activity(action=action, user_id=admin["id"], user_role=admin["role"],
+                 user_name=admin.get("name"), description=description, conn=conn, village=village)
 
 
 @router.get("/users", response_model=List[UserProfile])
@@ -44,6 +50,11 @@ async def list_all_users(request: Request, admin: Dict[str, Any] = Depends(requi
 @router.post("/users", response_model=UserProfile)
 async def create_user(req: RegisterRequest, admin: Dict[str, Any] = Depends(require_role("admin"))):
     """Admin-only: Create an ASHA worker or any user account."""
+    from app.api.auth_api import validate_mobile_number
+    req.phone = validate_mobile_number(req.phone)
+    req.name = req.name.strip()
+    if not req.name or not req.phone or len(req.name) > 255 or len(req.phone) > 50 or len(req.password.strip()) < 6:
+        raise HTTPException(400, "Check the account name, phone and password.")
     if req.role not in ("patient", "asha", "admin"):
         raise HTTPException(status_code=400, detail="Invalid role")
 
@@ -69,6 +80,7 @@ async def create_user(req: RegisterRequest, admin: Dict[str, Any] = Depends(requ
         user_id = result.inserted_primary_key[0] if result.inserted_primary_key else None
 
         row = conn.execute(select(users_table).where(users_table.c.id == user_id)).fetchone()
+        _audit(admin, "ACCOUNT_CREATED", f"Account #{user_id} created as {req.role}", conn)
         return UserProfile(**row_to_dict(row))
 
 
@@ -86,12 +98,13 @@ async def delete_user(user_id: int, admin: Dict[str, Any] = Depends(require_role
             raise HTTPException(status_code=404, detail="User not found")
 
         conn.execute(delete(users_table).where(users_table.c.id == user_id))
+        _audit(admin, "ACCOUNT_DELETED", f"Removed account #{user_id}", conn)
         return {"message": "User deleted successfully", "deleted_id": user_id}
 
 
 @router.get("/stats")
 async def get_system_stats(request: Request, admin: Dict[str, Any] = Depends(require_role("admin"))):
-    """Admin-only: Returns platform analytics and system health overview."""
+    """Return recorded account and consultation totals. Health is available at /health."""
     client_ip = request.client.host if request and request.client else None
     log_access(
         resource_type="admin_stats",
@@ -184,9 +197,6 @@ async def get_system_stats(request: Request, admin: Dict[str, Any] = Depends(req
             "recent_registrations_7d": recent,
             "village_distribution": village_distribution,
             "triage_distribution": triage_dist,
-            "system_status": "healthy",
-            "qdrant_status": "active",
-            "llm_provider": "groq",
         }
 
 
@@ -225,6 +235,7 @@ async def acknowledge_admin_alert(
     success = acknowledge_emergency_alert(alert_id, acknowledged_by=f"Admin: {admin.get('name', 'Admin')}")
     if not success:
         raise HTTPException(status_code=404, detail="Alert not found or already acknowledged.")
+    _audit(admin, "ALERT_ACKNOWLEDGED", f"Acknowledged alert #{alert_id}")
     return {"success": True, "alert_id": alert_id, "acknowledged": True}
 
 
@@ -249,6 +260,7 @@ async def update_admin_system_config(
     from app.core.system_config import update_system_config
     admin_name = admin.get("name", "Administrator")
     updated = update_system_config(updates, admin_name=admin_name)
+    _audit(admin, "CONFIG_UPDATED", "Updated system settings")
     return {
         "success": True,
         "message": "System configuration updated successfully in real-time.",
@@ -262,6 +274,7 @@ async def reset_admin_system_config(admin: Dict[str, Any] = Depends(require_role
     from app.core.system_config import reset_system_config_to_defaults
     admin_name = admin.get("name", "Administrator")
     resetted = reset_system_config_to_defaults(admin_name=admin_name)
+    _audit(admin, "CONFIG_RESET", "Restored default settings")
     return {
         "success": True,
         "message": "System configuration reset to default values.",
@@ -323,8 +336,8 @@ async def purge_system_caches(admin: Dict[str, Any] = Depends(require_role("admi
                 if os.path.isfile(f_path):
                     os.remove(f_path)
                     cleared_audio += 1
-    except Exception:
-        pass
+    except OSError as exc:
+        raise HTTPException(503, "Audio cache could not be fully cleared") from exc
 
     return {
         "success": True,
@@ -341,9 +354,9 @@ async def reindex_knowledge_store(admin: Dict[str, Any] = Depends(require_role("
         store = get_shared_remedy_store()
         status = "active" if store else "offline_fallback"
         return {
-            "success": True,
+            "success": bool(store),
             "status": status,
-            "message": "AYUSH & CCRAS knowledge base store verified and re-indexed in memory.",
+            "message": "Knowledge store available." if store else "Knowledge store unavailable.",
         }
     except Exception as e:
         return {
@@ -377,6 +390,7 @@ async def update_user_role(
         conn.execute(
             users_table.update().where(users_table.c.id == user_id).values(role=new_role)
         )
+        _audit(admin, "ROLE_CHANGED", f"Account #{user_id} role set to {new_role}", conn)
         updated = conn.execute(select(users_table).where(users_table.c.id == user_id)).fetchone()
         return {
             "success": True,
@@ -403,9 +417,21 @@ async def update_user_details(
         if not existing:
             raise HTTPException(status_code=404, detail="User not found.")
 
+        for field in ("name", "phone"):
+            if field in updates:
+                if not isinstance(updates[field], str) or not updates[field].strip():
+                    raise HTTPException(400, f"Missing {field}")
+                updates[field] = updates[field].strip()
+        if "phone" in updates and updates["phone"] != existing.phone:
+            from app.api.auth_api import validate_mobile_number
+            updates["phone"] = validate_mobile_number(updates["phone"])
+        if "phone" in updates and conn.scalar(select(users_table.c.id).where(
+                users_table.c.phone == updates["phone"], users_table.c.id != user_id)):
+            raise HTTPException(409, "Phone number already registered")
         conn.execute(
             users_table.update().where(users_table.c.id == user_id).values(**updates)
         )
+        _audit(admin, "ACCOUNT_UPDATED", f"Updated account #{user_id}", conn)
         updated = conn.execute(select(users_table).where(users_table.c.id == user_id)).fetchone()
         return {
             "success": True,
@@ -417,10 +443,10 @@ async def update_user_details(
 # ── District CMO Health Advisory Broadcasts ──────────────────────────────────
 
 @router.get("/broadcast")
-async def get_current_broadcast():
+async def get_current_broadcast(village: Optional[str] = None):
     """Returns the latest active District CMO Health Advisory broadcast."""
     from app.core.broadcast_service import get_active_broadcast
-    return get_active_broadcast()
+    return get_active_broadcast(village)
 
 
 @router.get("/broadcast/history")
@@ -443,7 +469,11 @@ async def publish_district_broadcast(
     target_village = payload.get("target_village", "all")
     disease_tag = payload.get("disease_tag")
 
-    if not message.strip():
+    if severity not in ("info", "warning", "emergency"):
+        raise HTTPException(400, "Choose a valid severity.")
+    if not isinstance(target_village, str) or not target_village.strip():
+        raise HTTPException(400, "Choose an audience.")
+    if not isinstance(message, str) or not message.strip():
         raise HTTPException(status_code=400, detail="Broadcast message cannot be empty.")
 
     broadcast = publish_broadcast(
@@ -454,6 +484,7 @@ async def publish_district_broadcast(
         disease_tag=disease_tag,
         author=f"CMO Admin: {admin.get('name', 'Admin')}",
     )
+    _audit(admin, "NOTICE_PUBLISHED", f"Published notice #{broadcast['id']}")
     return {
         "success": True,
         "message": "District health advisory broadcast published and persisted.",
@@ -471,6 +502,7 @@ async def deactivate_district_broadcast(
     success = deactivate_broadcast(broadcast_id, author=admin.get("name", "Admin"))
     if not success:
         raise HTTPException(status_code=404, detail="Broadcast not found.")
+    _audit(admin, "NOTICE_WITHDRAWN", f"Withdrew notice #{broadcast_id}")
     return {"success": True, "message": "Broadcast advisory deactivated."}
 
 
@@ -529,17 +561,17 @@ async def dispatch_surveillance_team(
     payload: Dict[str, Any],
     admin: Dict[str, Any] = Depends(require_role("admin"))
 ):
-    """
-    Actionable Governance:
-    Dispatches Rapid Response Medical / ASHA Team to an outbreak sector.
-    """
+    """Publish an in-app field request for a specific village."""
     from app.core.surveillance_service import dispatch_rapid_response_team
     village = payload.get("village")
-    disease = payload.get("disease", "General Outbreak")
-    notes = payload.get("notes", "Rapid deployment by CMO order")
+    disease = payload.get("disease", "Field visit")
+    notes = payload.get("notes", "Review requested")
 
-    if not village:
-        raise HTTPException(status_code=400, detail="Target sector / village is required.")
+    if not isinstance(village, str) or not village.strip() or village.strip().lower() in ("all", "local ward", "unspecified ward"):
+        raise HTTPException(status_code=400, detail="Choose a specific village.")
+    village = village.strip()
+    if len(village) > 255 or not isinstance(notes, str) or not notes.strip() or len(notes) > 1200 or not isinstance(disease, str) or not disease.strip() or len(disease) > 100:
+        raise HTTPException(400, "Check the request title, village and instructions.")
 
     result = dispatch_rapid_response_team(
         village=village,
@@ -547,6 +579,7 @@ async def dispatch_surveillance_team(
         notes=notes,
         admin_name=admin.get("name", "District CMO"),
     )
+    _audit(admin, "FIELD_REQUEST", f"Posted field request #{result['action_id']}", village=village)
     return result
 
 
@@ -575,6 +608,7 @@ async def broadcast_outbreak_alert(
         disease_tag=disease,
         author=f"CMO Admin: {admin.get('name', 'Admin')}",
     )
+    _audit(admin, "NOTICE_PUBLISHED", f"Published notice #{broadcast['id']}")
     return {
         "success": True,
         "message": f"Outbreak alert broadcasted successfully for {village}.",

@@ -65,6 +65,19 @@ async def lifespan(app: FastAPI):
     except Exception as db_init_err:
         logger.warning(f"[Sanjeevani] Database initialization warning ({db_init_err}). Running in resilient offline-first mode.")
 
+    # Validate the staff schema at startup without fetching any patient or worker records.
+    app.state.staff_storage = "error"
+    try:
+        from sqlalchemy import select
+        from app.db import get_db_connection
+        from app.db.schema import field_claims, field_followups
+        with get_db_connection() as conn:
+            for table in (field_claims, field_followups):
+                conn.execute(select(table).limit(0)).close()
+        app.state.staff_storage = "ok"
+    except Exception as exc:
+        logger.error(f"[Sanjeevani] Staff storage initialization failed: {exc}")
+
     t0 = time.perf_counter()
     logger.info("[Sanjeevani] Loading remedy store and embedding model into memory...")
     try:
@@ -225,7 +238,8 @@ def health_check():
     llm_provider = primary if primary in available_llms else (available_llms[0] if available_llms else "none")
 
     critical_ok = (db_status == "ok")
-    degraded = (qdrant_status != "ok" or not available_llms)
+    staff_storage = getattr(app.state, "staff_storage", "unchecked")
+    degraded = (qdrant_status != "ok" or not available_llms or staff_storage == "error")
 
     payload = {
         "status": "healthy" if (critical_ok and not degraded) else ("degraded" if critical_ok else "unhealthy"),
@@ -239,6 +253,7 @@ def health_check():
         "primary_llm_provider": settings.PRIMARY_LLM_PROVIDER,
         "collection_name": settings.QDRANT_COLLECTION_NAME,
         "dependencies": {
+            "staff_storage": {"status": staff_storage},
             "database": {
                 "status": db_status,
                 "latency_ms": db_latency_ms,

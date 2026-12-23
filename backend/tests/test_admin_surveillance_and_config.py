@@ -16,6 +16,13 @@ from app.core.auth import create_access_token
 
 client = TestClient(app)
 
+@pytest.fixture(scope="module", autouse=True)
+def setup_database():
+    from app.models import create_tables, seed_default_admin
+    create_tables()
+    seed_default_admin()
+
+
 @pytest.fixture
 def admin_headers():
     res = client.post("/auth/login", json={"identifier": "admin", "password": "sanjeevani2026"})
@@ -139,8 +146,10 @@ def test_surveillance_heatmap_and_outbreaks(admin_headers):
     assert alert_res.status_code == 200
     alerts = alert_res.json()
     assert isinstance(alerts, list)
-    assert len(alerts) >= 1
-    assert "recommended_action" in alerts[0]
+    # A district without red reports has no review signals.
+    assert h_data["source"] == "recorded"
+    assert sum(a["red_reports"] for a in alerts) == h_data["total_red_cases"]
+    assert all("recommended_action" in a for a in alerts)
 
     # 3. Trends
     trends_res = client.get("/admin/surveillance/trends?timeframe=30", headers=admin_headers)
@@ -207,3 +216,57 @@ def test_non_admin_forbidden(patient_headers):
     assert res.status_code == 403
     res_heat = client.get("/admin/surveillance/heatmap", headers=patient_headers)
     assert res_heat.status_code == 403
+
+
+def test_field_handoff_via_api(admin_headers):
+    from uuid import uuid4
+    from app.core.auth import create_access_token
+    from app.db import get_db_connection, users_table, outbreak_actions_table, activity_logs_table
+    from app.db.schema import field_claims, patient_encounters_table, field_followups
+    from sqlalchemy import delete
+
+    village = f"test-{uuid4().hex[:10]}"
+    phone = "9" + str(uuid4().int)[:9]
+    response = client.post("/admin/users", headers=admin_headers, json={
+        "name": "Test worker", "role": "asha", "phone": phone,
+        "password": uuid4().hex, "village": village,
+    })
+    assert response.status_code == 200, response.text
+    uid = response.json()["id"]
+    token = create_access_token({"user_id": uid, "role": "asha", "token_version": 0})
+    worker = {"Authorization": "Bearer " + token}
+    try:
+        assert client.put("/auth/profile", headers=worker, json={"village": "Other"}).status_code == 403
+        res = client.post("/admin/surveillance/dispatch", headers=admin_headers,
+                          json={"village": village, "disease": "Visit", "notes": "Review"})
+        assert res.json()["status"] == "REQUESTED"
+        key = res.json()["action_id"]
+        assert client.get("/asha/requests", headers=worker).json()[0]["id"] == key
+        for action in ("accept", "accept", "complete", "complete"):
+            assert client.post(f"/asha/requests/{key}/{action}", headers=worker).json()["success"]
+        tasks = client.get("/asha/requests", headers=admin_headers).json()
+        assert next(t for t in tasks if t["id"] == key)["completed_at"]
+        assert client.get("/admin/stats", headers=admin_headers).json()["asha_workers"] >= 1
+        assert "consultations_started" in client.get("/admin/analytics/summary", headers=admin_headers).json()
+        audit = client.get("/activity/admin", params={"role": "asha", "village": village},
+                           headers=admin_headers).json()
+        assert sorted(row["action"] for row in audit["activities"] if row["user_id"] == uid) == [
+            "FIELD_ACCEPT", "FIELD_COMPLETE",
+        ]
+
+        visit = {"id": "staff-test", "name": "Example", "village": village, "reviewOn": "2028-01-01"}
+        for done in (False, True):
+            sync = client.post("/asha/encounters/sync", headers=worker,
+                               json={"encounters": [dict(visit, followedUp=done)]})
+            assert sync.json()["completed_ids"] == (["staff-test"] if done else [])
+            saved = client.get("/asha/encounters?mine=true", headers=worker).json()[0]
+            assert saved["followedUp"] is done and saved["reviewOn"] == visit["reviewOn"]
+    finally:
+        with get_db_connection() as conn:
+            key = f"worker:{uid}:staff-test"
+            conn.execute(delete(field_followups).where(field_followups.c.encounter_id == key))
+            conn.execute(delete(patient_encounters_table).where(patient_encounters_table.c.id == key))
+            conn.execute(delete(field_claims).where(field_claims.c.worker_id == uid))
+            conn.execute(delete(outbreak_actions_table).where(outbreak_actions_table.c.village == village))
+            conn.execute(delete(activity_logs_table).where(activity_logs_table.c.user_id == uid))
+            conn.execute(delete(users_table).where(users_table.c.id == uid))
