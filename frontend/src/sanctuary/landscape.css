@@ -1,0 +1,51 @@
+.horizon .sj-landscape{position:absolute;inset:0 0 0 auto;width:min(72%,1150px);isolation:isolate}
+.horizon .sj-landscape .valley{width:100%;height:100%;pointer-events:none}
+.sj-landscape .summits{translate:var(--drift,0px) 0}
+.sj-landscape .near-pines{translate:calc(-1 * var(--drift,0px)) 0}
+.sj-landscape[data-scene=dawn] #sky stop:first-child{stop-color:#e0b6a6}
+.sj-landscape[data-scene=sunset] #sky stop:first-child{stop-color:#c48078}
+.sj-landscape:is([data-scene=dawn],[data-scene=sunset]) #sky stop:last-child{stop-color:#ffda88}
+.sj-landscape[data-scene=night] #sky stop:first-child{stop-color:#081b32}
+.sj-landscape[data-scene=night] #sky stop:last-child{stop-color:#436483}
+.sj-landscape[data-scene=night] .valley-stars{display:block}
+.sj-landscape[data-scene=night] .valley-sun{fill:#fffde9;r:35px}
+.sj-landscape[data-scene=night] .daylight{opacity:.18;animation:none}
+.sj-landscape:is([data-scene=night],[data-scene=sunset]) .valley{--windows:#ffd775;--cottage-wall:#735e51;--pines:#092b34}
+.sj-landscape[data-scene=night] .valley{--far-trees:#507479;--canopy:#071f24;--shaded-snow:#5e799b;--sunlit-snow:#b1c3d8}
+.sj-landscape[data-scene=snow] .valley{--roof:#e5f6fa;--sunlit-snow:white;--pines:#547683}
+.sj-landscape[data-scene=rain] .valley{filter:saturate(.58) brightness(.84)}
+.sj-landscape[data-scene=rain] .valley-sun{opacity:.28}
+.sj-landscape[data-scene=day] .high-clouds{animation:sj-clouds 23s infinite alternate ease-in-out}
+.sj-landscape .sj-weather{mask-image:linear-gradient(90deg,transparent 22%,black 62%)}
+.sj-weather{pointer-events:none;position:absolute;inset:0;overflow:hidden}
+.sj-weather i{position:absolute;width:3px;height:3px;border-radius:100%;background:#ffffbe;box-shadow:0 0 8px #ffde7a;animation:sj-glow 3.8s ease-in-out infinite alternate}
+.sj-weather.sj-snow i,.sj-weather.sj-rain i{background:#fff;box-shadow:none;animation-name:sj-fall;animation-duration:var(--speed);animation-timing-function:linear;animation-direction:normal}
+.sj-weather.sj-rain i{width:1px;height:19px;opacity:.58;rotate:12deg;animation-duration:1.1s}
+.sj-weather.sj-river i{width:18%;background:#a2ebea44;box-shadow:none;animation-name:sj-clouds}
+.sj-climate,.sj-climate label,.sj-climate button,.sj-marker,.sj-peak,.sj-discovery{display:flex;align-items:center;justify-content:center}
+.sj-climate,.sj-marker,.sj-peak,.sj-discovery{position:absolute;z-index:2}
+.sj-climate{top:1rem;right:4%;gap:6px}
+.sj-climate label,.sj-climate button,.sj-marker,.sj-peak,.sj-discovery{background:var(--surface);color:var(--text-primary);box-shadow:0 3px 12px #14383824;border:1px solid var(--border-subtle);border-radius:40px;font-size:13px;font-weight:650;min-height:42px;min-width:42px;gap:4px;cursor:pointer}
+.sj-climate label{padding-inline:12px 5px}
+.sj-climate select{max-width:115px;padding:6px 2px;background:var(--surface);color:inherit;border:none;cursor:pointer}
+.sj-marker,.sj-peak{translate:-50% -50%;background:#123c37ed;color:white;border-color:#fff9;transition:scale .25s}
+.sj-peak{left:68%;top:16%;background:#14383ba6}
+.sj-marker span{display:none;position:absolute;bottom:105%;background:#103d33;color:white;border-radius:1rem;padding:.45rem .75rem;white-space:nowrap}
+.sj-marker:is(:hover,:focus-visible) span{display:block}
+.sj-marker:is(:hover,:focus-visible),.sj-peak:hover{scale:1.12}
+.sj-discovery{right:12%;top:26%;max-width:70%;padding:.8rem 1rem}
+.horizon .home-width{pointer-events:none;position:relative}
+.horizon .intro{pointer-events:auto}
+.quick-help .sj-tour-link{color:var(--action-fill);font-weight:800;background:var(--surface-secondary);min-height:40px;padding:.42rem .8rem;border:1px solid var(--border-subtle);border-radius:999px}
+.dark .quick-help .sj-tour-link{color:var(--sage)}
+@media(max-width:900px){
+  .horizon .sj-landscape{width:100%;height:min(68vw,390px);position:relative}
+  .horizon .sj-landscape .valley{position:absolute;inset:0}
+  .sj-climate{left:4%;right:auto;top:6%}
+  .sj-landscape .sj-peak{top:21%}
+  .sj-marker span{right:0}
+}
+@media(min-width:901px) and (max-width:1150px){.sj-landscape .sj-marker:nth-last-child(2){margin-left:2rem}}
+@keyframes sj-fall{from{translate:30px -100vh}to{translate:-30px 100vh}}
+@keyframes sj-clouds{to{translate:46px 3px}}
+@keyframes sj-glow{0%{opacity:.1}to{opacity:.95;translate:7px -16px}}

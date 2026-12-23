@@ -1,3 +1,4 @@
+import { Passport } from '../sanctuary/PersonalTools'
 import Cabinet from './Cabinet'
 import Recovery from './Recovery'
 import VoiceMenu from './VoiceMenu'
@@ -158,6 +159,7 @@ export default function Journey() {
     }
   },[pane])
   const pages = {
+    passport:[l('स्वास्थ्य पास','Health passport'),Passport,'passport health card QR पास'],
     cabinet:[l('दवा सूची','Medicine cabinet'),Cabinet,'medicine stock tablet refill expiry दवा'],
     recovery:[l('तबीयत की निगरानी','Recovery tracker'),Recovery,'plan recovery follow-up referral'],
     summary:[l('मासिक सारांश','Monthly summary'),Summary,'trends reports monthly'],

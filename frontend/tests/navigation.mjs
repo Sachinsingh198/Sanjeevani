@@ -150,9 +150,10 @@ try {
   await page.locator('.nav-bottom button[aria-current]').waitFor()
   await page.locator('.nav-bottom a[href="/mitra/chat"]').click()
   await page.locator('.consult-composer').waitFor()
-  const bar = await page.locator('.nav-bottom').boundingBox()
+  // Chat reserves the bottom edge for its composer instead of the mobile tab bar.
+  assert.equal(await page.locator('.nav-bottom').count(), 0)
   const composer = await page.locator('.consult-composer').boundingBox()
-  assert(composer.y + composer.height <= bar.y + 1)
+  assert(composer.y >= 0 && composer.y + composer.height <= page.viewportSize().height + 1)
   await shot('consult')
   await size(1440)
   await page.locator('.nav-primary a[href="/mitra"]').click()
@@ -173,7 +174,10 @@ try {
     if (role!=='admin') await page.getByText('Access Restricted').waitFor()
     await visit('/asha')
     if (role==='patient') await page.getByText('Access Restricted').waitFor()
-    assert.equal(await page.locator('.nav-brand').getAttribute('href'),role==='patient'?'/mitra':'/'+role)
+    assert.equal(await page.locator('.nav-brand').getAttribute('href'),'/')
+    await page.locator('.nav-brand').click()
+    await page.waitForURL(base+'/')
+    await page.locator('.horizon').waitFor()
   }
   const aliases = {
     '/patient':'/mitra', '/patient/chat':'/mitra/chat', '/patient/screen':'/mitra/screen',

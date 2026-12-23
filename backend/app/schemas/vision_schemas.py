@@ -4,6 +4,7 @@ from typing import Optional, Dict, Any, List
 class VisionScreenResponse(BaseModel):
     screening_type: str
     biomarker: str
+    sample_pixels: Optional[Dict[str, int]] = None
     calculated_index: float
     cutoff_threshold: Optional[float] = None
     risk_level: str

@@ -1,3 +1,4 @@
+import { Terrain } from '../sanctuary/Explore'
 import { useJournal } from './JournalProvider'
 import { useSearchParams } from 'react-router-dom'
 import { VillageMap, FieldReadiness } from './FieldTools'
@@ -71,6 +72,7 @@ export function Nearby() {
     {kind === 'facility' && navigator.geolocation && <button onClick={() => navigator.geolocation.getCurrentPosition(p => locate(p.coords),() => toast.error(l('स्थान उपलब्ध नहीं','Location unavailable')),{timeout:8000})}>{l('दूरी के अनुसार','Sort by straight-line distance')}</button>}
     <p>{source === 'cached' ? l('ऑफलाइन प्रति • जाने से पहले पुष्टि करें','Saved copy · confirm before travelling') : l('लाइव जानकारी नहीं। पहले केंद्र से पुष्टि करें।','Updates are periodic. Confirm with the facility before travelling.')}</p>
     {!show.length && <div className="jr-note" role="status">{source === 'loading' ? l('खोज जारी…','Searching…') : l('कोई सत्यापित जानकारी नहीं मिली।','No verified matches available.')}</div>}
+    <Terrain items={items}/>
     {kind === 'facility' && <VillageMap rows={show} position={position}/>}
     {show.map(r => <section className="jr-card" key={r.id}>
       <h2>{r.title}</h2>
@@ -189,10 +191,12 @@ export function Community({ question }) {
           <p>{l('समीक्षा के बाद सार्वजनिक।','Public once reviewed. Admin submissions publish immediately.')}</p>
           {input('source',l('सत्यापन स्रोत','Verification source'))}
           {kind === 'event' && input('when',l('कार्यक्रम','Starts'),'datetime-local')}
+          {(kind === 'event' || kind === 'facility') && <>
+            {input('lat',l('अक्षांश','Latitude'),'number',false,{step:'any'})}{input('lng',l('देशांतर','Longitude'),'number',false,{step:'any'})}
+          </>}
           {kind === 'facility' && <>
             {input('transport',l('स्थानीय परिवहन','Public transport details'),'text',false)}
             {input('hours',l('समय','Hours'))}{input('access',l('सेवाएँ और एम्बुलेंस पहुँच','Services & ambulance access'))}
-            {input('lat',l('अक्षांश','Latitude'),'number',false,{step:'any'})}{input('lng',l('देशांतर','Longitude'),'number',false,{step:'any'})}
           </>}
         </>}
         {clinical && <small>{l('जानकारी अनुरोध के सात दिन या मुलाक़ात के सात दिन बाद तक रहेगी।','Details remain available for seven days after submission or seven days after the appointment.')}</small>}

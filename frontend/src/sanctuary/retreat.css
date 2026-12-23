@@ -1,0 +1,19 @@
+.sj-retreat{position:absolute;inset:0;z-index:-1;overflow:hidden;background:linear-gradient(#457b91,#eba868 42%,#102933);pointer-events:none}
+.sj-retreat[data-scene=night]{background:linear-gradient(#040921,#21345c)}
+.sj-retreat[data-scene=forest]{background:linear-gradient(#39665b,#bcbb79)}
+.sj-retreat[data-scene=snow]{background:linear-gradient(#718795,#e2edf9)}
+.sj-retreat[data-scene=river]{background:linear-gradient(#1a6581,#aed3bf)}
+.sj-retreat>svg{transition:scale 3.6s ease-in-out}
+.sj-retreat[data-expanding=true]>svg{scale:1.09}
+.sj-retreat:after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at center,#051829db,#0716245c),linear-gradient(transparent,#061525a8)}
+.sj-retreat-controls{display:flex;align-items:center;gap:.55rem;margin-bottom:1rem;flex-wrap:wrap;justify-content:center;z-index:1}
+.sj-retreat-controls :is(select,button){color:white;background:#0b3035;border-radius:3rem;min-height:44px;padding:.6rem .9rem;border:1px solid #ffffff61;cursor:pointer}
+.sj-retreat-controls button{display:grid;place-items:center}
+.sj-retreat-controls button[aria-pressed=true]{background:#136454}
+.sj-breathe{isolation:isolate}
+.sj-breathe:fullscreen{overflow:auto;justify-content:safe center;border-radius:0}
+.sj-breathe:fullscreen>*{flex-shrink:0}
+.sj-release{position:absolute;top:45%;left:50%;z-index:2}
+.sj-release i{position:absolute;width:5px;height:5px;background:#c7ffe6;box-shadow:0 0 12px #b3ffdb;border-radius:100%;animation:sj-scatter 3s ease-out both}
+.sj-cycle{color:white;animation:sj-reveal .5s both}
+@keyframes sj-scatter{from{transform:translateY(60px)}to{transform:translateY(228px);opacity:0}}

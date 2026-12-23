@@ -16,7 +16,9 @@ import {
 } from '../api/voiceClient';
 import { enableLiveSpeaker, liveSpeaker } from '../api/liveSpeaker';
 import { useTheme } from '../context/ThemeContext';
-import Aurora from './visuals/Aurora';
+import Presence from '../sanctuary/Presence';
+import Workflow from '../sanctuary/Workflow';
+import './visuals/aurora.css';
 import SanjeevaniOrb from './SanjeevaniOrb';
 import VoiceProviderSwitcher from './VoiceProviderSwitcher';
 import {
@@ -39,7 +41,7 @@ const TIER_COLOR = {
 
 const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aaj kis baare mein baat karein?';
 
-export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
+export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, progress }) {
   const { lang, l } = useLanguage();
   const turnHandler = useRef(onTurn);
   turnHandler.current = onTurn;
@@ -77,6 +79,9 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
   const [showEndSummary, setShowEndSummary] = useState(false);
   const [lastOutcome, setLastOutcome] = useState(null);
   const barsRef = useRef(null);
+  const energyRef = useRef(0);
+  const [mode,setMode] = useState(()=>localStorage.sjVoiceStyle || 'orb');
+  const safeMode = reducedMotion || highContrast || saveData || tier === 'Red' ? 'simple': mode;
   const noiseFloorRef = useRef(0.014);
   const bargeInFramesRef = useRef(0);
   const bargeInIntervalRef = useRef(null);
@@ -123,6 +128,8 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
   // Update waveform bar transforms directly via DOM refs (avoids re-rendering the entire room 12x/sec).
   useEffect(() => {
     const resetBars = () => {
+      energyRef.current=0;
+      barsRef.current?.parentElement?.style.removeProperty('--sj-level');
       const children = barsRef.current?.children;
       if (!children) return;
       for (let i = 0; i < children.length; i++) children[i].style.transform = 'scaleY(1)';
@@ -155,6 +162,8 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
       analyser.getFloatTimeDomainData(samples);
       const energy = samples.reduce((sum, v) => sum + v * v, 0);
       const amp = Math.min(1, Math.sqrt(energy / samples.length) * 7);
+      energyRef.current = amp;
+      barsRef.current.parentElement?.style.setProperty('--sj-level',String(amp));
       const children = barsRef.current.children;
       for (let i = 0; i < children.length; i++) {
         children[i].style.transform = `scaleY(${1 + amp * (1 + Math.sin(i * 2.2) ** 2)})`;
@@ -1200,7 +1209,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
 
           <button type="button" className="aurora-stage" onClick={toggleListeningOrInterrupt}
             aria-label={micAction} data-state={stageState}>
-            <Aurora landscape/>
+            {safeMode !== 'simple' && <Presence mode={safeMode} state={stageState} level={energyRef} busy={progress === 'retriever_node'}/>}
             <span className="aurora-status" role="status" aria-live="polite">
               <Sparkles size={18} aria-hidden="true"/>
               {micNotice && convState === 'idle' ? l('माइक बंद है', 'Microphone off') : statusLabel}
@@ -1214,6 +1223,11 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto }) {
               ))}
             </span>
           </button>
+          {!reducedMotion && !highContrast && !saveData && tier !== 'Red' && <div className="sj-modes">
+            {[['orb',l('आभा','Orb')],['guide',l('AI साथी','AI companion')],['simple',l('सरल','Simple')]].map(([id,label])=>
+              <button key={id} aria-pressed={mode===id} onClick={()=>{localStorage.sjVoiceStyle=id; setMode(id)}}>{label}</button>)}
+          </div>}
+          <Workflow trace={trace}/>
           <p className="mt-4 text-base text-white/85 text-center">{micNotice && convState === 'idle'
             ? l('फिर प्रयास करें या चैट में लिखें।', 'Retry or exit to type in chat.') : statusHint}</p>
 

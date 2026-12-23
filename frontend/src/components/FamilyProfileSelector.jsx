@@ -166,11 +166,11 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
 
   return (
     <div className={embedded ? 'p-1' : 'clean-card p-3 sm:p-4 shadow-card border border-border-subtle'}>
-      <div className="flex items-center justify-between gap-2 mb-2.5">
+      <div className="family-switch flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-2">
           <Users className="w-4 h-4 text-forest dark:text-sage" />
           <span className="text-xs font-bold text-primary">
-            {l('परिवार के सदस्य (Family Profiles):', 'Family Members (Your Account):', 'Parivar ke Sadasya (Family Profiles):')}
+            {l('परिवार के सदस्य', 'Family members', 'Parivar ke sadasya')}
           </span>
         </div>
 
@@ -182,7 +182,7 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
           }}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-secondary hover:bg-forest-subtle text-forest dark:text-sage border border-border-subtle text-xs font-bold transition-all cursor-pointer"
         >
-          <span>{l('प्रबंधित / बदलें', 'Manage / Sheet', 'Manage')}</span>
+          <span>{embedded ? l('सदस्य बदलें','Switch member') : l('प्रबंधित करें', 'Manage', 'Manage')}</span>
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -214,7 +214,7 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
       )}
 
       {/* Responsive pill row with direct Edit & Delete actions */}
-      <div className="flex flex-wrap items-center gap-2 py-0.5">
+      <div className="family-members flex flex-wrap items-center gap-2 py-0.5">
         {members.length === 0 ? (
           <span className="text-xs text-muted px-2 py-1">
             {l(

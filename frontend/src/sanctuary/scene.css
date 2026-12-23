@@ -1,0 +1,13 @@
+.sj-view{overflow:hidden;position:relative;border-radius:20px;background:radial-gradient(ellipse at 55% 25%,#337476,#102f36 72%);color:#ecfff8;isolation:isolate;min-width:0}
+.sj-view canvas{width:100%;height:clamp(260px,45vh,405px);cursor:grab;touch-action:pan-y;display:block}
+.sj-view canvas:active{cursor:grabbing}
+.sj-view canvas[hidden]{display:none}
+.sj-view.sj-body canvas{height:400px}
+.sj-view p{padding:1rem}
+.sj-view-tools{display:flex;align-items:center;justify-content:center;gap:.5rem;padding:0 .3rem .65rem}
+.journey .sj-view-tools button{padding:.35rem;min-width:42px;min-height:42px;border-radius:50%;background:#09242599;border:1px solid #c1dfde77;color:white}
+.sj-garden{background:linear-gradient(#a7d6cd,#ffe4b3 54%,#365f4c 90%)}
+.sj-view.sj-garden p{color:#0e352a}
+.journey .jr-map figure:has(.sj-view) {min-width:0;width:100%}
+.journey .jr-map .sj-view svg {max-width:22px;height:22px}
+.journey .jr-map .sj-view svg * {fill:none;stroke:currentColor}

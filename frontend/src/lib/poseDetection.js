@@ -88,7 +88,7 @@ export const YOGA_ASANAS = [
     targetHoldsSec: 10,
     keyFocus: 'Supporting leg straight, opposite knee turned out, hands in Namaste.',
     steps: [
-      'Shift weight to left leg, bend right knee, and place right foot sole on inner left thigh or calf.',
+      'Shift weight to one leg. Rest the other foot on the inner calf or thigh, away from the knee.',
       'Ensure the right knee points outward away from body.',
       'Bring hands together in Anjali Mudra (Namaste) at chest or overhead.',
       'Fix your gaze on a steady point ahead and breathe steadily.',
@@ -104,9 +104,9 @@ export const YOGA_ASANAS = [
     targetHoldsSec: 10,
     keyFocus: 'Front knee bent at 90°, back leg extended, arms parallel to floor.',
     steps: [
-      'Step feet wide apart (about 3-4 feet).',
+      'Step your feet comfortably apart.',
       'Turn right foot out 90°, left foot slightly inward.',
-      'Bend front right knee until right thigh is almost parallel to ground (knee directly over ankle).',
+      'Bend the front knee comfortably, keeping it over the ankle.',
       'Extend arms parallel to the floor, gaze past right fingertips.',
     ],
   },
@@ -147,317 +147,94 @@ export const YOGA_ASANAS = [
 /**
  * Evaluate user's landmarks against specific asana criteria
  */
-export function evaluatePosture(landmarks, asanaId, aspect = 1) {
-  const jointAngle = (a, b, c) => calculateAngle(a, b, c, aspect);
-  const required = [11, 12, 23, 24, 25, 26, 27, 28];
-  if (asanaId !== 'tadasana') required.push(15, 16);
-  if (asanaId === 'bhujangasana') required.push(13, 14);
-  const visible = required.every(index => {
-    const pt = landmarks?.[index];
-    return pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.visibility >= 0.6 && pt.x >= 0 && pt.x <= 1 && pt.y >= 0 && pt.y <= 1;
+// The camera observes a 2D projection. Each check describes only visible geometry.
+function inView(p) {
+  return p && p.visibility>=.6 && (p.presence ?? 1)>=.6 &&
+    Number.isFinite(p.x) && Number.isFinite(p.y) && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1;
+}
+
+export function evaluatePosture(landmarks, id, aspect = 1) {
+  const missing = reason => ({isReady:false,jointsInView:false,checks:[],reason});
+  if (!landmarks || !YOGA_ASANAS.some(a=>a.id===id) || !Number.isFinite(aspect) || aspect<=0) return missing('frame');
+  const visible = i=>inView(landmarks[i]);
+  const dist = (p,q)=>Math.hypot((p.x-q.x)*aspect,p.y-q.y);
+  const angle = (a,b,c)=>calculateAngle(a,b,c,aspect);
+  const mid = (a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  const checks=[];
+  const check=(name,jointIndex,passed,degrees)=>checks.push({id:name,jointIndex,passed,current:Number.isFinite(degrees)?Math.round(degrees)+'°':''});
+  const sideView=id==='bhujangasana' || id==='utkatasana';
+  const sides=[0,1].map(offset=>{
+    const ids=[11,13,15,23,25,27].map(i=>i+offset);
+    const [shoulder,elbow,wrist,hip,knee,ankle]=ids.map(i=>landmarks[i]);
+    const needed=id==='tadasana' ? [ids[0],...ids.slice(3)] : ids;
+    const weight=needed.every(visible)?Math.min(...needed.map(i=>landmarks[i].visibility)):0;
+    return {offset,weight,shoulder,elbow,wrist,hip,knee,ankle};
   });
-  if (!visible || !YOGA_ASANAS.some(asana => asana.id === asanaId)) {
-    return {
-      score: 0,
-      checks: [],
-      feedbackText: 'Camera feed active: Stand back so your full body is visible in the frame.',
-      isReady: false,
-      jointsInView: false,
-    };
+  const best=sides[0].weight>=sides[1].weight?sides[0]:sides[1];
+  const used=sideView?[best]:sides;
+  if (used.some(side=>!side.weight)) {
+    if (!visible(27) && !visible(28)) return missing('feet');
+    if (id!=='tadasana' && !visible(15) && !visible(16)) return missing('hands');
+    return missing('frame');
+  }
+  for(const side of used) {
+    const {shoulder,elbow,wrist,hip,knee,ankle}=side;
+    if(dist(shoulder,hip)<.085 || dist(hip,knee)<.035 || dist(knee,ankle)<.035) return missing('distance');
+    if(id!=='tadasana' && (dist(shoulder,elbow)<.018 || dist(elbow,wrist)<.018)) return missing('hands');
+    side.bend=angle(hip,knee,ankle);
   }
 
-  const leftShoulder = landmarks[POSE_LANDMARKS.LEFT_SHOULDER];
-  const rightShoulder = landmarks[POSE_LANDMARKS.RIGHT_SHOULDER];
-  const leftElbow = landmarks[POSE_LANDMARKS.LEFT_ELBOW];
-  const rightElbow = landmarks[POSE_LANDMARKS.RIGHT_ELBOW];
-  const leftWrist = landmarks[POSE_LANDMARKS.LEFT_WRIST];
-  const rightWrist = landmarks[POSE_LANDMARKS.RIGHT_WRIST];
-  const leftHip = landmarks[POSE_LANDMARKS.LEFT_HIP];
-  const rightHip = landmarks[POSE_LANDMARKS.RIGHT_HIP];
-  const leftKnee = landmarks[POSE_LANDMARKS.LEFT_KNEE];
-  const rightKnee = landmarks[POSE_LANDMARKS.RIGHT_KNEE];
-  const leftAnkle = landmarks[POSE_LANDMARKS.LEFT_ANKLE];
-  const rightAnkle = landmarks[POSE_LANDMARKS.RIGHT_ANKLE];
-
-  // Midpoints for central torso spine calculation
-  const midShoulder = {
-    x: (leftShoulder.x + rightShoulder.x) / 2,
-    y: (leftShoulder.y + rightShoulder.y) / 2,
-  };
-  const midHip = {
-    x: (leftHip.x + rightHip.x) / 2,
-    y: (leftHip.y + rightHip.y) / 2,
-  };
-  const midKnee = {
-    x: (leftKnee.x + rightKnee.x) / 2,
-    y: (leftKnee.y + rightKnee.y) / 2,
-  };
-
-  const checks = [];
-
-  if (asanaId === 'tadasana') {
-    // 1. Spine Straightness: Angle of Shoulder - Hip - Knee
-    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
-    const upright = midHip.y > midShoulder.y && midKnee.y > midHip.y &&
-      (midHip.y - midShoulder.y) > Math.abs(midHip.x - midShoulder.x) * aspect;
-    const spinePassed = upright && spineAngle >= 165;
-    checks.push({
-      id: 'spine',
-      jointIndex: POSE_LANDMARKS.LEFT_HIP,
-      name: 'Spine Straightness (रीढ़ की सीध)',
-      passed: spinePassed,
-      current: `${spineAngle}°`,
-      target: '170° - 180°',
-      advice: spinePassed ? 'Spine is beautifully aligned!' : 'Straighten your upper torso and engage your core.',
-    });
-
-    // 2. Shoulder Level Symmetry
-    const shoulderDiff = Math.abs(leftShoulder.y - rightShoulder.y);
-    const shouldersLevel = shoulderDiff < 0.06;
-    checks.push({
-      id: 'shoulders',
-      jointIndex: POSE_LANDMARKS.LEFT_SHOULDER,
-      name: 'Shoulders Level (कंधों का संतुलन)',
-      passed: shouldersLevel,
-      current: shouldersLevel ? 'Balanced' : 'Tilted',
-      target: 'Even horizontal line',
-      advice: shouldersLevel ? 'Shoulders are level and relaxed.' : 'Level both shoulders, avoid tilting to one side.',
-    });
-
-    // 3. Legs Straight
-    const leftLegAngle = jointAngle(leftHip, leftKnee, leftAnkle);
-    const rightLegAngle = jointAngle(rightHip, rightKnee, rightAnkle);
-    const legsStraight = leftLegAngle >= 160 && rightLegAngle >= 160;
-    checks.push({
-      id: 'legs',
-      jointIndex: POSE_LANDMARKS.LEFT_KNEE,
-      name: 'Legs Straight & Grounded (पैरों की स्थिरता)',
-      passed: legsStraight,
-      current: `${Math.round((leftLegAngle + rightLegAngle) / 2)}°`,
-      target: '170° - 180°',
-      advice: legsStraight ? 'Firmly rooted like a mountain.' : 'Straighten your knees without locking them.',
-    });
-  } else if (asanaId === 'vrikshasana') {
-    // 1. Standing Leg Straight
-    const leftLeg = jointAngle(leftHip, leftKnee, leftAnkle);
-    const rightLeg = jointAngle(rightHip, rightKnee, rightAnkle);
-    // Identify which leg is standing (the straighter one)
-    const isLeftStanding = leftLeg > rightLeg;
-    const standingAngle = isLeftStanding ? leftLeg : rightLeg;
-    const bentAngle = isLeftStanding ? rightLeg : leftLeg;
-
-    const standingLegOk = standingAngle >= 160;
-    checks.push({
-      id: 'standingLeg',
-      jointIndex: isLeftStanding ? POSE_LANDMARKS.LEFT_KNEE : POSE_LANDMARKS.RIGHT_KNEE,
-      name: 'Supporting Leg Steady (आधार पैर)',
-      passed: standingLegOk,
-      current: `${standingAngle}°`,
-      target: '165° - 180°',
-      advice: standingLegOk ? 'Supporting leg is strong and solid.' : 'Engage your thigh to keep standing leg firm.',
-    });
-
-    // 2. Bent Knee
-    const bentKneeOk = bentAngle >= 35 && bentAngle <= 90;
-    checks.push({
-      id: 'bentKnee',
-      jointIndex: isLeftStanding ? POSE_LANDMARKS.RIGHT_KNEE : POSE_LANDMARKS.LEFT_KNEE,
-      name: 'Bent Knee Turn-out (मोड़ा हुआ घुटना)',
-      passed: bentKneeOk,
-      current: `${bentAngle}°`,
-      target: '40° - 85°',
-      advice: bentKneeOk ? 'Great knee abduction!' : 'Rest foot on inner thigh or calf, turning knee outward.',
-    });
-
-    // 3. Hands in Namaste / Overhead
-    const handsTogether = Math.abs(leftWrist.x - rightWrist.x) < 0.16 && Math.abs(leftWrist.y - rightWrist.y) < 0.12;
-    checks.push({
-      id: 'namaste',
-      jointIndex: POSE_LANDMARKS.LEFT_WRIST,
-      name: 'Anjali Mudra (हाथ नमस्कार मुद्रा में)',
-      passed: handsTogether,
-      current: handsTogether ? 'Joined' : 'Separated',
-      target: 'Palms touching',
-      advice: handsTogether ? 'Hands united in steady prayer mudra.' : 'Bring palms together at heart center or overhead.',
-    });
-
-    // 4. Torso Balance
-    const spineAngle = jointAngle(midShoulder, midHip, { x: midHip.x, y: midHip.y + 0.5 });
-    const balanceOk = spineAngle >= 160 && spineAngle <= 200;
-    checks.push({
-      id: 'balance',
-      jointIndex: POSE_LANDMARKS.LEFT_SHOULDER,
-      name: 'Central Balance (संतुलन)',
-      passed: balanceOk,
-      current: balanceOk ? 'Centered' : 'Wobbling',
-      target: 'Vertical center line',
-      advice: balanceOk ? 'Focused and centered.' : 'Fix your gaze on a steady object ahead to stabilize.',
-    });
-  } else if (asanaId === 'virabhadrasana') {
-    // 1. Front Knee Angle ~90°
-    const leftKneeAngle = jointAngle(leftHip, leftKnee, leftAnkle);
-    const rightKneeAngle = jointAngle(rightHip, rightKnee, rightAnkle);
-    const frontKneeAngle = Math.min(leftKneeAngle, rightKneeAngle);
-    const frontKneeOk = frontKneeAngle >= 78 && frontKneeAngle <= 108;
-    checks.push({
-      id: 'frontKnee',
-      jointIndex: leftKneeAngle < rightKneeAngle ? POSE_LANDMARKS.LEFT_KNEE : POSE_LANDMARKS.RIGHT_KNEE,
-      name: 'Front Knee Flexion (आगे का घुटना 90°)',
-      passed: frontKneeOk,
-      current: `${frontKneeAngle}°`,
-      target: '85° - 100°',
-      advice: frontKneeOk ? 'Ideal 90-degree deep bend!' : 'Lower hips until front knee is over the ankle at 90°.',
-    });
-
-    // 2. Back Leg Straight
-    const backKneeAngle = Math.max(leftKneeAngle, rightKneeAngle);
-    const backLegOk = backKneeAngle >= 155;
-    checks.push({
-      id: 'backLeg',
-      jointIndex: leftKneeAngle < rightKneeAngle ? POSE_LANDMARKS.RIGHT_KNEE : POSE_LANDMARKS.LEFT_KNEE,
-      name: 'Back Leg Extension (पीछे का पैर सीधा)',
-      passed: backLegOk,
-      current: `${backKneeAngle}°`,
-      target: '160° - 180°',
-      advice: backLegOk ? 'Back leg extended with power.' : 'Keep back heel pressed firmly into the floor.',
-    });
-
-    // 3. Arms Outstretched Parallel
-    const leftArmAngle = jointAngle(leftHip, leftShoulder, leftWrist);
-    const rightArmAngle = jointAngle(rightHip, rightShoulder, rightWrist);
-    const armsOk = leftArmAngle >= 75 && leftArmAngle <= 115 && rightArmAngle >= 75 && rightArmAngle <= 115;
-    checks.push({
-      id: 'arms',
-      jointIndex: POSE_LANDMARKS.LEFT_SHOULDER,
-      name: 'Arms Horizontal (भुजाएं समानांतर)',
-      passed: armsOk,
-      current: `${Math.round((leftArmAngle + rightArmAngle) / 2)}°`,
-      target: '85° - 100°',
-      advice: armsOk ? 'Arms parallel like warrior blades.' : 'Raise arms parallel to shoulders and ground.',
-    });
-  } else if (asanaId === 'utkatasana') {
-    // 1. Knees Bent (Chair Sit ~ 95° - 125°)
-    const leftKneeAngle = jointAngle(leftHip, leftKnee, leftAnkle);
-    const rightKneeAngle = jointAngle(rightHip, rightKnee, rightAnkle);
-    const avgKneeAngle = Math.round((leftKneeAngle + rightKneeAngle) / 2);
-    const kneesBentOk = avgKneeAngle >= 95 && avgKneeAngle <= 125;
-    checks.push({
-      id: 'chairKnees',
-      jointIndex: POSE_LANDMARKS.LEFT_KNEE,
-      name: 'Knees Deep Bend (कुर्सी की तरह घुटने मोड़ें)',
-      passed: kneesBentOk,
-      current: `${avgKneeAngle}°`,
-      target: '100° - 120°',
-      advice: kneesBentOk ? 'Perfect deep chair sit!' : 'Bend knees deeper and push hips backward as if sitting.',
-    });
-
-    // 2. Arms Raised Overhead
-    const leftArmAngle = jointAngle(leftHip, leftShoulder, leftWrist);
-    const rightArmAngle = jointAngle(rightHip, rightShoulder, rightWrist);
-    const avgArmAngle = Math.round((leftArmAngle + rightArmAngle) / 2);
-    const armsRaisedOk = avgArmAngle >= 140;
-    checks.push({
-      id: 'chairArms',
-      jointIndex: POSE_LANDMARKS.LEFT_WRIST,
-      name: 'Arms Reaching Upward (भुजाएं ऊपर खींची हुई)',
-      passed: armsRaisedOk,
-      current: `${avgArmAngle}°`,
-      target: '145° - 180°',
-      advice: armsRaisedOk ? 'Arms reaching powerfully upward.' : 'Lift arms straight up past ears, framing your face.',
-    });
-
-    // 3. Spine Elongation
-    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
-    const spineOk = spineAngle >= 145 && spineAngle <= 185;
-    checks.push({
-      id: 'chairSpine',
-      jointIndex: POSE_LANDMARKS.LEFT_HIP,
-      name: 'Spine Long & Diagonal (रीढ़ का सीधा फैलाव)',
-      passed: spineOk,
-      current: `${spineAngle}°`,
-      target: '150° - 180°',
-      advice: spineOk ? 'Spine is elongated and strong.' : 'Engage core to avoid rounding your lower back.',
-    });
-  } else if (asanaId === 'bhujangasana') {
-    // 1. Upper Spine Extension (Chest Elevated)
-    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
-    const legsAlongMat = Math.abs(leftHip.x - leftAnkle.x) * aspect > Math.abs(leftHip.y - leftAnkle.y);
-    const chestLiftedOk = legsAlongMat && midShoulder.y < midHip.y && spineAngle >= 125 && spineAngle <= 165;
-    checks.push({
-      id: 'cobraChest',
-      jointIndex: POSE_LANDMARKS.LEFT_SHOULDER,
-      name: 'Chest Elevation (छाती का उठान)',
-      passed: chestLiftedOk,
-      current: `${spineAngle}°`,
-      target: '135° - 160°',
-      advice: chestLiftedOk ? 'Majestic cobra arch!' : 'Inhale and gently lift chest off the mat using back muscles.',
-    });
-
-    // 2. Elbows Softly Bent & Hugging Ribs
-    const leftElbowAngle = jointAngle(leftShoulder, leftElbow, leftWrist);
-    const rightElbowAngle = jointAngle(rightShoulder, rightElbow, rightWrist);
-    const avgElbow = Math.round((leftElbowAngle + rightElbowAngle) / 2);
-    const elbowsOk = avgElbow >= 120 && avgElbow <= 165;
-    checks.push({
-      id: 'cobraElbows',
-      jointIndex: POSE_LANDMARKS.LEFT_ELBOW,
-      name: 'Elbows Soft & Tucked (कोहनी हल्की मुड़ी हुई)',
-      passed: elbowsOk,
-      current: `${avgElbow}°`,
-      target: '130° - 160°',
-      advice: elbowsOk ? 'Elbows correctly tucked beside ribs.' : 'Keep slight bend in elbows, avoid locking joints.',
-    });
-
-    // 3. Legs Grounded Straight
-    const leftLeg = jointAngle(leftHip, leftKnee, leftAnkle);
-    const rightLeg = jointAngle(rightHip, rightKnee, rightAnkle);
-    const avgLeg = Math.round((leftLeg + rightLeg) / 2);
-    const legsGroundedOk = avgLeg >= 155;
-    checks.push({
-      id: 'cobraLegs',
-      jointIndex: POSE_LANDMARKS.LEFT_ANKLE,
-      name: 'Legs Grounded Straight (पैर ज़मीन पर सीधे)',
-      passed: legsGroundedOk,
-      current: `${avgLeg}°`,
-      target: '160° - 180°',
-      advice: legsGroundedOk ? 'Lower body grounded and stable.' : 'Keep thighs and tops of feet firmly pressed to mat.',
-    });
+  const [a,b]=sides;
+  if(sideView) {
+    const {offset:o,shoulder,elbow,wrist,hip,knee,ankle,bend}=best;
+    const torso=dist(shoulder,hip);
+    if(visible(11) && visible(12) && Math.abs(a.shoulder.x-b.shoulder.x)*aspect>torso*.62) return missing('side');
+    if(id==='utkatasana'){
+      check('chairKnees',25+o,bend>=95 && bend<=145 && hip.y<knee.y && knee.y<ankle.y,bend);
+      check('chairArms',15+o,wrist.y<shoulder.y && angle(hip,shoulder,wrist)>=135,angle(hip,shoulder,wrist));
+      check('upright',11+o,hip.y-shoulder.y>torso*.55);
+    } else {
+      const reach=angle(shoulder,elbow,wrist);
+      check('floor',27+o,Math.abs(hip.y-ankle.y)<dist(hip,ankle)*.34 && bend>=150,bend);
+      check('chest',11+o,hip.y-shoulder.y>torso*.25 && (shoulder.x-hip.x)*(ankle.x-hip.x)<0);
+      check('elbows',13+o,reach>=95 && reach<=170 && wrist.y>shoulder.y && Math.abs(wrist.y-hip.y)<torso*.55,reach);
+    }
   } else {
-    // General posture
-    const spineAngle = jointAngle(midShoulder, midHip, midKnee);
-    const spineOk = spineAngle >= 140 && spineAngle <= 185;
-    checks.push({
-      id: 'generalSpine',
-      jointIndex: POSE_LANDMARKS.LEFT_HIP,
-      name: 'Spinal Alignment',
-      passed: spineOk,
-      current: `${spineAngle}°`,
-      target: '150° - 180°',
-      advice: spineOk ? 'Posture is well formed.' : 'Lengthen your spine, roll shoulders back.',
-    });
+    const hip=mid(a.hip,b.hip), shoulder=mid(a.shoulder,b.shoulder);
+    const torso=dist(hip,shoulder);
+    if(Math.abs(a.shoulder.x-b.shoulder.x)*aspect<torso*.28) return missing('front');
+    check('upright',23,hip.y>shoulder.y && Math.abs(hip.x-shoulder.x)*aspect<torso*.32 && sides.every(s=>s.ankle.y>s.hip.y));
+    if(id==='tadasana') {
+      check('level',11,Math.abs(a.shoulder.y-b.shoulder.y)<torso*.19);
+      const leg=a.bend<b.bend?a:b;
+      check('legs',25+leg.offset,leg.bend>=160 && sides.every(s=>s.ankle.y>s.knee.y && s.knee.y>s.hip.y),leg.bend);
+    } else {
+      const [bent,straight]=a.bend<b.bend?[a,b]:[b,a];
+      check('support',25+straight.offset,straight.bend>=155 && straight.ankle.y>straight.knee.y,straight.bend);
+      if(id==='vrikshasana'){
+        check('tree',25+bent.offset,bent.bend>=25 && bent.bend<=100 &&
+          bent.ankle.y<straight.ankle.y-torso*.25 && Math.abs(bent.ankle.x-straight.knee.x)*aspect<torso*.55,bent.bend);
+        check('handsTogether',15,dist(a.wrist,b.wrist)<torso*.45 && Math.max(a.wrist.y,b.wrist.y)<hip.y-torso*.4);
+      } else {
+        check('lunge',25+bent.offset,bent.bend>=75 && bent.bend<=115 && dist(a.ankle,b.ankle)>torso*1.4 && Math.abs(a.ankle.y-b.ankle.y)<torso*.4,bent.bend);
+        const off=sides.find(s=>Math.abs(s.wrist.y-s.shoulder.y)>torso*.32 || angle(s.shoulder,s.elbow,s.wrist)<145);
+        check('arms',15+(off?.offset??0),!off && (a.wrist.x-shoulder.x)*(b.wrist.x-shoulder.x)<0 && dist(a.wrist,b.wrist)>torso*1.8);
+      }
+    }
   }
+  const failed=checks.find(item=>!item.passed);
+  return {checks,isReady:!failed,jointsInView:true,reason:failed?.id || 'ready',side:sideView?best.offset:null};
+}
 
-  // Calculate score
-  const passedCount = checks.filter((c) => c.passed).length;
-  const score = Math.round((passedCount / checks.length) * 100);
-
-  let feedbackText = 'Shabaash! Uttam alignment. Hold this pose!';
-  let primaryCorrection = '';
-
-  const failedCheck = checks.find((c) => !c.passed);
-  if (failedCheck) {
-    feedbackText = failedCheck.advice;
-    primaryCorrection = failedCheck.name;
-  }
-
-  return {
-    score,
-    checks,
-    feedbackText,
-    primaryCorrection,
-    isReady: passedCount === checks.length,
-    jointsInView: true,
-  };
+// Count only consecutive good camera frames after a settling interval.
+// Clock gaps, missing joints and changing sides must never earn time.
+export function trackHold(previous, assessment, now) {
+  const side=assessment.side;
+  const continuous=assessment.isReady && previous?.valid && now>previous.at && now-previous.at<=350 && previous.side===side;
+  const since=continuous?previous.since:now;
+  const steady=assessment.isReady && now-since>=700;
+  return {at:now,since,side,valid:assessment.isReady,steady,
+    elapsed:continuous && steady && previous.steady ? now-previous.at:0};
 }
 
 import { getPoseLandmarker } from './mediapipePoseClient.js';
@@ -470,7 +247,7 @@ export function resetPoseSmoothing() {
   lastVideoTimestamp = -1;
 }
 
-export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') {
+export function detectPoseFromVideo(videoElement) {
   if (!videoElement || videoElement.readyState < 2) {
     return null;
   }
@@ -485,6 +262,7 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
     if (now <= lastVideoTimestamp) {
       now = lastVideoTimestamp + 1;
     }
+    if (now-lastVideoTimestamp>350) prevLandmarks=null;
     lastVideoTimestamp = now;
 
     const result = poseLandmarker.detectForVideo(videoElement, now);
@@ -499,7 +277,7 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
       x: lm.x,
       y: lm.y,
       z: lm.z ?? 0,
-      visibility: lm.visibility ?? lm.presence ?? 0,
+      visibility: Math.min(lm.visibility ?? lm.presence ?? 0, lm.presence ?? 1),
     }));
 
     // Temporal Exponential Moving Average smoothing (alpha = 0.35)
@@ -509,7 +287,8 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
     }
 
     const smoothed = raw.map((pt, i) => {
-      const p = prevLandmarks[i] || pt;
+      const p = prevLandmarks[i];
+      if (!inView(pt) || !inView(p) || Math.hypot(pt.x-p.x,pt.y-p.y)>.12) return pt;
       return {
         x: p.x * 0.65 + pt.x * 0.35,
         y: p.y * 0.65 + pt.y * 0.35,
@@ -521,13 +300,14 @@ export function detectPoseFromVideo(videoElement, selectedAsanaId = 'tadasana') 
     prevLandmarks = smoothed;
     return smoothed;
   } catch (err) {
+    prevLandmarks = null;
     console.warn('MediaPipe pose detection frame error:', err);
     return null;
   }
 }
 
 /**
- * Draw interactive color-coded skeleton on canvas with live joint angle degree badges
+ * Draw the skeleton using visible joints only
  */
 export function drawSkeletonOnCanvas(ctx, landmarks, checks = [], width, height) {
   if (!ctx) return;
@@ -548,15 +328,16 @@ export function drawSkeletonOnCanvas(ctx, landmarks, checks = [], width, height)
   SKELETON_CONNECTIONS.forEach(([idxA, idxB]) => {
     const ptA = landmarks[idxA];
     const ptB = landmarks[idxB];
-    if (!ptA || !ptB) return;
+    if (!inView(ptA) || !inView(ptB)) return;
 
     const hasIssue = failedIds.has(idxA) || failedIds.has(idxB);
+    const checked = passedIds.has(idxA) && passedIds.has(idxB);
 
     renderCtx.beginPath();
     renderCtx.moveTo(ptA.x * renderW, ptA.y * renderH);
     renderCtx.lineTo(ptB.x * renderW, ptB.y * renderH);
     renderCtx.lineWidth = 4;
-    renderCtx.strokeStyle = hasIssue ? 'rgba(239, 68, 68, 0.85)' : 'rgba(16, 185, 129, 0.9)';
+    renderCtx.strokeStyle = hasIssue ? 'rgba(239, 68, 68, 0.85)' : checked ? 'rgba(16, 185, 129, 0.9)' : 'rgba(226, 232, 240, 0.8)';
     renderCtx.lineCap = 'round';
     renderCtx.stroke();
   });
@@ -564,7 +345,7 @@ export function drawSkeletonOnCanvas(ctx, landmarks, checks = [], width, height)
   // 2. Draw Joint Landmarks
   Object.values(POSE_LANDMARKS).forEach((idx) => {
     const pt = landmarks[idx];
-    if (!pt) return;
+    if (!inView(pt)) return;
 
     const x = pt.x * renderW;
     const y = pt.y * renderH;
@@ -580,36 +361,12 @@ export function drawSkeletonOnCanvas(ctx, landmarks, checks = [], width, height)
 
     renderCtx.beginPath();
     renderCtx.arc(x, y, isFailed ? 8 : 6, 0, 2 * Math.PI);
-    renderCtx.fillStyle = isFailed ? '#EF4444' : isPassed ? '#10B981' : '#F59E0B';
+    renderCtx.fillStyle = isFailed ? '#EF4444' : isPassed ? '#10B981' : '#64748B';
     renderCtx.fill();
     renderCtx.lineWidth = 2;
     renderCtx.strokeStyle = '#FFFFFF';
     renderCtx.stroke();
   });
 
-  // 3. Draw Real-Time Angle Badges Next to Key Active Joints
-  checks.forEach((chk) => {
-    const pt = landmarks[chk.jointIndex];
-    if (!pt) return;
-
-    const x = pt.x * renderW;
-    const y = pt.y * renderH;
-
-    const badgeText = `${chk.current} (${chk.target})`;
-    renderCtx.font = 'bold 10px sans-serif';
-    const textWidth = renderCtx.measureText(badgeText).width;
-
-    const badgeX = Math.min(renderW - textWidth - 14, Math.max(10, x + 12));
-    const badgeY = Math.min(renderH - 10, Math.max(20, y - 8));
-
-    // Pill background
-    renderCtx.beginPath();
-    renderCtx.roundRect(badgeX - 4, badgeY - 12, textWidth + 8, 16, 6);
-    renderCtx.fillStyle = chk.passed ? 'rgba(16, 185, 129, 0.92)' : 'rgba(239, 68, 68, 0.92)';
-    renderCtx.fill();
-
-    // Text
-    renderCtx.fillStyle = '#FFFFFF';
-    renderCtx.fillText(badgeText, badgeX, badgeY);
-  });
+  // Text is rendered beside the mirrored video so it remains readable.
 }

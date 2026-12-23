@@ -1,3 +1,4 @@
+import Retreat from '../sanctuary/Retreat';
 import { useTheme } from '../context/ThemeContext';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
@@ -9,11 +10,9 @@ import {
   ChevronRight, RefreshCw, Eye, ArrowRight, Sun, Moon, Mountain,
   Droplet, Coffee, Compass, Check, Sliders, Bell, ArrowLeft
 } from 'lucide-react';
-import {
-  YOGA_ASANAS, evaluatePosture, drawSkeletonOnCanvas, detectPoseFromVideo, resetPoseSmoothing
-} from '../lib/poseDetection';
-import { speakText } from '../api/voiceClient';
-import { initPoseLandmarker } from '../lib/mediapipePoseClient';
+import { YOGA_ASANAS } from '../lib/poseDetection';
+import YogaCoach, { YogaFigure } from '../components/wellness/YogaCoach';
+import '../components/studio.css';
 import {
   playSingingBowl, playTempleBell, playMeditationChime, playWaterDrop, playHapticPulse,
   ambientSoundscape, speakCue, stopCue
@@ -82,6 +81,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   const touchStartY = useRef(null);
 
   const handleTouchStart = (e) => {
+    if (activeTab==='yoga' || e.target.closest('input,select,button,video')) return;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
   };
@@ -226,7 +226,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   const [breathCyclesDone, setBreathCyclesDone] = useState(0);
   const mandala = useRef(null);
   const clock = useRef({ index: 0, elapsed: 0, cycles: 0 });
-  const lastPoseFrameTimeRef = useRef(0);
+
 
   const [voiceGuideEnabled, setVoiceGuideEnabled] = useState(() => {
     try {
@@ -542,160 +542,22 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
 
   // ── YOGASHALA AI STATE ─────────────────────────────────────────────────────
   const [selectedAsana, setSelectedAsana] = useState(YOGA_ASANAS[0]);
-  const [isCameraActive, setIsCameraActive] = useState(false);
-  const [showPracticeSteps, setShowPracticeSteps] = useState(false);
-  const [poseModelLoading, setPoseModelLoading] = useState(false);
-  const [isHoldingPose, setIsHoldingPose] = useState(false);
-  const [holdTimerSec, setHoldTimerSec] = useState(selectedAsana.targetHoldsSec);
-  const [alignmentScore, setAlignmentScore] = useState(null);
-  const [postureChecks, setPostureChecks] = useState([]);
-  const [feedbackMessage, setFeedbackMessage] = useState('Camera ke samne pura sharir dikhayein taaki jaanch ho sake.');
   const [showCompletionModal, setShowCompletionModal] = useState(false);
-
-  const videoRef = useRef(null);
-  const canvasRef = useRef(null);
-  const streamRef = useRef(null);
-  const animationFrameRef = useRef(null);
-  const cameraRequest = useRef(0);
-  const remainingMs = useRef(0);
-
-  const [cameraVoice, setCameraVoice] = useState(false);
-  const [framing, setFraming] = useState('searching');
-  const lastSpoken = useRef({ text: '', at: 0 });
-  const cancelCameraSpeech = useRef(null);
-  const sideView = ['bhujangasana', 'utkatasana'].includes(selectedAsana.id);
-  const setupCue = sideView
-    ? l('फोन को स्थिर रखें और कैमरा अपनी बगल में रखें। सिर से पैर तक फ्रेम में आएं।', 'Stand your phone securely beside your practice space for a side view. Fit your head and feet in the picture.')
-    : l('फोन को स्थिर रखें। कैमरे की ओर मुंह करें और सिर से पैर तक फ्रेम में आएं।', 'Stand your phone securely in front of you. Face the camera and leave room above your head and below your feet.');
-  const cameraCue = !isCameraActive ? setupCue : framing === 'visible'
-    ? l('जोड़ दिख रहे हैं। कैमरा यहीं रखें।', 'Your joints are in view. Keep the camera here.')
-    : framing === 'feet'
-      ? l('पैर साफ नहीं दिख रहे। थोड़ा पीछे जाएं या कैमरे का रुख पैरों की ओर करें।', 'Your feet are hard to see. Move back or tilt the camera toward your feet.')
-      : l('पूरा शरीर साफ नहीं दिख रहा। रोशनी जांचें और फ्रेम के बीच में आएं।', 'Your full body is hard to see. Check the light and move into the center of the picture.');
-
-  useEffect(() => {
-    if (!cameraVoice || activeTab !== 'yoga') return;
-    if (lastSpoken.current.text === cameraCue) return;
-    // Wait for tracking to settle and leave space between spoken instructions.
-    const delay = Math.max(isCameraActive ? 1200 : 0, lastSpoken.current.at + 6500 - Date.now());
-    const timer = setTimeout(() => {
-      if (document.hidden) return;
-      lastSpoken.current = { text: cameraCue, at: Date.now() };
-      cancelCameraSpeech.current = speakText(cameraCue, { language: lang === 'en' ? 'en' : 'hi' });
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [cameraVoice, cameraCue, activeTab, isCameraActive, lang]);
-
-  const silenceCamera = () => {
-    cancelCameraSpeech.current?.();
-    cancelCameraSpeech.current = null;
-    lastSpoken.current = { text: '', at: 0 };
-    setCameraVoice(false);
+  const completePose = () => {
+    setShowCompletionModal(true);
+    playMeditationChime('start');
+    recordWellnessAction({event_type:'yoga',delta_asanas:1,delta_sessions:1,
+      log_event:true,note:selectedAsana.name+' tracked hold · '+selectedAsana.targetHoldsSec+'s'});
   };
-
-  const stopCamera = () => {
-    silenceCamera();
-    setFraming('searching');
-    cameraRequest.current++;
-    remainingMs.current = 0;
-    setHoldTimerSec(selectedAsana.targetHoldsSec);
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-    cancelAnimationFrame(animationFrameRef.current);
-    resetPoseSmoothing();
-    setPoseModelLoading(false);
-    setIsCameraActive(false);
-    setIsHoldingPose(false);
-    setAlignmentScore(null);
-    setPostureChecks([]);
+  const practice = {
+    yoga:[l('योग सीखें','Yoga coach'),l('पाँच आसन, चित्र और कैमरा मार्गदर्शन','Five illustrated poses with optional camera feedback')],
+    pranayama:[l('प्राणायाम','Guided breathing'),l('अपनी गति और शांत दृश्य चुनें','Choose a rhythm and a calming landscape')],
+    flow:[l('दैनिक अभ्यास','Daily routines'),l('चरण दर चरण अभ्यास','Follow a sequence of practices')],
+    sound:[l('प्रकृति की ध्वनियाँ','Soundscapes'),l('नदी, घंटियाँ और जंगल','River, bells and forest sounds')],
+    marma:[l('मर्म बिंदु','Marma points'),l('शरीर का पारंपरिक मानचित्र','Explore the traditional body map')],
+    herbs:[l('हर्बल चाय','Herbal teas'),l('सामग्री और टाइमर','Ingredients and brewing timer')],
+    dosha:[l('दोष प्रश्नावली','Dosha questionnaire'),l('परंपरागत आत्मचिंतन','Traditional self-reflection exercise')],
   };
-
-  const startCamera = async () => {
-    const request = ++cameraRequest.current;
-    setPoseModelLoading(true);
-    setShowPracticeSteps(false);
-    try {
-      await initPoseLandmarker();
-      if (request !== cameraRequest.current) return;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false,
-      });
-      if (request !== cameraRequest.current || !videoRef.current) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      videoRef.current.srcObject = stream;
-      await videoRef.current.play();
-      if (request !== cameraRequest.current) return;
-      setIsCameraActive(true);
-      setPoseModelLoading(false);
-    } catch {
-      if (request !== cameraRequest.current) return;
-      stopCamera();
-      toast.error(l('कैमरा या मॉडल उपलब्ध नहीं है। फिर कोशिश करें या अभ्यास के चरण देखें।', 'Camera or tracking model unavailable. Retry or open the practice steps.'));
-    }
-  };
-
-  const releasePracticeCamera = useEffectEvent(stopCamera);
-  useEffect(() => () => { releasePracticeCamera(); }, [activeTab]);
-
-  useEffect(() => {
-    if (!isCameraActive) return;
-    let lastFrame = -1;
-    let lastSample = 0;
-    let lastAligned = 0;
-    const processFrame = now => {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (!video || !canvas) return;
-      const fresh = video.readyState >= 2 && video.currentTime !== lastFrame && !document.hidden;
-      if (fresh && now - lastSample >= 90) {
-        lastFrame = video.currentTime;
-        lastSample = now;
-        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-        }
-        const points = detectPoseFromVideo(video);
-        const assessment = evaluatePosture(points, selectedAsana.id, video.videoWidth / video.videoHeight);
-        const canSee = i => points?.[i]?.visibility >= 0.6 && points[i].y >= 0 && points[i].y <= 1;
-        const feetMissing = canSee(11) && canSee(12) && (!canSee(27) || !canSee(28));
-        setFraming(assessment.jointsInView ? 'visible' : feetMissing ? 'feet' : 'searching');
-        setAlignmentScore(assessment.jointsInView ? assessment.score : null);
-        setPostureChecks(assessment.checks);
-        setFeedbackMessage(assessment.feedbackText);
-        drawSkeletonOnCanvas(canvas, assessment.jointsInView ? points : null, assessment.checks);
-        if (isHoldingPose && assessment.isReady) {
-          if (lastAligned && now - lastAligned < 500) remainingMs.current -= now - lastAligned;
-          lastAligned = now;
-          setHoldTimerSec(Math.max(0, Math.ceil(remainingMs.current / 1000)));
-          if (remainingMs.current <= 0) {
-            setIsHoldingPose(false);
-            setShowCompletionModal(true);
-            playMeditationChime('start');
-            recordWellnessAction({ event_type: 'yoga', delta_asanas: 1, delta_sessions: 1,
-              delta_minutes: Math.max(1, Math.round(selectedAsana.targetHoldsSec / 60)),
-              log_event: true, note: selectedAsana.name + ' tracked hold' });
-            return;
-          }
-        } else lastAligned = 0;
-      } else if (lastSample && now - lastSample > 500) {
-        lastSample = 0;
-        lastAligned = 0;
-        setFraming('searching');
-        setAlignmentScore(null);
-        setPostureChecks([]);
-        drawSkeletonOnCanvas(canvas, null);
-      }
-      animationFrameRef.current = requestAnimationFrame(processFrame);
-    };
-    animationFrameRef.current = requestAnimationFrame(processFrame);
-    return () => cancelAnimationFrame(animationFrameRef.current);
-  }, [isCameraActive, isHoldingPose, selectedAsana]);
-
-  const currentPillar = WELLNESS_PILLARS.find((p) => p.id === activeTab);
 
   return (
     <div
@@ -709,35 +571,32 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
       </div>
 
       <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 relative z-10 space-y-5">
-        {/* ══════════════════════════════════════════════════════════════
-            1. SANCTUARY HUB VIEW (Only rendered when activeTab === 'hub')
-            Contains: Hero Banner, Hydration Tracker, Voice Guide,
-            Persistent Soundtrack Bar, and the 7 Practice Cards
-        ══════════════════════════════════════════════════════════════ */}
-        {activeTab === 'hub' && (
-          <div className="space-y-6 animate-fadeIn">
-            {/* Top Hero Banner & Interactive Hydration Bar */}
-            <div className="flow-panel lagoon clean-card p-5 sm:p-7 space-y-4">
-        <Liquid />
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                    <BackButton fallback="/mitra" />
-                    <span className="text-xs font-bold uppercase tracking-wider px-3 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
-                      {l('संजीवनी आरोग्यशाला', 'Sanjeevani Wellness Studio')}
-                    </span>
-                    <span className="text-xs text-muted flex items-center gap-1 font-medium">
-                      <Mountain className="w-3.5 h-3.5 text-forest dark:text-sage" /> {l('चमोली हिमालयी साधना', 'Chamoli Hill Sanctuary')}
-                    </span>
-                  </div>
-                  <h1 className="text-2xl sm:text-3xl font-serif font-bold text-primary tracking-tight">
-                    {l('आरोग्यशाला', 'Wellness studio')}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-secondary mt-1 leading-relaxed">
-                    {l('वैदिक श्वास चक्र, त्रिदोष परीक्षण, मर्म चिकित्सा एवं हिमालयी जड़ी-बूटी ज्ञान।', 'Sacred Breathing Mandala, Tri-Dosha Scanner, Marma Acupressure & Alpine Tea Herbalist.')}
-                  </p>
-                </div>
-
+        {activeTab === 'hub' && (<div className="studio-stack wellness-home">
+          <div className="studio-row">
+            <div className="studio-inline"><BackButton fallback="/mitra"/><h1>{l('आरोग्यशाला','Wellness studio')}</h1></div>
+            <button className="studio-btn" onClick={()=>handleTabChange('flow')}>{l('दैनिक अभ्यास','Daily routines')} <ArrowRight size={16}/></button>
+          </div>
+          <div className="practice-pair">
+            {['yoga','pranayama'].map(id=><button className={'practice-feature '+id} key={id} onClick={()=>handleTabChange(id)}>
+              <span><strong>{practice[id][0]}</strong>{practice[id][1]}<b>{l('शुरू करें','Get started')} <ArrowRight size={16}/></b></span>
+              {id==='yoga'?<YogaFigure/>:<img alt="" src="/assets/wellness/pranayama_hero.jpg"/>}
+            </button>)}
+          </div>
+          <h2>{l('अन्य अभ्यास','More practices')}</h2>
+          <div className="practice-options">
+            {['sound','herbs','marma','dosha'].map(id=>{
+              const pillar=WELLNESS_PILLARS.find(p=>p.id===id);
+              const Icon=pillar.icon;
+              return <button key={id} className="studio-card" onClick={()=>handleTabChange(id)}>
+                <span className={'practice-icon '+id}><Icon size={24}/></span>
+                <span><strong>{practice[id][0]}</strong>{practice[id][1]}</span>
+                <ChevronRight size={18}/>
+              </button>;
+            })}
+          </div>
+          <div className="studio-card studio-stack">
+            <div className="studio-row">
+              <h2>{l('आज की गतिविधि','Today’s activity')}</h2>
                 {/* Mindful Minutes, Cycles & Daily Streak Progress Rings */}
                 <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                   {/* Mindful Minutes Ring */}
@@ -903,212 +762,10 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             {/* Page Voice Guide Banner */}
             <PageVoiceGuide pageKey="wellness" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-serif text-2xl font-bold">{l('अपना अभ्यास चुनें', 'Choose a practice')}</h2>
-              <button onClick={() => handleTabChange('flow')} className="btn-secondary min-h-12 rounded-full px-5">
-                <Sparkles size={18} /> {l('दैनिक यात्रा', 'Daily flow')}
-              </button>
-            </div>
-
-            {/* 7 Interactive Pillar Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {WELLNESS_PILLARS.map((pillar) => {
-                const Icon = pillar.icon;
-                return (
-                  <div
-                    key={pillar.id}
-                    className="practice-card group relative bg-white/95 dark:bg-surface border border-gray-200/80 dark:border-gray-800 hover:border-sage/50 dark:hover:border-sage/50 rounded-3xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between"
-                  >
-                    <div>
-                      {/* Top Badges & Icon */}
-                      <div className="flex items-start justify-between gap-2 mb-4">
-                        <div className="w-12 h-12 rounded-2xl bg-sage/10 dark:bg-sage/20 text-sage dark:text-booti-glow flex items-center justify-center group-hover:scale-110 group-hover:bg-sage group-hover:text-white transition-all shadow-2xs">
-                          <Icon className="w-6 h-6" />
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (pillar.speakPrompt) speakCue(pillar.speakPrompt, 'hi-IN');
-                            }}
-                            className="relative z-10 min-h-12 min-w-12 grid place-items-center rounded-full bg-gold-warm/15 hover:bg-gold-warm/25 text-gold-warm transition-all cursor-pointer"
-                            title={l('आवाज़ में सुनें', 'Listen to Audio')}
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                          </button>
-                          <div className="flex flex-col items-end gap-1">
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${pillar.badgeColor}`}>
-                              {isHindi ? pillar.badge : (pillar.badgeEn || pillar.badge)}
-                            </span>
-                            <span className="text-xs font-mono text-muted flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-gold-warm" /> {pillar.duration}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Titles & Subtitle */}
-                      <span className="text-xs font-bold uppercase tracking-wider text-sage dark:text-booti-glow">
-                        {isHindi ? pillar.tag : (pillar.tagEn || pillar.tag)}
-                      </span>
-                      <h3 className="font-serif font-bold text-base sm:text-lg text-primary mt-0.5 leading-snug group-hover:text-sage dark:group-hover:text-booti-glow transition-colors">
-                        {isHindi ? pillar.title : (pillar.titleEn || pillar.title)}
-                      </h3>
-                      <p className="text-xs text-muted mt-2 line-clamp-3 leading-relaxed">
-                        {isHindi ? pillar.description : (pillar.descriptionEn || pillar.description)}
-                      </p>
-                    </div>
-
-                    {/* Bottom Action CTA */}
-                    <div className="mt-5 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-sage dark:text-booti-glow transition-colors">
-                      <button type="button" onClick={() => handleTabChange(pillar.id)} className="practice-action">
-                        {isHindi ? pillar.actionText : (pillar.actionTextEn || pillar.actionText)}
-                      </button>
-                      <div className="w-7 h-7 rounded-full bg-sage/10 dark:bg-sage/20 flex items-center justify-center group-hover:bg-sage group-hover:text-white transition-all">
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* ── Screen 6 Concept: Breathe. Balance. Be Well. Hero Card + Guided Pranayama Video ── */}
-            <div className="clean-card overflow-hidden">
-              <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                <div className="lg:col-span-7 flex flex-col">
-                  <div className="relative flex-1 min-h-[200px] sm:min-h-[224px] w-full bg-gradient-to-br from-[#081D18] via-[#123B32] to-[#1C5A49] flex flex-col justify-end p-5 sm:p-7 text-white overflow-hidden">
-                    <div className="absolute inset-0 opacity-20 pointer-events-none">
-                      <MountainRidge tone="stone" className="w-full h-full object-cover" />
-                    </div>
-                    <div className="relative z-10 space-y-2">
-                      <span className="inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/15 text-[#A7E8C7] border border-white/20 w-fit">
-                        {l('दैनिक कल्याण साधना', 'Daily Wellness Sanctuary')}
-                      </span>
-                      <h2 className="font-serif text-2xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
-                        {l('श्वास। संतुलन। आरोग्य।', 'Breathe. Balance. Be Well.')}
-                      </h2>
-                      <p className="text-xs sm:text-sm text-white/90 max-w-lg leading-relaxed font-medium">
-                        {l('शरीर और मन के संतुलन के लिए समर्पित योग, वैदिक प्राणायाम और ध्यान साधना।', 'Focused mindfulness, Vedic pranayama breathwork, and AI-guided yoga.')}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* 3 Core Pillar Switcher Pills (Yoga, Pranayama, Meditation) */}
-                  <div className="p-4 sm:p-5 bg-surface flex items-center justify-center lg:justify-start gap-3 border-t border-border-subtle flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => handleNavigateToPillar('yoga')}
-                      className="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
-                    >
-                      <Trophy className="w-4 h-4" />
-                      <span>{l('योग (Yoga AI)', 'Yoga AI')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNavigateToPillar('pranayama')}
-                      className="btn-secondary px-5 py-2.5 rounded-xl bg-sage-wash text-forest dark:text-sage border-forest/20 text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
-                    >
-                      <Wind className="w-4 h-4" />
-                      <span>{l('प्राणायाम (Pranayama)', 'Pranayama')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNavigateToPillar('sound')}
-                      className="btn-secondary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 min-h-[44px] cursor-pointer"
-                    >
-                      <Music className="w-4 h-4 text-info" />
-                      <span>{l('ध्यान (Soundscape)', 'Meditation Soundscape')}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-5 bg-[#081D18] flex flex-col justify-center border-t lg:border-t-0 lg:border-l border-border-subtle">
-                  <VideoGuidePlayer
-                    src="/videos/wellness-pranayama-guide.mp4"
-                    poster="/videos/wellness-pranayama-guide-poster.jpg"
-                    badge={l('4-2-4-2 श्वास गाइड', '4-2-4-2 Breath Guide')}
-                    title={l('वैदिक प्राणायाम श्वास लय पूर्वावलोकन', 'Guided Himalayan Pranayama Preview')}
-                    autoPlay
-                    loop
-                    muted
-                    showControlsBar
-                    className="rounded-none border-0 shadow-none bg-transparent"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Beginner Routine Quick-Start Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={() => handleNavigateToPillar('yoga')}
-                className="clean-card-interactive p-4 flex items-center justify-between text-left group cursor-pointer"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-forest dark:bg-sage" />
-                    <span className="text-xs font-bold uppercase text-muted">12 min • All Levels</span>
-                  </div>
-                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-forest dark:group-hover:text-sage transition-colors">
-                    {l('सरल योगाभ्यास (Beginner Flow)', 'Beginner Yoga Flow')}
-                  </h4>
-                  <p className="text-xs text-muted">
-                    {l('ताड़ासन व भद्रासन कोमल खिंचाव', 'Gentle stretches for a healthy you.')}
-                  </p>
-                </div>
-                <div className="w-9 h-9 rounded-full bg-sage-wash text-forest dark:text-sage flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Play className="w-4 h-4 fill-current ml-0.5" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleNavigateToPillar('pranayama')}
-                className="clean-card-interactive p-4 flex items-center justify-between text-left group cursor-pointer"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-terracotta" />
-                    <span className="text-xs font-bold uppercase text-muted">5 min • Sacred Breath</span>
-                  </div>
-                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-terracotta transition-colors">
-                    {l('अनुलोम-विलोम प्राणायाम', 'Nadi Shodhana Pranayama')}
-                  </h4>
-                  <p className="text-xs text-muted">
-                    {l('नाड़ी शुद्धि व मानसिक संतुलन', 'Balances nervous system hemispheres.')}
-                  </p>
-                </div>
-                <div className="w-9 h-9 rounded-full bg-tier-yellow-bg text-tier-yellow-text flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Play className="w-4 h-4 fill-current ml-0.5" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleNavigateToPillar('sound')}
-                className="clean-card-interactive p-4 flex items-center justify-between text-left group cursor-pointer"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-info" />
-                    <span className="text-xs font-bold uppercase text-muted">10 min • Deep Calm</span>
-                  </div>
-                  <h4 className="font-serif font-bold text-sm text-primary group-hover:text-info transition-colors">
-                    {l('कांस्य पात्र नाद ध्यान', 'Tibetan Bowl Soundscape')}
-                  </h4>
-                  <p className="text-xs text-muted">
-                    {l('ध्वनि तरंगों से तनाव मुक्ति', 'Harmonic acoustic wave relaxation.')}
-                  </p>
-                </div>
-                <div className="w-9 h-9 rounded-full bg-info-bg text-info-text flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Play className="w-4 h-4 fill-current ml-0.5" />
-                </div>
-              </button>
-            </div>
-
+            <details className="studio-card">
+              <summary>{l('साँस का वीडियो देखें','Watch the breathing guide')}</summary>
+              <VideoGuidePlayer src="/videos/wellness-pranayama-guide.mp4" poster="/videos/wellness-pranayama-guide-poster.jpg" title={practice.pranayama[0]} showControlsBar/>
+            </details>
             {/* Persistent Soundtrack Bar */}
             <div className="bg-gradient-to-r from-sage/10 via-[#D4A359]/10 to-sage/10 dark:from-sage/20 dark:via-card dark:to-sage/20 border border-sage/30 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
               <div className="flex items-center gap-2 shrink-0">
@@ -1161,68 +818,13 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
           </div>
         )}
 
-        {/* ══════════════════════════════════════════════════════════════
-            2. DEDICATED SEPARATE SUB-VIEW HEADER
-            - When on other tabs: Clean header with Back to Hub & Pillar Switcher
-            - When on Pranayama (Meditation): Ultra-clean, distraction-free bar
-              WITHOUT other feature pills to prevent losing focus!
-        ══════════════════════════════════════════════════════════════ */}
-        {activeTab !== 'hub' && activeTab !== 'pranayama' && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/95 dark:bg-card p-3 sm:p-4 rounded-2xl border border-sage/20 dark:border-gray-800 shadow-xs animate-fadeIn">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => handleTabChange('hub')}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-sage dark:text-booti-glow hover:underline cursor-pointer group"
-                title={l('आरोग्यशाला हब पर वापस जाएं', 'Return to Wellness Hub')}
-              >
-                <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                <span>{l('आरोग्यशाला हब', 'Wellness Hub')}</span>
-              </button>
-              {currentPillar && (
-                <span className="text-xs sm:text-sm font-serif font-bold text-primary border-l border-gray-300 dark:border-gray-700 pl-3">
-                  {isHindi ? currentPillar.title : (currentPillar.titleEn || currentPillar.title)}
-                </span>
-              )}
-            </div>
+        {activeTab !== 'hub' && activeTab !== 'pranayama' && <div className="studio-row">
+          <button className="studio-text" onClick={()=>handleTabChange('hub')}><ArrowLeft size={17}/>{l('आरोग्यशाला','Wellness studio')}</button>
+          <select className="studio-select" aria-label={l('अभ्यास बदलें','Switch practice')} value={activeTab} onChange={e=>handleTabChange(e.target.value)}>
+            {Object.entries(practice).map(([id,[title]])=><option value={id} key={id}>{title}</option>)}
+          </select>
+        </div>}
 
-            {/* Responsive Pillar Selector (wrapped pills, zero horizontal scroll!) */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleTabChange('hub')}
-                className="px-2.5 py-1 rounded-lg text-xs font-bold bg-mist dark:bg-surface text-muted hover:text-primary transition-all cursor-pointer"
-              >
-                🏠 {l('हब', 'Hub')}
-              </button>
-              {WELLNESS_PILLARS.map((p) => {
-                const Icon = p.icon;
-                const isActive = activeTab === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleTabChange(p.id)}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-sage text-white shadow-xs'
-                        : 'bg-mist dark:bg-surface text-muted hover:text-primary'
-                    }`}
-                  >
-                    <Icon className="w-3 h-3" />
-                    <span>{isHindi ? p.shortTitle : (p.shortTitleEn || p.shortTitle)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════
-            TAB 1: DEDICATED SACRED PRANAYAMA & MEDITATION (MATCHING IMAGE)
-            - Completely isolated page with zero distractions from other tabs
-            - Fits entirely on screen without requiring scrolling
-        ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'pranayama' && (
           <div className="animate-fadeIn max-w-xl mx-auto space-y-2">
             
@@ -1273,7 +875,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             />
 
             {/* DEDICATED IMMERSIVE SACRED BREATHING MANDALA CARD (MATCHING USER'S IMAGE) */}
-            <div className="bg-[#111A24] border border-[#1E2E40] rounded-3xl p-4 sm:p-6 flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden">
+            <div className="sj-breathe bg-[#111A24] border border-[#1E2E40] rounded-3xl p-4 sm:p-6 flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden">
+              <Retreat phase={breathPhase} active={isBreathingActive} cycles={breathCyclesDone}/>
               
               {/* Subtle dynamic background aura */}
               <div className={`absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-gradient-to-tr ${mandalaVisuals.glow} blur-3xl opacity-35 transition-all duration-1000 pointer-events-none`} />
@@ -2016,252 +1619,16 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
         {/* ══════════════════════════════════════════════════════════════
             TAB 6: YOGASHALA (POSTURE CAMERA AI & ASANAS)
         ══════════════════════════════════════════════════════════════ */}
-        {activeTab === 'yoga' && (
-          <div className="space-y-6">
+        {activeTab === 'yoga' && <div className="studio-stack">
+          <YogaCoach key={selectedAsana.id} pose={selectedAsana} choose={setSelectedAsana} complete={completePose}/>
             <WellnessReminderStrip
               category="yoga"
               defaultTime="06:30"
               defaultTitle={l('दैनिक योग और आसन अभ्यास', 'Daily Yoga & Posture Practice')}
               defaultBody={l('ताड़ासन व दैनिक योग सत्र का समय हो गया है।', 'Time for your daily guided yoga & stretching session.')}
             />
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              
-              {/* Asana Selection Carousel */}
-              <div className="lg:col-span-4 space-y-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-gray-500 block">
-                  {l('आसन चुनें:', 'Select Asana:')}
-                </span>
-                <div className="space-y-2">
-                  {YOGA_ASANAS.map((asana) => {
-                    const isSelected = selectedAsana.id === asana.id;
-                    const asanaDisplayName = isHindi
-                      ? (asana.hindiName ? asana.hindiName.replace(/\s*\(.*?\)/, '') : asana.name)
-                      : asana.name.replace(/\s*\(.*?\)/, '');
-                    const diffText = isHindi
-                      ? (asana.difficulty === 'Beginner' ? 'सरल' : asana.difficulty === 'Intermediate' ? 'मध्यम' : 'उन्नत')
-                      : asana.difficulty;
-                    return (
-                      <button type="button" aria-pressed={isSelected}
-                        key={asana.id}
-                        onClick={() => {
-                          remainingMs.current = 0;
-                          setSelectedAsana(asana);
-                          setAlignmentScore(null);
-                          setPostureChecks([]);
-                          resetPoseSmoothing();
-                          setHoldTimerSec(asana.targetHoldsSec);
-                          setIsHoldingPose(false);
-                        }}
-                        className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
-                          isSelected
-                            ? 'bg-sage text-white border-sage shadow-xs'
-                            : 'bg-white dark:bg-surface border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-sage/50'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-serif font-bold text-sm">{asanaDisplayName}</h4>
-                            <span className={`text-xs px-1.5 py-0.2 rounded font-sans font-bold uppercase ${isSelected ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-500'}`}>
-                              {diffText}
-                            </span>
-                          </div>
-                          <p className={`text-xs mt-0.5 line-clamp-1 ${isSelected ? 'text-white/80' : 'text-gray-500'}`}>
-                            {asana.benefits || asana.keyFocus}
-                          </p>
-                        </div>
-                        <span className={`text-xs font-bold shrink-0 ml-2 ${isSelected ? 'text-white' : 'text-sage'}`}>
-                          {asana.targetHoldsSec}s
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+        </div>}
 
-                {/* Target Joint Alignment & Key Focus Info */}
-                <div className="bg-white dark:bg-surface border border-gray-200 dark:border-gray-800 rounded-2xl p-4 text-xs space-y-2.5">
-                  <div>
-                    <strong className="font-bold text-gray-700 dark:text-gray-300 block mb-0.5">
-                      {l('मुद्रा संरेखण मुख्य बिंदु:', 'Key Alignment Focus:')}
-                    </strong>
-                    <p className="text-gray-600 dark:text-gray-400 text-xs leading-relaxed">
-                      {selectedAsana.keyFocus}
-                    </p>
-                  </div>
-
-                  {selectedAsana.precautions && (
-                    <div className="pt-2 border-t border-gray-100 dark:border-gray-800 text-xs text-gold-warm">
-                      ⚠️ <strong>{l('सावधानी:', 'Precautions:')}</strong> {selectedAsana.precautions}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Live Camera Viewport */}
-              <div className="lg:col-span-8 space-y-4">
-                <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex flex-wrap items-center gap-3">
-                  <div className="flex-1 min-w-44">
-                    <h3 className="font-semibold">{l('कैमरे की स्थिति', 'Camera positioning')}</h3>
-                    <p className="mt-1 text-sm text-secondary">{cameraCue}</p>
-                  </div>
-                  <button type="button" aria-pressed={cameraVoice}
-                    onClick={() => cameraVoice ? silenceCamera() : setCameraVoice(true)}
-                    className="btn-secondary min-h-12 px-3 rounded-xl text-sm font-semibold">
-                    {cameraVoice ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-                    {l('बोलकर मार्गदर्शन', 'Spoken guide')} · {cameraVoice ? l('चालू', 'On') : l('बंद', 'Off')}
-                  </button>
-                </div>
-                <div className="yoga-view relative aspect-4/3 w-full bg-black rounded-3xl overflow-hidden border-2 border-gray-200 dark:border-gray-800 shadow-sm flex items-center justify-center">
-                  
-                  <video
-                    ref={videoRef}
-                    playsInline
-                    muted
-                    className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] ${isCameraActive ? 'opacity-100' : 'opacity-0'}`}
-                  />
-
-                  <canvas
-                    ref={canvasRef}
-                    width={640}
-                    height={480}
-                    className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] pointer-events-none z-10 ${isCameraActive ? 'opacity-100' : 'opacity-0'}`}
-                  />
-
-                  <div aria-hidden="true" className="yoga-frame" data-tracked={isCameraActive && framing === 'visible'}>
-                    <i /><i /><i /><i />
-                  </div>
-
-                  {poseModelLoading && (
-                    <div className="absolute inset-0 bg-black/85 backdrop-blur-sm z-30 flex flex-col items-center justify-center p-6 text-center text-white">
-                      <div className="w-12 h-12 border-3 border-sage border-t-transparent rounded-full animate-spin mb-4" />
-                      <h4 className="font-bold text-sm text-white font-serif">
-                        {l('AI मॉडल लोड हो रहा है...', 'Loading AI model...')}
-                      </h4>
-                      <p className="text-xs text-white/70 mt-1 max-w-xs">
-                        {l('रीयल-टाइम कंकाल ट्रैकिंग मॉडल प्रारंभ हो रहा है...', 'Initializing real-time skeletal tracking model...')}
-                      </p>
-                    </div>
-                  )}
-
-                  {!isCameraActive && (
-                    <div className="text-center p-6 space-y-3 z-10">
-                      <div className="camera-beacon relative w-16 h-16 rounded-3xl bg-white/10 mx-auto flex items-center justify-center text-white/70">
-                        <Camera className="w-8 h-8" />
-                      </div>
-                      <h4 className="text-white font-serif font-bold text-lg">{l('AI योग मुद्रा कैमरा', 'AI Posture Camera')}</h4>
-                      <p className="text-xs text-white/60 max-w-sm mx-auto">
-                        {l('रीयल-टाइम में अपने जोड़ और मुद्राओं की जांच करने के लिए कैमरा चालू करें, या अभ्यास के चरण पढ़ें।', 'Turn on your camera to check joint angles in real time, or read the camera-free practice steps.')}
-                      </p>
-                      <div className="flex items-center justify-center gap-3 pt-2">
-                        <button
-                          disabled={poseModelLoading}
-                          onClick={startCamera}
-                          className="bg-sage hover:bg-sage/90 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer shadow-md"
-                        >
-                          <Camera className="w-4 h-4" /> {l('कैमरा चालू करें', 'Start Camera')}
-                        </button>
-                        <button
-                          onClick={() => setShowPracticeSteps(value => !value)}
-                          aria-expanded={showPracticeSteps}
-                          className="bg-white/20 hover:bg-white/30 text-white px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 cursor-pointer"
-                        >
-                          <Eye className="w-4 h-4" /> {l('अभ्यास के चरण', 'Practice steps')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {isCameraActive && (
-                    <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
-                      <div className="bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-xl text-white flex items-center gap-2 border border-white/10">
-                        <span className={`w-2 h-2 rounded-full ${alignmentScore === 100 ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
-                        <span className="text-xs font-bold">{alignmentScore === null ? l('पूरा शरीर दिखाएं', 'Tracking unavailable') : l('जोड़ों की जांच', 'Alignment checks') + ' · ' + postureChecks.filter(check => check.passed).length + '/' + postureChecks.length}</span>
-                      </div>
-
-                      <div className="bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-xl text-white flex items-center gap-2 border border-white/10">
-                        <Clock className="w-3.5 h-3.5 text-gold-warm" />
-                        <span className="text-xs font-bold">{isHoldingPose && alignmentScore !== 100 ? l('ठहराव रुका', 'Hold paused') : l('ठहराव', 'Hold')}: {holdTimerSec}s</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {isCameraActive && (
-                    <div className="absolute bottom-3 left-3 right-3 z-20 bg-black/80 backdrop-blur-md p-3 rounded-2xl border border-white/15 text-white flex items-center justify-between gap-3">
-                      <div className="text-xs">
-                        <span className="text-xs text-emerald-400 font-bold uppercase block">{l('AI प्रशिक्षक:', 'AI Instructor:')}</span>
-                        <span className="leading-snug">{alignmentScore === null ? l('पूरा शरीर कैमरे में दिखाएं।', 'Step back so your joints are visible.') : feedbackMessage}</span>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {!isHoldingPose ? (
-                          <button
-                            onClick={() => {
-                              if (remainingMs.current <= 0) remainingMs.current = selectedAsana.targetHoldsSec * 1000;
-                              setIsHoldingPose(true);
-                              playSingingBowl(216, 2);
-                            }}
-                            disabled={alignmentScore !== 100}
-                            className="disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                          >
-                            {l('ठहराव शुरू करें', 'Start Hold')}
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => setIsHoldingPose(false)}
-                            className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
-                          >
-                            {l('रोकें', 'Pause')}
-                          </button>
-                        )}
-                        <button
-                          onClick={stopCamera}
-                          className="bg-red-500/80 hover:bg-red-600 text-white p-1.5 rounded-xl cursor-pointer"
-                          title={l('कैमरा बंद करें', 'Stop Camera')}
-                        >
-                          <CameraOff className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {isCameraActive && (
-                  <div aria-hidden="true" className="h-1.5 rounded-full overflow-hidden bg-sage-wash">
-                    <div className="hold-progress h-full bg-sage origin-left" style={{
-                      transform: 'scaleX(' + (1 - holdTimerSec / selectedAsana.targetHoldsSec) + ')',
-                    }} />
-                  </div>
-                )}
-                {showPracticeSteps && (
-                  <div className="care-panel rounded-2xl bg-surface p-5 border border-border-subtle">
-                    <h3 className="font-bold">{selectedAsana.name}</h3>
-                    <ol className="list-decimal pl-5 mt-2 space-y-2">{selectedAsana.steps.map(step => <li key={step}>{step}</li>)}</ol>
-                  </div>
-                )}
-                {isCameraActive && postureChecks.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {postureChecks.map((chk, i) => (
-                      <div
-                        key={i}
-                        className={`text-xs px-3 py-1.5 rounded-xl border flex items-center gap-1.5 ${
-                          chk.passed
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
-                            : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400'
-                        }`}
-                      >
-                        {chk.passed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-                        <span>{chk.name}: <strong>{chk.current}</strong></span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════
-            TAB 7: CURATED WELLNESS JOURNEYS (DAILY FLOW)
-        ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'flow' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -2375,7 +1742,7 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             <DialogDescription>
               {l(
                 `आपने सफलतापूर्वक ${isHindi ? (selectedAsana.hindiName ? selectedAsana.hindiName.replace(/\s*\(.*?\)/, '') : selectedAsana.name) : selectedAsana.name.replace(/\s*\(.*?\)/, '')} का ${selectedAsana.targetHoldsSec} सेकंड तक अभ्यास किया।`,
-                `You successfully held ${selectedAsana.name.replace(/\s*\(.*?\)/, '')} for ${selectedAsana.targetHoldsSec} seconds.`
+                `The camera counted ${selectedAsana.name.replace(/\s*\(.*?\)/, '')} for ${selectedAsana.targetHoldsSec} seconds.`
               )}
             </DialogDescription>
           </DialogHeader>

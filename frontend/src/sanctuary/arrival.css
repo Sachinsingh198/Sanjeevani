@@ -1,0 +1,26 @@
+.sj-arrival[open] {position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;border:0;margin:0;background:#061c23;color:#f9fff8;display:grid;place-items:center;padding:1rem;overflow:hidden}
+.sj-arrival::backdrop{background:#061c23}
+.sj-arrival button,.sj-arrival-tools {display:flex;align-items:center;gap:.5rem}
+.sj-arrival button{border-radius:3rem;padding:.65rem 1rem;min-height:44px;border:1px solid #ffffff4d;background:#12373c;cursor:pointer;font-weight:650;font-size:.88rem}
+.sj-arrival-tools{position:absolute;inset:max(1rem,env(safe-area-inset-top)) 1rem auto;justify-content:space-between}
+.sj-arrival-tools button:first-child{background:#a63530}
+.sj-sound-start{position:absolute;bottom:max(1.3rem,env(safe-area-inset-bottom))}
+.sj-dawn,.sj-dawn i,.sj-massif,.sj-rise{position:absolute}
+.sj-dawn{inset:0;overflow:hidden;background:linear-gradient(#061b27,#155952 60%,#ffce89);animation:sj-light 3.55s ease-out both}
+.sj-light{color:#ebfff7}
+.sj-massif{left:0;bottom:0;width:100%;height:44%}
+.sj-rise{border-radius:100%;background:#ffe8af;box-shadow:0 0 15vw 5vw #ffc978aa;bottom:4%;left:50%;width:18vmin;height:18vmin;transform:translateX(-50%);animation:sj-rise 3.6s ease-out both}
+.sj-dawn i{height:4px;width:4px;border-radius:50%;background:#a8ffcc;box-shadow:0 0 10px 2px #60ffaf;animation:sj-ascend 3s ease-out both}
+.sj-welcome{position:relative;text-align:center;display:grid;justify-items:center;gap:.45rem;margin-top:-15vh}
+.sj-welcome strong{font:700 clamp(2.4rem,7vw,5.6rem)/1 var(--font-serif);letter-spacing:-.035em}
+.sj-welcome strong,.sj-welcome span{animation:sj-reveal .75s 2s both}
+.sj-welcome span{animation-delay:2.22s}
+.sj-welcome svg{color:#b6ffce;filter:drop-shadow(0 0 13px #43ffa6)}
+.sj-welcome svg:first-child{animation:sj-leaf 2.6s both}
+.sj-welcome svg:nth-child(2){position:absolute;width:100%;top:15%;stroke-dasharray:1;animation:sj-pulse 1.45s .88s both}
+@keyframes sj-pulse{0%{stroke-dashoffset:1;opacity:0}24%,78%{opacity:1}85%,100%{stroke-dashoffset:0}100%{opacity:0}}
+@keyframes sj-light{0%,25%{filter:brightness(.32)}100%{filter:brightness(1)}}
+@keyframes sj-rise{0%,35%{bottom:-15%}100%{bottom:21%}}
+@keyframes sj-ascend{from{opacity:0}40%{opacity:1}to{translate:10px -32vh;opacity:0}}
+@keyframes sj-reveal{from{opacity:0;translate:0 1rem}}
+@keyframes sj-leaf{0%,55%{opacity:0;transform:translateY(9rem) scale(.4) rotate(-60deg)}32%,42%,100%{opacity:1;transform:none}70%{opacity:0;transform:scale(.3)}}

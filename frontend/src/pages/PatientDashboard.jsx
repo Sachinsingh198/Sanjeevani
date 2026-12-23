@@ -1,20 +1,19 @@
 import { enableLiveSpeaker } from '../api/liveSpeaker';
-import FluidSelection from '../components/visuals/FluidSelection';
-import Aurora from '../components/visuals/Aurora';
+import PatientServices from '../components/PatientServices';
+import HealthViews from '../components/HealthViews';
 import CareBag from '../components/visuals/CareBag';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Mic, MessageSquare, Eye, Sparkles, HeartHandshake, PhoneCall,
+  Mic, MessageSquare, Sparkles,
   Building2, Pill, ShieldCheck, Clock, CheckCircle2, Trash2,
   QrCode, FileText, Volume2, VolumeX, ChevronDown, ChevronUp,
-  AlertTriangle, Bandage, ArrowRight, History, Stethoscope, Calendar
+  AlertTriangle, Bandage, History, Stethoscope, Calendar
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useEmergency } from '../context/EmergencyContext';
 import { listSessions, deleteSession, clearSessionHistory, fetchServerSessions } from '../lib/sessionStore';
 import { setStoredConversationId } from '../api/client';
 import { downloadConsultationReport } from '../api/reportsClient';
@@ -44,7 +43,6 @@ import PageVoiceGuide from '../components/PageVoiceGuide';
 import SkeletonLoader from '../components/SkeletonLoader';
 
 import Button from '../design-system/primitives/Button';
-import GlassLens from '../design-system/primitives/GlassLens';
 import TierBadge from '../design-system/primitives/TierBadge';
 import StatTile from '../design-system/primitives/StatTile';
 import DisclaimerBanner from '../design-system/primitives/DisclaimerBanner';
@@ -80,28 +78,28 @@ export default function PatientDashboard() {
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
   const { lang, l, toEnglishDigits } = useLanguage();
-  const { openEmergencyModal } = useEmergency();
-
-  const [activeTab, setActiveTab] = useState(() => {
-    try {
-      const tab = new URLSearchParams(window.location.search).get('tab');
-      if (tab && ['overview', 'remedies', 'facilities', 'firstaid'].includes(tab)) return tab;
-    } catch {}
-    return 'overview';
-  }); // overview | remedies | facilities | firstaid
-  const careSection = React.useRef(null);
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'remedies') {
-      careSection.current?.scrollIntoView({ block:'start' });
-    }
-  }, []);
-  const openChecklist = () => {
-    setActiveTab('remedies');
-    requestAnimationFrame(() => {
-      careSection.current?.scrollIntoView({ block: 'start' });
-      careSection.current?.focus({ preventScroll: true });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab');
+  const activeTab = ['remedies', 'facilities', 'firstaid'].includes(tab) ? tab : 'overview';
+  const records = React.useRef(null);
+  const returnToRecords = React.useRef(false);
+  const goToRecords = () => {
+    records.current?.focus({ preventScroll:true });
+    records.current?.scrollIntoView({ block:'start' });
+  };
+  const setActiveTab = id => {
+    if (id === activeTab) return goToRecords();
+    returnToRecords.current = id === 'overview';
+    setSearchParams(prev => {
+      prev.set('tab', id);
+      return prev;
     });
   };
+  useEffect(() => {
+    if (returnToRecords.current) goToRecords();
+    else window.scrollTo({top:0, behavior:'instant'});
+    returnToRecords.current = false;
+  }, [activeTab]);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [selectedReferral, setSelectedReferral] = useState(null);
   const [activeFamilyMember, setActiveFamilyMember] = useState(getActiveFamilyMember);
@@ -457,38 +455,14 @@ export default function PatientDashboard() {
 
   return (
     <div className="min-h-screen bg-mist bg-topo-pattern text-primary pb-24 safe-bottom-nav">
-
-
-      <div
-        className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6"
-      >
-        {/* Unified /mitra view switcher keeping Today & Dashboard seamless */}
-        <nav aria-label={l('मेरा स्वास्थ्य दृश्य', 'My Health view')} className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-surface-secondary border border-border-subtle">
-          <Link to="/mitra" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-secondary hover:text-primary min-h-[40px] inline-flex items-center">
-            {l('आज', 'Today')}
-          </Link>
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            aria-current={activeTab !== 'remedies' ? 'page' : undefined}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold min-h-[40px] inline-flex items-center cursor-pointer transition-colors ${
-              activeTab !== 'remedies' ? 'bg-surface text-primary shadow-2xs border border-border-subtle' : 'text-secondary hover:text-primary'
-            }`}
-          >
-            {l('डैशबोर्ड व इतिहास', 'Dashboard & Records')}
-          </button>
-          <button
-            type="button"
-            onClick={openChecklist}
-            aria-current={activeTab === 'remedies' ? 'page' : undefined}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold min-h-[40px] inline-flex items-center cursor-pointer transition-colors ${
-              activeTab === 'remedies' ? 'bg-surface text-primary shadow-2xs border border-border-subtle' : 'text-secondary hover:text-primary'
-            }`}
-          >
-            {l('दैनिक सूची', 'Daily Checklist')}
-          </button>
-        </nav>
-
+      <div className="patient-dashboard">
+        <div className="patient-top">
+          <HealthViews active={activeTab === 'remedies' ? 'remedies' : 'overview'}/>
+          {activeTab === 'overview' &&
+            <button className="patient-jump" type="button" onClick={goToRecords}>
+              <History size={17}/>{l('परामर्श इतिहास देखें','View consultation history')}
+            </button>}
+        </div>
 
         {/* District Advisory Banner (Only renders if genuine broadcast exists) */}
         {advisory && (
@@ -503,311 +477,96 @@ export default function PatientDashboard() {
         {/* Proactive 24h Follow-Up Reminder */}
         <FollowUpBanner onEscalate={() => navigate('/mitra/chat')} />
 
-        {/* ── HERO CARE LAUNCHPAD ── */}
-        <section className="flow-panel ocean clean-card p-6 sm:p-8 space-y-6">
-        <Liquid />
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sage-wash text-forest dark:text-sage border border-forest/15">
-                  {l('व्यक्तिगत स्वास्थ्य कार्यक्षेत्र', 'My health')}
-                </span>
-                {activeFamilyMember?.isPediatric && (
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-info-bg text-info-text border border-info-border">
-                    {l('शिशु सुरक्षा मोड सक्रिय', 'Pediatric Safety Active')}
-                  </span>
-                )}
-              </div>
-
-              <h1 className="font-serif font-bold text-2xl sm:text-4xl text-primary tracking-tight">
-                {greetingText}, {displayName}
-              </h1>
-              <p className="text-sm sm:text-base text-secondary max-w-2xl">
-                {l(
-                  'आज आपकी तबीयत कैसी है? बोलकर या लिखकर डॉक्टर परामर्श शुरू करें, अथवा प्राथमिक जांच चुनें।',
-                  'Choose a family member, then start a consultation or review their care.'
-                )}
-              </p>
-            </div>
-
-            {/* Family Switcher (embedded borderless to avoid box-inside-box nesting) */}
-            <div className="w-full lg:w-auto lg:min-w-[300px]">
-              <FamilyProfileSelector embedded onProfileChange={setActiveFamilyMember} />
-            </div>
+        <section className="flow-panel ocean clean-card patient-greeting">
+          <Liquid />
+          <div>
+            <p className="patient-date">{clockNow.toLocaleDateString(lang === 'en' ? 'en-IN' : 'hi-IN', {weekday:'long',day:'numeric',month:'long'})}</p>
+            <h1>{greetingText}, {displayName}</h1>
+            {activeFamilyMember?.isPediatric &&
+              <span className="text-sm font-bold text-info-text">{l('शिशु सुरक्षा मोड सक्रिय', 'Pediatric Safety Active')}</span>}
           </div>
-
-          {/* Unmistakable Dual Primary Consultation Actions */}
-          <div className="care-actions grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
-            <button
-              type="button"
-              onClick={() => navigate('/mitra/chat')}
-              className="btn-primary min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <GlassLens/>
-                <div className="min-w-0">
-                  <p className="text-sm sm:text-base font-bold text-white">
-                    {l('डॉ. संजीवनी से परामर्श लें', 'Chat with Sanjeevani AI')}
-                  </p>
-                  <p className="text-xs text-white/80 truncate">
-                    {l('लक्षण लिखें, फोटो स्कैन करें व सलाह पाएं', 'Describe symptoms or share a photo')}
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-white shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { enableLiveSpeaker(); navigate('/mitra/chat?live=true'); }}
-              className="aurora-launch min-h-[60px] p-4 sm:px-6 rounded-2xl flex items-center justify-between gap-4 text-left cursor-pointer shadow-card"
-            >
-              <Aurora />
-              <div className="flex items-center gap-3.5 min-w-0">
-                <GlassLens><Mic/></GlassLens>
-                <div className="min-w-0">
-                  <p className="text-sm sm:text-base font-bold text-white">
-                    {l('बोलकर बात करें (Live Voice)', 'Start a voice call')}
-                  </p>
-                  <p className="text-xs text-white/90 truncate">
-                    {l('बिना टाइप किए हिंदी या गढ़वाली में आवाज़ संवाद', 'Speak in your language')}
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-5 h-5 text-white shrink-0" />
-            </button>
-          </div>
-
-          {/* 4 Quick Care Destinations */}
-          <div className="care-links grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Link
-              to="/mitra/screen"
-              className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-info-bg text-info-text flex items-center justify-center shrink-0">
-                <Eye className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-primary truncate">{l('नेत्र/त्वचा जांच', 'Vision Screen')}</p>
-                <p className="text-xs text-muted truncate">{l('एनीमिया व पीलिया', 'Anemia, Jaundice')}</p>
-              </div>
-            </Link>
-
-            <Link
-              to="/mitra/wellness"
-              className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-tier-green-bg text-tier-green-text flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-primary truncate">{l('योग व प्राणायाम', 'Wellness Studio')}</p>
-                <p className="text-xs text-muted truncate">{l('श्वास व दोष संतुलन', 'Pranayama, Yoga AI')}</p>
-              </div>
-            </Link>
-
-            <Link
-              to="/mitra/saathi"
-              className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-border-strong transition-all flex items-center gap-3 min-h-[68px]"
-            >
-              <div className="w-10 h-10 rounded-xl bg-tier-yellow-bg text-tier-yellow-text flex items-center justify-center shrink-0">
-                <HeartHandshake className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-primary truncate">{l('संजीवनी साथी', 'Saathi Care')}</p>
-                <p className="text-xs text-muted truncate">{l('मन व कहानी साथी', 'Mood & Stories')}</p>
-              </div>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => openEmergencyModal({ source: 'mitra_dashboard', reason: 'Dashboard Emergency SOS' })}
-              className="p-4 rounded-2xl bg-tier-red-bg border border-tier-red-border hover:brightness-95 transition-all flex items-center gap-3 min-h-[68px] text-left cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-xl bg-[#B42824] text-white flex items-center justify-center shrink-0">
-                <PhoneCall className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-tier-red-text truncate">{toEnglishDigits('108')} {l('आपातकाल', 'Emergency')}</p>
-                <p className="text-xs text-tier-red-text/80 truncate">{l('डेमो कॉल व परिवार अलर्ट', 'Safe SOS & Family Call')}</p>
-              </div>
-            </button>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button type="button" onClick={openChecklist}
-              className="daily-shortcut flex items-center gap-3 text-left p-4 rounded-2xl border border-border-subtle bg-surface hover:border-sage cursor-pointer">
-              <CareBag packed={careItems.filter(r => r.completed)} />
-              <span className="flex-1">
-                <strong className="block">{l('दैनिक देखभाल कार्य', 'Daily Care Checklist')}</strong>
-                <span className="text-secondary">{remedies.length
-                  ? l(`आज ${toEnglishDigits(remedies.length)} में से ${toEnglishDigits(completedRemedyCount)} पूरे हुए`,
-                    `${toEnglishDigits(completedRemedyCount)} of ${toEnglishDigits(remedies.length)} checked today`)
-                  : l('दवा या नुस्खा जोड़ें', 'Track medicines and remedies')}</span>
-              </span>
-              <ArrowRight size={20} className="text-sage shrink-0"/>
-            </button>
-            <Link to="/ai-care" className="flex items-center gap-3 p-4 rounded-2xl bg-forest-subtle border border-forest/20 hover:border-sage">
-              <span className="w-12 h-12 rounded-xl bg-forest text-white flex items-center justify-center shrink-0">
-                <Calendar size={22}/>
-              </span>
-              <span className="flex-1">
-                <strong className="block">{l('देखभाल की योजना', 'Plan your care')}</strong>
-                <span className="text-secondary">{l('मुलाकात की तैयारी और रिमाइंडर', 'Prepare for visits and set reminders')}</span>
-              </span>
-              <ArrowRight size={20} className="text-sage shrink-0"/>
-            </Link>
+          <div className="patient-family">
+            <FamilyProfileSelector embedded onProfileChange={setActiveFamilyMember} />
           </div>
         </section>
 
-        <PageVoiceGuide pageKey="mitra" />
-        {/* ── REAL ACTIVITY SNAPSHOT OR FIRST-RUN SETUP CHECKLIST ── */}
-        {consultations.length === 0 && (wellnessSummary.totalSessions || 0) === 0 && knownConditions.length === 0 ? (
-          <section className="clean-card p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h2 className="font-serif font-bold text-lg sm:text-xl text-primary">
-                  {l('अपना स्वास्थ्य खाता तैयार करें', 'Start your care setup')}
-                </h2>
-                <p className="text-xs sm:text-sm text-secondary">
-                  {l('3 आसान चरणों में संजीवनी को अपने और अपने परिवार के लिए सुरक्षित बनाएं।', 'Personalize Sanjeevani in 3 quick steps so safety checks apply automatically.')}
+        {activeTab === 'overview' && <>
+          <PatientServices liveVoice
+            onChecklist={() => setActiveTab('remedies')}
+            checklistSummary={remedies.length
+              ? l(`आज ${toEnglishDigits(remedies.length)} में से ${toEnglishDigits(completedRemedyCount)} पूरे हुए`,
+                `${toEnglishDigits(completedRemedyCount)} of ${toEnglishDigits(remedies.length)} checked today`)
+              : l('दवा या नुस्खा जोड़ें', 'Track medicines and remedies.')}
+            checklistPreview={<CareBag packed={careItems.filter(r => r.completed)}/>}
+          />
+          <section className="patient-section">
+            <h2>{l('इस हफ़्ते की गतिविधि','Your week')}</h2>
+            <div className="patient-week clean-card p-4 sm:p-5">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-forest/10 text-forest dark:bg-sage/20 dark:text-sage">
+                    {lang === 'hi' ? timeSlotInfo.badgeHi : timeSlotInfo.badgeEn}
+                  </span>
+                  {wellnessSummary.todayMood && (
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary capitalize">
+                      {l('आज का भाव:', "Today's Mood:")} {wellnessSummary.todayMood}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm font-semibold text-primary">
+                  {wellnessSummary.streakDays > 0
+                    ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिनों की निरंतर साधना', wellnessSummary.streakDays === 1 ? 'Day Active Streak' : 'Days Active Streak')}`
+                    : l('आज अपनी पहली गतिविधि दर्ज करें।', 'Log your first activity today.')}
+                </p>
+                <p className="text-xs text-muted">
+                  {l(
+                    `आज: ${toEnglishDigits(wellnessSummary.mindfulMinutesToday)} मि. साधना • ${toEnglishDigits(wellnessSummary.waterGlassesToday)}/8 गिलास जल`,
+                    `Today: ${wellnessSummary.mindfulMinutesToday}m mindful practice • ${wellnessSummary.waterGlassesToday}/8 glasses hydration`,
+                  )}
                 </p>
               </div>
-              <span className="text-xs font-bold px-3 py-1 rounded-full bg-sage-wash text-forest dark:text-sage self-start sm:self-center">
-                {l('नया खाता', 'Getting started')}
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Link
-                to="/profile"
-                className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3"
-              >
-                <span className="w-9 h-9 rounded-xl bg-info-bg text-info-text flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
-                </span>
-                <span className="min-w-0">
-                  <strong className="block text-sm text-primary">{l('1. स्वास्थ्य सुरक्षा जोड़ें', '1. Add health conditions')}</strong>
-                  <span className="text-xs text-muted">{l('BP, एलर्जी व आपातकालीन संपर्क', 'BP, allergies & emergency contact')}</span>
-                </span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => { enableLiveSpeaker(); navigate('/mitra/chat?live=true'); }}
-                className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3 text-left cursor-pointer"
-              >
-                <span className="w-9 h-9 rounded-xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center shrink-0">
-                  <Mic className="w-4 h-4" />
-                </span>
-                <span className="min-w-0">
-                  <strong className="block text-sm text-primary">{l('2. पहला आवाज़ परामर्श', '2. Try a voice check')}</strong>
-                  <span className="text-xs text-muted">{l('बोलकर सेहत की जानकारी पाएं', 'Ask a question in your language')}</span>
-                </span>
-              </button>
-              <Link
-                to="/mitra/wellness"
-                className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3"
-              >
-                <span className="w-9 h-9 rounded-xl bg-tier-green-bg text-tier-green-text flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4" />
-                </span>
-                <span className="min-w-0">
-                  <strong className="block text-sm text-primary">{l('3. 2-मिनट प्राणायाम', '3. 2-min breathing')}</strong>
-                  <span className="text-xs text-muted">{l('तनाव कम करने से शुरुआत करें', 'Begin your wellness streak')}</span>
-                </span>
-              </Link>
-            </div>
-          </section>
-        ) : (
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatTile
-              icon={Stethoscope}
-              label={l('सहेजे गए परामर्श', 'Saved Consultations')}
-              value={consultations.length}
-              meta={consultations.length > 0 ? l('इतिहास व QR उपलब्ध', 'History & QR ready') : l('अभी कोई सत्र दर्ज नहीं', 'Start your first check')}
-              tone="forest"
-              onClick={() => setActiveTab('overview')}
-            />
-            <StatTile
-              icon={Sparkles}
-              label={l('वेलनेस अभ्यास सत्र', 'Wellness Sessions')}
-              value={wellnessSummary.totalSessions || 0}
-              meta={
-                wellnessSummary.streakDays > 0
-                  ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिन स्ट्रीक', 'day streak')}`
-                  : l('प्राणायाम से शुरुआत करें', 'Begin Pranayama practice')
-              }
-              tone="terracotta"
-              onClick={() => navigate('/mitra/wellness')}
-            />
-            <StatTile
-              icon={ShieldCheck}
-              label={l('स्वास्थ्य सावधानियां', 'Safety Flags')}
-              value={knownConditions.length}
-              meta={knownConditions.length > 0 ? l('परामर्श में स्वतः सुरक्षित', 'Applied in consults') : l('कोई शर्त चिह्नित नहीं', 'Tap below to set')}
-              tone="info"
-            />
-          </section>
-        )}
 
-        {/* ── REAL 7-DAY CONSISTENCY & LIVE TIME-OF-DAY TRACKER ── */}
-        <section className="clean-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-forest/10 text-forest dark:bg-sage/20 dark:text-sage">
-                {lang === 'hi' ? timeSlotInfo.badgeHi : timeSlotInfo.badgeEn}
-              </span>
-              {wellnessSummary.todayMood && (
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-secondary border border-border-subtle text-secondary capitalize">
-                  {l('आज का भाव:', "Today's Mood:")} {wellnessSummary.todayMood}
-                </span>
-              )}
-            </div>
-            <p className="text-xs sm:text-sm font-semibold text-primary">
-              {wellnessSummary.streakDays > 0
-                ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिनों की निरंतर साधना', wellnessSummary.streakDays === 1 ? 'Day Active Streak' : 'Days Active Streak')}`
-                : l('आज पहला स्वास्थ्य कदम दर्ज करें (जल, प्राणायाम, या नुस्खा)', 'Log your first daily check-in today (hydration, pranayama, or remedy)')}
-            </p>
-            <p className="text-xs text-muted">
-              {l(
-                `आज: ${toEnglishDigits(wellnessSummary.mindfulMinutesToday)} मि. साधना • ${toEnglishDigits(wellnessSummary.waterGlassesToday)}/8 गिलास जल`,
-                `Today: ${wellnessSummary.mindfulMinutesToday}m mindful practice • ${wellnessSummary.waterGlassesToday}/8 glasses hydration`,
-              )}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1 sm:gap-2 py-1">
-            {(wellnessSummary.last7Days || []).map((dayItem) => (
-              <div
-                key={dayItem.date}
-                title={`${dayItem.date}: ${dayItem.minutes}m • ${dayItem.remediesDone || 0} remedies • ${dayItem.waterGlasses} water`}
-                className={`py-2 rounded-xl border text-center min-w-0 transition-colors ${
-                  dayItem.isToday
-                    ? 'border-forest dark:border-sage bg-forest/10 dark:bg-sage/15 text-primary font-bold'
-                    : dayItem.active
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      : 'border-border-subtle bg-surface-secondary/60 text-muted'
-                }`}
-              >
-                <span className="block text-[10px] leading-tight">
-                  {lang === 'hi' ? dayItem.dayShortHi : dayItem.dayShortEn}
-                </span>
-                <span className="block text-xs font-mono text-primary">{dayItem.dayNum}</span>
-                <span
-                  className={`mt-1 mx-auto block w-2 h-2 rounded-full ${
-                    dayItem.active ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'
-                  }`}
-                />
+              <div className="grid grid-cols-7 gap-1 sm:gap-2 py-1">
+                {(wellnessSummary.last7Days || []).map((dayItem) => (
+                  <div
+                    key={dayItem.date}
+                    title={`${dayItem.date}: ${dayItem.minutes}m • ${dayItem.remediesDone || 0} remedies • ${dayItem.waterGlasses} water`}
+                    className={`py-2 rounded-xl border text-center min-w-0 transition-colors ${
+                      dayItem.isToday
+                        ? 'border-forest dark:border-sage bg-forest/10 dark:bg-sage/15 text-primary font-bold'
+                        : dayItem.active
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-border-subtle bg-surface-secondary/60 text-muted'
+                    }`}
+                  >
+                    <span className="block text-[10px] leading-tight">
+                      {lang === 'hi' ? dayItem.dayShortHi : dayItem.dayShortEn}
+                    </span>
+                    <span className="block text-xs font-mono text-primary">{dayItem.dayNum}</span>
+                    <span
+                      className={`mt-1 mx-auto block w-2 h-2 rounded-full ${
+                        dayItem.active ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-700'
+                      }`}
+                    />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+            </div>
+          </section>
+        </>}
 
         {/* ── WORKSPACE TABS ── */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-surface-secondary border border-border-subtle" role="tablist">
+        <section className="patient-section patient-records" ref={records} tabIndex={-1}>
+          <div className="patient-top">
+            <h2>{l('रिकॉर्ड और सेवाएँ','Records and resources')}</h2>
+            <Button variant="secondary" size="sm" leftIcon={Clock} onClick={() => setShowHistoryDrawer(true)}>
+              {l('सभी सत्र', 'All sessions')}
+            </Button>
+          </div>
+          <nav className="patient-tabs" aria-label={l('रिकॉर्ड और सेवाएँ','Records and resources')}>
             {[
-              { id: 'overview', label: l('परामर्श इतिहास व सावधानियां', 'Consultations & Profile'), icon: History },
-              { id: 'remedies', label: l('दैनिक नुस्खे व दवाई', 'Daily Remedies'), icon: Pill },
+              { id: 'overview', label: l('परामर्श इतिहास व सावधानियां', 'History & profile'), icon: History },
+              { id: 'remedies', label: l('दैनिक नुस्खे व दवाई', 'Daily Checklist'), icon: Pill },
               { id: 'facilities', label: l('अस्पताल व जन औषधि', 'Hospitals & Jan Aushadhi'), icon: Building2 },
               { id: 'firstaid', label: l('प्राथमिक चिकित्सा', 'First-Aid Guide'), icon: Bandage },
             ].map((tab) => {
@@ -817,25 +576,16 @@ export default function PatientDashboard() {
                 <button
                   key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold min-h-[44px] cursor-pointer transition-colors ${
-                    active ? 'bg-forest text-white shadow-xs' : 'text-secondary hover:text-primary hover:bg-surface'
-                  }`}
                 >
-                  {active && <FluidSelection group="PatientDashboard" />}
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
-          </div>
-
-          <Button variant="secondary" size="sm" leftIcon={Clock} onClick={() => setShowHistoryDrawer(true)}>
-            {l('सभी सत्र ड्रॉअर', 'Session Drawer')}
-          </Button>
-        </div>
+          </nav>
+        </section>
 
         {/* ── TAB CONTENT: OVERVIEW & HISTORY ── */}
         {activeTab === 'overview' && (
@@ -1018,13 +768,14 @@ export default function PatientDashboard() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {COMORBIDITY_OPTIONS.map((opt) => {
                   const active = knownConditions.includes(opt.id);
                   return (
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleCondition(opt.id)}
                       className={`p-3 rounded-xl border text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 min-h-[46px] cursor-pointer transition-colors ${
                         active
@@ -1048,7 +799,7 @@ export default function PatientDashboard() {
 
         {/* ── TAB CONTENT: DAILY REMEDIES CHECKLIST ── */}
         {activeTab === 'remedies' && (
-          <div ref={careSection} tabIndex={-1} className="scroll-mt-28">
+          <div>
             <DailyRemedies remedies={careItems} hour={clockNow.getHours()} onAdd={handleAddRemedy}
               onToggle={handleToggleRemedy} onLoadSample={handleLoadSampleRemedies} />
           </div>
@@ -1110,6 +861,97 @@ export default function PatientDashboard() {
             </div>
           </div>
         )}
+        {activeTab === 'overview' && <>
+          {/* ── REAL ACTIVITY SNAPSHOT OR FIRST-RUN SETUP CHECKLIST ── */}
+          {consultations.length === 0 && (wellnessSummary.totalSessions || 0) === 0 && knownConditions.length === 0 ? (
+            <section className="clean-card p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-serif font-bold text-lg sm:text-xl text-primary">
+                    {l('अपना स्वास्थ्य खाता तैयार करें', 'Start your care setup')}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-secondary">
+                    {l('3 आसान चरणों में संजीवनी को अपने और अपने परिवार के लिए सुरक्षित बनाएं।', 'Personalize Sanjeevani in 3 quick steps so safety checks apply automatically.')}
+                  </p>
+                </div>
+                <span className="text-xs font-bold px-3 py-1 rounded-full bg-sage-wash text-forest dark:text-sage self-start sm:self-center">
+                  {l('नया खाता', 'Getting started')}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Link
+                  to="/profile"
+                  className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-info-bg text-info-text flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-sm text-primary">{l('1. स्वास्थ्य सुरक्षा जोड़ें', '1. Add health conditions')}</strong>
+                    <span className="text-xs text-muted">{l('BP, एलर्जी व आपातकालीन संपर्क', 'BP, allergies & emergency contact')}</span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => { enableLiveSpeaker(); navigate('/mitra/chat?live=true'); }}
+                  className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3 text-left cursor-pointer"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-sage-wash text-forest dark:text-sage flex items-center justify-center shrink-0">
+                    <Mic className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-sm text-primary">{l('2. पहला आवाज़ परामर्श', '2. Try a voice check')}</strong>
+                    <span className="text-xs text-muted">{l('बोलकर सेहत की जानकारी पाएं', 'Ask a question in your language')}</span>
+                  </span>
+                </button>
+                <Link
+                  to="/mitra/wellness"
+                  className="p-4 rounded-2xl bg-surface-secondary/70 border border-border-subtle hover:border-forest transition-colors flex items-start gap-3"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-tier-green-bg text-tier-green-text flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-sm text-primary">{l('3. 2-मिनट प्राणायाम', '3. 2-min breathing')}</strong>
+                    <span className="text-xs text-muted">{l('तनाव कम करने से शुरुआत करें', 'Begin your wellness streak')}</span>
+                  </span>
+                </Link>
+              </div>
+            </section>
+          ) : (
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatTile
+                icon={Stethoscope}
+                label={l('सहेजे गए परामर्श', 'Saved Consultations')}
+                value={consultations.length}
+                meta={consultations.length > 0 ? l('इतिहास व QR उपलब्ध', 'History & QR ready') : l('अभी कोई सत्र दर्ज नहीं', 'Start your first check')}
+                tone="forest"
+                onClick={goToRecords}
+              />
+              <StatTile
+                icon={Sparkles}
+                label={l('वेलनेस अभ्यास सत्र', 'Wellness Sessions')}
+                value={wellnessSummary.totalSessions || 0}
+                meta={
+                  wellnessSummary.streakDays > 0
+                    ? `${toEnglishDigits(wellnessSummary.streakDays)} ${l('दिन स्ट्रीक', 'day streak')}`
+                    : l('प्राणायाम से शुरुआत करें', 'Begin Pranayama practice')
+                }
+                tone="terracotta"
+                onClick={() => navigate('/mitra/wellness')}
+              />
+              <StatTile
+                icon={ShieldCheck}
+                label={l('स्वास्थ्य सावधानियां', 'Safety Flags')}
+                value={knownConditions.length}
+                meta={knownConditions.length > 0 ? l('परामर्श में स्वतः सुरक्षित', 'Applied in consults') : l('कोई शर्त चिह्नित नहीं', 'Tap below to set')}
+                tone="info"
+              />
+            </section>
+          )}
+
+          <PageVoiceGuide pageKey="mitra" />
+        </>}
       </div>
 
       <SessionHistoryDrawer open={showHistoryDrawer} onClose={() => setShowHistoryDrawer(false)} />

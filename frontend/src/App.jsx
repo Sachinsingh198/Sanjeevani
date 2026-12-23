@@ -25,7 +25,7 @@ function shouldShowLaunchSplash() {
     if (window.location.search.includes('notification') || window.location.search.includes('skipSplash=1')) {
       return false;
     }
-    return window.sessionStorage.getItem('sanjeevani_splash_seen') !== '1';
+    return window.location.pathname === '/' && !window.location.hash && localStorage.sjAwakened !== '1' && window.sessionStorage.getItem('sanjeevani_splash_seen') !== '1';
   } catch {
     return false;
   }
@@ -145,7 +145,7 @@ function AppContent() {
         <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div
-              key={location.pathname}
+              key={location.pathname.startsWith('/mitra/saathi') ? '/mitra/saathi' : location.pathname}
               data-route={location.pathname}
               style={motionVariables}
               initial={reducedMotion ? false : { opacity: 0, y: 5 }}

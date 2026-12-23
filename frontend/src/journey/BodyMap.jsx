@@ -1,3 +1,4 @@
+import { BodyExplorer } from '../sanctuary/Explore'
 import { useState } from 'react'
 import { useLanguage } from '../context/LanguageContext'
 import { speak } from './journal'
@@ -5,6 +6,7 @@ import { Volume2, RotateCw } from 'lucide-react'
 
 export default function BodyMap({ onDraft }) {
   const { l, lang } = useLanguage()
+  const [spatial,setSpatial] = useState(false)
   const [back, turn] = useState(false)
   const [parts, setParts] = useState([])
   const [level, setLevel] = useState(null)
@@ -32,17 +34,19 @@ export default function BodyMap({ onDraft }) {
   return <section className="jr-card">
     <p>{instruction}</p>
     <div className="jr-row">
+      <button aria-pressed={spatial} onClick={()=>setSpatial(!spatial)}>{spatial ? l('सरल नक्शा','2D map') : l('3D शरीर','3D body')}</button>
       <button onClick={() => turn(!back)}><RotateCw/>{back ? l('सामने देखें','Show front') : l('पीछे देखें','Show back')}</button>
       <button onClick={() => speak(instruction, lang)}><Volume2/>{l('सुनें','Listen')}</button>
     </div>
-    <div className="jr-map">
-      <figure>
+    {spatial && <BodyExplorer {...{regions,parts,side,back,turn,toggle}}/>}
+    <div className="jr-map" style={spatial?{gridTemplateColumns:'1fr'}:undefined}>
+      {!spatial && <figure>
         <svg viewBox="0 0 260 480" aria-hidden="true">
           {regions.map(([label, shape]) => <g key={label} onClick={() => toggle(side+' · '+label)}
             className={parts.includes(side+' · '+label) ? 'picked' : ''}><title>{label}</title>{shape}</g>)}
           {!back && <path d="M118 32h3m18 0h3m-18 17q6 4 12 0" fill="none" stroke="currentColor" strokeWidth="3" pointerEvents="none"/>}
         </svg><figcaption>{side}</figcaption>
-      </figure>
+      </figure>}
       <div>{regions.map(([label]) => <button key={label} aria-pressed={parts.includes(side+' · '+label)}
         onClick={() => toggle(side+' · '+label)}>{label}</button>)}</div>
     </div>
@@ -51,6 +55,7 @@ export default function BodyMap({ onDraft }) {
       const n = [1,3,5,7,10][i]
       return <button key={n} aria-pressed={level === n} onClick={() => setLevel(n)}>{face} {n}</button>
     })}</div>
+    <label>{l('तीव्रता','Intensity')} · {level ?? '—'}/10<input type="range" min="0" max="10" value={level ?? 0} onChange={e=>setLevel(Number(e.target.value))}/></label>
     <label>{l('कब से?','Since when?')}<input value={duration} maxLength={150} onChange={e => setDuration(e.target.value)}/></label>
     {!!parts.length && <p aria-live="polite">{draft}</p>}
     <button className="jr-primary" disabled={!parts.length} onClick={() => onDraft(draft)}>{l('भेजने से पहले देखें','Review in chat')}</button>

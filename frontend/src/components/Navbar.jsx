@@ -117,7 +117,11 @@ export default function Navbar({ compact, nav }) {
   const sos = l('SOS 108 आपातकालीन सहायता', 'SOS 108 emergency assistance')
   return <header className="care-header" ref={header}>
     <div ref={row} className="nav-inner">
-      <Link to={nav.home.to} className="nav-brand" aria-label={'Sanjeevani · ' + nav.home.label}>
+      <Link to="/" onClick={e => {
+        if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          window.scrollTo({top:0, behavior:'instant'})
+        }
+      }} className="nav-brand" aria-label={'Sanjeevani · ' + nav.home.label}>
         <img src="/favicon.svg" alt="" width="38" height="38" />
         <span lang="en">Sanjeevani</span>
       </Link>

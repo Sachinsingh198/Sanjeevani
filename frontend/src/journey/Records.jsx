@@ -1,3 +1,5 @@
+import { Palette } from '../sanctuary/PersonalTools'
+import { GardenExplorer } from '../sanctuary/Explore'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Volume2, Trash2, Pencil, Lock } from 'lucide-react'
@@ -52,6 +54,7 @@ export function Settings() {
   const [working,setWorking] = useState(false)
   const [flags, setFlags] = useState(() => Object.fromEntries(['sjShared','sjLite','sjVoiceReview','sjSimple'].map(k => [k,localStorage[k] === '1'])))
   return <>
+    <Palette/>
     <section className="jr-card">
       {[
         ['sjSimple',l('सरल होम','Simple home')],
@@ -169,6 +172,7 @@ export function Garden() {
     }
   }
   return <>
+    <GardenExplorer blooms={blooms}/>
     <section className="jr-card">
       <svg viewBox="0 0 360 132" role="img" aria-label={l('मेरा हिमालयी बगीचा','My Himalayan garden')}>
         <rect width="360" height="132" rx="18" fill="#dfefe7"/><circle cx="273" cy="36" r="20" fill="#f7c878"/>

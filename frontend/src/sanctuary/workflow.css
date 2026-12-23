@@ -1,0 +1,8 @@
+.sj-flow{margin:.5rem auto;width:min(100%,32rem);padding:.7rem 1rem;border:1px solid color-mix(in srgb,currentColor 23%,transparent);border-radius:1rem;font-size:.83rem;overflow-wrap:anywhere}
+.sj-flow summary{cursor:pointer;font-weight:700}
+.sj-flow ol{margin:1rem 0;padding-left:.5rem}
+.sj-flow li{display:flex;align-items:center;gap:.55rem;position:relative;padding:6px 0}
+.sj-flow li:before{content:'';width:9px;height:9px;flex:none;border-radius:50%;background:currentColor}
+.sj-flow li:not(:last-child):after{content:'';position:absolute;top:65%;left:4px;height:75%;border-left:1px dashed}
+.sj-flow li:last-child:before{box-shadow:0 0 0 5px #61bb853a}
+.sj-flow time{margin-left:auto;font-variant-numeric:tabular-nums}

@@ -1,7 +1,10 @@
+import HealthViews from '../components/HealthViews'
+import PatientServices from '../components/PatientServices'
+import { Rhythm } from '../sanctuary/PersonalTools'
 import { Pill, ClipboardCheck, CalendarCheck, Heart, AudioLines, Landmark, Pin } from 'lucide-react'
 import { activeCases, forMember, remaining } from './care'
 import { Link, useNavigate } from 'react-router-dom'
-import { Accessibility, CalendarDays, Camera, ChevronRight, FileHeart, Footprints, HeartPulse, MapPin, MessageCircle, Mic, NotebookPen, Search, Sprout, Stethoscope, Users, Volume2, WifiOff } from 'lucide-react'
+import { Accessibility, CalendarDays, Camera, ChevronRight, FileHeart, Footprints, HeartPulse, MapPin, Mic, NotebookPen, Search, Sprout, Stethoscope, Users, Volume2, WifiOff } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
 import { useNotifications } from '../context/NotificationContext'
 import { useJournal } from './JournalProvider'
@@ -29,52 +32,54 @@ export default function Today() {
   const concern = activeCases(data.events)[0]
   const low = (data.medicines || []).filter(m => remaining(m) <= m.low)
   const greeting = hour < 12 ? l('सुप्रभात','Good morning') : hour < 17 ? l('नमस्ते','Good afternoon') : l('शुभ संध्या','Good evening')
-  const tools = [
-    ['/care/cabinet',Pill,l('दवा सूची','Medicine cabinet')],
-    ['/care/recovery',ClipboardCheck,l('तबीयत','Recovery tracker')],
-    ['/care/family',Users,l('परिवार','Family overview')],
-    ['/care/community?service=appointment',CalendarCheck,l('डॉक्टर का समय','Doctor appointment')],
-    ['/care/body',Footprints,l('शरीर का नक्शा','Body map')],
-    ['/mitra/screen',Camera,l('कैमरा जाँच','Scan')],
-    ['/care/reports',FileHeart,l('रिपोर्ट','Reports')],
-    ['/care/visit',Stethoscope,l('डॉक्टर से मिलें','Doctor visit')],
-    ['/care/history',HeartPulse,l('मेरी सेहत','My health')],
-    ['/care/memory',NotebookPen,l('मेरी जानकारी','Health memory')],
-    ['/care/nearby',MapPin,l('पास की सेवाएँ','Nearby care')],
-    ['/care/community',Users,l('आशा व परिवार','ASHA & family')],
-    ['/care/garden',Sprout,l('मेरा बगीचा','My garden')],
-    ['/care/offline',WifiOff,l('ऑफलाइन पैक','Offline pack')],
-    ['/care/summary',HeartPulse,l('मासिक सारांश','Monthly summary')],
-    ['/care/voice',AudioLines,l('आवाज़ से चुनें','Voice menu')],
-    ['/care/schemes',Landmark,l('सरकारी योजनाएँ','Government schemes')],
-    ['/care/women',Heart,l('महिला स्वास्थ्य','Women’s health')],
+  const categories = [
+    [l('देखभाल और मुलाकातें','Care and appointments'),[
+      ['/care/cabinet',Pill,l('दवा सूची','Medicine cabinet')],
+      ['/care/recovery',ClipboardCheck,l('तबीयत','Recovery tracker')],
+      ['/care/body',Footprints,l('शरीर का नक्शा','Body map')],
+      ['/care/visit',Stethoscope,l('डॉक्टर से मिलें','Doctor visit')],
+      ['/care/community?service=appointment',CalendarCheck,l('डॉक्टर का समय','Doctor appointment')],
+      ['/care/nearby',MapPin,l('पास की सेवाएँ','Nearby care')],
+    ]],
+    [l('परिवार और रिकॉर्ड','Family and records'),[
+      ['/care/family',Users,l('परिवार','Family overview')],
+      ['/care/community',Users,l('आशा व परिवार','ASHA & family')],
+      ['/care/reports',FileHeart,l('रिपोर्ट','Reports')],
+      ['/care/history',HeartPulse,l('मेरी सेहत','My health')],
+      ['/care/memory',NotebookPen,l('मेरी जानकारी','Health memory')],
+      ['/care/summary',HeartPulse,l('मासिक सारांश','Monthly summary')],
+      ['/care/women',Heart,l('महिला स्वास्थ्य','Women’s health')],
+    ]],
+    [l('अन्य सेवाएँ','More tools'),[
+      ['/care/garden',Sprout,l('मेरा बगीचा','My garden')],
+      ['/care/voice',AudioLines,l('आवाज़ से चुनें','Voice menu')],
+      ['/care/offline',WifiOff,l('ऑफलाइन पैक','Offline pack')],
+      ['/care/schemes',Landmark,l('सरकारी योजनाएँ','Government schemes')],
+    ]],
   ]
+  const tools = [...categories.flatMap(([,group])=>group), ['/mitra/screen',Camera,l('कैमरा जाँच','Scan')]]
   const pins = data.pins || []
-  const ordered = [...tools.filter(t => pins.includes(t[0])),...tools.filter(t => !pins.includes(t[0]))]
+  const groups = [
+    [l('पसंदीदा सेवाएँ','Favourites'),tools.filter(([path])=>pins.includes(path))],
+    ...categories.map(([title,group])=>[title,group.filter(([path])=>!pins.includes(path))]),
+  ]
   const large = [
     ['/mitra/chat?voice=true',Mic,l('अपनी समस्या बताएं','Speak about symptoms')],
     ['/mitra?tab=remedies',CalendarDays,l('मेरी दवाइयाँ','My checklist')],
-    tools[0],tools[4],tools[10],['/care/voice',AudioLines,l('आवाज़ से चुनें','Voice menu')],['/care/search',Search,l('अन्य सेवाएँ','Find other services')],
+    ...['/care/cabinet','/care/body','/care/nearby','/care/voice'].map(url=>tools.find(([path])=>path===url)),
+    ['/care/search',Search,l('अन्य सेवाएँ','Find other services')],
   ]
   const feelings = [l('अच्छा','Well'),l('ठीक','Okay'),l('उदास','Low'),l('परेशान','Worried')]
   const setFeeling = i => mood ? save(d => ({...d,events:d.events.map(e => e.id === mood.id ? {...e,title:feelings[i],value:i} : e)}))
     : add({kind:'mood',title:feelings[i],value:i})
   return <div className={'journey jr-home ' + (simple ? 'jr-simple' : '')}>
-    <nav aria-label={l('मेरा स्वास्थ्य दृश्य', 'My Health view')} className="inline-flex flex-wrap items-center gap-1 p-1 mb-2 rounded-2xl bg-surface-secondary border border-border-subtle">
-      <span aria-current="page" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-surface text-primary shadow-2xs border border-border-subtle min-h-[40px] inline-flex items-center">
-        {l('आज', 'Today')}
-      </span>
-      <Link to="/mitra?tab=overview" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-secondary hover:text-primary min-h-[40px] inline-flex items-center">
-        {l('डैशबोर्ड व इतिहास', 'Dashboard & Records')}
-      </Link>
-      <Link to="/mitra?tab=remedies" className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-secondary hover:text-primary min-h-[40px] inline-flex items-center">
-        {l('दैनिक सूची', 'Daily Checklist')}
-      </Link>
-    </nav>
-    <div className="jr-row jr-between">
-      <button aria-pressed={simple} onClick={() => { localStorage.sjSimple = simple ? '0':'1'; setSimple(!simple) }}>
-        <Accessibility/>{simple ? l('पूरा मोड','Full mode') : l('सरल मोड','Simple mode')}</button>
-      <Link className="jr-btn" to="/care/search"><Search/>{l('खोजें','Find care')}</Link>
+    <div className="patient-top">
+      <HealthViews/>
+      <div className="jr-row jr-between">
+        <button aria-pressed={simple} onClick={() => { localStorage.sjSimple = simple ? '0':'1'; setSimple(!simple) }}>
+          <Accessibility/>{simple ? l('पूरा मोड','Full mode') : l('सरल मोड','Simple mode')}</button>
+        <Link className="jr-btn" to="/care/search"><Search/>{l('खोजें','Find care')}</Link>
+      </div>
     </div>
     <details className="jr-family"><summary><Users/> {member?.name} · {l('सदस्य बदलें','Switch member')}</summary><FamilyProfileSelector/></details>
     <FollowUpBanner onEscalate={() => navigate('/mitra/chat')} />
@@ -98,30 +103,27 @@ export default function Today() {
       <button onClick={() => speak(large.map(t => t[2]).join('. '),lang)}><Volume2/>{l('विकल्प सुनें','Read choices aloud')}</button>
       {large.map(([path,Icon,label]) => <Link className="jr-btn" key={path} to={path}><Icon/>{label}</Link>)}
     </> : <>
-      <div className="jr-actions">
-        <Link className="jr-btn jr-primary" to="/mitra/chat?voice=true"><Mic/>{l('बोलकर पूछें','Start voice consult')}</Link>
-        <Link className="jr-btn" to="/mitra/chat"><MessageCircle/>{l('चैट','Chat')}</Link>
-      </div>
       {(next || low.length > 0 || concern) && <section className="jr-card">
         <h2>{l('अगले कदम','Up next')}</h2>
         {next && <Link to={next.target_url?.startsWith('/care/') ? next.target_url : '/care/history'}>{localStorage.sjShared === '1' ? l('रिमाइंडर','Reminder') : next.title} · {new Date(next.next_due_at).toLocaleString()}</Link>}
         {concern && <Link to="/care/recovery">{l('तबीयत दर्ज करें','Check in')} · {concern.title}</Link>}
         {low.length > 0 && <Link to="/care/cabinet">{l('कम स्टॉक','Low stock')} · {low.length}</Link>}
       </section>}
+      <PatientServices/>
+      <Rhythm/>
+      <Link className="jr-line" to="/mitra?tab=overview"><HeartPulse/>{l('मेरा पूरा डैशबोर्ड','Full dashboard & consultations')}<ChevronRight/></Link>
       <details><summary><Pin/> {l('पसंदीदा सेवाएँ','Pin favourite tools')} · {pins.length}/3</summary>
         <div className="jr-grid">{tools.map(([path,Icon,label]) => <button key={path} disabled={!pins.includes(path) && pins.length >= 3}
           aria-pressed={pins.includes(path)} onClick={() => save(d => ({...d,pins:pins.includes(path) ? pins.filter(p => p !== path):[...pins,path]}))}>
           <Icon/>{label}</button>)}</div></details>
-      <div className="jr-grid">{ordered.slice(0,4).map(([path,Icon,name]) =>
-        <Link className="jr-tile" key={path} to={path}><Icon/>{name}</Link>)}</div>
-      <section className="jr-card">
-        <h2>{l('आज की देखभाल','Today’s care')}</h2>
-        <button className="jr-line" onClick={() => navigate('/mitra?tab=remedies')}><CalendarDays/>{l('दैनिक देखभाल सूची','Daily Care Checklist')}<ChevronRight/></button>
-        <Link className="jr-line" to="/ai-care"><NotebookPen/>{l('अगले कदम की योजना बनाएँ','Plan my next steps')}<ChevronRight/></Link>
-        <Link className="jr-line" to="/mitra?tab=overview"><HeartPulse/>{l('मेरा पूरा डैशबोर्ड','Full dashboard & consultations')}<ChevronRight/></Link>
-      </section>
-      <div className="jr-grid">{ordered.slice(4).map(([path,Icon,name]) =>
-        <Link className="jr-tile" key={path} to={path}><Icon/>{name}</Link>)}</div>
+      {groups.map(([title, group]) => {
+        if (!group.length) return null
+        return <section className="patient-section" key={title}>
+          <h2>{title}</h2>
+          <div className="jr-grid">{group.map(([path,Icon,name]) =>
+            <Link className="jr-tile" key={path} to={path}><Icon/>{name}</Link>)}</div>
+        </section>
+      })}
       <Link to="/care/settings" className="jr-line">{l('गोपनीयता और प्राथमिकताएँ','Privacy & preferences')}<ChevronRight/></Link>
     </>}
   </div>

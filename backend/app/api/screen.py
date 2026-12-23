@@ -1,3 +1,4 @@
+from math import floor
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, UploadFile, File, HTTPException, Request, Depends, Query
 import numpy as np
@@ -61,7 +62,27 @@ async def get_my_screening_history(user: Dict[str, Any] = Depends(get_current_us
                 item["created_at"] = item["created_at"].isoformat()
         return {"screenings": items}
 
-def measure_photo(img: np.ndarray, modality: str, center_x: float = 0.5, center_y: float = 0.5) -> dict:
+def _suggest_selection(targets, width, height, x, y, edge):
+    """Offer the nearest fitting square for review without measuring it."""
+    shortest = min(width, height)
+    options = []
+    for tx, ty, tw, th in targets:
+        side = min(edge, tw, th)
+        if side < 12 or side < floor(shortest * 0.01 + 0.5):
+            continue
+        left = max(tx, min(tx + tw - side, x + (edge - side) // 2))
+        top = max(ty, min(ty + th - side, y + (edge - side) // 2))
+        distance = (2 * (left - x) + side - edge)**2 + (2 * (top - y) + side - edge)**2
+        options.append((distance, {
+            "x": (left + side / 2) * 100 / width,
+            "y": (top + side / 2) * 100 / height,
+            "size": max(1, side * 100 / shortest),
+        }))
+    return min(options, key=lambda item: item[0])[1] if options else None
+
+
+def measure_photo(img: np.ndarray, modality: str, center_x: float = 0.5, center_y: float = 0.5,
+                  sample_size: Optional[float] = None) -> dict:
     """Describe the selected photo region without inferring a disease or lab value."""
     height, width = img.shape[:2]
     if min(width, height) < 120:
@@ -85,10 +106,38 @@ def measure_photo(img: np.ndarray, modality: str, center_x: float = 0.5, center_
         w, h = round(width * 0.30), round(height * 0.30)
         region = (max(0, round(width * center_x - w / 2)), max(0, round(height * center_y - h / 2)), w, h)
 
+    if sample_size is not None:
+        # Match the square drawn on the original, uncropped photo. Never silently
+        # substitute a different eye, the entire face, or a clipped rectangle.
+        # Round half pixels upward, as Math.round does in the preview.
+        edge = floor(min(width, height) * sample_size + 0.5)
+        x = floor(width * center_x - edge / 2 + 0.5)
+        y = floor(height * center_y - edge / 2 + 0.5)
+        if x < 0 or y < 0 or x + edge > width or y + edge > height:
+            raise HTTPException(422, "Keep the whole selection inside the photo.")
+        targets = [region]
+        if modality in ("anemia", "jaundice"):
+            targets = [eyes.get(key) for key in ("left_eye", "right_eye", "primary_eye") if eyes.get(key)]
+        if modality != "skin":
+            if not any(x >= tx and y >= ty and x + edge <= tx + tw and y + edge <= ty + th
+                       for tx, ty, tw, th in targets):
+                suggestion = _suggest_selection(targets, width, height, x, y, edge)
+                if not suggestion:
+                    raise HTTPException(422, "Detected area too small. Move closer and retake the photo.")
+                raise HTTPException(422, {
+                    "message": "Selection outside detected area. Reposition or shrink the square.",
+                    "suggestion": suggestion,
+                })
+        region = x, y, edge, edge
+        method = "selected" if modality == "skin" else "verified_selection"
+
     x, y, w, h = region
     roi = img[y:y+h, x:x+w]
     if min(roi.shape[:2]) < 12:
         raise HTTPException(422, "Target area too small. Move closer and retake the photo.")
+    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    if np.mean((gray >= 250) | (gray <= 5)) > 0.1:
+        raise HTTPException(422, "Too much glare or shadow in the selection. Use even daylight.")
     quality, guidance = engine._assess_image_quality(roi)
     if quality < 0.95:
         raise HTTPException(422, guidance)
@@ -107,6 +156,7 @@ def measure_photo(img: np.ndarray, modality: str, center_x: float = 0.5, center_
     instruction = "Show the photo to a clinician if you have a health concern."
     return {
         "screening_type": modality.upper(), "calculated_index": value, "biomarker": metric,
+        "sample_pixels": {"x": x, "y": y, "width": w, "height": h},
         "risk_level": "NOT_ASSESSED", "clinical_recommendation": instruction,
         "roi_localization_method": method, "quality_assessment": guidance,
         "annotated_image_base64": engine._encode_annotated_image(img),
@@ -122,12 +172,15 @@ def measure_photo(img: np.ndarray, modality: str, center_x: float = 0.5, center_
 @limiter.limit("30/minute")
 async def screen_photo(
     request: Request, modality: str, file: UploadFile = File(...),
-    center_x: float = Query(0.5, ge=0.15, le=0.85),
-    center_y: float = Query(0.5, ge=0.15, le=0.85),
+    center_x: float = Query(0.5, ge=0, le=1),
+    center_y: float = Query(0.5, ge=0, le=1),
+    sample_size: Optional[float] = Query(None, ge=0.01, le=0.5),
     user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
     if modality not in {"anemia", "jaundice", "oral", "skin"}:
         raise HTTPException(404, "Unknown screening category.")
-    result = measure_photo(_decode_image_file(await file.read()), modality, center_x, center_y)
+    if sample_size is None and not (0.15 <= center_x <= 0.85 and 0.15 <= center_y <= 0.85):
+        raise HTTPException(422, "Keep the selection inside the photo.")
+    result = measure_photo(_decode_image_file(await file.read()), modality, center_x, center_y, sample_size)
     _log_screening_result(request, result, user)
     return VisionScreenResponse(**result)

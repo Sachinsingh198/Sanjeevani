@@ -1,10 +1,13 @@
+import Atmosphere from '../sanctuary/Atmosphere'
+import '../sanctuary/landscape.css'
+const GuidedTour = React.lazy(() => import('../sanctuary/GuidedTour'))
 import { careRoutes } from '../journey/care';
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Mic, Eye, MountainSnow,
-  PhoneCall, ArrowRight, CirclePlay, ArrowUpRight, Activity,
+  PhoneCall, ArrowRight, CirclePlay, Activity,
   CheckCircle2, AlertTriangle, AlertCircle, Film, Wind
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -12,7 +15,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import PageVoiceGuide from '../components/PageVoiceGuide';
 import VideoGuidePlayer from '../components/VideoGuidePlayer';
-import ServicePreview from '../components/visuals/ServicePreview';
+import ServiceCard from '../components/ServiceCard';
 import GlassLens from '../design-system/primitives/GlassLens';
 import Valley from '../components/visuals/Valley';
 import './home.css';
@@ -27,6 +30,7 @@ export default function Home() {
   const { isAuthenticated, isAdmin, isAsha } = useAuth();
   const { l } = useLanguage();
   const { reducedMotion, highContrast, saveData } = useTheme();
+  const [tour, setTour] = useState(false);
   const [activeTriageTier, setActiveTriageTier] = useState('green');
   const [allowVideo,setAllowVideo] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState('overview');
@@ -194,14 +198,23 @@ export default function Home() {
 
   return (
     <div className="home-page">
+      {tour && <React.Suspense fallback={<p role="status">{l('खुल रहा है…','Opening tour…')}</p>}><GuidedTour close={()=>setTour(false)}/></React.Suspense>}
       <section className="horizon">
-        <Valley still={reducedMotion || highContrast || saveData}/>
+        <Atmosphere still={reducedMotion || highContrast || saveData}>
+          <Valley still={reducedMotion || highContrast || saveData}/>
+        </Atmosphere>
         <div className="home-width">
           <div className="intro">
             <div className="region"><MountainSnow size={21}/>{l('हिमालयी समुदायों के लिए', 'For Himalayan communities')}</div>
             <h1><span>{l('आपकी सेहत,', 'Your health,')}</span><br/><em>{l('आपकी भाषा में।', 'in your language.')}</em></h1>
             <p>{l('हिंदी, गढ़वाली या अंग्रेज़ी में अपने लक्षण बताएं। संजीवनी से जानें कि आगे क्या करना है और कब डॉक्टर से मिलना है।', 'Tell Sanjeevani how you feel in Hindi, Garhwali or English. Get guidance on your next step and when to see a doctor.')}</p>
-            <div className="hero-actions">
+            <div className="hero-actions" onPointerMove={e=>{
+              const a=e.target.closest('a')
+              if(!a || reducedMotion || highContrast || saveData || e.pointerType!=='mouse') return
+              const rect=a.getBoundingClientRect()
+              a.style.setProperty('--mag-x',(e.clientX-rect.left-rect.width/2)*.046+'px')
+              a.style.setProperty('--mag-y',(e.clientY-rect.top-rect.height/2)*.12+'px')
+            }}>
               <Link to={careRoutes.voice} className="btn-primary"><Mic size={21}/>{l('बोलकर सलाह लें', 'Start voice consult')}<ArrowRight size={18}/></Link>
               <Link to={careRoutes.chat} className="btn-secondary"><GlassLens/>{l('चैट करें', 'Start chat')}</Link>
             </div>
@@ -211,6 +224,7 @@ export default function Home() {
               <Link to="/care/search">{l('सेवा खोजें','Find care')}</Link>
             </div>
             <div className="quick-help">
+              <button className="sj-tour-link" onClick={()=>setTour(true)}><CirclePlay size={19}/>{l('६० सेकंड की सैर','Take a 60s tour')}</button>
               <a href="#video-walkthroughs"><CirclePlay size={20}/>{l('कैसे इस्तेमाल करें', 'How it works')}</a>
               {isAuthenticated && <Link to={portalRoute}><Activity size={18}/>{l('मेरा डैशबोर्ड', 'My workspace')}</Link>}
               <a href="tel:104"><PhoneCall size={16}/>{l('हेल्पलाइन', 'Helpline')} 104</a>
@@ -247,11 +261,7 @@ export default function Home() {
                   variants={staggerItem}
                   className="flex"
                 >
-                  <Link to={cap.to} className="service clean-card">
-                    <ServicePreview type={cap.preview}/>
-                    <span><strong>{cap.title}</strong><span className="service-desc">{cap.desc}</span></span>
-                    <ArrowUpRight size={20}/>
-                  </Link>
+                  <ServiceCard {...cap}/>
                 </motion.div>
               );
             })}

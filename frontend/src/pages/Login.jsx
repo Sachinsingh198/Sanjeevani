@@ -28,7 +28,7 @@ import Valley from '../components/visuals/Valley';
 export default function Login() {
   const navigate = useNavigate();
   const requested = useLocation().state?.careTool;
-  const careTool = ['/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
+  const careTool = ['/care/passport','/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
   const { login, loginWithOtp } = useAuth();
   const { l, isHindi } = useLanguage();
 

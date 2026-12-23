@@ -7,22 +7,19 @@ const api = axios.create({
   timeout: 20000,
 });
 
-/**
- * Performs non-invasive edge diagnostic screening against Sanjeevani's computer vision pipeline.
- * @param {'ANEMIA' | 'JAUNDICE' | 'ORAL' | 'SKIN'} type - The diagnostic screening modality.
- * @param {File | Blob} fileOrBlob - The uploaded image or webcam capture blob.
- * @returns {Promise<Object>} The diagnostic result including biomarkers, estimated metrics, risk, and annotated image.
- */
+// Returns a photo colour observation. No disease classification is requested.
 export const runEdgeDiagnosticScreening = async (type, fileOrBlob, languageHint = 'hi', center = { x: 50, y: 50 }) => {
   const endpointMap = {
     ANEMIA: '/screen/anemia',
     JAUNDICE: '/screen/jaundice',
     ORAL: '/screen/oral',
-    SKIN: `/screen/skin?center_x=${center.x / 100}&center_y=${center.y / 100}&language_hint=${encodeURIComponent(languageHint || 'hi')}`,
+    SKIN: '/screen/skin',
   };
 
-  const endpoint = endpointMap[type];
-  if (!endpoint) throw new Error('Unknown screening category.');
+  if (!Object.hasOwn(endpointMap, type)) throw new Error('Unknown screening category.');
+  const params = new URLSearchParams({center_x:center.x/100, center_y:center.y/100, language_hint:languageHint});
+  if (center.size) params.set('sample_size', center.size/100);
+  const endpoint = endpointMap[type] + '?' + params;
   const token = localStorage.getItem('sanjeevani_token');
   const formData = new FormData();
   formData.append('file', fileOrBlob, 'screening_sample.jpg');

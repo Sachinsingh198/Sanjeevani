@@ -2,6 +2,23 @@ import { Mic } from 'lucide-react'
 import Aurora from './Aurora'
 
 const illustrations = {
+  emergency: <>
+    <ellipse cx="91" cy="100" rx="71" ry="7" fill="#aa4638" opacity=".18"/>
+    <path d="M104 33H136L163 64V90H104Z" fill="#cd4035"/>
+    <path d="M119 42H133L151 64H119Z" fill="#c6eff0"/>
+    <rect x="17" y="25" width="97" height="65" rx="9" fill="#fffdf6"/>
+    <path d="M17 76H114V86H17Z" fill="#e55042"/>
+    <path d="M46 51H82M64 33V69" stroke="#cd4035" strokeWidth="11"/>
+    {[45,133].map(x => <g key={x}><circle cx={x} cy="90" r="15" fill="#344750"/><circle cx={x} cy="90" r="7" fill="#dceae7"/></g>)}
+    <g className="preview-detail" fill="#c73832"><path d="M118 30V23Q126 8 134 23V30Z"/><path d="M126 11V4M109 16L103 10M143 16L149 10" stroke="#c73832" strokeWidth="4"/></g>
+  </>,
+  plan: <>
+    <rect x="38" y="17" width="106" height="91" rx="13" fill="#207467"/>
+    <path d="M45 45H137V95Q137 101 130 101H52Q45 101 45 95Z" fill="#fcfff3"/>
+    <path d="M64 12V29M118 12V29" stroke="#16473f" strokeWidth="9" strokeLinecap="round"/>
+    {[58,81,104,127].map(x=><path key={x} d={'M'+x+' 60h1m-1 22h1'} stroke="#87b6ad" strokeWidth="11" strokeLinecap="round"/>)}
+    <g className="preview-detail"><circle cx="126" cy="81" r="23" fill="#efae56"/><path d="M126 68V82L136 88" stroke="#674220" strokeWidth="5" strokeLinecap="round" fill="none"/></g>
+  </>,
   chat: <>
     <path fill="#247664" d="M26 19H114Q132 19 132 37V51Q132 69 114 69H48L24 84V68Q10 65 10 51V37Q10 19 26 19"/>
     {[38,58,78].map(x => <circle key={x} cx={x} cy="42" r="5" fill="#c2f6dc"/>)}

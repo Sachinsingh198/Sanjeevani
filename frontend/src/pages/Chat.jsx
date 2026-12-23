@@ -1,3 +1,4 @@
+import Workflow from '../sanctuary/Workflow';
 import { enableLiveSpeaker } from '../api/liveSpeaker';
 import './consultation.css';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
@@ -117,6 +118,7 @@ export default function Chat() {
   const [isListening, setIsListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [coldStartSlow, setColdStartSlow] = useState(false);
+  const [trace, setTrace] = useState(null);
   const [progress, setProgress] = useState(null);
   const [showVisionModal, setShowVisionModal] = useState(false);
   const [visionModalScanType, setVisionModalScanType] = useState('auto');
@@ -443,6 +445,7 @@ export default function Chat() {
   }, []);
 
   const handleSelectSession = useCallback(async (session) => {
+    setTrace(null);
     if (!session?.conversationId) return;
     try {
       activeTurn.current?.abort();
@@ -600,6 +603,7 @@ export default function Chat() {
   }, [convQueryParam, handleSelectSession, lang]);
 
   const handleNewSession = useCallback(() => {
+    setTrace(null);
     activeTurn.current?.abort();
     transcription.current?.abort();
     conversationIdRef.current = createFreshConversationId();
@@ -914,6 +918,15 @@ export default function Chat() {
     setMessages(p => [...p, { sender: 'user', text: trimmed, timestamp: new Date().toISOString() }]);
     setLoading(true);
     setProgress(null);
+    const start = performance.now();
+    const events = [];
+    const record = (name,reply) => {
+      if (events.at(-1)?.name === name) return;
+      events.push({name,ms:performance.now()-start});
+      setTrace({events:[...events],language:reply?.detected_language,
+        sources:[...new Set((reply?.remedies || []).map(r => r.source).filter(v=>typeof v==='string'))]});
+    };
+    record(voice ? 'voice':'typed');
 
     const controller = new AbortController();
     activeTurn.current = controller;
@@ -924,6 +937,7 @@ export default function Chat() {
     const showUrgency = event => {
       if (urgent || controller.signal.aborted) return;
       urgent = true;
+      record('urgent');
       voice?.onEmergency?.();
       setCurrentPhase('EMERGENCY');
       openEmergencyModal({
@@ -963,7 +977,7 @@ export default function Chat() {
         {
           onEmergency: showUrgency,
           onProgress: stage => {
-            if (!controller.signal.aborted) setProgress(stage);
+            if (!controller.signal.aborted) { setProgress(stage); record(stage); }
           },
           onStreamReset: () => {
             if (controller.signal.aborted) return;
@@ -1015,6 +1029,7 @@ export default function Chat() {
       );
 
       if (controller.signal.aborted) return;
+      record(res.is_offline_fallback ? 'offline':'reply',res);
       if (res.conversation_id && res.conversation_id !== conversationIdRef.current) {
         conversationIdRef.current = res.conversation_id;
         setStoredConversationId(res.conversation_id);
@@ -1138,6 +1153,7 @@ export default function Chat() {
         voice?.onEmergency?.();
         openEmergencyModal({ source: 'chat_offline_red_auto', reason: trimmed, flags: offline.flags, autoTriggered: true });
       }
+      record('offline',offline);
       setCurrentPhase(offline.phase);
       setMessages(items => [...items.filter(m => !m.isLiveStreaming),
         { ...offline, sender: 'bot', text: offline.reply_text, spoken_text: offline.spoken_reply_text }]);
@@ -1147,6 +1163,7 @@ export default function Chat() {
       clearTimeout(timeout);
       voice?.signal?.removeEventListener('abort', cancel);
       if (activeTurn.current === controller) {
+        if (!['reply','offline'].includes(events.at(-1).name)) record('cancelled');
         activeTurn.current = null;
         setLoading(false);
         if (!voice && !isMobileAudioDevice()) inputRef.current?.focus();
@@ -1740,6 +1757,7 @@ export default function Chat() {
                           : l('संजीवनी आपका संदेश पढ़ रही है…', 'Sanjeevani is reviewing your message…')} />
                   </div>
                 )}
+                <Workflow trace={trace}/>
                 <div ref={chatEndRef} />
               </div>
             )}
@@ -1983,7 +2001,7 @@ export default function Chat() {
             {l('आवाज़ कक्ष खुल रहा है… रद्द करें', 'Opening voice room… Cancel')}
           </button>
         }>
-          <LiveVoiceRoom
+          <LiveVoiceRoom trace={trace} progress={loading ? progress : null}
             onTurn={sendText}
             onClose={() => setShowLiveRoom(false)}
             onOpenPhoto={() => {

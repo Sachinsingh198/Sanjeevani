@@ -580,8 +580,9 @@ export const syncDailyStateFromServer = async (userId, now = new Date()) => {
   if (!userId) {
     return loadDailyWellnessState(null, now);
   }
+  const started = pendingCheckinSeq;
   const serverState = await fetchDailyWellnessState(todayKey);
-  if (!serverState || typeof serverState !== 'object') {
+  if (started !== pendingCheckinSeq || serverState?.date !== todayKey || !Number.isFinite(serverState.totalSessions)) {
     return loadDailyWellnessState(userId, now);
   }
   const normalized = rolloverDailyState({ ...serverState, version: 2 }, todayKey);
@@ -704,7 +705,7 @@ export const recordDailyWellnessAction = async (userId, payload = {}, now = new 
       ...(payload.note ? { note: payload.note } : {}),
     };
     const serverRes = await postDailyWellnessCheckin(serverPayload);
-    if (serverRes && typeof serverRes === 'object' && seq === pendingCheckinSeq) {
+    if (serverRes?.date === todayKey && Number.isFinite(serverRes.totalSessions) && seq === pendingCheckinSeq) {
       const reconciled = rolloverDailyState({ ...serverRes, version: 2 }, todayKey);
       return saveDailyWellnessState(userId, reconciled, true);
     }

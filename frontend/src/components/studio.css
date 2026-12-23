@@ -1,0 +1,118 @@
+.practice-shell,.studio-stack,.studio-card,.studio-split,.practice-pair,.practice-options {min-width:0}
+.practice-shell,.studio-stack {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:1rem}
+.practice-shell {width:min(100% - 2rem,64rem);margin:1.4rem auto 6rem;gap:1.45rem;color:var(--text-primary)}
+.practice-shell,.wellness-home,.yoga-coach {overflow-wrap:anywhere;line-height:1.52}
+.practice-shell h1,.wellness-home h1 {font:700 clamp(1.65rem,4vw,2.65rem)/1.16 var(--font-serif);letter-spacing:-.03em}
+.practice-shell h2,.wellness-home h2,.yoga-coach h2 {font:680 clamp(1.3rem,2.3vw,1.8rem)/1.22 var(--font-serif);letter-spacing:-.025em}
+.practice-shell header p,.studio-small,.studio-card p {color:var(--text-secondary)}
+.practice-shell header p {margin-top:.5rem}
+.studio-small {font-size:.9rem}
+.studio-card {border:1px solid var(--border-subtle);border-radius:22px;background:var(--surface);box-shadow:var(--shadow-card);padding:clamp(1rem,2.1vw,1.55rem)}
+.studio-row,.studio-inline,.studio-text,.studio-btn,.studio-tabs button,.pose-check {display:flex;align-items:center;gap:.65rem}
+.studio-row,.studio-inline {flex-wrap:wrap}
+.studio-row {justify-content:space-between}
+.studio-text,.studio-btn,.studio-tabs button,.studio-select,.studio-pick select,.studio-card summary {min-height:44px;font-weight:650;cursor:pointer;font-size:.94rem;line-height:1.32}
+.studio-text {text-align:start;color:var(--text-primary)}
+.studio-text svg,.studio-btn svg,.studio-row svg,.pose-check svg {flex-shrink:0}
+.studio-text:hover {text-decoration:underline;text-underline-offset:4px}
+.studio-btn,.studio-select,.studio-pick select,.studio-tabs button {justify-content:center;border:1px solid var(--border-subtle);background:var(--surface);color:var(--text-primary);padding:.65rem .95rem;border-radius:15px;max-width:100%}
+.studio-btn.primary,.studio-btn[aria-pressed=true],.studio-tabs button:is([aria-pressed=true],[aria-current=page]) {background:var(--action-fill);color:#fff}
+.studio-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.studio-btn:disabled {opacity:.56;cursor:default}
+.studio-split,.practice-pair,.practice-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem;align-items:start}
+.studio-split {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.studio-note {background:var(--surface-secondary);color:var(--text-primary);border-radius:15px;padding:1rem}
+.studio-card summary {display:list-item;align-content:center}
+.studio-card [role=alert],.support-link {color:var(--tier-red-text)}
+.studio-card :is(input[type=date],textarea) {display:block;border-radius:12px;border:1px solid var(--border-strong);padding:.65rem;width:100%;background:var(--surface)}
+.studio-artboard,.pose-surface {display:grid;place-items:center;position:relative;border-radius:17px;overflow:hidden;background:linear-gradient(145deg,#e4f7ef,#abdad3)}
+.studio-art {width:min(100%,385px);margin:1.25rem auto}
+.photo-stage {background:#112e34;display:grid;place-items:center;overflow:hidden;position:relative;border-radius:16px;min-height:144px}
+.photo-stage img,.photo-stage video {display:block;width:auto;max-width:100%;height:auto;max-height:55dvh}
+.photo-source {position:relative;cursor:crosshair;max-width:100%;overflow:hidden}
+.photo-source i {position:absolute;outline:2px solid white;box-shadow:0 0 0 4px #174733,0 0 0 9999px #081f2344;pointer-events:none}
+.photo-stage.live span {position:absolute;bottom:1rem;background:#092e2de6;color:white;padding:.55rem 1rem;border-radius:24px}
+.photo-adjust {display:grid;grid-template-columns:24% minmax(0,1fr);gap:1rem;align-items:center}
+.photo-adjust canvas {width:100%;border-radius:12px;image-rendering:pixelated}
+.photo-adjust label {display:grid;grid-template-columns:4rem minmax(0,1fr);align-items:center;gap:.3rem;min-height:40px;font-size:.88rem}
+.photo-adjust input {width:100%;accent-color:var(--action-fill)}
+.studio-confirm {display:flex;align-items:center;gap:.7rem;cursor:pointer}
+.studio-confirm input {width:20px;height:20px;flex:none}
+.photo-lab .studio-row .studio-btn {flex:1}
+.photo-lab>.studio-row .studio-btn {flex:none}
+.practice-pair,.practice-options {align-items:stretch}
+.practice-feature,.saathi-story,.practice-options button {display:flex;align-items:center;position:relative;overflow:hidden;text-align:start;cursor:pointer;gap:1rem}
+.practice-feature,.saathi-story {isolation:isolate;min-height:210px;border-radius:22px;background:linear-gradient(125deg,#14453f,#2a7766);color:white;padding:clamp(1.15rem,2.5vw,2rem)}
+.practice-feature span,.saathi-story span {display:grid;gap:.65rem;max-width:62%;font-size:.96rem;line-height:1.44}
+.practice-feature strong,.saathi-story strong {font:650 clamp(1.4rem,2.5vw,2rem)/1.16 var(--font-serif)}
+.practice-feature b {display:flex;align-items:center;gap:.5rem;font-size:.9rem;margin-top:.5rem}
+.practice-feature .pose-art {position:absolute;right:-7%;height:94%;width:54%;bottom:0;z-index:-1}
+.practice-feature img,.saathi-story img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.practice-feature.pranayama:after,.saathi-story:after {content:'';position:absolute;inset:0;background:linear-gradient(90deg,#152737f5,#152737bc 53%,#13283e00);z-index:-1}
+.practice-options button {padding:1rem}
+.practice-options button>span:nth-child(2) {flex:1;font-size:.92rem;color:var(--text-secondary)}
+.practice-options strong {display:block;font-size:1.1rem;color:var(--text-primary)}
+.practice-icon {display:grid;place-items:center;width:58px;aspect-ratio:1;border-radius:16px;background:#e7e4fc;color:#524786}
+.practice-icon.herbs {color:#754327;background:#ffe7c1}
+.practice-icon.dosha {color:#266c51;background:#d2efdb}
+.practice-icon.marma {color:#9d4d39;background:#fce0d9}
+.studio-pick {display:flex;align-items:center;gap:.65rem;max-width:100%;font-weight:650}
+.studio-pick select {min-width:0;flex:1}
+.pose-surface {background:linear-gradient(#c5e5e0,#faefcc 70%,#c8ddaf);max-height:59dvh;width:100%}
+.pose-surface .pose-art {height:min(36dvh,330px);width:100%}
+.pose-surface video,.pose-surface canvas {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scaleX(-1)}
+.pose-surface:has(video:not([hidden])) {background:#102628}
+.pose-reference {display:flex;align-items:center;gap:.9rem;font-size:.9rem}
+.pose-reference svg {width:30%;flex:none;background:#d5ede5;border-radius:12px}
+.pose-check {font-size:.94rem}
+.pose-check[data-pass=true] svg {color:var(--sage)}
+.pose-check b {margin-left:auto}
+.saathi-welcome {display:grid;grid-template-columns:1.2fr 1fr;background:linear-gradient(110deg,#f8e9d7,#edd1b8);border-radius:24px;overflow:hidden;color:#412e26}
+.saathi-welcome .studio-stack {padding:clamp(1rem,3vw,2.4rem);align-content:center}
+.saathi-welcome h2 {font-size:clamp(1.65rem,3vw,2.35rem)}
+.saathi-welcome img {height:100%;width:100%;object-fit:cover;max-height:320px;mask-image:linear-gradient(to right,transparent,#000 22%)}
+.mood-choices {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.75rem}
+.mood-choices button {cursor:pointer;border-width:1px;border-radius:17px;padding:.72rem .2rem;font-size:.93rem}
+.mood-choices span {display:block;font-size:1.55rem}
+.mood-choices button[aria-pressed=true] {outline:2px solid var(--text-primary);outline-offset:2px;font-weight:700}
+.saathi-chat {height:calc(100dvh - 295px);min-height:385px}
+.saathi-page .studio-stack {gap:1rem}
+.high-contrast :is(.practice-feature,.saathi-story,.saathi-welcome,.mood-choices button) {background:var(--surface);color:var(--text-primary);border:2px solid currentColor}
+.high-contrast :is(.practice-feature,.saathi-story,.saathi-welcome) :is(img,svg.pose-art),.high-contrast :is(.saathi-story,.practice-feature):after {display:none}
+@media(hover:hover){
+  :is(.studio-btn,.studio-tabs button,.practice-options button,.practice-feature,.saathi-story,.mood-choices button):hover:not(:disabled) {box-shadow:var(--shadow-elevated);border-color:var(--border-strong)}
+}
+@media(max-width:760px){
+  .studio-split,.practice-pair,.practice-options {grid-template-columns:minmax(0,1fr);gap:.8rem}
+  .studio-stack,.practice-shell {gap:.9rem}
+  .practice-shell {margin-top:.85rem}
+  .practice-feature,.saathi-story {min-height:167px}
+  .practice-feature span {max-width:67%}
+  .studio-tabs button {padding:.5rem .2rem;flex-direction:column;gap:.25rem;font-size:.83rem}
+  .photo-lab .studio-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .photo-lab .studio-tabs button {flex-direction:row;gap:.4rem}
+  .saathi-welcome {grid-template-columns:1fr}
+  .saathi-welcome img {order:-1;height:155px;mask-image:linear-gradient(#000 72%,transparent);object-position:center 42%}
+  .saathi-welcome .studio-stack {padding-top:.1rem}
+  .mood-choices {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .saathi-chat {height:calc(100dvh - 350px)}
+}
+@media(max-width:400px){
+  .studio-row,.studio-inline {gap:.45rem}
+  .studio-btn,.studio-select,.studio-pick select {padding:.6rem .68rem;font-size:.86rem}
+  .studio-text,.studio-card p,.practice-feature span {font-size:.9rem}
+  .studio-pick {width:100%}
+  .practice-icon {width:46px}
+}
+
+.chat-intro {padding:1rem;background:var(--surface-secondary)}
+.chat-intro span {font-size:.83rem;color:var(--text-secondary)}
+@media(max-width:760px){
+  .yoga-coach .studio-split[data-tracking=false] {padding:1rem;background:var(--surface);border:1px solid var(--border-subtle);border-radius:22px}
+  .yoga-coach .studio-split[data-tracking=false]>.studio-card {display:contents}
+  .yoga-coach .studio-split[data-tracking=false] .pose-surface {order:-3}
+  .yoga-coach .studio-split[data-tracking=false] .pose-lesson {order:-2}
+  .yoga-coach .pose-surface .pose-art {height:clamp(185px,28dvh,290px)}
+  .yoga-coach .studio-split[data-tracking=false] .studio-card:nth-child(2)>.studio-row {display:none}
+  .wellness-home .practice-feature span {max-width:59%}
+}
