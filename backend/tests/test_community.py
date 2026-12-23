@@ -103,10 +103,11 @@ def test_clinician_consent_scope_and_revocation(service, monkeypatch):
 def test_worker_scoping_and_replay(service, monkeypatch):
     from app.api import asha
     from app.core import activity_logger
-    from app.db.schema import patient_encounters_table, emergency_alerts_table
+    from app.db.schema import patient_encounters_table, emergency_alerts_table, field_followups
 
     with care.get_db_connection() as conn:
         patient_encounters_table.create(conn)
+        field_followups.create(conn)
         emergency_alerts_table.create(conn)
     monkeypatch.setattr(asha, "get_db_connection", care.get_db_connection)
     monkeypatch.setattr(activity_logger, "log_activity", lambda **kwargs: None)
