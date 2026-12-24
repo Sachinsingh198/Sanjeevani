@@ -280,7 +280,7 @@ export function detectPoseFromVideo(videoElement) {
       visibility: Math.min(lm.visibility ?? lm.presence ?? 0, lm.presence ?? 1),
     }));
 
-    // Temporal Exponential Moving Average smoothing (alpha = 0.35)
+    // Smooth small jitter more than intentional movement. Never carry occluded points forward.
     if (!prevLandmarks || prevLandmarks.length !== raw.length) {
       prevLandmarks = raw;
       return raw;
@@ -289,10 +289,11 @@ export function detectPoseFromVideo(videoElement) {
     const smoothed = raw.map((pt, i) => {
       const p = prevLandmarks[i];
       if (!inView(pt) || !inView(p) || Math.hypot(pt.x-p.x,pt.y-p.y)>.12) return pt;
+      const blend = Math.min(.82, .3 + 6 * Math.hypot(pt.x-p.x,pt.y-p.y))
       return {
-        x: p.x * 0.65 + pt.x * 0.35,
-        y: p.y * 0.65 + pt.y * 0.35,
-        z: (p.z ?? 0) * 0.65 + (pt.z ?? 0) * 0.35,
+        x: p.x + (pt.x-p.x)*blend,
+        y: p.y + (pt.y-p.y)*blend,
+        z: (p.z ?? 0)*(1-blend) + (pt.z ?? 0)*blend,
         visibility: pt.visibility,
       };
     });

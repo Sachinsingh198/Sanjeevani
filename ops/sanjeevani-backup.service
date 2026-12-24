@@ -1,0 +1,11 @@
+[Unit]
+Description=Create and verify an encrypted Sanjeevani database snapshot
+[Service]
+Type=oneshot
+User=sanjeevani
+UMask=0077
+WorkingDirectory=/opt/sanjeevani/backend
+EnvironmentFile=/etc/sanjeevani/backup.env
+ExecStart=/opt/sanjeevani/backend/.venv/bin/python -m scripts.care_backup /var/backups/sanjeevani
+NoNewPrivileges=true
+PrivateTmp=true

@@ -226,9 +226,9 @@ def _reports(since, until):
 
 
 def get_surveillance_heatmap(disease_filter: Optional[str] = None, timeframe_days: int = 30,
-                             tier_filter: Optional[str] = None) -> Dict[str, Any]:
+                             tier_filter: Optional[str] = None, end=None) -> Dict[str, Any]:
     days = max(1, min(timeframe_days, 365))
-    now = datetime.now(timezone.utc)
+    now = end or datetime.now(timezone.utc)
     since = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
     timeline = {(since + timedelta(days=i)).date().isoformat(): Counter() for i in range(days)}
     areas = defaultdict(Counter)

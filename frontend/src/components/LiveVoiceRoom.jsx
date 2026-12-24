@@ -60,6 +60,17 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
   const [transcript, setTranscript] = useState([]);
   const [micNotice, setMicNotice] = useState('');
   const [detectedLanguage, setDetectedLanguage] = useState(lang === 'en' ? 'english' : 'hindi');
+  const [network,setNetwork]=useState(()=>navigator.onLine?navigator.connection?.effectiveType||'':'offline')
+  const [responseMs,setResponseMs]=useState(null)
+  const [waiting,setWaiting]=useState(false)
+  const [dialect,setDialect]=useState(lang==='garh')
+  useEffect(()=>{
+    const update=()=>setNetwork(navigator.onLine?navigator.connection?.effectiveType||'':'offline')
+    navigator.connection?.addEventListener('change',update)
+    window.addEventListener('offline',update)
+    window.addEventListener('online',update)
+    return ()=>{navigator.connection?.removeEventListener('change',update);window.removeEventListener('offline',update);window.removeEventListener('online',update)}
+  },[])
   const [sttLangOverride, setSttLangOverride] = useState(null);
   const [isTextExpanded, setIsTextExpanded] = useState(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState(false);
@@ -256,10 +267,10 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
         sumSq += normalized * normalized;
       }
       const rms = Math.sqrt(sumSq / buf.length);
-      const bargeThreshold = Math.max(0.088, noiseFloorRef.current * 4.4);
+      const bargeThreshold = Math.max(0.088, Math.min(0.29, noiseFloorRef.current * 4.4));
       if (rms >= bargeThreshold) {
         bargeInFramesRef.current++;
-        if (bargeInFramesRef.current >= 4) {
+        if (bargeInFramesRef.current >= (rms > bargeThreshold * 2 ? 3 : 4)) {
           stopBargeInMonitor();
           stopCurrentAudio();
           abortInFlightRequest();
@@ -496,8 +507,10 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
 
       const elapsed = now - startedAt;
       const silenceElapsed = now - lastSpeechAt;
+      // Keep longer pauses for a short utterance or a noisy microphone.
+      const pauseMs = noiseFloor < 0.04 && lastSpeechAt - startedAt > 2500 ? 1050 : 1350;
       // In push-to-talk mode never auto-submit on silence; only flush on safety ceiling (30s) or release.
-      if ((!pushToTalkRef.current && speechDetected && silenceElapsed >= 1350 && elapsed >= 650) || elapsed >= 30000) {
+      if ((!pushToTalkRef.current && speechDetected && silenceElapsed >= pauseMs && elapsed >= 650) || elapsed >= 30000) {
         flushAndTranscribeTurn('');
       }
     }, 80);
@@ -665,9 +678,16 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
     isRecognizingRef.current = false;
 
     try {
+      const started=performance.now()
+      let first=true
+      setWaiting(true)
       const res = await turnHandler.current(cleanText, {
         signal: abortController.signal,
-        language: sttLangOverride ? sttLangOverride.slice(0,2) : lang,
+        language: dialect?'garhwali':sttLangOverride ? sttLangOverride.slice(0,2) : lang==='garh'?'hi':lang,
+        onPartial:partial=>{
+          if(!isLiveActiveRef.current||abortController.signal.aborted||currentRequestIdRef.current!==requestId)return
+          if(first&&partial){setWaiting(false);setResponseMs(Math.round(performance.now()-started));first=false}
+        },
         onEmergency: () => setIsRedAlert(true),
       });
 
@@ -676,6 +696,8 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
         return;
       }
 
+      setWaiting(false)
+      if(first)setResponseMs(Math.round(performance.now()-started))
       if (!res) {
         updateConvState('idle');
         setLatestReply(l('उत्तर नहीं मिला। परामर्श इतिहास देखें।', 'No reply received. Check consultation history.'));
@@ -723,7 +745,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
       latestAudioRef.current = null;
       playVoiceAudio(fallback);
     }
-  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, l, lang, sttLangOverride]);
+  }, [abortInFlightRequest, stopCurrentAudio, stopActiveRecorderQuietly, updateConvState, playVoiceAudio, l, lang, sttLangOverride,dialect]);
 
   dispatchUserMessageRef.current = text => {
     if (localStorage.sjVoiceReview === '1' && !evaluateLocalRedFlags(text).isRed) {
@@ -779,7 +801,8 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
 
         // Adaptive VAD silence debounce (disabled in Push-to-Talk mode)
         if (!pushToTalkRef.current) {
-          const debounceMs = activeText.length < 15 ? 1800 : activeText.length < 40 ? 1400 : 1100;
+          const completeSentence = !currentInterim && activeText.length >= 15 && /[.!?।]$/.test(activeText.trim());
+          const debounceMs = completeSentence ? 800 : activeText.length < 15 ? 1800 : activeText.length < 40 ? 1400 : 1100;
           if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
           if (activeText.length >= 2) {
             silenceTimerRef.current = setTimeout(() => {
@@ -1048,6 +1071,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
           <div className="min-w-0">
             <h2 className="font-serif font-bold text-white text-sm sm:text-base leading-tight truncate">
               Sanjeevani AI
+              {(network||responseMs!==null)&&<small className="block font-sans text-[10px] text-teal-100" title="Browser network estimate · time to first reply">{network} {waiting&&convState==='thinking'?'…':responseMs!==null&&(' · '+(responseMs/1000).toFixed(1)+'s')}</small>}
             </h2>
             <p className="text-xs text-[#9AB0A7] hidden sm:block truncate">
               {l('हाथ-मुक्त आवाज़ परामर्श कक्ष', 'Hands-free voice consultation')}
@@ -1072,11 +1096,15 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
           />
           <button
             type="button"
-            onClick={() => setSttLangOverride(prev => (prev === 'en-IN' || (!prev && /^en/i.test(detectedLanguage))) ? 'hi-IN' : 'en-IN')}
+            onClick={() => {
+              if(dialect){setDialect(false);setSttLangOverride('en-IN')}
+              else if(effectiveLang==='en-IN')setSttLangOverride('hi-IN')
+              else{setDialect(true);setSttLangOverride('hi-IN')}
+            }}
             className="px-3 py-1.5 rounded-xl text-xs font-bold border border-white/20 bg-white/10 hover:bg-white/20 text-white min-h-[40px] cursor-pointer"
-            title="Switch Voice Language (Hindi / English)"
+            title="English / Hindi / Garhwali replies with Hindi recognition"
           >
-            {effectiveLang === 'en-IN' ? 'Lang: EN' : 'भाषा: हिं'}
+            {dialect?'गढ़वाली':effectiveLang === 'en-IN' ? 'Lang: EN' : 'भाषा: हिं'}
           </button>
           {tier !== "NOT_ASSESSED" && <div className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-white/15 ${tc.bg} ${tc.text}`}>
             <span className={`w-2 h-2 rounded-full ${tc.dot}`} />

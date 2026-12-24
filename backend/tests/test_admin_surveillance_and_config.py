@@ -247,6 +247,9 @@ def test_field_handoff_via_api(admin_headers):
         tasks = client.get("/asha/requests", headers=admin_headers).json()
         assert next(t for t in tasks if t["id"] == key)["completed_at"]
         assert client.get("/admin/stats", headers=admin_headers).json()["asha_workers"] >= 1
+        report = client.get("/admin/surveillance/monthly", headers=admin_headers).json()
+        assert 28 <= len(report["daily_timeline"]) <= 31
+        assert all(day["date"].startswith(report["period"]) for day in report["daily_timeline"])
         assert "consultations_started" in client.get("/admin/analytics/summary", headers=admin_headers).json()
         audit = client.get("/activity/admin", params={"role": "asha", "village": village},
                            headers=admin_headers).json()

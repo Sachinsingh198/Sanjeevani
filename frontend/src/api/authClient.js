@@ -201,8 +201,8 @@ export const fetchGoogleAuthConfig = async () => {
   return res.data;
 };
 
-export const loginWithGoogle = async (credential, village = '') => {
-  const res = await authApi.post('/auth/google', { credential, village });
+export const loginWithGoogle = async (credential, village = '', authenticator = '') => {
+  const res = await authApi.post('/auth/google', { credential, village, authenticator });
   if (res.data.refresh_token) {
     localStorage.setItem('sanjeevani_refresh_token', res.data.refresh_token);
   }
@@ -223,6 +223,7 @@ export const loginWithOtp = async (identifier, otp, captcha = null) => {
   const body = { identifier, otp };
   const headers = {};
   if (captcha) {
+    body.authenticator = captcha.authenticator || '';
     body.captcha_id = captcha.captchaId || '';
     body.captcha_answer = captcha.captchaAnswer || '';
     headers['X-Require-Captcha'] = '1';
@@ -251,6 +252,7 @@ export const loginUser = async (identifier, password, captcha = null) => {
   };
   const headers = {};
   if (captcha) {
+    body.authenticator = captcha.authenticator || '';
     body.captcha_id = captcha.captchaId || '';
     body.captcha_answer = captcha.captchaAnswer || '';
     headers['X-Require-Captcha'] = '1';
@@ -366,11 +368,13 @@ export const changeUserPassword = async (oldPassword, newPassword) => {
 
 export const logoutUser = async () => {
   try {
-    const res = await authApi.post('/auth/logout');
+    const token = localStorage.getItem('sanjeevani_token');
+    if (!token) return {success:false};
+    const res = await authApi.post('/auth/logout', {}, {headers:{Authorization:'Bearer '+token}});
     return res.data;
   } catch (e) {
     console.debug('Logout audit notification skipped', e);
-    return { success: true };
+    return { success: false };
   } finally {
     // Always clear refresh token on logout
     localStorage.removeItem('sanjeevani_refresh_token');

@@ -16,6 +16,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    authenticator: str = Field(default="", max_length=6)
     phone: Optional[str] = None
     identifier: Optional[str] = None
     password: str
@@ -117,6 +118,7 @@ class VerifyOtpRequest(BaseModel):
 
 
 class LoginWithOtpRequest(BaseModel):
+    authenticator: str = Field(default="", max_length=6)
     identifier: str = Field(..., description="Email, 10-digit mobile number, or username")
     otp: str = Field(..., min_length=6, max_length=6, description="6-digit login OTP")
     captcha_id: Optional[str] = None
@@ -124,6 +126,7 @@ class LoginWithOtpRequest(BaseModel):
 
 
 class GoogleAuthRequest(BaseModel):
+    authenticator: str = Field(default="", max_length=6)
     credential: str = Field(..., min_length=10, description="Google Identity Services ID token JWT")
     village: Optional[str] = ""
 

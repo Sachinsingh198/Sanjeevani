@@ -24,7 +24,7 @@
   padding:.25rem;
   gap:.25rem;
 }
-.patient-views a,.patient-tabs button,.patient-jump {
+.patient-views a,.patient-tabs button,:is(.patient-jump,.care-next) {
   display:flex;
   align-items:center;
   gap:.45rem;
@@ -39,7 +39,7 @@
   justify-content:center;
   text-align:center;
 }
-.patient-jump { color:var(--text-primary); }
+:is(.patient-jump,.care-next) { color:var(--text-primary); }
 .patient-views a[aria-current], .patient-tabs button[aria-current] {
   background:var(--surface);
   color:var(--text-primary);
@@ -47,7 +47,7 @@
 }
 .patient-tabs { width:100%; }
 .patient-tabs button { flex:1; }
-.patient-jump:hover,.patient-views a:hover,.patient-tabs button:hover { text-decoration:underline; text-underline-offset:4px; }
+:is(.patient-jump,.care-next):hover,.patient-views a:hover,.patient-tabs button:hover { text-decoration:underline; text-underline-offset:4px; }
 .patient-greeting h1 {
   font:700 clamp(1.85rem,3.7vw,2.6rem)/1.2 var(--font-serif);
   letter-spacing:-.03em;
@@ -73,7 +73,7 @@
   .patient-family { width:100%; }
   .patient-dashboard { gap:1.1rem; }
   .patient-top { gap:.4rem; }
-  .patient-jump { padding-inline:0; font-size:.85rem; }
+  :is(.patient-jump,.care-next) { padding-inline:0; font-size:.85rem; }
 }
 @media(max-width:550px) {
   .patient-views { width:100%; }

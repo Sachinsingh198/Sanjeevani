@@ -1,3 +1,4 @@
+import {Coverage} from '../staff/Operations'
 import { useState } from 'react'
 import { BarChart3, Download, RefreshCw, MapPin } from 'lucide-react'
 import { FeedState, Panel, SearchBox } from '../staff/Workspace'
@@ -145,6 +146,7 @@ export default function AdminSurveillanceHub({ go }) {
           </>
         )}
       </Panel>
+      {data&&<Coverage data={data} go={go}/>}
       {data && (
         <Panel
           icon={MapPin}

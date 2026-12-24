@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from typing_extensions import Annotated
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import and_, delete, insert, or_, select, update
 
 from app.core.auth import get_current_user
@@ -72,8 +73,10 @@ class Entry(BaseModel):
 
 def render(row, uid=None):
     body = json.loads(row.body)
+    body.pop("reservations", None)
     if row.owner != uid:
         body.pop("member", None)
+        body.pop("referral", None)
     return dict(body, id=row.id, kind=row.kind, status=row.status,
                 mine=row.owner == uid, created=row.created.isoformat() + "Z",
                 reviewed=row.reviewed.isoformat() + "Z" if row.reviewed else None,
@@ -104,7 +107,7 @@ def inbox(response: Response, user=Depends(get_current_user)):
             users.c.id.in_(clinician_ids()))).mappings().all()
         workers = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
             users.c.id.in_(staff_ids()), users.c.role == "asha")).mappings().all()
-        rows = db.execute(select(items).where(or_(*visible), c.expires > now()).order_by(c.created.desc()))
+        rows = db.execute(select(items).where(or_(*visible), c.expires > now(), c.kind.not_in(("slot", "signal", "grant", "receipt"))).order_by(c.created.desc()))
         return dict(clinician=clinician(user), doctors=[dict(d) for d in doctors], staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
                     items=[render(r, uid) for r in rows])
 
@@ -126,7 +129,11 @@ def create(entry: Entry, user=Depends(get_current_user)):
         body["when"] = when.isoformat() + "Z"
     with get_db_connection() as db:
         # Clear expired content without waiting for a dedicated scheduler.
-        db.execute(delete(items).where(c.expires <= stamp))
+        # Published slots expire at their start for discovery. Keep the reservation
+        # through the visit so a manual request cannot book the remaining minutes.
+        db.execute(delete(items).where(c.expires <= stamp, or_(
+            c.kind != "slot", c.status != "booked", c.expires <= stamp - timedelta(minutes=15)
+        )))
         if kind in PUBLIC:
             if not staff(user):
                 raise HTTPException(403)
@@ -155,7 +162,7 @@ def create(entry: Entry, user=Depends(get_current_user)):
                 raise HTTPException(422, "Select an available worker")
             if not entry.phone or not entry.place:
                 raise HTTPException(422, "Contact and village required")
-            body.update(place=entry.place, phone=entry.phone)
+            body.update(place=entry.place, phone=entry.phone, member=entry.member)
         elif kind == "share":
             recipient = entry.recipient
             if uid == recipient or not db.scalar(select(users.c.id).where(users.c.id == recipient)):
@@ -180,6 +187,8 @@ def create(entry: Entry, user=Depends(get_current_user)):
 
 class ReviewResponse(BaseModel):
     note: str = Field(min_length=1, max_length=1200)
+    prescription: str = Field(default="", max_length=1500)
+    followup: datetime | None = None
 
 
 @router.post("/items/{item_id}/{action}")
@@ -187,20 +196,34 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
            reply: ReviewResponse | None = None, user=Depends(get_current_user)):
     uid = user["id"]
     with get_db_connection() as db:
-        row = db.execute(select(items).where(c.id == item_id, c.expires > now())).first()
+        row = db.execute(select(items).where(c.id == item_id, c.expires > now(), c.kind.not_in(("slot", "signal", "grant", "receipt")))).first()
         if not row:
             raise HTTPException(404)
         review = reviewer(user) and row.kind in (*PUBLIC, "dialect")
         assigned = row.recipient == uid and (
             (staff(user) and row.kind in REQUESTS) or (clinician(user) and row.kind in CLINICAL))
         if action == "remove" and (row.owner == uid or review or (row.recipient == uid and row.kind in ("share", "proposal"))):
-            db.execute(delete(items).where(c.id == item_id))
+            if not db.execute(delete(items).where(c.id == item_id, c.status == row.status)).rowcount:
+                raise HTTPException(409, "Request changed. Refresh and try again.")
+            if row.kind == "appointment":
+                details = json.loads(row.body)
+                slot = details.get("slot")
+                if row.status == "accepted":
+                    for key, published in details.get("reservations", []):
+                        if published:
+                            db.execute(update(items).where(c.kind == "slot", c.id == key).values(status="open"))
+                        else:
+                            db.execute(delete(items).where(c.kind == "slot", c.id == key))
+                if slot and row.status == "accepted":
+                    db.execute(update(items).where(c.id == slot, c.kind == "slot",
+                        c.expires > now()).values(status="open"))
             if row.kind == "share":
                 for r in db.execute(select(items).where(c.kind == "proposal", c.owner == row.recipient,
                                                          c.recipient == row.owner)).all():
                     if json.loads(r.body)["parent"] == item_id:
                         db.execute(delete(items).where(c.id == r.id))
             return {"status": "removed"}
+        body = json.loads(row.body)
         if action == "publish" and review and row.kind in PUBLIC and row.status == "pending":
             status = "published"
         elif action == "accept" and assigned and row.status == "pending":
@@ -208,6 +231,24 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
                 when = json.loads(row.body)["when"]
                 if datetime.fromisoformat(when.replace("Z", "+00:00")).replace(tzinfo=None) <= now():
                     raise HTTPException(409, "Requested time has passed")
+                # Reserve intersecting quarter hours, also for a free-form time request.
+                from app.api.clinic import write
+                start = datetime.fromisoformat(when.replace("Z", "+00:00")).replace(tzinfo=None)
+                quarter = start.replace(minute=start.minute//15*15, second=0, microsecond=0)
+                reservations = []
+                while quarter < start + timedelta(minutes=15):
+                    key = f"slot-{uid}-{quarter:%Y%m%d%H%M}"
+                    if db.execute(update(items).where(c.id == key, c.kind == "slot",
+                            c.status == "open").values(status="booked")).rowcount:
+                        reservations.append([key, True])
+                    else:
+                        try:
+                            write(db, uid, "slot", "booked", quarter + timedelta(minutes=15), {}, key=key)
+                        except IntegrityError:
+                            raise HTTPException(409, "This time overlaps a booking")
+                        reservations.append([key, False])
+                    quarter += timedelta(minutes=15)
+                body["reservations"] = reservations
             status = "accepted"
         elif action == "complete" and ((assigned and row.status == "accepted") or
                                         (review and row.kind == "dialect")):
@@ -215,12 +256,20 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         else:
             raise HTTPException(403)
         values = dict(status=status, reviewed=now())
-        if row.kind == "review" and status == "done":
-            if not reply or not reply.note.strip():
-                raise HTTPException(422, "Add a review note")
-            body = json.loads(row.body)
+        if status == "accepted":
+            body["accepted_at"] = now().isoformat() + "Z"
+        if row.kind == "review" and status == "done" and (not reply or not reply.note.strip()):
+            raise HTTPException(422, "Add a review note")
+        if status == "done" and assigned and reply:
             body["response"] = reply.note.strip()
-            values["body"] = json.dumps(body, ensure_ascii=False)
+            body["author"] = user.get("name", "")
+            if row.kind in CLINICAL:
+                body["prescription"] = reply.prescription.strip()
+                if reply.followup:
+                    if not reply.followup.tzinfo or reply.followup <= datetime.now(timezone.utc):
+                        raise HTTPException(422, "Choose a future follow-up")
+                    body["followup"] = reply.followup.astimezone(timezone.utc).isoformat()
+        values["body"] = json.dumps(body, ensure_ascii=False)
         if not db.execute(update(items).where(c.id == item_id, c.status == row.status)
                           .values(**values)).rowcount:
             raise HTTPException(409)

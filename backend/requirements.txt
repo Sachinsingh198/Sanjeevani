@@ -66,3 +66,4 @@ cryptography
 google-auth
 python-dotenv
 av>=14,<18
+pyotp==2.9.0

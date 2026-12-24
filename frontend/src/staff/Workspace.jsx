@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react'
 import { list, when } from './useStaff'
 import './workspace.css'
 
-export function Workspace({ admin = false, tabs, active, select, children, action }) {
+export function Workspace({ heading, subheading, admin = false, tabs, active, select, children, action }) {
   const { l } = useLanguage()
   const { user } = useAuth()
   const [online, connect] = useState(navigator.onLine)
@@ -34,9 +34,9 @@ export function Workspace({ admin = false, tabs, active, select, children, actio
       <div className="st-title">
         <div>
           <span className="st-overline">
-            {admin ? l('जिला प्रशासन', 'District administration') : l('आशा कार्यकर्ता', 'ASHA field worker')}
+            {subheading || (admin ? l('जिला प्रशासन', 'District administration') : l('आशा कार्यकर्ता', 'ASHA field worker'))}
           </span>
-          <h1>{admin ? l('जिला डैशबोर्ड', 'District dashboard') : l('फ़ील्ड डायरी', 'Field diary')}</h1>
+          <h1>{heading || (admin ? l('जिला डैशबोर्ड', 'District dashboard') : l('फ़ील्ड डायरी', 'Field diary'))}</h1>
         </div>
         <div className="st-line">
           {!online && (
@@ -50,7 +50,7 @@ export function Workspace({ admin = false, tabs, active, select, children, actio
       </div>
       <div className="st-layout">
         <aside className="st-side">
-          <nav aria-label={admin ? 'Admin' : 'ASHA'}>
+          <nav aria-label={heading || (admin ? 'Admin' : 'ASHA')}>
             {tabs.map(([key, title, Icon, count]) => (
               <button
                 type="button"

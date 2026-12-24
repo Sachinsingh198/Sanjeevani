@@ -1,3 +1,4 @@
+import {useJournal} from '../journey/JournalProvider'
 import Retreat from '../sanctuary/Retreat';
 import { useTheme } from '../context/ThemeContext';
 import Liquid from '../components/visuals/Liquid';
@@ -543,7 +544,9 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
   // ── YOGASHALA AI STATE ─────────────────────────────────────────────────────
   const [selectedAsana, setSelectedAsana] = useState(YOGA_ASANAS[0]);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const {data:practiceJournal,add:logPractice}=useJournal()
   const completePose = () => {
+    logPractice({kind:'practice',poseId:selectedAsana.id,title:selectedAsana.name,detail:selectedAsana.targetHoldsSec+' s'})
     setShowCompletionModal(true);
     playMeditationChime('start');
     recordWellnessAction({event_type:'yoga',delta_asanas:1,delta_sessions:1,
@@ -1620,6 +1623,8 @@ export default function WellnessStudio({ defaultTab = 'hub' }) {
             TAB 6: YOGASHALA (POSTURE CAMERA AI & ASANAS)
         ══════════════════════════════════════════════════════════════ */}
         {activeTab === 'yoga' && <div className="studio-stack">
+          <details className="studio-card"><summary>{l('अभ्यास इतिहास','Practice history')} · {practiceJournal.events.filter(e=>e.poseId).length}</summary>
+          {practiceJournal.events.filter(e=>e.poseId).slice(0,12).map(e=><p key={e.id}>{new Date(e.at).toLocaleDateString()} · {e.title} · {e.detail}</p>)}</details>
           <YogaCoach key={selectedAsana.id} pose={selectedAsana} choose={setSelectedAsana} complete={completePose}/>
             <WellnessReminderStrip
               category="yoga"

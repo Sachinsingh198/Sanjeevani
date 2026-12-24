@@ -9,10 +9,11 @@ client = TestClient(app)
 
 
 def test_face_landmarks_module_handles_missing_mediapipe(monkeypatch):
-    sys.modules.pop("app.cv.face_landmarks", None)
+    # Exercise missing dependency handling without replacing the real module for later tests.
+    spec = importlib.util.find_spec("app.cv.face_landmarks")
+    module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "mediapipe", None)
-
-    module = importlib.import_module("app.cv.face_landmarks")
+    spec.loader.exec_module(module)
 
     assert module.mp is None
     assert module.get_face_landmarker() is None

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sanjeevani</string>
+    <string name="title_activity_main">Sanjeevani</string>
+    <string name="package_name">in.sanjeevani.care</string>
+    <string name="custom_url_scheme">in.sanjeevani.care</string>
+</resources>

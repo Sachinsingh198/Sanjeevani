@@ -1,3 +1,4 @@
+import { Planner } from '../staff/Operations'
 import { useState, useEffect, useRef, useEffectEvent } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import {
@@ -62,9 +63,11 @@ export default function AshaDashboard() {
     setParams(next, { replace: true })
   }
   const [busy, setBusy] = useState(false)
+  const [autoSync, automate] = useState(() => !!data.autoFieldSync)
   const [online, setOnline] = useState(navigator.onLine)
   const writing = useRef(false)
   const [error, fail] = useState('')
+  const [conflict, compare] = useState(null)
   const [page, more] = useState(15)
   const [recent, setRecent] = useState(null)
   const rows = data.encounters || []
@@ -77,6 +80,7 @@ export default function AshaDashboard() {
     ['patients', l('दौरे', 'Visits'), ClipboardList],
     ['followups', l('फ़ॉलो-अप', 'Follow-ups'), CalendarCheck, review.length],
     ['alerts', l('इनबॉक्स', 'Inbox'), Bell, open],
+    ['route', l('मार्ग', 'Route'), MapPin],
     ['sync', l('सिंक', 'Sync'), CloudUpload, pending.length],
   ]
   const active = [...tabs.map((t) => t[0]), 'new'].includes(params.get('tab'))
@@ -149,6 +153,21 @@ export default function AshaDashboard() {
       inbox.alerts.reload()
       toast.success(count + ' ' + l('सिंक हुए', 'visits synced'))
     })
+  const background = useEffectEvent(() => {
+    if (autoSync && pending.length && navigator.onLine && !writing.current && !error) sync()
+  })
+  useEffect(() => {
+    if (!autoSync) return
+    const timer = setInterval(background, 45000)
+    const visible = () => {
+      if (!document.hidden) background()
+    }
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [autoSync])
   const reconnect = useEffectEvent(() => {
     if (pending.length) sync()
   })
@@ -158,13 +177,30 @@ export default function AshaDashboard() {
       reconnect()
     }
     const offline = () => setOnline(false)
+    const listener = window.Capacitor?.Plugins?.Network?.addListener('networkStatusChange', (s) => {
+      if (s.connected && !navigator.onLine) return
+      if (!s.connected) offline()
+      else online()
+    })
     window.addEventListener('offline', offline)
     window.addEventListener('online', online)
     return () => {
+      if (listener)
+        Promise.resolve(listener)
+          .then((s) => s.remove())
+          .catch(() => {})
       window.removeEventListener('online', online)
       window.removeEventListener('offline', offline)
     }
   }, [])
+  const compareVisit = (row) =>
+    guarded(async () => {
+      assertAccount()
+      const server = await staffGet('/asha/encounters', { mine: true, limit: 500 })
+      const remote = server.find((r) => r.id === row.id)
+      if (!remote) throw Error()
+      compare({ row, remote })
+    })
   const restore = () =>
     guarded(async () => {
       assertAccount()
@@ -275,6 +311,11 @@ export default function AshaDashboard() {
                 {l('फ़ॉलो-अप पूरा करें', 'Mark followed up')}
               </button>
             )}
+            {!r.synced && error && (
+              <button className="st-btn" disabled={busy || !online} onClick={() => compareVisit(r)}>
+                Compare server copy
+              </button>
+            )}
             {!r.synced && (
               <button className="st-btn" disabled={busy || !online} onClick={() => sync([r])}>
                 <CloudUpload />
@@ -331,6 +372,47 @@ export default function AshaDashboard() {
         <div className="st-note amber" role="alert">
           {error}
         </div>
+      )}
+      {conflict && (
+        <Panel title="Review the two copies">
+          {[conflict.row, conflict.remote].map((v, i) => (
+            <div className="st-item" key={i}>
+              <strong>
+                {i ? 'Server' : 'Device'} · {v.tier}
+              </strong>
+              <p>
+                {v.name} · {v.village} · {v.symptom}
+              </p>
+              <small>{JSON.stringify(v.vitals)}</small>
+            </div>
+          ))}
+          <p>
+            Creating a separate visit gives the local entry a new ID and keeps the original on the server.
+            Only do this for two distinct visits.
+          </p>
+          <button className="st-btn" onClick={() => compare(null)}>
+            Keep both unchanged
+          </button>
+          <button
+            className="st-btn"
+            disabled={busy}
+            onClick={() =>
+              guarded(async () => {
+                const id = crypto.randomUUID()
+                if (
+                  await change((rows) =>
+                    rows.flatMap((v) =>
+                      v.id === conflict.row.id ? [{ ...v, id, synced: false }, conflict.remote] : [v],
+                    ),
+                  )
+                )
+                  compare(null)
+              })
+            }
+          >
+            These are different visits
+          </button>
+        </Panel>
       )}
       {(active === 'overview' || active === 'alerts') && notice.data?.message && (
         <div className="st-note">
@@ -429,6 +511,7 @@ export default function AshaDashboard() {
             </Panel>
             <Panel title={l('फ़ील्ड साधन', 'Field tools')}>
               {[
+                [l('मरीज़ अनुरोध', 'Patient requests'), '/field-inbox'],
                 [l('शिविर उपस्थिति', 'Camp attendance'), '/care/camps'],
                 [l('समुदाय अनुरोध', 'Community requests'), '/care/community'],
                 [l('ऑफ़लाइन जाँच', 'Offline readiness'), '/care/offline'],
@@ -543,6 +626,14 @@ export default function AshaDashboard() {
           </form>
         </Panel>
       )}
+      {active === 'route' && (
+        <Planner
+          start={(village) => {
+            edit((old) => ({ ...old, village }))
+            go('new')
+          }}
+        />
+      )}
       {active === 'alerts' && <Inbox inbox={inbox} />}
       {active === 'sync' && (
         <Panel title={l('डिवाइस पर रिकॉर्ड', 'Device records')} icon={ShieldCheck} aside={syncButton}>
@@ -553,6 +644,17 @@ export default function AshaDashboard() {
             )}
           </p>
           <div className="st-line">
+            <label className="st-check">
+              <input
+                type="checkbox"
+                checked={autoSync}
+                onChange={async (e) => {
+                  const value = e.target.checked
+                  if (await save((d) => ({ ...d, autoFieldSync: value }))) automate(value)
+                }}
+              />
+              {l('खुली डायरी में ऑटो सिंक', 'Auto-sync while diary is open and unlocked')}
+            </label>
             <button className="st-btn" disabled={busy || !online} onClick={restore}>
               <RefreshCw />
               {l('सिंक किए दौरे वापस लाएँ', 'Restore synced visits')}

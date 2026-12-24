@@ -1,3 +1,4 @@
+import Next from '../clinic/Next'
 import { enableLiveSpeaker } from '../api/liveSpeaker';
 import PatientServices from '../components/PatientServices';
 import HealthViews from '../components/HealthViews';
@@ -461,6 +462,7 @@ export default function PatientDashboard() {
             </button>}
         </div>
 
+        {activeTab === 'overview' && <Next member={activeFamilyMember}/>}
         {/* District Advisory Banner (Only renders if genuine broadcast exists) */}
         {advisory && (
           <DisclaimerBanner

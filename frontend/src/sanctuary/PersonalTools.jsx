@@ -1,3 +1,4 @@
+import {OnlinePass} from '../clinic/Sharing'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
@@ -63,6 +64,7 @@ function MemberPassport() {
       <Link to="/care/memory">{l('एलर्जी या दवा जोड़ें','Add allergies or medications')}</Link>
       {!!included.length && !valid && <p role="alert">{l('कम जानकारी चुनें','Choose fewer details to fit the code.')}</p>}
       <button className="jr-primary" disabled={!valid} onClick={()=>reveal(!shown)}>{shown?l('कोड छिपाएँ','Hide QR'):l('कोड बनाएँ','Create QR')}</button>
+      {valid && <OnlinePass text={text} key={text}/>}
       {shown && valid && <div className="sj-local-qr"><QRCodeSVG size={280} marginSize={4} value={text} title={l('स्वास्थ्य पास','Health passport')}/></div>}
     </section>
   </>

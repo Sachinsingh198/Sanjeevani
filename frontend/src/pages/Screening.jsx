@@ -28,6 +28,7 @@ export default function Screening() {
   const [rear, setRear] = useState(false);
   const updateCenter = value => { setCenter(value); confirm(false); setScreeningError(null); };
   const [selectedFile, setSelectedFile] = useState(null);
+  const [reference,compare]=useState(null)
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [symptomNote, setSymptomNote] = useState('');
@@ -459,7 +460,7 @@ export default function Screening() {
       {Object.entries(modalities).map(([id,{title,icon:Icon}])=><button key={id} aria-pressed={screeningType===id}
         disabled={loading} onClick={()=>{
           if(id===screeningType) return;
-          handleReset();setScreeningType(id);setRear(id==='SKIN');setCenter({x:50,y:50,size:id==='SKIN'?25:id==='ORAL'?8:4});
+          compare(null);handleReset();setScreeningType(id);setRear(id==='SKIN');setCenter({x:50,y:50,size:id==='SKIN'?25:id==='ORAL'?8:4});
         }}><Icon size={18}/>{title}</button>)}
     </nav>
 
@@ -468,6 +469,7 @@ export default function Screening() {
         {isCameraActive ? <>
           <div className="photo-stage live">
             <video autoPlay playsInline muted ref={videoRef}/>
+            <div aria-hidden="true" style={{position:'absolute',inset:'25% 20%',border:'2px dashed white',boxShadow:'0 0 0 100vmax #00181236',borderRadius:screeningType==='SKIN'?18:'50%',pointerEvents:'none'}}/>
             <span>{countdown ?? lightingLabel}</span>
           </div>
           <div className="studio-row">
@@ -480,6 +482,25 @@ export default function Screening() {
             <p>{l('तस्वीर पर छुएँ और चौकोर हिस्सा ठीक करें।','Tap the photo to move the square. Fine-tune it below.')}</p>
             <PhotoTarget key={selectedImage} src={selectedImage} center={center} onChange={updateCenter} onQuality={setQuality} disabled={loading}/>
           </> : <div className="photo-stage"><img src={result?.annotated_image && showAnnotated ? result.annotated_image : selectedImage} alt={selected.title}/></div>}
+          {!isDemoSample&&<div className="studio-stack">
+            {reference?.type===screeningType&&<div className="grid grid-cols-2 gap-2">
+              {[reference.image,selectedImage].map((image,i)=><figure key={i}><img className="rounded-xl w-full object-contain max-h-48" src={image} alt=""/><figcaption>{i?l('अभी','Current'):l('पहले','Previous')}</figcaption></figure>)}
+            </div>}
+            <div className="studio-row">
+              <button className="studio-btn" disabled={loading||quality!=='ready'} onClick={()=>{
+                const photo=new Image()
+                photo.onload=()=>{const canvas=document.createElement('canvas')
+                const ratio=Math.min(1,600/Math.max(photo.width,photo.height))
+                canvas.width=photo.width*ratio;canvas.height=photo.height*ratio
+                canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height)
+                compare({type:screeningType,image:canvas.toDataURL('image/jpeg',.86)})
+                handleReset()}
+                photo.src=selectedImage
+              }}>{l('दोबारा लें और मिलाएँ','Retake and compare')}</button>
+              {reference&&<button className="studio-btn" onClick={()=>compare(null)}>Clear comparison</button>}
+            </div>
+            {reference&&<small>Compare framing and light only. The reference stays in memory until cleared or you leave.</small>}
+          </div>}
           <div className="studio-row">
             {result?.annotated_image && <button className="studio-btn" onClick={()=>setShowAnnotated(!showAnnotated)}>{showAnnotated?l('मूल फ़ोटो','Original photo'):l('माप देखें','Show selection')}</button>}
             <button className="studio-btn" disabled={loading} onClick={handleReset}>{l('नई तस्वीर','Start over')}</button>

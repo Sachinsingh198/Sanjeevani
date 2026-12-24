@@ -1,4 +1,4 @@
-import pytest
+from uuid import uuid4
 from app.agents.graph import sanjeevani_workflow
 import app.agents.nodes.responder_node as rn
 
@@ -10,7 +10,7 @@ def test_brief_complaint_does_not_conclude_prematurely(monkeypatch):
     """
     monkeypatch.setattr(rn, "get_llm", lambda: None)
     initial_state = {
-        "conversation_id": "test-consult-flow-1",
+        "conversation_id": f"test-consult-flow-{uuid4()}",
         "raw_user_message": "akshar naak band rehta hai",
         "normalized_message": "",
         "patient_conditions": [],
@@ -24,7 +24,7 @@ def test_brief_complaint_does_not_conclude_prematurely(monkeypatch):
         "escalation_triggered": False
     }
 
-    config = {"configurable": {"thread_id": "test-consult-flow-1"}}
+    config = {"configurable": {"thread_id": initial_state["conversation_id"]}}
     result = sanjeevani_workflow.invoke(initial_state, config=config)
 
     # Must stay in CONSULTATION to consult the patient
@@ -42,7 +42,7 @@ def test_confirmation_of_no_other_symptoms_concludes(monkeypatch):
     """
     monkeypatch.setattr(rn, "get_llm", lambda: None)
     initial_state = {
-        "conversation_id": "test-consult-flow-2",
+        "conversation_id": f"test-consult-flow-{uuid4()}",
         "raw_user_message": "Yeh 3 din se hai aur koi lakshan nahi hai",
         "normalized_message": "",
         "patient_conditions": [],
@@ -56,7 +56,7 @@ def test_confirmation_of_no_other_symptoms_concludes(monkeypatch):
         "escalation_triggered": False
     }
 
-    config = {"configurable": {"thread_id": "test-consult-flow-2"}}
+    config = {"configurable": {"thread_id": initial_state["conversation_id"]}}
     result = sanjeevani_workflow.invoke(initial_state, config=config)
 
     assert result["dialogue_phase"] == "CONCLUDED", (

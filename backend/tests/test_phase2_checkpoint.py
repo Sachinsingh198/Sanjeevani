@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
@@ -33,7 +35,7 @@ def test_chat_message_and_analytics_logging():
 
     # 1. Send normal chat message with valid ChatRequest schema -> 200
     resp = client.post("/chat/message", json={
-        "conversation_id": "test_consult_analytics_001",
+        "conversation_id": f"test_consult_analytics_{uuid4().hex}",
         "message": "Namaste doctor, mujhe halka sirdard hai",
         "language_hint": "hi"
     })

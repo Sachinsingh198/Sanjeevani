@@ -637,3 +637,9 @@
     flex-basis: 100%;
   }
 }
+
+@media(max-width:760px){
+ .field .st-side nav:has(button:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .field .st-side nav:has(button:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.cx-map{display:block;width:100%;max-height:390px}

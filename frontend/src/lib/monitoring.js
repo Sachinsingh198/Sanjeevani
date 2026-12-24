@@ -1,5 +1,8 @@
 import * as Sentry from '@sentry/react';
 
+// Drop telemetry containing one-use pass links or authenticator enrollment data.
+const privateLink = event => /#pass=|otpauth:|%23pass%3D/i.test(JSON.stringify(event))
+
 export function initializeMonitoring(sentryDsn) {
   Sentry.init({
     dsn: sentryDsn,
@@ -7,7 +10,11 @@ export function initializeMonitoring(sentryDsn) {
       Sentry.browserTracingIntegration(),
     ],
     tracesSampleRate: 0.1,
+    beforeSendTransaction(event) {
+      return privateLink(event) ? null : event
+    },
     beforeSend(event) {
+      if (privateLink(event)) return null
       // Scrub PII: user details, phone numbers, patient names
       if (event.user) {
         delete event.user.ip_address;

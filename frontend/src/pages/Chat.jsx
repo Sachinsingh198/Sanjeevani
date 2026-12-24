@@ -174,7 +174,7 @@ export default function Chat() {
       if (messages.slice(1).some((m) => /[\u0900-\u097F]/.test(m.text || ''))) return 'hi';
       if (low === 'english' || low === 'en') return 'en';
     }
-    return lang === 'en' ? 'en' : lang === 'hinglish' ? 'hinglish' : lang === 'garhwali' ? 'garhwali' : 'hi';
+    return lang === 'en' ? 'en' : lang === 'hinglish' ? 'hinglish' : ['garh','garhwali'].includes(lang) ? 'garhwali' : 'hi';
   }, [messages, detectedLanguage, lang]);
   const [mobileContextOpen, setMobileContextOpen] = useState(false);
   const [showVoiceStudioModal, setShowVoiceStudioModal] = useState(false);
@@ -962,6 +962,7 @@ export default function Chat() {
                 ? 'en'
                 : lang === 'en'
                   ? 'en'
+                  : ['garh','garhwali'].includes(lang) ? 'garhwali'
                   : lang === 'hinglish'
                     ? 'hinglish'
                     : 'hi'),
@@ -982,6 +983,7 @@ export default function Chat() {
           onStreamReset: () => {
             if (controller.signal.aborted) return;
             streamedText = '';
+            voice?.onPartial?.('');
             setMessages(p => {
               const last = p[p.length - 1];
               if (last && last.sender === 'bot' && last.isLiveStreaming) {
@@ -995,6 +997,7 @@ export default function Chat() {
           onToken: (chunk) => {
             if (controller.signal.aborted) return;
             streamedText += chunk;
+            voice?.onPartial?.(streamedText);
             setMessages(p => {
               const last = p[p.length - 1];
               if (last && last.sender === 'bot' && last.isLiveStreaming) {

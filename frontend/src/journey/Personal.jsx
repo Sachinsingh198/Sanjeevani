@@ -1,3 +1,4 @@
+import {Draft} from '../clinic/Sharing'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../context/LanguageContext'
@@ -30,7 +31,15 @@ export function Family() {
     }
     return () => { live = false }
   },[data,user,member.id])
+  const tasks=getFamilyMembers(user).flatMap((m,i)=>{
+    const info=stats[m.id]
+    if(!info)return []
+    const label='Profile '+(i+1)+' · '
+    return [label+info.low+' low-stock items, '+info.plans+' active plans',...forMember(familySchedules,m.id).map(r=>label+'Reminder '+new Date(r.next_due_at).toLocaleString())]
+  }).join('\n')
   return <>
+    <Link to="/journey">{l('देखभाल यात्रा','Care journey')}</Link>
+    {tasks&&<Draft key={tasks} source={tasks} planning/>}
     <p>{l('खाते के रिमाइंडर और इस फ़ोन की योजनाएँ।','Account reminders and plans on this device.')}</p>
     {getFamilyMembers(user).map(m => {
       const info = stats[m.id]

@@ -18,12 +18,14 @@ export default function VoiceMenu() {
     ['/mitra/chat?voice=true',l('परामर्श','Consult')]
   ]
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
-  const local = !!Recognition && 'processLocally' in Recognition.prototype
+  const native = window.Capacitor?.Plugins?.OfflineVoice
+  const local = native || !!Recognition && 'processLocally' in Recognition.prototype
   const language = lang === 'en' ? 'en-IN' : 'hi-IN'
   useEffect(() => () => {
     const engine = current.current
     current.current = null
     engine?.abort()
+    window.Capacitor?.Plugins?.OfflineVoice?.cancel().catch(()=>{})
     window.speechSynthesis?.cancel()
   },[])
   const read = (text, onEnd) => {
@@ -40,6 +42,15 @@ export default function VoiceMenu() {
   const listen = (confirming = pending) => {
     if (!local || listening) return
     window.speechSynthesis?.cancel()
+    if(native){
+      setListening(true)
+      native.listen({language}).then(({text})=>{
+        const choice=choices.find(([url])=>url===matchCommand(text.trim()))
+        setPending(choice||null)
+        setMessage(choice?choice[1]+'?':l('फिर प्रयास करें','Try again'))
+      }).catch(()=>setMessage(l('ऑफ़लाइन पैक और माइक जाँचें','Check microphone and offline language pack'))).finally(()=>setListening(false))
+      return
+    }
     const engine = new Recognition()
     current.current = engine
     engine.processLocally = true
@@ -65,6 +76,13 @@ export default function VoiceMenu() {
       <p>{l('सेवा का नाम बोलें। पहचान डिवाइस पर होगी।','Say one service name. This menu uses device-only recognition.')}</p>
       <button onClick={() => {if(!read(choices.map(c => c[1]).join('. '))) setMessage(l('स्थानीय आवाज़ नहीं मिली','No local voice installed'))}}>
         <Volume2/>{l('दोहराएँ','Read choices again')}</button>
+      {(native||Recognition?.install)&&<button disabled={listening} onClick={async()=>{
+        try{
+          if(native)await native.install({language})
+          else if(!await Recognition.install({langs:[language],processLocally:true}))throw Error()
+          setMessage(native?'Download requested. Check Android language settings.':'Language pack ready')
+        }catch{setMessage(l('डिवाइस की भाषा सेटिंग देखें','Pack unavailable. Check device language settings.'))}
+      }}>{l('ऑफ़लाइन पैक डाउनलोड करें','Download offline pack')} · {language}</button>}
       {local ? <button className="jr-primary" onClick={() => listen()} disabled={listening}><Mic/>{listening ? l('सुन रहे हैं','Listening…'):l('बोलें','Speak')}</button> :
         <p>{l('स्थानीय आवाज़ पहचान उपलब्ध नहीं है। विकल्प चुनें।','Local recognition unavailable. Choose a button below.')}</p>}
       <p role="status">{message}</p>

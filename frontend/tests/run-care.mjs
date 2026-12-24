@@ -16,7 +16,7 @@ for (const file of await readdir('dist/assets')) {
 const server = await preview({preview:{host:'127.0.0.1',port:4187}})
 try {
   const base = server.resolvedUrls.local[0].replace(/\/$/,'')
-  for (const script of ['care-mobile','journey','sanctuary','studio','staff']) {
+  for (const script of ['care-mobile','journey','sanctuary','studio','staff','clinic']) {
     await new Promise((resolve,reject) => {
       const args = script === 'studio' ? process.argv.slice(2,3) : process.argv.slice(2)
       const child = spawn(process.execPath,['tests/'+script+'.mjs',base,...args],{stdio:'inherit'})

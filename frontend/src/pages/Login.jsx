@@ -28,7 +28,7 @@ import Valley from '../components/visuals/Valley';
 export default function Login() {
   const navigate = useNavigate();
   const requested = useLocation().state?.careTool;
-  const careTool = ['/care/passport','/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
+  const careTool = /^\/doctor#pass=[a-zA-Z0-9_-]{43}$/.test(requested) ? requested : ['/journey','/doctor','/field-inbox','/journey?tab=book','/access','/care/passport','/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
   const { login, loginWithOtp } = useAuth();
   const { l, isHindi } = useLanguage();
 
@@ -59,6 +59,7 @@ export default function Login() {
   const [otpCaps, setOtpCaps] = useState(null);
 
   // CAPTCHA state (required on Password Login and OTP Login)
+  const [authenticator, setAuthenticator] = useState('');
   const [captchaState, setCaptchaState] = useState({ captchaId: '', captchaAnswer: '' });
   const [captchaError, setCaptchaError] = useState('');
   const [captchaRefresh, setCaptchaRefresh] = useState(0);
@@ -128,7 +129,7 @@ export default function Login() {
 
     setLoading(true);
     try {
-      const user = await login(phone.trim(), password, captchaState);
+      const user = await login(phone.trim(), password, { ...captchaState, authenticator });
       toast.success(l(`नमस्ते, ${user.name}!`, `Welcome back, ${user.name}!`));
       navigateByRole(user);
     } catch (err) {
@@ -197,7 +198,7 @@ export default function Login() {
     }
     setVerifyingLoginOtp(true);
     try {
-      const user = await loginWithOtp(otpIdentifier.trim(), loginOtpCode.trim(), captchaState);
+      const user = await loginWithOtp(otpIdentifier.trim(), loginOtpCode.trim(), { ...captchaState, authenticator });
       toast.success(l(`नमस्ते, ${user.name}! OTP से सुरक्षित लॉगिन सफल।`, `Welcome, ${user.name}! Signed in securely with OTP.`));
       navigateByRole(user);
     } catch (err) {
@@ -531,6 +532,9 @@ export default function Login() {
                 </div>
               </div>
 
+              <details><summary className="cursor-pointer text-sm font-bold">{l('ऑथेंटिकेटर कोड', 'Using two-step sign-in?')}</summary>
+                <input aria-label="Authenticator code" placeholder="6-digit authenticator code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={authenticator} onChange={e=>setAuthenticator(e.target.value)} className="w-full rounded-xl p-3 border"/>
+              </details>
               <CaptchaWidget
                 inputId="login-captcha-input"
                 value={captchaState}
@@ -648,6 +652,9 @@ export default function Login() {
                     </button>
                   </div>
 
+                  <details><summary>{l('ऑथेंटिकेटर कोड','Using two-step sign-in?')}</summary>
+                    <input aria-label="Authenticator code" inputMode="numeric" maxLength={6} value={authenticator} onChange={e=>setAuthenticator(e.target.value)} className="w-full rounded-xl p-3 border"/>
+                  </details>
                   <CaptchaWidget
                     inputId="otp-login-captcha-input"
                     value={captchaState}
@@ -683,7 +690,7 @@ export default function Login() {
               <div className="border-t border-border-subtle w-full" />
             </div>
 
-            <GoogleSignInButton mode="login" careTool={careTool} />
+            <GoogleSignInButton authenticator={authenticator} mode="login" careTool={careTool} />
           </div>
 
           <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">

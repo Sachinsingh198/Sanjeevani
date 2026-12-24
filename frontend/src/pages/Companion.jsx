@@ -1,3 +1,4 @@
+import {useJournal} from '../journey/JournalProvider'
 import '../components/studio.css';
 import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { Link, useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -81,6 +82,9 @@ export default function Companion() {
     }
   };
 
+  const {data:journal,save:saveJournal,add:addJournal}=useJournal()
+  const [memory,editMemory]=useState(journal.saathiNote||'')
+  const [useMemory,includeMemory]=useState(false)
   const [clockNow, setClockNow] = useState(() => new Date());
   const clockSlotRef = useRef(getTimeSlotInfo(new Date()).slot);
   const clockDateRef = useRef(getLocalDateKey());
@@ -339,6 +343,7 @@ export default function Companion() {
 
   const handleSelectMood = (mood) => {
     setSelectedMood(mood.id);
+    addJournal({kind:'mood',title:mood.label,detail:mood.id});
     recordDailyWellnessAction(user?.id || null, {
       event_type: 'mood',
       mood: mood.id,
@@ -379,7 +384,7 @@ export default function Companion() {
         user_name: user?.name || 'Aadarniya Mitra',
         language: lang === 'en' ? 'english' : lang === 'garh' ? 'garhwali' : 'hindi',
         mood: overrideMood,
-        history: historyTurns,
+        history: useMemory&&journal.saathiNote?[{role:'user',text:journal.saathiNote},...historyTurns.slice(-5)]:historyTurns,
       });
       const replyText = resData.reply?.trim();
       if (!replyText) throw new Error('Missing reply');
@@ -432,6 +437,17 @@ export default function Companion() {
             </div>
             <img src="/assets/saathi/companion_hero.jpg" alt=""/>
           </section>
+          <details className="studio-card">
+            <summary>{l('मेरी पसंद और हालचाल','My preferences and check-ins')}</summary>
+            <label>{l('मेरी पसंद','How would you like Saathi to respond?')}
+              <textarea className="w-full p-3 rounded-xl border" maxLength={280} value={memory} onChange={e=>editMemory(e.target.value)}/></label>
+            <div className="studio-row">
+              <button className="studio-btn" onClick={async()=>{if(await saveJournal(d=>({...d,saathiNote:memory.trim()}))){includeMemory(false);toast.success(l('सहेजा','Saved on device'))}}}>Save on device</button>
+              <button className="studio-btn" onClick={()=>{saveJournal(d=>({...d,saathiNote:''}));editMemory('');includeMemory(false)}}>Forget</button>
+            </div>
+            {journal.saathiNote&&<label><input type="checkbox" checked={useMemory} onChange={e=>includeMemory(e.target.checked)}/> Include saved preference with messages this session</label>}
+            {journal.events.filter(e=>e.kind==='mood').slice(0,7).map(e=><p key={e.id}>{new Date(e.at).toLocaleDateString()} · {e.title}</p>)}
+          </details>
           <section className="studio-card studio-stack">
             <h2>{l('आज कैसा महसूस हो रहा है?', 'How are you feeling today?')}</h2>
             <p className="studio-small">{l('मूड सेव करने के लिए एक विकल्प चुनें।','Choose a mood to log it in your wellness activity.')}</p>
@@ -638,6 +654,10 @@ export default function Companion() {
                       isPlaying ? 'ring-2 ring-forest shadow-card' : ''
                     }`}
                   >
+                    <div className="studio-row p-3">
+                      <button className="studio-btn" onClick={()=>draftMessage(l('एक नया अंत सोचें · ','Imagine another ending to ')+story.title)}>{l('नया अंत','Change the ending')}</button>
+                      <button className="studio-btn" onClick={()=>draftMessage(l('इस कहानी पर बात करें · ','Let’s reflect on the story ')+story.title)}>{l('चर्चा करें','Discuss')}</button>
+                    </div>
                     {/* Story cover */}
                     <div className="bg-surface-secondary p-4 sm:p-5 border-b border-border-subtle">
                       <div className="flex items-center gap-3">

@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import chat, screen
 from app.api import auth_api, admin_api, activity_api, notifications
-from app.api import asha, community
+from app.api import asha, community, clinic, devices
 from app.models import create_tables, seed_default_admin, get_db
 from app.config import settings
 from app.api import voice
@@ -38,6 +38,8 @@ async def lifespan(app: FastAPI):
                         if field in user:
                             user[field] = "[SCRUBBED]"
                 request = event.get("request", {})
+                if any(path in request.get("url", "") for path in ("/clinic/", "/devices", "/community/", "/auth/", "/asha/")):
+                    request.pop("data", None)
                 data = request.get("data")
                 if isinstance(data, dict):
                     for k in list(data.keys()):
@@ -139,7 +141,7 @@ async def extract_rate_limit_targets(request: Request, call_next):
 # Enable CORS for the React frontend — origins driven by ALLOWED_ORIGINS env var
 _cors_origins = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
 _cors_kwargs = dict(
-    allow_origins=_cors_origins,
+    allow_origins=[*_cors_origins, "https://localhost"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -161,6 +163,8 @@ app.include_router(reports.router)
 app.include_router(companion.router)
 app.include_router(asha.router)
 app.include_router(community.router)
+app.include_router(clinic.router)
+app.include_router(devices.router)
 app.include_router(activity_api.router)
 app.include_router(notifications.router)
 app.include_router(mcp_router)

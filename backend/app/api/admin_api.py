@@ -614,3 +614,13 @@ async def broadcast_outbreak_alert(
         "message": f"Outbreak alert broadcasted successfully for {village}.",
         "broadcast": broadcast,
     }
+
+
+@router.get("/surveillance/monthly")
+def monthly_report(admin=Depends(require_role("admin"))):
+    """Automatically close the reporting period at the previous UTC month end."""
+    from app.core.surveillance_service import get_surveillance_heatmap
+    end = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(microseconds=1)
+    data = get_surveillance_heatmap(timeframe_days=end.day, end=end)
+    return dict(period=end.strftime("%Y-%m"), **{key: data[key] for key in
+                ("field", "chat", "total_red_cases", "daily_timeline")})

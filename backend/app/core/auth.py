@@ -124,6 +124,21 @@ def bump_token_version(user_id: int) -> int:
 # FastAPI Dependencies
 # ---------------------------------------------------------------------------
 
+def validate_session(conn, payload, renew=False):
+    sid = payload.get("sid")
+    if not sid:  # Older tokens still expire and obey account-wide revocation.
+        return
+    from sqlalchemy import select, update
+    from app.db.schema import devices
+    stamp = datetime.now(timezone.utc).replace(tzinfo=None)
+    condition = (devices.c.id == sid) & (devices.c.uid == payload["user_id"]) & (devices.c.expires > stamp)
+    if not conn.scalar(select(devices.c.id).where(condition)):
+        raise HTTPException(401, "Session revoked")
+    if renew:
+        conn.execute(update(devices).where(condition).values(
+            seen=stamp, expires=stamp+timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS)))
+
+
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> Dict[str, Any]:
@@ -146,6 +161,7 @@ def get_current_user(
     with get_db_connection() as conn:
         stmt = select(users_table).where(users_table.c.id == user_id)
         row = conn.execute(stmt).fetchone()
+        validate_session(conn, payload)
 
     if not row:
         raise HTTPException(status_code=404, detail="User not found")
@@ -158,6 +174,7 @@ def get_current_user(
     if token_ver < db_ver:
         raise HTTPException(status_code=401, detail="Token has been revoked. Please log in again.")
 
+    user_dict["_sid"] = payload.get("sid")
     return user_dict
 
 
@@ -181,6 +198,7 @@ def get_optional_current_user(
         with get_db_connection() as conn:
             stmt = select(users_table).where(users_table.c.id == user_id)
             row = conn.execute(stmt).fetchone()
+            validate_session(conn, payload)
             if not row:
                 return None
             user_dict = row_to_dict(row)

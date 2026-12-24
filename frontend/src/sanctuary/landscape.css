@@ -49,3 +49,10 @@
 @keyframes sj-fall{from{translate:30px -100vh}to{translate:-30px 100vh}}
 @keyframes sj-clouds{to{translate:46px 3px}}
 @keyframes sj-glow{0%{opacity:.1}to{opacity:.95;translate:7px -16px}}
+
+.sj-landscape .sj-village-line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 0 6px #ffe6ad)}
+@media(min-width:800px) and (prefers-reduced-motion:no-preference){
+.sj-village-line path{animation:sj-route 18s linear infinite}
+@keyframes sj-route{to{stroke-dashoffset:-50}}
+}
+@media(max-width:799px){.sj-village-line{display:none}}

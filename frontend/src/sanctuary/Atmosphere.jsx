@@ -47,6 +47,10 @@ export default function Atmosphere({children,still}) {
   }
   return <div className="sj-landscape" data-scene={scene} onPointerMove={move} onPointerLeave={e=>e.currentTarget.style.removeProperty('--drift')}>
     {children}
+    {!still&&<svg className="sj-village-line" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <path d="M53 81 Q59 62 69 72 Q75 58 82 67" fill="none" stroke="#fff4bc" strokeWidth=".32" strokeDasharray="1 1.5"/>
+      {[[53,81],[69,72],[82,67]].map(([x,y])=><circle key={x} cx={x} cy={y} r="1.4" fill="#ffdda1"/>)}
+    </svg>}
     <Weather scene={scene} still={still}/>
     <button className="sj-peak" aria-expanded={discovery} aria-label={l('पहाड़ का रहस्य','Discover the mountains')} onClick={()=>reveal(!discovery)}><MountainSnow size={18}/></button>
     {discovery && <div role="status" className="sj-discovery">{l('बुरांश के फूल बगीचे में खोजें।','Look for the scarlet buransh in the garden.')} <Link to="/care/garden">↗</Link></div>}

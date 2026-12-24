@@ -89,8 +89,11 @@ export function Camps() {
         <label>{l('टोकन','Participant code')}<input name="code" required maxLength={24}/></label>
         <button>{l('पंजीकरण','Register participant')}</button>
       </form>
-      {c.people.map(p => <label className="jr-check" key={p.code}><input type="checkbox" checked={p.here}
-        onChange={() => change(c.id,v => ({...v,people:v.people.map(x => x.code === p.code ? {...x,here:!x.here}:x)}))}/>{p.code}</label>)}
+      {c.people.map(p => <div key={p.code}><label className="jr-check" key={p.code}><input type="checkbox" checked={p.here}
+        onChange={() => change(c.id,v => ({...v,people:v.people.map(x => x.code === p.code ? {...x,here:!x.here}:x)}))}/>{p.code}</label>
+        {p.here&&<><label>{l('फ़ॉलो-अप तारीख','Follow-up date')}<input type="date" value={p.due||''} onChange={e=>{const due=e.target.value;change(c.id,v=>({...v,people:v.people.map(x=>x.code===p.code?{...x,due,done:false}:x)}))}}/></label>
+        {p.due&&<button onClick={()=>change(c.id,v=>({...v,people:v.people.map(x=>x.code===p.code?{...x,done:!x.done}:x)}))}>{p.done?'✓ Reopen':(p.due<getLocalDateKey()?'Overdue · ':'')+'Complete follow-up'}</button>}</>}
+      </div>)}
       <button onClick={() => {
         if (confirm(l('रजिस्टर हटाएँ?', 'Delete this register?'))) save(d => ({...d,camps:d.camps.filter(x => x.id !== c.id)}))
       }}>{l('हटाएँ','Delete register')}</button>

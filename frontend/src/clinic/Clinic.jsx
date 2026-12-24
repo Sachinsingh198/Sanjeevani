@@ -1,0 +1,583 @@
+import { useState, useEffect } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import {
+  CalendarDays,
+  CalendarPlus,
+  ClipboardList,
+  CircleCheck,
+  ScanLine,
+  Clock,
+  RefreshCw,
+  Waypoints,
+  Stethoscope,
+} from 'lucide-react'
+import { Workspace, Hero, Panel, FeedState } from '../staff/Workspace'
+import { when, list, useFeed } from '../staff/useStaff'
+import { useJournal } from '../journey/JournalProvider'
+import { useLanguage } from '../context/LanguageContext'
+import { useNotifications } from '../context/NotificationContext'
+import { Draft, useAction } from './Sharing'
+import VideoVisit from './Video'
+import toast from 'react-hot-toast'
+import './clinic.css'
+
+function Reader() {
+  const [token, edit] = useState(() => new URLSearchParams(location.hash.slice(1)).get('pass') || '')
+  const [result, set] = useState('')
+  const { busy, send } = useAction()
+  useEffect(() => {
+    if (location.hash.startsWith('#pass='))
+      history.replaceState(history.state, '', location.pathname + '?tab=pass')
+    const clear = () => {
+      if (document.hidden) {
+        edit('')
+        set('')
+      }
+    }
+    document.addEventListener('visibilitychange', clear)
+    return () => document.removeEventListener('visibilitychange', clear)
+  }, [])
+  return (
+    <Panel title="One-use passport" icon={ScanLine}>
+      <form
+        className="st-grid"
+        onSubmit={(e) => {
+          e.preventDefault()
+          set('')
+          send('/clinic/read', { token: token.split('#pass=').pop().trim() }, (r) => {
+            edit('')
+            set(r.summary)
+          })
+        }}
+      >
+        <label>
+          Scan with your phone camera or paste the pass link
+          <input value={token} required autoComplete="off" onChange={(e) => edit(e.target.value)} />
+        </label>
+        <button disabled={busy} className="st-btn primary">
+          Open once and log access
+        </button>
+      </form>
+      {result && (
+        <>
+          <p className="cx-text">{result}</p>
+          <button className="st-btn" onClick={() => set('')}>
+            Close
+          </button>
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function Openings({ host, refresh, referral }) {
+  const feed = useFeed('/clinic/slots', {}, 30000)
+  const { member } = useJournal()
+  const [chosen, select] = useState('')
+  const { busy, send } = useAction()
+  const { l } = useLanguage()
+  const slots = list(feed).filter((s) => s.mine === host)
+  return (
+    <Panel
+      title={host ? 'My availability' : l('उपलब्ध समय', 'Available visits')}
+      icon={CalendarDays}
+      aside={
+        <button className="st-btn" onClick={feed.reload}>
+          <RefreshCw />
+          Refresh
+        </button>
+      }
+    >
+      {host ? (
+        <form
+          className="st-line"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const form = e.currentTarget
+            send('/clinic/slots', { when: new Date(form.elements.time.value).toISOString() }, () => {
+              form.reset()
+              feed.reload()
+            })
+          }}
+        >
+          <label>
+            15-minute opening · local time
+            <input type="datetime-local" required step={900} name="time" />
+          </label>
+          <button disabled={busy} className="st-btn primary">
+            Publish opening
+          </button>
+        </form>
+      ) : (
+        <p>
+          {l(
+            'समय चुनने के बाद पुष्टि करें।',
+            'Choose a time and review exactly what you share. Times are local.',
+          )}
+        </p>
+      )}
+      <FeedState feed={feed} empty={!slots.length}>
+        {host ? 'Publish a time to begin.' : 'No open slots. You can still request a time.'}
+      </FeedState>
+      {slots.map((slot) => (
+        <article key={slot.id} className="st-item">
+          <div className="st-between">
+            <div>
+              <strong>{when(slot.when)}</strong>
+              <p>{slot.clinician_name}</p>
+            </div>
+            <button
+              className="st-btn"
+              disabled={busy}
+              onClick={() =>
+                host
+                  ? send('/clinic/slots/' + slot.id + '/withdraw', {}, feed.reload)
+                  : select(chosen === slot.id ? '' : slot.id)
+              }
+            >
+              {host ? 'Withdraw' : chosen === slot.id ? 'Close' : 'Choose'}
+            </button>
+          </div>
+          {chosen === slot.id && (
+            <form
+              className="st-grid"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const detail = e.currentTarget.elements.detail.value.trim()
+                send(
+                  '/clinic/slots/' + slot.id + '/book',
+                  { detail, member: member.id, consent: true, referral: referral?.id || '' },
+                  () => {
+                    toast.success('Visit booked')
+                    select('')
+                    feed.reload()
+                    refresh()
+                  },
+                )
+              }}
+            >
+              <label>
+                Visit summary for {member.name}
+                <textarea required maxLength="1200" name="detail" defaultValue={referral?.response || ''} />
+              </label>
+              <label className="st-check">
+                <input type="checkbox" required />I approve sharing this summary with {slot.clinician_name}.
+              </label>
+              <button disabled={busy} className="st-btn primary">
+                Confirm booking
+              </button>
+            </form>
+          )}
+        </article>
+      ))}
+      {!host && (
+        <Link className="st-btn" to="/care/community?service=appointment">
+          Request a different time
+        </Link>
+      )}
+    </Panel>
+  )
+}
+
+function Visit({ row: r, host, reload, clock }) {
+  const { busy, send } = useAction()
+  const [note, edit] = useState('')
+  const [write, toggle] = useState(false)
+  const { scheduleReminder } = useNotifications()
+  const { data: journal, add } = useJournal()
+  const clinical = ['appointment', 'review'].includes(r.kind)
+  const act = (key, body) =>
+    send('/community/items/' + r.id + '/' + key, body, () => {
+      toggle(false)
+      reload()
+    })
+  const patient = !host && r.mine
+  return (
+    <article className="st-item cx-visit">
+      <div className="st-between">
+        <span className="st-overline">
+          {r.kind} · {r.id.slice(0, 6)}
+        </span>
+        <span className="st-tag">{r.status}</span>
+      </div>
+      <h3>{r.title}</h3>
+      <small>
+        {r.clinician_name} {r.when ? when(r.when) : when(r.created)}
+      </small>
+      <p className="cx-text">{r.detail}</p>
+      {r.phone && (
+        <a href={'tel:' + r.phone}>
+          {r.place} · {r.phone}
+        </a>
+      )}
+      {r.response && (
+        <div className="cx-letter">
+          <b>
+            {r.author || r.clinician_name} · {when(r.reviewed)}
+          </b>
+          <p>{r.response}</p>
+          {r.prescription && (
+            <>
+              <strong>Medication instructions</strong>
+              <p>{r.prescription}</p>
+            </>
+          )}
+          {r.followup && <p>Follow-up · {when(r.followup)}</p>}
+        </div>
+      )}
+      {r.kind === 'appointment' && r.status === 'accepted' && <VideoVisit id={r.id} host={host} />}
+      {!patient && r.status === 'pending' && (
+        <button className="st-btn primary" disabled={busy} onClick={() => act('accept')}>
+          Accept request
+        </button>
+      )}
+      {!patient && r.status === 'accepted' && (
+        <>
+          <button className="st-btn" onClick={() => toggle(!write)}>
+            {write ? 'Cancel' : clinical ? 'Write consultation note' : 'Send visit outcome'}
+          </button>
+          {write && (
+            <form
+              className="cx-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const body = Object.fromEntries(new FormData(e.currentTarget))
+                if (body.followup) body.followup = new Date(body.followup).toISOString()
+                else delete body.followup
+                act('complete', body)
+              }}
+            >
+              {clinical && <Draft source={r.detail} apply={(s) => edit(s.slice(0, 1200))} />}
+              <label>
+                {clinical ? 'Reviewed consultation note' : 'Outcome or referral recommendation'}
+                <textarea
+                  name="note"
+                  required
+                  maxLength={1200}
+                  value={note}
+                  onChange={(e) => edit(e.target.value)}
+                />
+              </label>
+              {clinical && (
+                <>
+                  <label>
+                    Prescription instructions · optional, clinician authored
+                    <textarea name="prescription" maxLength={1500} />
+                  </label>
+                  <label>
+                    Suggested follow-up
+                    <input type="datetime-local" name="followup" />
+                  </label>
+                </>
+              )}
+              <label className="st-check">
+                <input type="checkbox" required />I reviewed this message for the requester.
+              </label>
+              <button className="st-btn primary" disabled={busy || !note.trim()}>
+                Send and complete
+              </button>
+            </form>
+          )}
+        </>
+      )}
+      {patient && (
+        <div className="st-line">
+          {r.status === 'done' && r.response && !journal.events.some((e) => e.visitId === r.id) && (
+            <button
+              className="st-btn"
+              onClick={async () => {
+                if (
+                  await add({
+                    kind: 'visit-note',
+                    title: r.title,
+                    visitId: r.id,
+                    detail: [r.author, r.response, r.prescription, r.followup].filter(Boolean).join(' · '),
+                  })
+                )
+                  toast.success('Copy saved to this device')
+              }}
+            >
+              Keep a local copy
+            </button>
+          )}
+          {(r.followup || (r.when && r.status === 'accepted')) &&
+            Date.parse(r.followup || r.when) > clock && (
+              <button
+                className="st-btn"
+                onClick={async () => {
+                  try {
+                    await scheduleReminder({
+                      category: 'followup',
+                      client_uid: 'clinic-' + r.id,
+                      title: 'Care visit',
+                      body: 'Open your care journey',
+                      schedule_kind: 'once',
+                      next_due_at: r.followup || r.when,
+                      target_url: '/journey',
+                    })
+                    toast.success('Reminder saved')
+                  } catch {
+                    toast.error('Could not schedule reminder')
+                  }
+                }}
+              >
+                Remind me
+              </button>
+            )}
+          {!clinical && r.status === 'done' && (
+            <Link className="st-btn" to={'/journey?tab=book&referral=' + r.id}>
+              Review referral and book
+            </Link>
+          )}
+          <button
+            className="st-btn"
+            disabled={busy}
+            onClick={() => {
+              if (
+                confirm(
+                  'Remove this request and its response for both people? Saved copies cannot be recalled.',
+                )
+              )
+                act('remove')
+            }}
+          >
+            Remove
+          </button>
+        </div>
+      )}
+      <small>Shared until {when(r.expires)}</small>
+    </article>
+  )
+}
+
+function Timeline({ rows }) {
+  const { data } = useJournal()
+  const { l } = useLanguage()
+  const events = data.events
+    .filter((v) => ['consult', 'followup', 'visit-note'].includes(v.kind))
+    .map((v) => ({ at: v.at, title: v.title, detail: v.detail || v.outcome, source: 'Personal journal' }))
+  for (const r of rows) {
+    events.push({ at: r.created, title: r.title, detail: r.clinician_name || r.kind, source: 'Requested' })
+    if (r.accepted_at)
+      events.push({
+        at: r.accepted_at,
+        title: r.title,
+        detail: r.clinician_name || r.kind,
+        source: 'Accepted',
+      })
+    if (r.status === 'done')
+      events.push({ at: r.reviewed, title: r.title, detail: r.response, source: 'Completed' })
+  }
+  events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  return (
+    <Panel title={l('देखभाल का इतिहास', 'Care timeline')} icon={Waypoints}>
+      <p>Recent shared requests and this profile’s journal · newest first</p>
+      <ol className="cx-track">
+        {events.map((r, i) => (
+          <li key={i}>
+            <small>
+              {when(r.at)} · {r.source}
+            </small>
+            <strong>{r.title}</strong>
+            <p>{r.detail}</p>
+          </li>
+        ))}
+      </ol>
+      {!events.length && <p>Start a consultation or send a request to see your timeline.</p>}
+      <div className="st-line">
+        <Link className="st-btn" to="/care/recovery">
+          Record recovery
+        </Link>
+        <Link className="st-btn" to="/care/community?service=visit">
+          Request ASHA help
+        </Link>
+      </div>
+    </Panel>
+  )
+}
+
+export default function Clinic() {
+  const { pathname, hash } = useLocation()
+  const host = pathname === '/doctor',
+    worker = pathname === '/field-inbox'
+  const [params, set] = useSearchParams()
+  const { l } = useLanguage()
+  const { member } = useJournal()
+  const inbox = useFeed('/community/inbox', {}, 20000)
+  const [search, filter] = useState('')
+  const [todayOnly, restrict] = useState(false)
+  const rows = (inbox.data?.items || []).filter((r) =>
+    host
+      ? !r.mine && ['appointment', 'review'].includes(r.kind)
+      : worker
+        ? !r.mine && ['visit', 'callback'].includes(r.kind)
+        : r.mine &&
+          ['visit', 'callback', 'appointment', 'review'].includes(r.kind) &&
+          (r.member || 'self') === member.id,
+  )
+  const clock = inbox.at || 0
+  const upcoming = rows
+    .filter((r) => r.status === 'accepted' && Date.parse(r.when) > clock)
+    .sort((a, b) => Date.parse(a.when) - Date.parse(b.when))
+  const today = rows.filter(
+    (r) =>
+      r.when && r.status === 'accepted' && new Date(r.when).toDateString() === new Date(clock).toDateString(),
+  )
+  const done = rows.filter((r) => r.status === 'done')
+  const tabs =
+    host || worker
+      ? [
+          ['queue', l('अनुरोध', 'Requests'), ClipboardList, rows.length - done.length],
+          ['done', l('पूरे', 'Completed'), CircleCheck],
+          ...(host
+            ? [
+                ['hours', 'Availability', CalendarPlus],
+                ['pass', 'Open pass', ScanLine],
+              ]
+            : []),
+        ]
+      : [
+          ['progress', l('यात्रा', 'Timeline'), Waypoints],
+          ['book', l('समय लें', 'Book'), CalendarPlus],
+          ['queue', l('भेंट', 'Visits'), Stethoscope],
+          ['done', l('नोट्स', 'Notes'), CircleCheck],
+        ]
+  const tab =
+    hash.startsWith('#pass=') && host
+      ? 'pass'
+      : tabs.find(([k]) => params.get('tab') === k)?.[0] || tabs[0][0]
+  const listRows = (
+    tab === 'done' ? done : todayOnly && host ? today : rows.filter((r) => r.status !== 'done')
+  )
+    .filter((r) =>
+      [r.title, r.detail, r.id, r.clinician_name]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+    )
+    .sort((a, b) => Date.parse(a.when || a.created) - Date.parse(b.when || b.created))
+  const allowed = host ? inbox.data?.clinician : worker ? inbox.data?.staff : true
+  const go = (tab) => {
+    filter('')
+    set({ tab })
+  }
+  return (
+    <Workspace
+      heading={
+        host
+          ? l('चिकित्सक कक्ष', 'Doctor workspace')
+          : worker
+            ? l('भेंट अनुरोध', 'Patient requests')
+            : l('देखभाल यात्रा', 'Care journey')
+      }
+      subheading={host ? 'Clinical care' : worker ? 'ASHA' : member.name}
+      tabs={tabs}
+      active={tab}
+      select={go}
+      action={
+        <button className="st-btn" onClick={inbox.reload}>
+          <RefreshCw />
+          Refresh
+        </button>
+      }
+    >
+      <FeedState feed={inbox} />
+      {!allowed ? (
+        inbox.data && (
+          <Panel title="Verification required">
+            <p>Access is limited to verified accounts. Contact the clinic administrator.</p>
+            <Link to="/journey">My care journey</Link>
+          </Panel>
+        )
+      ) : (
+        <>
+          {tab === 'hours' || tab === 'book' ? (
+            <Openings
+              host={host}
+              referral={rows.find(
+                (r) =>
+                  r.id === params.get('referral') &&
+                  r.status === 'done' &&
+                  ['visit', 'callback'].includes(r.kind),
+              )}
+              refresh={() => {
+                inbox.reload()
+                go('queue')
+              }}
+            />
+          ) : tab === 'pass' ? (
+            <Reader />
+          ) : (
+            <>
+              <Hero
+                label={upcoming.length ? 'Next booking' : host ? 'Consultations' : 'Care desk'}
+                title={
+                  upcoming.length
+                    ? when(upcoming[0].when)
+                    : host
+                      ? 'Visit queue'
+                      : worker
+                        ? 'Assigned to you'
+                        : member.name
+                }
+              >
+                <p>
+                  {rows.length - done.length} open · {done.length} completed
+                </p>
+                <button
+                  className="st-btn"
+                  onClick={() => go(host ? 'hours' : worker || upcoming.length ? 'queue' : 'book')}
+                >
+                  <Clock />
+                  {host ? 'Set availability' : worker || upcoming.length ? 'Open visits' : 'Book a visit'}
+                </button>
+              </Hero>
+              {tab === 'progress' ? (
+                <Timeline rows={rows} />
+              ) : (
+                <Panel title={tab === 'done' ? 'Completed' : 'Open requests'}>
+                  {host && tab !== 'done' && (
+                    <div className="st-line">
+                      <button className="st-btn" aria-pressed={!todayOnly} onClick={() => restrict(false)}>
+                        All open
+                      </button>
+                      <button className="st-btn" aria-pressed={todayOnly} onClick={() => restrict(true)}>
+                        Today · {today.length}
+                      </button>
+                    </div>
+                  )}
+                  <input
+                    aria-label="Search visits"
+                    placeholder="Search by title or reference"
+                    value={search}
+                    onChange={(e) => filter(e.target.value)}
+                  />
+                  {!listRows.length && !inbox.busy && !inbox.error && <p>No matching visits.</p>}
+                  {listRows.map((r) => (
+                    <Visit key={r.id} row={r} clock={clock} host={host} reload={inbox.reload} />
+                  ))}
+                </Panel>
+              )}
+            </>
+          )}
+          <div className="st-line">
+            <Link className="st-btn" to="/access">
+              Privacy & devices
+            </Link>
+            <Link className="st-btn" to="/care/passport">
+              Passport
+            </Link>
+            {inbox.data?.clinician && !host && (
+              <Link className="st-btn" to="/doctor">
+                Doctor workspace
+              </Link>
+            )}
+            <Link className="st-btn" to="/care/community">
+              Community
+            </Link>
+          </div>
+        </>
+      )}
+    </Workspace>
+  )
+}

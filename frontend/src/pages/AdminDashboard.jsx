@@ -250,6 +250,8 @@ function Overview({ go, inbox, waiting }) {
             {Object.entries({
               API: h.status,
               Database: h.database,
+              'Staff storage': h.dependencies?.staff_storage?.status,
+              'Database latency': h.dependencies?.database?.latency_ms!=null?h.dependencies.database.latency_ms+' ms':null,
               Search: h.qdrant,
               AI: h.llm_provider,
             }).map(([key, value]) => (

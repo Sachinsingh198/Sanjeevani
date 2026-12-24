@@ -1,0 +1,106 @@
+.sj-demo[data-state] {
+  width: min(94vw, 40rem);
+  max-height: 92dvh;
+  overflow: auto;
+  background: var(--surface, #fff);
+  border-radius: 25px;
+  padding: clamp(16px, 4vw, 30px);
+  display: grid;
+  gap: 12px;
+}
+.sj-demo h2 {
+  font-family: Georgia, serif;
+  font-weight: bold;
+  font-size: clamp(1.4rem, 4vw, 2rem);
+  line-height: 1.1;
+}
+.cx-stage {
+  position: relative;
+  background: radial-gradient(ellipse at 50% 10%, #256e73, #103047 70%);
+  border-radius: 22px;
+  padding: 26px 18px 32px;
+  color: #fff;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  overflow: hidden;
+  isolation: isolate;
+}
+.cx-stage:before,
+.cx-stage:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #70b8ae35;
+  clip-path: polygon(0 40%, 25% 62%, 51% 26%, 71% 49%, 91% 25%, 100% 53%, 100% 100%, 0 100%);
+  z-index: -1;
+}
+.cx-stage:after {
+  transform: scaleX(-1) translateY(15%);
+  background: #00272f99;
+}
+.cx-stage strong {
+  color: #acfae8;
+  letter-spacing: 0.12em;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+.cx-stage p {
+  max-width: 42ch;
+  min-height: 5em;
+  line-height: 1.5;
+}
+.cx-orbit {
+  border-radius: 50%;
+  width: 86px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: #143144;
+  background: #c5ffea;
+  box-shadow:
+    0 0 0 8px #ffffff20,
+    0 0 48px #80ffd370;
+  margin: 8px;
+}
+.cx-steps,
+.cx-controls {
+  display: flex;
+  gap: 3px;
+  justify-content: space-between;
+  align-items: center;
+}
+.sj-demo :is(.cx-controls, .cx-steps) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 14px;
+  background: #6190881a;
+  flex: 1;
+}
+.sj-demo .cx-controls button:nth-child(2),
+.sj-demo .cx-steps [aria-pressed='true'] {
+  color: white;
+  background: #10665b;
+}
+.sj-demo progress {
+  width: 100%;
+  accent-color: #10755e;
+  height: 7px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cx-stage[data-still='false'] .cx-orbit {
+    animation: cx-arrive 0.6s ease-out both;
+  }
+  @keyframes cx-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(-14px) scale(0.83);
+    }
+  }
+}

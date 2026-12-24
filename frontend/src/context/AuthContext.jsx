@@ -141,8 +141,8 @@ export function AuthProvider({ children }) {
     return applyAuthenticatedSession(data, false);
   }, [applyAuthenticatedSession]);
 
-  const loginWithGoogle = useCallback(async (credential, village = '') => {
-    const data = await loginWithGoogleApi(credential, village);
+  const loginWithGoogle = useCallback(async (credential, village = '', authenticator = '') => {
+    const data = await loginWithGoogleApi(credential, village, authenticator);
     return applyAuthenticatedSession(data, false);
   }, [applyAuthenticatedSession]);
 

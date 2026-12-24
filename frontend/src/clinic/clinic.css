@@ -1,0 +1,79 @@
+.cx-call,
+.cx-form,
+.cx-visit,
+.cx-draft[open] {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.cx-call {
+  position: relative;
+}
+.cx-call video {
+  width: 100%;
+  background: #0c2430;
+  border-radius: 18px;
+  max-height: 55dvh;
+  aspect-ratio: 16/10;
+  object-fit: contain;
+}
+.cx-call video + video {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 27%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+}
+.cx-text,
+.cx-letter p,
+.cx-draft p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cx-letter {
+  border-inline-start: 4px solid var(--accent);
+  background: var(--soft);
+  padding: 1rem;
+  border-radius: 0 15px 15px 0;
+}
+.cx-track {
+  padding: 0;
+  margin: 0.5rem;
+  list-style: none;
+}
+.cx-track li {
+  position: relative;
+  padding: 0 0 1.25rem 1.5rem;
+  border-left: 2px solid var(--line, #bddad3);
+}
+.cx-track li:last-of-type {
+  border-color: transparent;
+}
+.cx-track li:before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  position: absolute;
+  left: -8px;
+  top: 5px;
+  border-radius: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--soft);
+}
+.cx-track strong {
+  display: block;
+  font-size: 1.06rem;
+}
+.cx-visit h3 {
+  font-weight: 700;
+}
+.cx-draft summary {
+  font-weight: 650;
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+.cx-draft textarea {
+  min-height: 6rem;
+  width: 100%;
+}

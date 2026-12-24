@@ -152,7 +152,7 @@ export function Community({ question }) {
     const form = e.currentTarget
     const fields = Object.fromEntries([...new FormData(form)].filter(([,value]) => value !== ''))
     if (fields.when) fields.when = new Date(fields.when).toISOString()
-    send('',{ ...fields, ...(clinical && !fields.parent ? {member:member.id}:{}), kind:fields.parent ? 'proposal':kind, consent:true, allow_proposals:!!fields.allow_proposals },form)
+    send('',{ ...fields, ...((clinical||kind==='visit'||kind==='callback') && !fields.parent ? {member:member.id}:{}), kind:fields.parent ? 'proposal':kind, consent:true, allow_proposals:!!fields.allow_proposals },form)
   }
   const input = (name,label,type='text',required=true,props={}) => <label>{label}<input name={name} type={type} required={required} maxLength={120} {...props}/></label>
   const consent = <label className="jr-check"><input type="checkbox" required/>{l('ऊपर दी गई जानकारी साझा करने की अनुमति है।','I have permission to share these details with the indicated recipient.')}</label>

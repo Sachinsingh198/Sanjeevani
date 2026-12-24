@@ -33,6 +33,7 @@ from app.schemas.auth_schemas import (
     RefreshTokenRequest,
     TokenRefreshResponse,
 )
+from app.api.devices import issue
 from app.core.auth import (
     hash_password, verify_password,
     create_access_token, create_refresh_token,
@@ -276,10 +277,7 @@ async def register_user(request: Request, req: RegisterRequest):
             conn=conn
         )
 
-        token_version = 0
-        token = create_access_token({"user_id": user_id, "role": req.role, "token_version": token_version})
-        refresh_token = create_refresh_token({"user_id": user_id, "token_version": token_version})
-
+        token, refresh_token = issue(conn, user_dict, request)
         return LoginResponse(
             access_token=token,
             refresh_token=refresh_token,
@@ -325,9 +323,7 @@ async def login_user(request: Request, req: LoginRequest):
                 detail="Galat password. Kripya sahi password darz karein."
             )
 
-        token_ver = user_dict.get("token_version", 0) or 0
-        token = create_access_token({"user_id": user_dict["id"], "role": user_dict["role"], "token_version": token_ver})
-        refresh_token = create_refresh_token({"user_id": user_dict["id"], "token_version": token_ver})
+        token, refresh_token = issue(conn, user_dict, request, req.authenticator)
 
         client_ip = request.client.host if (request and request.client) else None
         ua = request.headers.get("user-agent", "Unknown") if request else "Unknown"
@@ -378,14 +374,16 @@ async def refresh_access_token(request: Request, req: RefreshTokenRequest):
                 detail="Refresh token has been revoked. Please log in again."
             )
 
+        from app.core.auth import validate_session
+        validate_session(conn, payload, renew=True)
         new_access_token = create_access_token({
             "user_id": user_dict["id"],
             "role": user_dict["role"],
-            "token_version": db_ver,
+            "token_version": db_ver, "sid": payload.get("sid"),
         })
         new_refresh_token = create_refresh_token({
             "user_id": user_dict["id"],
-            "token_version": db_ver,
+            "token_version": db_ver, "sid": payload.get("sid"),
         })
 
     return TokenRefreshResponse(
@@ -452,7 +450,7 @@ async def logout_user(request: Request, user: Dict[str, Any] = Depends(get_curre
     try:
         bump_token_version(user["id"])
     except Exception:
-        pass  # Non-critical: logout should succeed even if version bump fails
+        raise HTTPException(503, "Session revocation unavailable. Retry when connected.")
 
     client_ip = request.client.host if (request and request.client) else None
     log_activity(
@@ -854,16 +852,7 @@ async def login_with_otp(request: Request, req: LoginWithOtpRequest):
             )
 
         user_dict = row_to_dict(user_row)
-        token_ver = user_dict.get("token_version", 0) or 0
-        access_token = create_access_token({
-            "user_id": user_dict["id"],
-            "role": user_dict["role"],
-            "token_version": token_ver,
-        })
-        refresh_token = create_refresh_token({
-            "user_id": user_dict["id"],
-            "token_version": token_ver,
-        })
+        access_token, refresh_token = issue(conn, user_dict, request, req.authenticator)
 
         client_ip = request.client.host if (request and request.client) else None
         ua = request.headers.get("user-agent", "Unknown") if request else "Unknown"
@@ -987,10 +976,7 @@ async def continue_with_google(request: Request, req: GoogleAuthRequest):
                 )
                 user_dict["avatar_url"] = google_avatar
 
-            token_ver = user_dict.get("token_version", 0) or 0
-            access_token = create_access_token({"user_id": user_dict["id"], "role": user_dict["role"], "token_version": token_ver})
-            refresh_token = create_refresh_token({"user_id": user_dict["id"], "token_version": token_ver})
-
+            access_token, refresh_token = issue(conn, user_dict, request, req.authenticator)
             log_activity(
                 action="LOGIN",
                 user_id=user_dict["id"],
@@ -1041,8 +1027,7 @@ async def continue_with_google(request: Request, req: GoogleAuthRequest):
             conn=conn,
         )
 
-        access_token = create_access_token({"user_id": new_id, "role": "patient", "token_version": 0})
-        refresh_token = create_refresh_token({"user_id": new_id, "token_version": 0})
+        access_token, refresh_token = issue(conn, new_user, request)
         return LoginResponse(
             access_token=access_token,
             refresh_token=refresh_token,

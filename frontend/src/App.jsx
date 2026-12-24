@@ -48,6 +48,8 @@ const Screening = React.lazy(() => import('./pages/Screening'));
 const WellnessStudio = React.lazy(() => import('./pages/WellnessStudio'));
 const Companion = React.lazy(() => import('./pages/Companion'));
 const AshaDashboard = React.lazy(() => import('./pages/AshaDashboard'));
+const Clinic = React.lazy(() => import('./clinic/Clinic'));
+const Access = React.lazy(() => import('./clinic/Sharing').then(m=>({default:m.Access})));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const Profile = React.lazy(() => import('./pages/Profile'));
 const AICareAgent = React.lazy(() => import('./pages/AICareAgent'));
@@ -239,6 +241,11 @@ function AppContent() {
                     <Route path="/mitra/companion/:subpage" element={<Navigate to="/mitra/saathi" replace />} />
 
                     {/* ── ASHA Worker Routes ─────────────────────────────── */}
+                    {['/journey','/doctor','/field-inbox','/access'].map(path => <Route key={path} path={path} element={
+                      <ProtectedRoute allowedRoles={path==='/field-inbox'?['asha','admin']:['patient','asha','admin']}>
+                        {path==='/access'?<Access/>:<Clinic/>}
+                      </ProtectedRoute>
+                    }/>)}
                     <Route path="/asha" element={
                       <ProtectedRoute allowedRoles={['asha', 'admin']}>
                         <AshaDashboard />
@@ -272,7 +279,7 @@ function AppContent() {
             </motion.div>
           </AnimatePresence>
         </main>
-        {compact && !isChatPage && !['/admin','/asha'].includes(location.pathname) && <MobileBottomNav items={nav.mobile} />}
+        {compact && !isChatPage && !['/admin','/asha','/journey','/doctor','/field-inbox'].includes(location.pathname) && <MobileBottomNav items={nav.mobile} />}
         <PwaInstallPrompt />
 
         {isAuthenticated ? (

@@ -30,8 +30,9 @@ export function Extract({ onPick }) {
       } catch { setStatus('error') }
     }}/>
     <p role="status">{status === 'busy' ? l('पढ़ रहे हैं…','Reading…') : status && l('पढ़ नहीं पाए। खुद भरें।','Could not extract values. Enter them manually.')}</p>
+    {fields.length>0&&<p>{l('पैक से मिलाएँ और पुष्टि करें।','Compare each highlighted value with the original label before saving. Select a line to review it.')}</p>}
     {fields.map((f,i) => <button type="button" key={i} onClick={() => onPick(f)}>
-      {f.uncertainty_flag && l('अस्पष्ट • ','Uncertain • ')}{[f.label,f.value,f.unit,f.frequency].filter(Boolean).join(' ')}
+      {f.uncertainty_flag && l('अस्पष्ट • ','Uncertain • ')}<strong>{f.label}</strong> <mark>{[f.value,f.unit].filter(Boolean).join(' ')}</mark> {f.frequency}
     </button>)}
   </details>
 }

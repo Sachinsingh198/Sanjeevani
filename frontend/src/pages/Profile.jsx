@@ -1,3 +1,4 @@
+import { Link as ProfileLink } from 'react-router-dom'
 import FluidSelection from '../components/visuals/FluidSelection';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -371,6 +372,11 @@ export default function Profile() {
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
+                <div className="flex gap-3 flex-wrap text-sm font-semibold">
+                  <ProfileLink to="/access">{l('गोपनीयता','Privacy & devices')}</ProfileLink>
+                  <ProfileLink to="/journey">{l('देखभाल यात्रा','Care journey')}</ProfileLink>
+                  <ProfileLink to="/doctor">{l('चिकित्सक','Doctor workspace')}</ProfileLink>
+                </div>
                 <h2 className="font-serif font-bold text-lg text-primary">{profileForm.name || 'User'}</h2>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage text-xs font-bold">
                   <BadgeCheck className="w-3.5 h-3.5" />

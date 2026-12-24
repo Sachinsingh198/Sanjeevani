@@ -39,7 +39,7 @@ export default function ProtectedRoute({ allowedRoles = [], children }) {
   if (!isAuthenticated) {
     // An exiting dashboard must not override the destination chosen at sign-out.
     if (!present) return null;
-    return <Navigate to="/login" state={{ careTool: location.pathname + location.search }} replace />;
+    return <Navigate to="/login" state={{ careTool: location.pathname + location.search + (location.pathname==='/doctor'?location.hash:'') }} replace />;
   }
 
   // Authenticated but wrong role → genuinely show the access-denied message

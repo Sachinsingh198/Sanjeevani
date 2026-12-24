@@ -56,6 +56,7 @@ const hindiSteps = {
 export default function YogaCoach({pose,choose,complete}) {
   const {l,lang,isHindi}=useLanguage()
   const [step,setStep]=useState(0)
+  const [lesson,guide]=useState(false)
   const [status,setStatus]=useState('idle')
   const [armed,arm]=useState(false)
   const [seconds,setSeconds]=useState(pose.targetHoldsSec)
@@ -70,6 +71,14 @@ export default function YogaCoach({pose,choose,complete}) {
   const camera=tracking || status==='starting'
   const side=['bhujangasana','utkatasana'].includes(pose.id)
   const steps=isHindi?hindiSteps[pose.id]:pose.steps
+  useEffect(()=>{
+    if(!lesson||camera)return
+    const timer=setTimeout(()=>{
+      if(step===steps.length-1)guide(false)
+      else setStep(step+1)
+    },6000)
+    return ()=>clearTimeout(timer)
+  },[step,steps.length,lesson,camera])
   const cues={
     frame:l('सिर से पैर तक दिखें और रोशनी जाँचें।','Fit your full body in the frame with even lighting.'),
     distance:l('थोड़ा पास आएँ और पूरा शरीर दिखाएँ।','Move a little closer while keeping your whole body in view.'),
@@ -215,11 +224,13 @@ export default function YogaCoach({pose,choose,complete}) {
         <div className="studio-row"><h2>{name(pose)}</h2><strong>{pose.targetHoldsSec}s</strong></div>
         {tracking && <div className="pose-reference"><YogaFigure pose={pose.id}/>
           <p>{l('स्थिरता पर टाइमर चलता है। आसन बदलने या दृश्य खोने पर रुकता है।','The timer runs after steady checks and pauses when a check or tracking is lost.')}</p></div>}
+        {tracking && assessment?.checks?.length>0 && <progress aria-label="Visible pose checks passed" className="w-full" value={assessment.checks.filter(c=>c.passed).length} max={assessment.checks.length}/>}
         {tracking && assessment?.checks.map(c=><div className="pose-check" key={c.id} data-pass={c.passed}>
           {c.passed?<CheckCircle2 size={18}/>:<Circle size={18}/>}<span>{cues[c.id]}</span><b>{c.current}</b></div>)}
         <div className="studio-note studio-stack pose-lesson" aria-live="polite">
           <strong>{l('चरण','Step')} {step+1} / {steps.length}</strong>
           <p>{steps[step]}</p>
+          {!camera&&<button className="studio-btn" onClick={()=>{if(!lesson)setStep(0);guide(!lesson)}}>{lesson?l('रुकें','Pause lesson'):l('चरण प्रदर्शन','Play step-by-step lesson')}</button>}
           <div className="studio-row">
             <button className="studio-btn" onClick={()=>setStep(step-1)} disabled={!step}><ArrowLeft size={16}/>{l('पीछे','Back')}</button>
             <button className="studio-btn" onClick={()=>setStep((step+1)%steps.length)}>{step+1===steps.length?l('फिर से','Repeat'):l('अगला','Next step')}<ArrowRight size={16}/></button>

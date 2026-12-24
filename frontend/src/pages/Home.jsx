@@ -1,5 +1,6 @@
 import Atmosphere from '../sanctuary/Atmosphere'
 import '../sanctuary/landscape.css'
+const Demo = React.lazy(() => import('../clinic/Demo'))
 const GuidedTour = React.lazy(() => import('../sanctuary/GuidedTour'))
 import { careRoutes } from '../journey/care';
 import React, { useEffect, useState } from 'react';
@@ -30,6 +31,7 @@ export default function Home() {
   const { isAuthenticated, isAdmin, isAsha } = useAuth();
   const { l } = useLanguage();
   const { reducedMotion, highContrast, saveData } = useTheme();
+  const [demo,setDemo]=useState(false)
   const [tour, setTour] = useState(false);
   const [activeTriageTier, setActiveTriageTier] = useState('green');
   const [allowVideo,setAllowVideo] = useState(false);
@@ -198,6 +200,7 @@ export default function Home() {
 
   return (
     <div className="home-page">
+      {demo && <React.Suspense fallback={<p role="status">…</p>}><Demo close={()=>setDemo(false)}/></React.Suspense>}
       {tour && <React.Suspense fallback={<p role="status">{l('खुल रहा है…','Opening tour…')}</p>}><GuidedTour close={()=>setTour(false)}/></React.Suspense>}
       <section className="horizon">
         <Atmosphere still={reducedMotion || highContrast || saveData}>
@@ -225,6 +228,7 @@ export default function Home() {
             </div>
             <div className="quick-help">
               <button className="sj-tour-link" onClick={()=>setTour(true)}><CirclePlay size={19}/>{l('६० सेकंड की सैर','Take a 60s tour')}</button>
+              <button className="sj-tour-link" onClick={()=>setDemo(true)}><Film size={18}/>{l('संजीवनी की झलक','See Sanjeevani in action')}</button>
               <a href="#video-walkthroughs"><CirclePlay size={20}/>{l('कैसे इस्तेमाल करें', 'How it works')}</a>
               {isAuthenticated && <Link to={portalRoute}><Activity size={18}/>{l('मेरा डैशबोर्ड', 'My workspace')}</Link>}
               <a href="tel:104"><PhoneCall size={16}/>{l('हेल्पलाइन', 'Helpline')} 104</a>

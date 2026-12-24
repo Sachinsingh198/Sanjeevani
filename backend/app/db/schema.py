@@ -5,6 +5,24 @@ from app.core.logger import logger
 
 metadata = MetaData()
 
+devices = Table(
+    "login_devices", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("uid", Integer, index=True, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("agent", String(180)),
+    Column("seen", DateTime, nullable=False),
+    Column("expires", DateTime, nullable=False),
+)
+factors = Table(
+    "account_factors", metadata,
+    Column("uid", Integer, primary_key=True),
+    Column("secret", Text, nullable=False),
+    Column("active", Boolean, nullable=False),
+    Column("counter", Integer, nullable=False),
+    Column("created", DateTime, nullable=False),
+)
+
 # Public, reviewed district information and private, explicitly addressed requests.
 care_items = Table(
     "care_items", metadata,
