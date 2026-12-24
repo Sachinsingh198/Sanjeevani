@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import and_, delete, insert, or_, select, update
 
 from app.core.auth import get_current_user
+from app.api.doctors import directory as doctor_directory, clinician_profile, clinician_ids
 from app.db import get_db_connection, users_table as users
 from app.db.schema import care_items as items
 
@@ -32,14 +33,6 @@ def staff_ids():
 
 
 CLINICAL = ("appointment", "review")
-
-
-def clinician_ids():
-    return [int(x) for x in os.getenv("CARE_CLINICIAN_IDS", "").split(",") if x.strip().isdigit()]
-
-
-def clinician(user):
-    return user["id"] in clinician_ids()
 
 
 def staff(user):
@@ -96,19 +89,19 @@ def inbox(response: Response, user=Depends(get_current_user)):
     response.headers["Cache-Control"] = "private, no-store"
     uid = user["id"]
     visible = [c.owner == uid, and_(c.recipient == uid, ~c.kind.in_((*REQUESTS, *CLINICAL)))]
-    if clinician(user):
-        visible.append(and_(c.recipient == uid, c.kind.in_(CLINICAL)))
     if staff(user):
         visible.append(and_(c.recipient == uid, c.kind.in_(REQUESTS)))
     if reviewer(user):
         visible.append(c.kind.in_((*PUBLIC, "dialect")))
     with get_db_connection() as db:
-        doctors = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
-            users.c.id.in_(clinician_ids()))).mappings().all()
+        doctors = db.execute(doctor_directory()).mappings().all()
+        verified = any(d["id"] == uid for d in doctors)
+        if verified:
+            visible.append(and_(c.recipient == uid, c.kind.in_(CLINICAL)))
         workers = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
             users.c.id.in_(staff_ids()), users.c.role == "asha")).mappings().all()
         rows = db.execute(select(items).where(or_(*visible), c.expires > now(), c.kind.not_in(("slot", "signal", "grant", "receipt"))).order_by(c.created.desc()))
-        return dict(clinician=clinician(user), doctors=[dict(d) for d in doctors], staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
+        return dict(clinician=verified, doctors=[dict(d) for d in doctors], staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
                     items=[render(r, uid) for r in rows])
 
 
@@ -147,10 +140,10 @@ def create(entry: Entry, user=Depends(get_current_user)):
         elif kind in CLINICAL:
             body["member"] = entry.member
             recipient = entry.recipient
-            if recipient == uid or recipient not in clinician_ids() or not db.scalar(
-                    select(users.c.id).where(users.c.id == recipient)):
+            doctor = clinician_profile(db, recipient)
+            if recipient == uid or not doctor:
                 raise HTTPException(422, "Select an available clinician")
-            body["clinician_name"] = db.scalar(select(users.c.name).where(users.c.id == recipient))
+            body["clinician_name"] = doctor["name"]
             if not entry.detail or (kind == "appointment" and not when):
                 raise HTTPException(422, "Missing request details or appointment time")
             if kind == "appointment":
@@ -200,8 +193,9 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         if not row:
             raise HTTPException(404)
         review = reviewer(user) and row.kind in (*PUBLIC, "dialect")
+        doctor = clinician_profile(db, uid) if row.kind in CLINICAL else None
         assigned = row.recipient == uid and (
-            (staff(user) and row.kind in REQUESTS) or (clinician(user) and row.kind in CLINICAL))
+            (staff(user) and row.kind in REQUESTS) or doctor is not None)
         if action == "remove" and (row.owner == uid or review or (row.recipient == uid and row.kind in ("share", "proposal"))):
             if not db.execute(delete(items).where(c.id == item_id, c.status == row.status)).rowcount:
                 raise HTTPException(409, "Request changed. Refresh and try again.")
@@ -211,12 +205,12 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
                 if row.status == "accepted":
                     for key, published in details.get("reservations", []):
                         if published:
-                            db.execute(update(items).where(c.kind == "slot", c.id == key).values(status="open"))
+                            db.execute(update(items).where(c.kind == "slot", c.id == key, c.owner.in_(clinician_ids())).values(status="open"))
                         else:
                             db.execute(delete(items).where(c.kind == "slot", c.id == key))
                 if slot and row.status == "accepted":
                     db.execute(update(items).where(c.id == slot, c.kind == "slot",
-                        c.expires > now()).values(status="open"))
+                        c.expires > now(), c.owner.in_(clinician_ids())).values(status="open"))
             if row.kind == "share":
                 for r in db.execute(select(items).where(c.kind == "proposal", c.owner == row.recipient,
                                                          c.recipient == row.owner)).all():
@@ -262,7 +256,7 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
             raise HTTPException(422, "Add a review note")
         if status == "done" and assigned and reply:
             body["response"] = reply.note.strip()
-            body["author"] = user.get("name", "")
+            body["author"] = doctor["name"] if doctor else user.get("name", "")
             if row.kind in CLINICAL:
                 body["prescription"] = reply.prescription.strip()
                 if reply.followup:

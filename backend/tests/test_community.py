@@ -12,7 +12,9 @@ from app.api import community as care
 @pytest.fixture
 def service(monkeypatch):
     db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    from app.db.schema import doctor_applications
     care.users.create(db)
+    doctor_applications.create(db)
     care.items.create(db)
     with db.begin() as conn:
         for i, role in enumerate(["patient", "patient", "asha", "asha", "admin"], 1):

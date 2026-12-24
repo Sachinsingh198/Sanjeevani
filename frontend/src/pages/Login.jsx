@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -25,11 +25,12 @@ import {
 } from '../design-system/primitives/Dialog';
 import Valley from '../components/visuals/Valley';
 
-export default function Login() {
+export default function Login({ doctor = false }) {
   const navigate = useNavigate();
-  const requested = useLocation().state?.careTool;
+  const destination = useLocation().state?.careTool;
+  const requested = doctor && !/^\/doctor#pass=[a-zA-Z0-9_-]{43}$/.test(destination) ? '/doctor' : destination;
   const careTool = /^\/doctor#pass=[a-zA-Z0-9_-]{43}$/.test(requested) ? requested : ['/journey','/doctor','/field-inbox','/journey?tab=book','/access','/care/passport','/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
-  const { login, loginWithOtp } = useAuth();
+  const { login, loginWithOtp, isAuthenticated } = useAuth();
   const { l, isHindi } = useLanguage();
 
   // Mode switch: 'password' | 'otp'
@@ -306,6 +307,7 @@ export default function Login() {
   };
 
   const activeFreeChannels = buildActiveFreeChannelsList(otpCaps, l);
+  if (doctor && isAuthenticated) return <Navigate to={careTool} replace />;
 
   return (
     <div className="min-h-[calc(100dvh-4rem)] bg-mist bg-topo-pattern text-primary flex items-center justify-center px-4 py-8 sm:py-12">
@@ -321,11 +323,11 @@ export default function Login() {
             </div>
 
             <h1 className="font-serif font-bold text-3xl text-white leading-tight">
-              {l('संजीवनी 2.0 में आपका स्वागत है', 'Welcome back to Sanjeevani')}
+              {doctor ? l('चिकित्सक कक्ष', 'Doctor workspace') : l('संजीवनी 2.0 में आपका स्वागत है', 'Welcome back to Sanjeevani')}
             </h1>
 
             <p className="text-sm text-[#C8D7D1] leading-relaxed">
-              {l(
+              {doctor ? l('मुलाकातों के समय तय करें, अनुरोध देखें और परामर्श दें।', 'Set your availability, review visit requests and meet patients online.') : l(
                 'अपने परिवार की परामर्श हिस्ट्री, नेत्र/त्वचा जांच रिपोर्ट और आशा फील्ड वर्कस्पेस तक सुरक्षित पहुंच पाएं। अब पासवर्ड या निःशुल्क OTP दोनों से तुरंत प्रवेश करें।',
                 'Access your consultations, screening reports and care tools with a password or a one-time code.'
               )}
@@ -354,10 +356,10 @@ export default function Login() {
               {l('प्रवेश पोर्टल • Sign In', 'Account Portal')}
             </span>
             <h2 className="font-serif font-bold text-2xl sm:text-3xl text-primary">
-              {l('अपने खाते में लॉगिन करें', 'Sign in to your account')}
+              {doctor ? l('डॉक्टर लॉगिन', 'Doctor login') : l('अपने खाते में लॉगिन करें', 'Sign in to your account')}
             </h2>
             <p className="text-xs sm:text-sm text-secondary">
-              {l(
+              {doctor ? l('पंजीकरण हेतु या आवेदन की स्थिति देखने के लिए अपने संजीवनी खाते से लॉगिन करें।', 'Use your Sanjeevani account to apply, check your status or open your workspace.') : l(
                 'पासवर्ड या निःशुल्क 6-अंकीय OTP से तुरंत प्रवेश करें।',
                 'Sign in with your password or request a instant free 6-digit OTP.'
               )}
@@ -365,6 +367,12 @@ export default function Login() {
           </div>
 
           {/* Sign-In Mode Switcher: Password | OTP */}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm font-bold text-forest dark:text-sage">
+            {doctor ? <>
+              <Link to="/doctor/register">{l('डॉक्टर पंजीकरण', 'Register as a doctor')} →</Link>
+              <Link to="/login">{l('सामान्य लॉगिन', 'Standard sign in')}</Link>
+            </> : <Link to="/doctor/login">{l('डॉक्टर लॉगिन', 'Doctor login')} →</Link>}
+          </div>
           <div
             role="tablist"
             aria-label={l('लॉगिन विकल्प चुनें', 'Choose sign in method')}
@@ -411,7 +419,7 @@ export default function Login() {
           </div>
 
           {/* Demo Accounts Accordion (Dev Quick Login) */}
-          <div className="rounded-2xl border border-border-subtle bg-surface-secondary/65 overflow-hidden">
+          {!doctor && <div className="rounded-2xl border border-border-subtle bg-surface-secondary/65 overflow-hidden">
             <button
               type="button"
               onClick={() => setDemoExpanded((prev) => !prev)}
@@ -453,7 +461,7 @@ export default function Login() {
                 </button>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Mode 1: Password Login Form */}
           {authMode === 'password' ? (
@@ -696,7 +704,7 @@ export default function Login() {
           <div className="pt-4 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm">
             <span className="text-secondary">
               {l('संजीवनी पर नए हैं?', 'New to Sanjeevani?')}{' '}
-              <Link to="/register" className="font-bold text-forest dark:text-sage hover:underline">
+              <Link to={doctor ? '/doctor/register' : '/register'} className="font-bold text-forest dark:text-sage hover:underline">
                 {l('नया खाता बनाएं', 'Create Account')}
               </Link>
             </span>

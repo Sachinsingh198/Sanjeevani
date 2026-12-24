@@ -18,6 +18,7 @@ import { useLanguage } from '../context/LanguageContext'
 import { useNotifications } from '../context/NotificationContext'
 import { Draft, useAction } from './Sharing'
 import VideoVisit from './Video'
+import { DoctorApplication } from './DoctorAccess'
 import toast from 'react-hot-toast'
 import './clinic.css'
 
@@ -460,6 +461,22 @@ export default function Clinic() {
   const go = (tab) => {
     filter('')
     set({ tab })
+  }
+  if (host && !allowed) {
+    return (
+      <div className="staff field dr-application">
+        <div className="st-title">
+          <div>
+            <span className="st-overline">{l('चिकित्सक पंजीकरण', 'Doctor registration')}</span>
+            <h1>{l('चिकित्सक कक्ष', 'Doctor workspace')}</h1>
+          </div>
+        </div>
+        <div className="st-body">
+          <FeedState feed={inbox} />
+          {inbox.data && <DoctorApplication reload={inbox.reload} />}
+        </div>
+      </div>
+    )
   }
   return (
     <Workspace

@@ -97,6 +97,8 @@ async def delete_user(user_id: int, admin: Dict[str, Any] = Depends(require_role
         if not existing:
             raise HTTPException(status_code=404, detail="User not found")
 
+        from app.db.schema import doctor_applications
+        conn.execute(delete(doctor_applications).where(doctor_applications.c.uid == user_id))
         conn.execute(delete(users_table).where(users_table.c.id == user_id))
         _audit(admin, "ACCOUNT_DELETED", f"Removed account #{user_id}", conn)
         return {"message": "User deleted successfully", "deleted_id": user_id}

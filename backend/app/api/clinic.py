@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api.community import clinician, clinician_ids, now, render
+from app.api.community import now, render
+from app.api.doctors import clinician_profile, clinician_ids
 from app.core.auth import get_current_user
 from app.db import get_db_connection
 from app.db.schema import care_items as items
@@ -26,9 +27,11 @@ c = items.c
 
 
 def doctor(user=Depends(get_current_user)):
-    if not clinician(user):
+    with get_db_connection() as db:
+        profile = clinician_profile(db, user["id"])
+    if not profile:
         raise HTTPException(403, "Clinician verification required")
-    return user
+    return dict(user, name=profile["name"])
 
 
 def utc(value):

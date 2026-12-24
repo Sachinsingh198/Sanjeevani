@@ -15,7 +15,7 @@ import OTPInput from '../design-system/primitives/OTPInput';
 import CaptchaWidget from '../components/CaptchaWidget';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 
-export default function Register() {
+export default function Register({ doctor = false }) {
   const navigate = useNavigate();
   const { register } = useAuth();
   const { l, toEnglishDigits } = useLanguage();
@@ -273,7 +273,7 @@ export default function Register() {
         captcha_answer: captchaState.captchaAnswer,
       });
       toast.success(l(`स्वागत है, ${user.name}! आपका संजीवनी खाता तैयार है।`, `Welcome, ${user.name}! Your account is ready.`));
-      navigate(user.role === 'asha' ? '/asha' : '/mitra', { replace: true });
+      navigate(doctor ? '/doctor' : user.role === 'asha' ? '/asha' : '/mitra', { replace: true });
     } catch (err) {
       setCaptchaRefresh((n) => n + 1);
       const msg = err?.response?.data?.detail || l('पंजीकरण विफल रहा। कृपया पुनः प्रयास करें।', 'Registration failed. Please try again.');
@@ -304,8 +304,12 @@ export default function Register() {
           </div>
 
           <h1 className="font-serif font-bold text-2xl sm:text-3xl text-primary">
-            {l('पंजीकरण करें (Create Account)', 'Create Your Care Account')}
+            {doctor ? l('डॉक्टर पंजीकरण', 'Doctor registration') : l('पंजीकरण करें (Create Account)', 'Create Your Care Account')}
           </h1>
+          {doctor && <div className="text-sm text-secondary space-y-2">
+            <p>{l('पहले अपना खाता बनाएँ। फिर पंजीकरण विवरण भेजें। सत्यापन के बाद ही चिकित्सक कक्ष खुलेगा।', 'Create an account, then submit your medical registration for review. Access starts after approval.')}</p>
+            <Link className="font-bold text-forest dark:text-sage" to="/doctor/login">{l('खाता है? लॉगिन करें', 'Already have an account? Sign in')}</Link>
+          </div>}
 
           {/* Stepper Bar */}
           <div className="space-y-2 pt-1">
@@ -332,7 +336,7 @@ export default function Register() {
         {/* ── STEP 1: ROLE & NAME ── */}
         {currentStep === 1 && (
           <form onSubmit={handleNextStep} className="space-y-5">
-            <GoogleSignInButton mode="signup" />
+            <GoogleSignInButton mode="signup" careTool={doctor ? '/doctor' : null} />
 
             <div className="relative flex items-center justify-center">
               <div className="border-t border-border-subtle w-full" />
@@ -352,15 +356,15 @@ export default function Register() {
                   </div>
                   <div>
                     <p className="text-sm font-bold text-primary">
-                      {l('नागरिक / परिवार (Mitra)', 'Citizen / Family (Mitra)')}
+                      {doctor ? l('डॉक्टर आवेदक', 'Doctor applicant') : l('नागरिक / परिवार (Mitra)', 'Citizen / Family (Mitra)')}
                     </p>
                     <p className="text-xs text-secondary mt-0.5">
-                      {l('स्वयं पंजीकरण उपलब्ध • निःशुल्क OTP व परामर्श', 'Instant self-signup • Free OTP login & care')}
+                      {doctor ? l('अगला चरण • प्रमाणपत्र की जाँच', 'Medical credentials reviewed after signup') : l('स्वयं पंजीकरण उपलब्ध • निःशुल्क OTP व परामर्श', 'Instant self-signup • Free OTP login & care')}
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl border border-border-subtle bg-surface-secondary/60 flex items-start gap-3 min-h-[76px]">
+                {!doctor && <div className="p-4 rounded-2xl border border-border-subtle bg-surface-secondary/60 flex items-start gap-3 min-h-[76px]">
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-surface text-muted border border-border-subtle">
                     <UserCheck className="w-4 h-4" />
                   </div>
@@ -375,7 +379,7 @@ export default function Register() {
                       </Link>
                     </p>
                   </div>
-                </div>
+                </div>}
               </div>
             </div>
 
@@ -669,7 +673,7 @@ export default function Register() {
 
         <div className="pt-4 border-t border-border-subtle text-center text-xs sm:text-sm text-secondary">
           {l('पहले से खाता है?', 'Already registered?')}{' '}
-          <Link to="/login" className="font-bold text-forest dark:text-sage hover:underline">
+          <Link to={doctor ? '/doctor/login' : '/login'} className="font-bold text-forest dark:text-sage hover:underline">
             {l('लॉगिन करें', 'Sign In')}
           </Link>
         </div>

@@ -16,6 +16,7 @@ import {
   HeartPulse,
   Download,
   ShieldCheck,
+  Stethoscope,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useLanguage } from '../context/LanguageContext'
@@ -28,6 +29,7 @@ import AdminSurveillanceHub from '../components/AdminSurveillanceHub'
 import AdminBroadcastManager from '../components/AdminBroadcastManager'
 import AdminSystemConfigPanel from '../components/AdminSystemConfigPanel'
 import Directory from '../staff/Directory'
+import { DoctorReviews } from '../clinic/DoctorAccess'
 import PageVoiceGuide from '../components/PageVoiceGuide'
 
 export default function AdminDashboard() {
@@ -43,6 +45,7 @@ export default function AdminDashboard() {
     ['alerts', l('फ़ील्ड कार्य', 'Field desk'), Bell, count + waiting],
     ['surveillance', l('रिपोर्ट', 'Reports'), BarChart3],
     ['users', l('खाते', 'Accounts'), Users],
+    ['doctors', l('डॉक्टर', 'Doctors'), Stethoscope],
     ['broadcast', l('सूचनाएँ', 'Notices'), Megaphone],
     ['audit', l('गतिविधि', 'Activity'), ClipboardList],
     ['system-config', l('सेटिंग', 'Settings'), Sliders],
@@ -98,6 +101,7 @@ export default function AdminDashboard() {
       )}
       {active === 'surveillance' && <AdminSurveillanceHub go={go} />}
       {active === 'users' && <Directory />}
+      {active === 'doctors' && <DoctorReviews />}
       {active === 'audit' && <Audit />}
       {active === 'broadcast' && (
         <AdminBroadcastManager key={params.get('village')} village={params.get('village')} />

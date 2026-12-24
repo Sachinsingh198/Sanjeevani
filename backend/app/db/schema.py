@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    MetaData, Table, Column, Integer, String, Text, DateTime, Boolean, func, Index, text
+    MetaData, Table, Column, Integer, String, Text, DateTime, Boolean, ForeignKey, func, Index, text
 )
 from app.core.logger import logger
 
@@ -75,6 +75,24 @@ users_table = Table(
     Column("settings_json", Text, nullable=True),
     Column("token_version", Integer, nullable=False, server_default="0"),
     Column("created_at", DateTime, nullable=False, server_default=func.now()),
+)
+
+doctor_applications = Table(
+    "doctor_applications", metadata,
+    Column("uid", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("revision", String(36), nullable=False),
+    Column("status", String(16), nullable=False, index=True),
+    Column("full_name", String(120), nullable=False),
+    Column("council", String(120)),
+    Column("registration", String(60)),
+    Column("qualification", String(100)),
+    Column("facility", String(120)),
+    Column("approved_key", String(64), unique=True),
+    Column("submitted", DateTime, nullable=False),
+    Column("reviewed", DateTime),
+    Column("reviewer", Integer),
+    Column("feedback", String(400)),
+    Column("reference", String(160)),
 )
 
 # 2. OTP Verification Table

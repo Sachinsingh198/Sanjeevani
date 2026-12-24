@@ -1,0 +1,78 @@
+.staff.dr-application {
+  max-width: 840px;
+  margin-inline: auto;
+}
+.dr-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.dr-steps > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 16px 4px;
+  gap: 7px;
+  color: var(--ink);
+  font-size: clamp(0.75rem, 2.9vw, 0.94rem);
+  font-weight: 650;
+  text-align: center;
+}
+.dr-steps .current {
+  background: var(--soft);
+  box-shadow: inset 0 -3px var(--accent);
+}
+.dr-steps .later {
+  color: var(--sub);
+}
+.dr-form,
+.dr-review {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.dr-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 16px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.dr-details dt {
+  font-size: 0.77rem;
+  color: var(--sub);
+}
+.dr-details dd {
+  font-size: 0.95rem;
+  font-weight: 650;
+  margin-top: 3px;
+}
+.dr-review,
+.dr-details {
+  overflow-wrap: anywhere;
+}
+.staff .dr-form .dr-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 500;
+  line-height: 1.55;
+  cursor: pointer;
+}
+.staff .dr-check input[type='checkbox'] {
+  margin-top: 2px;
+  accent-color: var(--accent);
+  flex: 0 0 20px;
+  height: 20px;
+  min-height: 20px;
+}
+@media (max-width: 560px) {
+  .dr-steps > div {
+    flex-direction: column;
+  }
+}

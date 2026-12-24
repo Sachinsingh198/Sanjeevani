@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Mic, Eye, MountainSnow,
+  Mic, Eye, MountainSnow, Stethoscope,
   PhoneCall, ArrowRight, CirclePlay, Activity,
   CheckCircle2, AlertTriangle, AlertCircle, Film, Wind
 } from 'lucide-react';
@@ -230,6 +230,7 @@ export default function Home() {
               <button className="sj-tour-link" onClick={()=>setTour(true)}><CirclePlay size={19}/>{l('६० सेकंड की सैर','Take a 60s tour')}</button>
               <button className="sj-tour-link" onClick={()=>setDemo(true)}><Film size={18}/>{l('संजीवनी की झलक','See Sanjeevani in action')}</button>
               <a href="#video-walkthroughs"><CirclePlay size={20}/>{l('कैसे इस्तेमाल करें', 'How it works')}</a>
+              <Link to={isAuthenticated ? '/doctor' : '/doctor/login'}><Stethoscope size={18}/>{isAuthenticated ? l('चिकित्सक कक्ष','Doctor workspace') : l('डॉक्टर लॉगिन','Doctor login')}</Link>
               {isAuthenticated && <Link to={portalRoute}><Activity size={18}/>{l('मेरा डैशबोर्ड', 'My workspace')}</Link>}
               <a href="tel:104"><PhoneCall size={16}/>{l('हेल्पलाइन', 'Helpline')} 104</a>
             </div>

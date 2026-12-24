@@ -167,6 +167,8 @@ function AppContent() {
                     <Route path="/about" element={<About />} />
                     <Route path="/login" element={<Login />} />
                     <Route path="/register" element={<Register />} />
+                    <Route path="/doctor/login" element={<Login doctor />} />
+                    <Route path="/doctor/register" element={isAuthenticated ? <Navigate to="/doctor" replace /> : <Register doctor />} />
                     <Route path="/design-system" element={<DesignSystemShowcase />} />
 
                     {/* ── Sanjeevani Mitra / Citizen Wellness Routes ─────── */}

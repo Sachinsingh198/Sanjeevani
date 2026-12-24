@@ -2,11 +2,21 @@
 
 Preview the [doctor queue](ui-redesign/connected-care/doctor.png), [availability form](ui-redesign/connected-care/openings.png), [patient booking](ui-redesign/connected-care/journey.png) and [walkthrough](ui-redesign/connected-care/demo.png) on a phone. These captures use fictional accounts.
 
+## Register and verify a doctor
+
+1. Open **Doctor login** from the home page or go to `/doctor/login`. Sign in with your own Sanjeevani account. New applicants can use [Doctor registration](ui-redesign/connected-care/doctor-registration.png) at `/doctor/register`. Signup creates a regular account. Doctor access is a separate permission.
+2. On [the application form](ui-redesign/connected-care/doctor-application.png) at `/doctor`, enter the registered name, qualification, council, registration number and clinic. Review the consent statement and submit. Return here to check the decision. Applicants can correct and resubmit a rejected or revoked application.
+3. A different administrator opens [Admin → Doctors](ui-redesign/connected-care/doctor-review.png) at `/admin?tab=doctors`. Use an individual administrator account. The shared demo accounts cannot apply or review. Match the applicant to the account holder independently. Verify the registered name, qualification and active registration with the issuing council. Check for duplicate applications, including spelling variations in the council name. Record the source or a check reference, omitting private documents, secret URLs and patient details. Both checks are required for approval. The app has no automatic registry connection.
+4. Approval enables the workspace, clinician listing, video visits and one-use pass redemption. Only the registered name and facility appear alongside the account ID in the patient directory. Rejection and revocation require an explanation shown to the applicant. Decisions appear in the activity log. Keep any required evidence in your approved records system. The application stores the current review, and a resubmission replaces the previous details.
+5. Under **Approved**, use **Revoke access** to remove a doctor. This removes unbooked openings and blocks future clinician requests, including signaling for active calls. It cannot recall shared information. Contact patients separately to coordinate existing bookings. Recheck credentials periodically.
+
+Deploy the backend first. The database initializer creates `doctor_applications`. Existing `CARE_CLINICIAN_IDS` entries continue to work until explicitly revoked. Remove retired IDs from the environment before deleting their accounts. New approvals require no server changes. Use individual admin accounts and retire any shared demo credentials before processing real applications.
+
 ## Walk through a visit
 
 The home screen offers **See Sanjeevani in action**, a fictional 90-second tour. It does not create appointments, messages or alerts. The individual steps can be opened manually.
 
-1. Assign accounts only after confirming identity and credentials outside the app. Set `CARE_CLINICIAN_IDS` to the comma-separated numeric IDs of verified clinicians. Set `CARE_STAFF_IDS` for approved ASHA workers and directory reviewers. Restart after changes. Never include shared demo accounts.
+1. Approve clinicians through **Admin → Doctors** after verification. Set `CARE_STAFF_IDS` for approved ASHA workers and directory reviewers. Restart after editing environment variables. Never include shared demo accounts.
 2. In **Profile → Doctor workspace** at `/doctor`, publish a 15-minute opening. The booking list and availability are server-backed. Opening a visit shows only information that the requester provided.
 3. Patients can request a named worker through **Community**. The worker opens **Field diary → Patient requests** at `/field-inbox`, accepts and sends a visit outcome. In **Care journey → Notes**, the patient can review and edit the referral before booking. District work orders have a separate inbox and contain no patient details by design.
 4. In **Care journey → Book** at `/journey`, select an opening, review the exact text and approve sharing. For a free-form time request the clinician must accept it. Appointments remain visible for seven days after the visit. A review request expires seven days after creation. Patients can remove requests or explicitly save a copy of returned notes in the family member’s local journal.
