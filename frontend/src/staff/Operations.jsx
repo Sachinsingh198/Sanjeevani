@@ -179,9 +179,16 @@ export function Planner({ start }) {
   const { data, save } = useJournal()
   const { l } = useLanguage()
   const [date, select] = useState(today)
+  const [saveStatus, setSaveStatus] = useState('idle')
+  const saving = saveStatus === 'saving'
   const houses = data.households || []
   const stops = (data.stops || []).filter((s) => s.date === date).sort((a, b) => a.order - b.order)
-  const change = (fn) => save((d) => ({ ...d, stops: fn(d.stops || []) }))
+  const change = async (fn) => {
+    if (saving) return
+    setSaveStatus('saving')
+    const saved = await save((d) => ({ ...d, stops: fn(d.stops || []) }))
+    setSaveStatus(saved ? 'saved' : 'failed')
+  }
   const move = (s, i) =>
     change((all) =>
       all.map((row) =>
@@ -202,7 +209,12 @@ export function Planner({ start }) {
   return (
     <>
       <Panel title={l('दौरे की योजना', 'Daily route')} icon={CalendarClock}>
-        <p>Saved on this device · arrange stops in the order you intend to visit.</p>
+        <p role="status">
+          {saveStatus === 'idle' && l('दौरे के क्रम में घर लगाएँ।', 'Arrange stops in the order you intend to visit.')}
+          {saving && l('इस डिवाइस पर सहेज रहे हैं…', 'Saving on this device…')}
+          {saveStatus === 'saved' && l('इस डिवाइस पर सहेजा गया।', 'Saved on this device.')}
+          {saveStatus === 'failed' && l('बदलाव सहेजा नहीं गया।', 'Route change was not saved.')}
+        </p>
         <label>
           Day
           <input type="date" required value={date} onChange={(e) => select(e.target.value || today())} />
@@ -219,10 +231,10 @@ export function Planner({ start }) {
               {i + 1}. {s.code} · {s.village}
             </strong>
             <div className="st-line">
-              <button className="st-btn" disabled={!i} onClick={() => move(s, i - 1)}>
+              <button className="st-btn" disabled={saving || !i} onClick={() => move(s, i - 1)}>
                 Earlier
               </button>
-              <button className="st-btn" disabled={i === stops.length - 1} onClick={() => move(s, i + 1)}>
+              <button className="st-btn" disabled={saving || i === stops.length - 1} onClick={() => move(s, i + 1)}>
                 Later
               </button>
               <button className="st-btn" onClick={() => start(s.village)}>
@@ -230,6 +242,7 @@ export function Planner({ start }) {
               </button>
               <button
                 className="st-btn"
+                disabled={saving}
                 onClick={() => change((all) => all.map((r) => (r.id === s.id ? { ...r, done: !r.done } : r)))}
               >
                 {s.done ? '✓ Reopen' : 'Mark visited'}
@@ -273,7 +286,7 @@ export function Planner({ start }) {
               {h.code} · {h.village}
             </strong>
             <button
-              disabled={stops.some((s) => s.code === h.code)}
+              disabled={saving || stops.some((s) => s.code === h.code)}
               className="st-btn"
               onClick={() => schedule(h.code, h.village)}
             >

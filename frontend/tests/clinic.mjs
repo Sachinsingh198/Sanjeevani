@@ -141,6 +141,8 @@ try {
   await worker.click('Save household')
   await worker.click('Add to route')
   await worker.click('Mark visited')
+  // The journal renders the new status only after its IndexedDB transaction commits.
+  await worker.see('✓ Reopen')
   await worker.visit('/asha?tab=route')
   await worker.see('✓ Reopen')
   await patient.visit('/')
