@@ -120,6 +120,9 @@ export function attachAuthRefreshInterceptor(axiosInstance) {
   axiosInstance.interceptors.response.use(
     (response) => response,
     async (error) => {
+      if (error.response?.status === 403 && error.response.data?.detail === 'Authenticator setup required' && location.pathname !== '/access') {
+        location.replace('/access?setup=required')
+      }
       const originalRequest = error.config;
       if (!originalRequest) return Promise.reject(error);
       // Only attempt refresh on 401 for non-auth endpoints
@@ -562,3 +565,11 @@ export const broadcastOutbreakAlert = async (payload) => {
 // Staff requests use the same token refresh and error handling as account tools.
 export const staffGet = (path, params) => authApi.get(path, {params}).then(res => res.data);
 export const staffPost = (path, data = {}) => authApi.post(path, data).then(res => res.data);
+export async function monthlyPdf() {
+  const {data} = await authApi.get('/admin/monthly.pdf', {responseType:'blob'})
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(data)
+  link.download = 'Sanjeevani-monthly.pdf'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}

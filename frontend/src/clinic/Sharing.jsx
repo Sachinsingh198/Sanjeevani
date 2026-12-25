@@ -171,39 +171,53 @@ export function Access() {
   const { busy, send } = useAction()
   const [uri, set] = useState('')
   const enabled = sessions.data?.enabled
+  const required = sessions.data?.required
   const { l } = useLanguage()
   return (
     <main className="journey jr-narrow">
       <h1>{l('गोपनीयता और डिवाइस', 'Privacy & devices')}</h1>
-      <section className="jr-card">
-        <h2>{l('पास का इतिहास', 'Passport access')}</h2>
-        <small>Account-wide · views retained for 30 days</small>
-        {history.error ? (
-          <button onClick={history.reload}>Retry</button>
-        ) : (
-          !history.busy && !list(history).length && <p>No active passes or recent views.</p>
-        )}
-        {list(history).map((r) => (
-          <div key={r.id}>
-            {r.viewer ? (
-              <>
-                Opened by {r.viewer} · {when(r.at)}
-              </>
-            ) : (
-              <>
-                Active until {when(r.expires)}{' '}
-                <button
-                  disabled={busy}
-                  onClick={() => send('/clinic/passes/' + r.id + '/revoke', {}, history.reload)}
-                >
-                  Revoke
-                </button>
-              </>
-            )}
-          </div>
-        ))}
-        <Link to="/care/passport">Create a pass</Link>
-      </section>
+      {sessions.data?.warning && (
+        <p className="jr-note" role="alert">
+          Several failed password attempts in the last 15 minutes. Review signed-in devices.
+        </p>
+      )}
+      {required && !enabled && (
+        <p className="jr-note" role="alert">
+          Two-step sign-in is required. Set up your authenticator below. If you signed up with Google, first
+          set a password through Forgot password.
+        </p>
+      )}
+      {!(required && !enabled) && (
+        <section className="jr-card">
+          <h2>{l('पास का इतिहास', 'Passport access')}</h2>
+          <small>Account-wide · views retained for 30 days</small>
+          {history.error ? (
+            <button onClick={history.reload}>Retry</button>
+          ) : (
+            !history.busy && !list(history).length && <p>No active passes or recent views.</p>
+          )}
+          {list(history).map((r) => (
+            <div key={r.id}>
+              {r.viewer ? (
+                <>
+                  Opened by {r.viewer} · {when(r.at)}
+                </>
+              ) : (
+                <>
+                  Active until {when(r.expires)}{' '}
+                  <button
+                    disabled={busy}
+                    onClick={() => send('/clinic/passes/' + r.id + '/revoke', {}, history.reload)}
+                  >
+                    Revoke
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+          <Link to="/care/passport">Create a pass</Link>
+        </section>
+      )}
       <section className="jr-card">
         <h2>Signed-in devices</h2>
         {sessions.error && <button onClick={sessions.reload}>Retry</button>}
@@ -242,40 +256,44 @@ export function Access() {
             Requires a password and an authenticator app. Keep an independent backup of your authenticator.
             You will need a fresh code after signing in again.
           </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const form = e.currentTarget
-              const action = enabled ? 'disable' : uri ? 'confirm' : 'start'
-              send('/devices/factor/' + action, Object.fromEntries(new FormData(form)), (r) => {
-                if (r.uri) set(r.uri)
-                else {
-                  form.reset()
-                  logout()
-                  location.assign('/login')
-                }
-              })
-            }}
-          >
-            {uri && (
-              <div className="sj-local-qr">
-                <QRCodeSVG size={228} marginSize={4} value={uri} />
-              </div>
-            )}
-            <label>
-              Current password
-              <input name="password" type="password" required autoComplete="current-password" />
-            </label>
-            {(uri || enabled) && (
+          {enabled && required ? (
+            <p>Two-step sign-in is mandatory for this account.</p>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const form = e.currentTarget
+                const action = enabled ? 'disable' : uri ? 'confirm' : 'start'
+                send('/devices/factor/' + action, Object.fromEntries(new FormData(form)), (r) => {
+                  if (r.uri) set(r.uri)
+                  else {
+                    form.reset()
+                    logout()
+                    location.assign('/login')
+                  }
+                })
+              }}
+            >
+              {uri && (
+                <div className="sj-local-qr">
+                  <QRCodeSVG size={228} marginSize={4} value={uri} />
+                </div>
+              )}
               <label>
-                Authenticator code
-                <input name="code" required pattern="[0-9]{6}" inputMode="numeric" />
+                Current password
+                <input name="password" type="password" required autoComplete="current-password" />
               </label>
-            )}
-            <button disabled={busy}>
-              {enabled ? 'Disable and sign out' : uri ? 'Enable and sign out' : 'Set up authenticator'}
-            </button>
-          </form>
+              {(uri || enabled) && (
+                <label>
+                  Authenticator code
+                  <input name="code" required pattern="[0-9]{6}" inputMode="numeric" />
+                </label>
+              )}
+              <button disabled={busy}>
+                {enabled ? 'Disable and sign out' : uri ? 'Enable and sign out' : 'Set up authenticator'}
+              </button>
+            </form>
+          )}
         </section>
       )}
     </main>

@@ -1,4 +1,5 @@
 import HealthViews from '../components/HealthViews'
+import Week from './Week'
 import PatientServices from '../components/PatientServices'
 import { Rhythm } from '../sanctuary/PersonalTools'
 import { Pill, ClipboardCheck, CalendarCheck, Heart, AudioLines, Landmark, Pin } from 'lucide-react'
@@ -110,6 +111,7 @@ export default function Today() {
         {low.length > 0 && <Link to="/care/cabinet">{l('कम स्टॉक','Low stock')} · {low.length}</Link>}
       </section>}
       <PatientServices/>
+      <Week key={member.id}/>
       <Rhythm/>
       <Link className="jr-line" to="/mitra?tab=overview"><HeartPulse/>{l('मेरा पूरा डैशबोर्ड','Full dashboard & consultations')}<ChevronRight/></Link>
       <details><summary><Pin/> {l('पसंदीदा सेवाएँ','Pin favourite tools')} · {pins.length}/3</summary>

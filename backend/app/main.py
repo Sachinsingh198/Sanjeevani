@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import chat, screen
 from app.api import auth_api, admin_api, activity_api, notifications
-from app.api import asha, community, clinic, devices, doctors
+from app.api import asha, community, clinic, devices, doctors, flow
 from app.models import create_tables, seed_default_admin, get_db
 from app.config import settings
 from app.api import voice
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
                         if field in user:
                             user[field] = "[SCRUBBED]"
                 request = event.get("request", {})
-                if any(path in request.get("url", "") for path in ("/clinic/", "/devices", "/community/", "/auth/", "/asha/")):
+                if any(path in request.get("url", "") for path in ("/clinic/", "/devices", "/community/", "/auth/", "/asha/", "/admin/", "/activity/")):
                     request.pop("data", None)
                 data = request.get("data")
                 if isinstance(data, dict):
@@ -124,6 +124,8 @@ from app.core.limiter import limiter, rate_limit_exceeded_handler
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+from app.core.operations import Observe
+app.add_middleware(Observe)
 app.add_middleware(SlowAPIMiddleware)
 
 @app.middleware("http")
@@ -165,6 +167,7 @@ app.include_router(asha.router)
 app.include_router(community.router)
 app.include_router(clinic.router)
 app.include_router(doctors.router)
+app.include_router(flow.router)
 app.include_router(devices.router)
 app.include_router(activity_api.router)
 app.include_router(notifications.router)

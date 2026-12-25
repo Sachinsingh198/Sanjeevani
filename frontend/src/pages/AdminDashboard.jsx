@@ -30,6 +30,7 @@ import AdminBroadcastManager from '../components/AdminBroadcastManager'
 import AdminSystemConfigPanel from '../components/AdminSystemConfigPanel'
 import Directory from '../staff/Directory'
 import { DoctorReviews } from '../clinic/DoctorAccess'
+import { OperationsDesk } from '../staff/ServiceDesk'
 import PageVoiceGuide from '../components/PageVoiceGuide'
 
 export default function AdminDashboard() {
@@ -46,6 +47,7 @@ export default function AdminDashboard() {
     ['surveillance', l('रिपोर्ट', 'Reports'), BarChart3],
     ['users', l('खाते', 'Accounts'), Users],
     ['doctors', l('डॉक्टर', 'Doctors'), Stethoscope],
+    ['operations', l('संचालन', 'Operations'), Activity],
     ['broadcast', l('सूचनाएँ', 'Notices'), Megaphone],
     ['audit', l('गतिविधि', 'Activity'), ClipboardList],
     ['system-config', l('सेटिंग', 'Settings'), Sliders],
@@ -102,6 +104,7 @@ export default function AdminDashboard() {
       {active === 'surveillance' && <AdminSurveillanceHub go={go} />}
       {active === 'users' && <Directory />}
       {active === 'doctors' && <DoctorReviews />}
+      {active === 'operations' && <OperationsDesk />}
       {active === 'audit' && <Audit />}
       {active === 'broadcast' && (
         <AdminBroadcastManager key={params.get('village')} village={params.get('village')} />

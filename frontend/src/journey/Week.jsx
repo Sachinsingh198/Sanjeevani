@@ -1,0 +1,246 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { CalendarCheck, FolderLock, Medal, TrendingUp, Download } from 'lucide-react'
+import { useJournal } from './JournalProvider'
+import { useLanguage } from '../context/LanguageContext'
+import { useFeed, when } from '../staff/useStaff'
+import { getLocalDateKey } from '../lib/dailyWellnessStore'
+import toast from 'react-hot-toast'
+import './week.css'
+
+const dayOf = (entry) => getLocalDateKey(entry.at)
+function Vault() {
+  const { data, save, protected: locked } = useJournal()
+  const { l } = useLanguage()
+  const [busy, set] = useState(false)
+  const files = data.documents || []
+  const [query, filter] = useState('')
+  const notes = data.events.filter((e) => ['visit-note', 'report'].includes(e.kind))
+  const matches = (key) => String(key).toLowerCase().includes(query.trim().toLowerCase())
+  async function attach(event) {
+    const f = event.target.files[0]
+    event.target.value = ''
+    if (!f) return
+    if (
+      !['image/png', 'image/jpeg', 'application/pdf'].includes(f.type) ||
+      f.size > 2 * 1024 ** 2 ||
+      files.reduce((n, x) => n + x.size, 0) + f.size > 8 * 1024 ** 2
+    )
+      return toast.error('Use JPEG, PNG or PDF up to 2 MB each, 8 MB total.')
+    set(true)
+    try {
+      const content = await new Promise((resolve, reject) => {
+        const r = new FileReader()
+        r.onload = () => resolve(r.result)
+        r.onerror = reject
+        r.readAsDataURL(f)
+      })
+      const item = {
+        id: crypto.randomUUID(),
+        name: f.name,
+        size: f.size,
+        at: new Date().toISOString(),
+        content,
+      }
+      if (await save((d) => ({ ...d, documents: [item, ...(d.documents || [])] })))
+        toast.success('Saved on this device')
+    } catch {
+      toast.error('Could not save file')
+    } finally {
+      set(false)
+    }
+  }
+  return (
+    <details className="jr-card">
+      <summary>
+        <FolderLock />
+        {l('दस्तावेज़', 'Document vault')} · {notes.length + files.length}
+      </summary>
+      <small>
+        {l('केवल इस डिवाइस पर।', 'This device only.')}{' '}
+        {locked
+          ? 'Journal protected with your passphrase.'
+          : 'Enable a journal passphrase before adding files.'}
+      </small>
+      {locked ? (
+        <label>
+          Add file · PDF, PNG, JPEG up to 2 MB
+          <input
+            type="file"
+            disabled={busy}
+            accept="image/jpeg,image/png,application/pdf"
+            onChange={attach}
+          />
+        </label>
+      ) : (
+        <Link to="/care/settings">Protect this journal</Link>
+      )}
+      <input
+        type="search"
+        aria-label="Find saved document"
+        placeholder="Find a report or note"
+        value={query}
+        onChange={(e) => filter(e.target.value)}
+      />
+      {files
+        .filter((f) => matches(f.name))
+        .map((f) => (
+          <div className="jr-row" key={f.id}>
+            <a download={f.name} href={f.content}>
+              <Download />
+              {f.name}
+            </a>
+            <button
+              onClick={() =>
+                confirm('Delete this local copy?') &&
+                save((d) => ({ ...d, documents: d.documents.filter((x) => x.id !== f.id) }))
+              }
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+      {notes
+        .filter((e) => matches(e.title + ' ' + (e.reading?.label || '')))
+        .map((e) => (
+          <details key={e.id || e.at}>
+            <summary>
+              {e.title} · {when(e.at)}
+            </summary>
+            <p>{e.detail || [e.reading?.label, e.reading?.value, e.reading?.unit].join(' ')}</p>
+          </details>
+        ))}
+      <Link to="/care/reports">Record a measurement</Link>
+    </details>
+  )
+}
+
+export default function Week() {
+  const { member, data, save } = useJournal()
+  const { l } = useLanguage()
+  const feed = useFeed('/community/inbox', {}, 60000)
+  const [selected, select] = useState(6)
+  const [metric, set] = useState('all')
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() - 6 + i)
+    return { key: getLocalDateKey(d), label: d.toLocaleDateString(undefined, { weekday: 'short' }) }
+  })
+  const moves = (data.medicines || [])
+    .flatMap((m) => m.movements || [])
+    .filter((m) => m.action === 'taken' || m.action === 'skip')
+  const events = [
+    ...data.events,
+    ...moves.map((m) => ({ ...m, kind: 'medication', title: m.action === 'taken' ? 'Taken' : 'Skipped' })),
+  ]
+  const week = days.map((d) => events.filter((e) => dayOf(e) === d.key))
+  const logs = week.flat().filter((e) => e.kind === 'medication')
+  const active = week.filter((v) => v.length > 0).length
+  const counts = week.map((set) => set.filter((e) => metric === 'all' || e.kind === metric).length)
+  const goal = data.weekGoal || 4
+  const visits = (feed.data?.items || [])
+    .filter(
+      (v) =>
+        v.mine &&
+        v.kind === 'appointment' &&
+        (v.member || 'self') === member.id &&
+        v.status === 'accepted' &&
+        Date.parse(v.when) > feed.at,
+    )
+    .sort((a, b) => Date.parse(a.when) - Date.parse(b.when))
+  return (
+    <>
+      <section className="jr-card week-card">
+        <div className="jr-row jr-between">
+          <h2>
+            <TrendingUp /> {l('सात दिन', 'Your week')}
+          </h2>
+          <Link to="/journey?tab=book">
+            <CalendarCheck />
+            {l('समय लें', 'Book a visit')}
+          </Link>
+        </div>
+        {visits[0] && (
+          <Link className="weekly-next" to="/journey?tab=queue">
+            {l('अगली मुलाकात', 'Next visit')} · {when(visits[0].when)} · {visits[0].clinician_name}
+          </Link>
+        )}
+        {feed.error && <small>Appointment refresh unavailable</small>}
+        <div className="jr-row jr-between">
+          <span>
+            {active} / {goal} {l('सक्रिय दिनों का लक्ष्य', 'active days goal')}
+          </span>
+          {active >= goal && (
+            <strong>
+              <Medal /> {l('लक्ष्य पूरा', 'Goal met')}
+            </strong>
+          )}
+          <select aria-label="Activity chart" value={metric} onChange={(e) => set(e.target.value)}>
+            {['all', 'medication', 'practice', 'consult', 'report', 'mood'].map((v) => (
+              <option value={v} key={v}>
+                {v === 'all' ? 'All entries' : v}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="weekly-bars">
+          {days.map((d, i) => (
+            <button
+              type="button"
+              key={d.key}
+              aria-pressed={selected === i}
+              onClick={() => select(i)}
+              aria-label={d.key + ' · ' + counts[i] + ' entries'}
+            >
+              <b>{counts[i]}</b>
+              <i style={{ height: 4 + (58 * counts[i]) / Math.max(1, ...counts) + 'px' }} />
+              {d.label}
+            </button>
+          ))}
+        </div>
+        <small aria-live="polite">
+          {days[selected].key} ·{' '}
+          {week[selected]
+            .filter((e) => metric === 'all' || metric === e.kind)
+            .map((e) => e.title || e.kind)
+            .slice(0, 5)
+            .join(' · ') || l('कोई प्रविष्टि नहीं', 'No entries')}
+        </small>
+        <details>
+          <summary>{l('साप्ताहिक सारांश और लक्ष्य', 'Weekly summary & goals')}</summary>
+          <p>
+            {week.flat().filter((e) => e.kind === 'practice').length} practices ·{' '}
+            {week.flat().filter((e) => e.kind === 'report').length} measurements ·{' '}
+            {week.flat().filter((e) => e.kind === 'followup').length} check-ins
+          </p>
+          <p>
+            {logs.filter((e) => e.action === 'taken').length} taken ·{' '}
+            {logs.filter((e) => e.action === 'skip').length} skipped · self-recorded doses only
+          </p>
+          <label>
+            Days with a journal entry each week
+            <select
+              value={goal}
+              onChange={(e) => {
+                const n = Number(e.target.value)
+                save((d) => ({ ...d, weekGoal: n }))
+              }}
+            >
+              {days.map((d, i) => (
+                <option key={d.key} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="jr-row">
+            <Link to="/care/family">Family overview</Link>
+            <Link to="/care/cabinet">Dose log</Link>
+            <Link to="/care/summary">Reading trends</Link>
+          </div>
+        </details>
+      </section>
+      <Vault />
+    </>
+  )
+}

@@ -45,7 +45,7 @@ try {
     await page.goto(base,{waitUntil:'domcontentloaded'})
     await page.locator('.horizon .valley svg').first().waitFor()
     assert.deepEqual(await page.locator('.hero-actions a').evaluateAll(links => links.map(link => link.getAttribute('href'))),
-      ['/mitra/chat?voice=true','/mitra/chat'])
+      ['/mitra/chat?voice=true','/mitra/chat','/try'])
     assert.equal(await page.locator('.services a.service').count(),6)
     const tab = page.locator('#video-walkthroughs button[aria-pressed]').filter({hasText:label})
     await tab.click()

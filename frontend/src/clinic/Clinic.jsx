@@ -18,6 +18,7 @@ import { useLanguage } from '../context/LanguageContext'
 import { useNotifications } from '../context/NotificationContext'
 import { Draft, useAction } from './Sharing'
 import VideoVisit from './Video'
+import { ScheduleTools, BookingSummary, Waiting, VisitDocument } from './VisitDesk'
 import { DoctorApplication } from './DoctorAccess'
 import toast from 'react-hot-toast'
 import './clinic.css'
@@ -77,7 +78,11 @@ function Openings({ host, refresh, referral }) {
   const [chosen, select] = useState('')
   const { busy, send } = useAction()
   const { l } = useLanguage()
-  const slots = list(feed).filter((s) => s.mine === host)
+  const [day, chooseDay] = useState('')
+  const [query, search] = useState('')
+  const all = list(feed).filter((s) => s.mine === host)
+  const slots = all.filter(s => host ? (!day || new Date(s.when).toDateString() === new Date(day+'T12:00').toDateString()) :
+    [s.clinician_name,s.specialty,s.languages].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <Panel
       title={host ? 'My availability' : l('उपलब्ध समय', 'Available visits')}
@@ -117,6 +122,7 @@ function Openings({ host, refresh, referral }) {
           )}
         </p>
       )}
+      {host ? <ScheduleTools slots={all} day={day} select={chooseDay}/> : <input type="search" aria-label="Find doctor" placeholder="Name, specialty or language" value={query} onChange={e=>search(e.target.value)}/>}
       <FeedState feed={feed} empty={!slots.length}>
         {host ? 'Publish a time to begin.' : 'No open slots. You can still request a time.'}
       </FeedState>
@@ -126,6 +132,7 @@ function Openings({ host, refresh, referral }) {
             <div>
               <strong>{when(slot.when)}</strong>
               <p>{slot.clinician_name}</p>
+              <small>{[slot.specialty,slot.languages].filter(Boolean).join(' · ')}</small>
             </div>
             <button
               className="st-btn"
@@ -147,7 +154,7 @@ function Openings({ host, refresh, referral }) {
                 const detail = e.currentTarget.elements.detail.value.trim()
                 send(
                   '/clinic/slots/' + slot.id + '/book',
-                  { detail, member: member.id, consent: true, referral: referral?.id || '' },
+                  { detail, history:new FormData(e.currentTarget).getAll('history'), member: member.id, consent: true, referral: referral?.id || '' },
                   () => {
                     toast.success('Visit booked')
                     select('')
@@ -157,12 +164,9 @@ function Openings({ host, refresh, referral }) {
                 )
               }}
             >
-              <label>
-                Visit summary for {member.name}
-                <textarea required maxLength="1200" name="detail" defaultValue={referral?.response || ''} />
-              </label>
+                <div key={member.id}>Visit summary for {member.name}<BookingSummary initial={referral?.response}/></div>
               <label className="st-check">
-                <input type="checkbox" required />I approve sharing this summary with {slot.clinician_name}.
+                <input type="checkbox" required />I approve sharing this summary and selected history with {slot.clinician_name}.
               </label>
               <button disabled={busy} className="st-btn primary">
                 Confirm booking
@@ -206,6 +210,9 @@ function Visit({ row: r, host, reload, clock }) {
         {r.clinician_name} {r.when ? when(r.when) : when(r.created)}
       </small>
       <p className="cx-text">{r.detail}</p>
+      {r.cancelled_by && <p>Cancelled by {r.cancelled_by}</p>}
+      {!!r.history?.length && <details><summary>Shared history · {r.history.length}</summary><ol className="cx-track">{r.history.map((line,i)=><li key={i}>{line}</li>)}</ol></details>}
+      {r.kind==='appointment' && r.status==='accepted' && <Waiting row={r} host={host} reload={reload} clock={clock}/>}
       {r.phone && (
         <a href={'tel:' + r.phone}>
           {r.place} · {r.phone}
@@ -226,6 +233,7 @@ function Visit({ row: r, host, reload, clock }) {
           {r.followup && <p>Follow-up · {when(r.followup)}</p>}
         </div>
       )}
+      {clinical && r.response && <VisitDocument row={r}/>}
       {r.kind === 'appointment' && r.status === 'accepted' && <VideoVisit id={r.id} host={host} />}
       {!patient && r.status === 'pending' && (
         <button className="st-btn primary" disabled={busy} onClick={() => act('accept')}>
@@ -248,7 +256,7 @@ function Visit({ row: r, host, reload, clock }) {
                 act('complete', body)
               }}
             >
-              {clinical && <Draft source={r.detail} apply={(s) => edit(s.slice(0, 1200))} />}
+              {clinical && <Draft source={[r.detail,...(r.history||[])].join('\n').slice(0,2000)} apply={(s) => edit(s.slice(0, 1200))} />}
               <label>
                 {clinical ? 'Reviewed consultation note' : 'Outcome or referral recommendation'}
                 <textarea
@@ -366,6 +374,8 @@ function Timeline({ rows }) {
         detail: r.clinician_name || r.kind,
         source: 'Accepted',
       })
+    if (r.status === 'cancelled')
+      events.push({at:r.reviewed,title:r.title,detail:r.clinician_name,source:'Cancelled by '+r.cancelled_by})
     if (r.status === 'done')
       events.push({ at: r.reviewed, title: r.title, detail: r.response, source: 'Completed' })
   }
@@ -424,7 +434,7 @@ export default function Clinic() {
     (r) =>
       r.when && r.status === 'accepted' && new Date(r.when).toDateString() === new Date(clock).toDateString(),
   )
-  const done = rows.filter((r) => r.status === 'done')
+  const done = rows.filter((r) => ['done','cancelled'].includes(r.status))
   const tabs =
     host || worker
       ? [
@@ -448,7 +458,7 @@ export default function Clinic() {
       ? 'pass'
       : tabs.find(([k]) => params.get('tab') === k)?.[0] || tabs[0][0]
   const listRows = (
-    tab === 'done' ? done : todayOnly && host ? today : rows.filter((r) => r.status !== 'done')
+    tab === 'done' ? done : todayOnly && host ? today : rows.filter((r) => !done.includes(r))
   )
     .filter((r) =>
       [r.title, r.detail, r.id, r.clinician_name]
@@ -456,7 +466,7 @@ export default function Clinic() {
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
     )
-    .sort((a, b) => Date.parse(a.when || a.created) - Date.parse(b.when || b.created))
+    .sort((a, b) => Number(!!b.arrived)-Number(!!a.arrived) || Date.parse(a.arrived||a.when || a.created) - Date.parse(b.arrived||b.when || b.created))
   const allowed = host ? inbox.data?.clinician : worker ? inbox.data?.staff : true
   const go = (tab) => {
     filter('')

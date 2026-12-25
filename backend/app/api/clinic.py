@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api.community import now, render
+from app.api.community import now, render, available
+from app.db.schema import team_settings
 from app.api.doctors import clinician_profile, clinician_ids
 from app.core.auth import get_current_user
 from app.db import get_db_connection
@@ -59,6 +60,7 @@ def publish(entry: Opening, user=Depends(doctor)):
     key = f"slot-{user['id']}-{start:%Y%m%d%H%M}"
     try:
         with get_db_connection() as db:
+            available(db, user["id"], start)
             write(db, user["id"], "slot", "open", start,
                   {"when": start.isoformat() + "Z", "clinician_name": user["name"]}, key=key)
     except IntegrityError:
@@ -71,7 +73,10 @@ def slots(user=Depends(get_current_user)):
     with get_db_connection() as db:
         data = db.execute(select(items).where(c.kind == "slot", c.status == "open", c.expires > now(),
             c.owner.in_(clinician_ids())).order_by(c.expires))
-        return [dict(render(r, user["id"]), doctor=r.owner) for r in data]
+        profiles = {r.uid: r for r in db.execute(select(team_settings))}
+        return [dict(render(r, user["id"]), doctor=r.owner,
+                     languages=profiles[r.owner].languages if r.owner in profiles else None,
+                     specialty=profiles[r.owner].specialty if r.owner in profiles else None) for r in data]
 
 
 class Booking(BaseModel):
@@ -79,6 +84,7 @@ class Booking(BaseModel):
     member: str = Field(default="", max_length=120)
     consent: bool
     referral: str = Field(default="", max_length=40)
+    history: list[str] = Field(default_factory=list, max_length=8)
 
 
 @router.post("/slots/{key}/book")
@@ -94,6 +100,10 @@ def book(key: str, entry: Booking, user=Depends(get_current_user)):
         row = db.execute(select(items).where(c.id == key)).first()
         body = dict(json.loads(row.body), slot=key, member=entry.member, detail=entry.detail,
                     title="Booked visit", accepted_at=now().isoformat() + "Z")
+        if entry.history:
+            if any(len(item)>700 for item in entry.history):
+                raise HTTPException(422, "Select shorter entries")
+            body["history"] = entry.history
         if entry.referral:
             source = db.execute(select(items).where(c.id == entry.referral, c.owner == uid,
                 c.kind.in_(("visit", "callback")), c.status == "done", c.expires > now())).first()

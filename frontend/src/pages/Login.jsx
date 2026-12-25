@@ -419,7 +419,7 @@ export default function Login({ doctor = false }) {
           </div>
 
           {/* Demo Accounts Accordion (Dev Quick Login) */}
-          {!doctor && <div className="rounded-2xl border border-border-subtle bg-surface-secondary/65 overflow-hidden">
+          {import.meta.env.DEV && !doctor && <div className="rounded-2xl border border-border-subtle bg-surface-secondary/65 overflow-hidden">
             <button
               type="button"
               onClick={() => setDemoExpanded((prev) => !prev)}

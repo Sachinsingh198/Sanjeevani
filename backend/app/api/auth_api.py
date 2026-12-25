@@ -318,6 +318,8 @@ async def login_user(request: Request, req: LoginRequest):
 
         user_dict = row_to_dict(row)
         if not verify_password(req.password, user_dict["hashed_password"]):
+            from app.core.operations import failed_signin
+            failed_signin(user_dict["id"])
             raise HTTPException(
                 status_code=401,
                 detail="Galat password. Kripya sahi password darz karein."
@@ -374,7 +376,8 @@ async def refresh_access_token(request: Request, req: RefreshTokenRequest):
                 detail="Refresh token has been revoked. Please log in again."
             )
 
-        from app.core.auth import validate_session
+        from app.core.auth import validate_session, check_individual
+        check_individual(user_dict)
         validate_session(conn, payload, renew=True)
         new_access_token = create_access_token({
             "user_id": user_dict["id"],

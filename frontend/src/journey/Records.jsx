@@ -78,7 +78,7 @@ export function Settings() {
       <p>{l('इस सदस्य का नया जर्नल ही एन्क्रिप्ट होगा। पुरानी चैट, खाता और डाउनलोड अलग हैं। पासफ़्रेज़ खोने पर पुनर्प्राप्ति संभव नहीं है।','Encrypt this member’s journal on this device. Existing chats, account data and exports are separate. Lost passphrases cannot be recovered.')}</p>
       {journal.protected ? <div className="jr-row">
         <button onClick={journal.lock}>{l('लॉक करें','Lock now')}</button>
-        <button onClick={() => { if (confirm(l('लॉक हटाएँ?','Remove encryption from this journal?'))) journal.protect('') }}>{l('लॉक हटाएँ','Remove lock')}</button>
+        <button onClick={() => { if (journal.data.documents?.length) return toast.error(l('पहले दस्तावेज़ हटाएँ','Remove vault files before turning off protection')); if (confirm(l('लॉक हटाएँ?','Remove encryption from this journal?'))) journal.protect('') }}>{l('लॉक हटाएँ','Remove lock')}</button>
       </div> : <form onSubmit={async e => {
         e.preventDefault()
         const {pass,again} = Object.fromEntries(new FormData(e.currentTarget))

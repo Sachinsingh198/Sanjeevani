@@ -8,6 +8,7 @@ import { Panel, FeedState, SearchBox } from '../staff/Workspace'
 import { useFeed, when, list, message } from '../staff/useStaff'
 import { useAction } from './Sharing'
 import './doctor-access.css'
+import { CredentialCheck } from './VisitDesk'
 
 function fields(l) {
   return [
@@ -234,6 +235,8 @@ function Review({ row, reload }) {
         </p>
       )}
       {row.feedback && <p>{row.feedback}</p>}
+      {row.status==='approved' && <small>Registration review · {row.renewal ? when(row.renewal) : 'Date needed'} · {row.specialty}</small>}
+      {!self && row.status==='approved' && <CredentialCheck row={row} reload={reload}/>}
       {self ? (
         <small>{l('दूसरा प्रशासक समीक्षा करेगा।', 'Another administrator must review your account.')}</small>
       ) : !action ? (

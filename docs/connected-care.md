@@ -14,9 +14,9 @@ Deploy the backend first. The database initializer creates `doctor_applications`
 
 ## Walk through a visit
 
-The home screen offers **See Sanjeevani in action**, a fictional 90-second tour. It does not create appointments, messages or alerts. The individual steps can be opened manually.
+The home screen offers **See Sanjeevani in action**, a fictional 90-second tour. For an interactive [four-role simulation](ui-redesign/connected-care/experience.png), open `/try`. Follow a single fictional visit through the patient, ASHA worker, doctor and administrator views. Neither demo creates appointments, messages or alerts.
 
-1. Approve clinicians through **Admin → Doctors** after verification. Set `CARE_STAFF_IDS` for approved ASHA workers and directory reviewers. Restart after editing environment variables. Never include shared demo accounts.
+1. Approve clinicians through **Admin → Doctors** after verification. Record the specialty and next review date after checking credentials. Renewal reminders require manual review. ASHA applicants use **Profile → Apply as an ASHA worker**. A different administrator verifies their identity and assignment, then approves or declines the application in [Admin → Operations](ui-redesign/connected-care/operations.png). Approval changes the role and requires signing in again. Manage directory access there too. Explicit decisions override the initial `CARE_STAFF_IDS` list. Never include shared demo accounts.
 2. In **Profile → Doctor workspace** at `/doctor`, publish a 15-minute opening. The booking list and availability are server-backed. Opening a visit shows only information that the requester provided.
 3. Patients can request a named worker through **Community**. The worker opens **Field diary → Patient requests** at `/field-inbox`, accepts and sends a visit outcome. In **Care journey → Notes**, the patient can review and edit the referral before booking. District work orders have a separate inbox and contain no patient details by design.
 4. In **Care journey → Book** at `/journey`, select an opening, review the exact text and approve sharing. For a free-form time request the clinician must accept it. Appointments remain visible for seven days after the visit. A review request expires seven days after creation. Patients can remove requests or explicitly save a copy of returned notes in the family member’s local journal.
@@ -25,16 +25,33 @@ The home screen offers **See Sanjeevani in action**, a fictional 90-second tour.
 7. On **Health passport**, choose fields, then **One-use clinician pass**. The QR contains a short-lived link. The first signed-in verified clinician to redeem it can see the selected summary. The owner can revoke an unused pass and see recent views for 30 days under `/access`. This differs from the offline QR, which includes readable text. Revocation cannot recall copies.
 8. **Privacy & devices** lists sessions issued since this release. Older tokens expire normally or can be revoked by signing out everywhere. Setting up an authenticator signs all devices out. Wait for the next code to sign back in. Preserve your authenticator backup. Keep the server refresh secret stable and private since it also protects enrollment secrets.
 
+## Using the new screens
+
+- In [Your week](ui-redesign/connected-care/personal-week.png) at `/mitra`, select an activity and review the seven daily counts. Review goals with the correct family member selected. Private file attachments require a protected journal. Keep a separate secure copy of important files.
+- In **Doctor workspace → Availability**, set languages and leave. Resolve any booked visits that overlap leave. In **Care journey → Book**, the patient can choose history entries to share. Check any dictated text before sending. Browser speech services can process audio remotely.
+- Open [Visits](ui-redesign/connected-care/waiting-room.png) at `/journey?tab=queue`. Patients can change to an available time with the same doctor or cancel before the start. Set a fresh reminder after moving a visit. Check-in opens 30 minutes before the visit. The wait estimate uses 15 minutes per person ahead. Actual start times can vary.
+- In **Notes → Consultation document**, print or save a reviewed note over HTTPS. The QR checks a reference against the unexpired server record and returns the original author and date. Anyone with the QR can check this information. The check cannot detect edits made to the printed text. Treat notes as unsigned.
+- Opening **SOS 108** displays contact options. Location sharing and requesting a server alert require separate actions. A recorded alert does not establish delivery or a response. Use demo routing and synthetic contacts during testing.
+
 ## Field and district use
 
 - **Route** stores household codes and ordered daily stops in the current local journal. It supplies no directions or travel estimates. Camp attendance records also support individual follow-up dates.
+- In the [maternal and child register](ui-redesign/connected-care/register.png) at `/asha?tab=register`, choose a household from Route. Copy planned visits and dates from an approved care plan. Check daily priorities and request supervisor help when needed. Household QR codes contain a readable local identifier. Use pseudonymous codes and keep the QR private. The corresponding unlocked diary must be available on the device.
 - Enable passphrase protection in **Care settings**. Optional automatic field sync runs while the unlocked diary is open. Reconnecting also triggers a retry. If a device and server copy disagree, compare them before saving a separate visit. Neither visit is silently overwritten.
 - **Reports** combines the selected period with current ASHA coverage and the latest field requests. A threshold is a local visual flag. Map positions come from the existing registry. Unmapped villages remain in the selector. The monthly export uses the last complete UTC calendar month and is calculated on request.
 - Voice commands in **Voice menu** use installed on-device recognition where supported. Pack installation depends on the browser or Android speech service. Garhwali reply selection uses Hindi speech recognition. Network type and response timing are device estimates.
 
 ## Operations
 
-Install the updated backend dependencies and launch the API first. Startup creates the session and factor tables through the existing SQLAlchemy initializer. Existing clinic items remain in the community table. Use separate secrets for each environment. Test with synthetic accounts before inviting any patients.
+Back up the database and test recovery before rollout. Install the updated backend dependencies. Startup creates session, factor, team settings and leave tables through the existing SQLAlchemy initializer. Existing clinic items remain in the community table. Use separate secrets for each environment. Validate API and frontend together in staging, then release the API and matching frontend together.
+
+**Production sign-in** requires an authenticator for administrators, ASHA workers and recognized doctors when `APP_ENV=production`. The shared demo logins are disabled. Before switching over, confirm that individual administrator accounts have working passwords, authenticator backups and a tested recovery procedure. Enroll via **Privacy & devices** at `/access`. Test enrollment, sign-out, the next sign-in and access to each workspace with synthetic accounts. Confirm that an ordinary patient can still book without staff permissions.
+
+**Operations** shows metrics from the current API process. They reset on restart and vary across workers. The latency sample covers recent requests. Repeated failed password attempts flag accounts for review. `CARE_COST_PER_MILLION_INR` gives a blended estimate only for responses with token counts. Use provider records for billing.
+
+**Monthly reports** cover the previous complete UTC month. Download an aggregate PDF under Operations or run `python -m scripts.monthly_report /private/reports` from the backend directory. The optional `ops/sanjeevani-monthly.service` and timer need a private writable report directory, a service account and the correct environment file. Review retention and access before enabling either schedule.
+
+**Backup status** reads modification times of `snapshot.ok` and `restore.ok` in `CARE_BACKUP_STATUS_DIR`. Give the worker write access and the API read-only access to that directory. Keep archives and keys elsewhere. The timestamps alone cannot establish recoverability.
 
 The optional systemd units in `ops` run a daily encrypted snapshot on a separate worker. Adapt the paths and service account to a private host. Supply `DATABASE_URL` and a separate `CARE_BACKUP_KEY` generated with Fernet in a restricted environment file. Keep an independent copy of the key. Provision a persistent private output directory with space for the retention period. Snapshots are held in memory and require enough RAM for the archive and ciphertext. PostgreSQL needs compatible pg_dump and pg_restore tools. From the backend folder, use the following commands with test data first.
 
@@ -48,6 +65,8 @@ Recovery refuses to overwrite a file. Inspect the restored SQLite copy or load a
 ## Android
 
 Use Node 24, JDK 21 and Android SDK 36. Install dependencies with `npm ci --prefix frontend` and `npm ci --prefix mobile`. Set `VITE_API_BASE_URL` to a trusted HTTPS API before `npm run sync --prefix mobile`. The default is the project's public API. Build from `mobile/android` with `gradlew.bat assembleDebug` on Windows or `bash gradlew assembleDebug` on Linux. The manual GitHub Actions workflow also builds a debug APK. No release keystore or store submission is included. Check camera, microphone teardown, Android back navigation, device locking and airplane-mode behavior on hardware.
+
+The manual workflow runs unit tests and release lint, then uploads a debug APK and an unsigned release bundle. Run `gradlew.bat connectedDebugAndroidTest` with an emulator or a connected test device to check the packaged web entry point and backup flag. Test a call between two physical devices on different networks, including a switch to audio only, interruption, reconnection and ending the call. Sign any distribution build separately.
 
 ## Evaluation boundaries
 

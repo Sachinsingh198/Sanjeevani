@@ -3,6 +3,7 @@ import FluidSelection from '../components/visuals/FluidSelection';
 import Liquid from '../components/visuals/Liquid';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { FieldAccess } from '../staff/ServiceDesk';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -377,6 +378,7 @@ export default function Profile() {
                   <ProfileLink to="/journey">{l('देखभाल यात्रा','Care journey')}</ProfileLink>
                   <ProfileLink to="/doctor">{l('चिकित्सक','Doctor workspace')}</ProfileLink>
                 </div>
+                {isPatient && <FieldAccess/>}
                 <h2 className="font-serif font-bold text-lg text-primary">{profileForm.name || 'User'}</h2>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sage-wash text-forest dark:text-sage text-xs font-bold">
                   <BadgeCheck className="w-3.5 h-3.5" />

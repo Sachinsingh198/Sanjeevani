@@ -29,7 +29,26 @@ export default function Atmosphere({children,still}) {
   const [preference,choose]=useState(()=>localStorage.sjLandscape || 'auto')
   const [hour,tick]=useState(()=>new Date().getHours())
   const [discovery,reveal]=useState(false)
-  const scene=preference==='auto' ? hour<5 || hour>=20 ? 'night' : hour<9 ? 'dawn':hour<17?'day':'sunset' : preference
+  const [forecast,updateWeather]=useState(null)
+  const local=hour<5 || hour>=20 ? 'night' : hour<9 ? 'dawn':hour<17?'day':'sunset'
+  const scene=preference==='auto' ? local : preference==='weather'?forecast?.effect||local:preference
+  useEffect(()=>{
+    if(preference!=='weather')return
+    let active=true, controller
+    async function load(){
+      controller?.abort()
+      controller=new AbortController()
+      try{
+        const response=await fetch('https://api.open-meteo.com/v1/forecast?latitude=30.4079&longitude=79.3176&current=temperature_2m,rain,showers,snowfall',{signal:controller.signal,referrerPolicy:'no-referrer',credentials:'omit'})
+        const {current}=await response.json()
+        if(!response.ok||!Number.isFinite(current?.temperature_2m))throw Error()
+        if(active)updateWeather({temp:Math.round(current.temperature_2m),effect:current.snowfall>0?'snow':current.rain>0||current.showers>0?'rain':null})
+      }catch{if(active)updateWeather({unavailable:true})}
+    }
+    load()
+    const timer=setInterval(load,1800000)
+    return ()=>{active=false;clearInterval(timer);controller?.abort()}
+  },[preference])
   const scenes={auto:l('स्थानीय समय','Local time'),dawn:l('भोर','Sunrise'),day:l('दिन','Daylight'),sunset:l('साँझ','Sunset'),night:l('रात','Moonlight'),rain:l('बरसात','Monsoon'),snow:l('बर्फ़','Winter')}
   useEffect(()=>{
     const timer=setInterval(()=>tick(new Date().getHours()),60000)
@@ -59,9 +78,11 @@ export default function Atmosphere({children,still}) {
       <label>{scene==='night'?<MoonStar size={16}/>:<Sun size={16}/>}
         <select aria-label={l('दृश्य','Landscape')} value={preference} onChange={e=>{localStorage.sjLandscape=e.target.value;choose(e.target.value)}}>
           {Object.entries(scenes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          <option value="weather">{l('गोपेश्वर मौसम','Gopeshwar weather')} · Open-Meteo</option>
         </select>
       </label>
       <Sound key={scene} scene={scene}/>
+      {preference==='weather'&&<a href="https://open-meteo.com/" target="_blank" rel="noreferrer" style={{fontSize:11}}>Open-Meteo · {forecast?.temp!=null?forecast.temp+'°C':forecast?.unavailable?'Offline':'…'}</a>}
     </div>
   </div>
 }

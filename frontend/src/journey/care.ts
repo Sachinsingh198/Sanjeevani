@@ -38,7 +38,13 @@ export function activeCases<T extends Event>(events:T[]) {
 }
 
 export function matchCommand(text:string) {
+  if (/^(?:book (?:a |an )?(?:doctor )?(?:appointment|visit)|appointment|doctor booking|डॉक्टर का समय|मुलाकात बुक करें|अपॉइंटमेंट)[.!।]?$/i.test(text.trim())) return '/journey?tab=book'
   const commands = [
+    [/wellness|yoga|योग|ध्यान/i,careRoutes.wellness],
+    [/screening|camera|कैमरा|जाँच/i,careRoutes.screening],
+    [/history|इतिहास/i,'/care/history'],
+    [/passport|पासपोर्ट/i,'/care/passport'],
+    [/dashboard|डैशबोर्ड/i,'/mitra'],
     [/medicine|tablet|दवा|दवाई|dawai/i,careRoutes.cabinet],
     [/hospital|nearby|clinic|अस्पताल|पास की/i,careRoutes.nearby],
     [/asha|आशा|doctor|डॉक्टर/i,careRoutes.community],

@@ -49,6 +49,8 @@ const WellnessStudio = React.lazy(() => import('./pages/WellnessStudio'));
 const Companion = React.lazy(() => import('./pages/Companion'));
 const AshaDashboard = React.lazy(() => import('./pages/AshaDashboard'));
 const Clinic = React.lazy(() => import('./clinic/Clinic'));
+const VerifyNote = React.lazy(() => import('./clinic/VisitDesk').then(m=>({default:m.VerifyNote})));
+const Experience = React.lazy(() => import('./clinic/Experience'));
 const Access = React.lazy(() => import('./clinic/Sharing').then(m=>({default:m.Access})));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const Profile = React.lazy(() => import('./pages/Profile'));
@@ -163,6 +165,7 @@ function AppContent() {
                   <Routes location={location}>
                     {/* ── Public Routes ──────────────────────────────────── */}
                     <Route path="/" element={<Home />} />
+                    <Route path="/verify-note" element={<VerifyNote />} />
                     <Route path="/care/:pane" element={<Journey />} />
                     <Route path="/about" element={<About />} />
                     <Route path="/login" element={<Login />} />
@@ -295,6 +298,12 @@ function AppContent() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  if (pathname === '/try' || pathname === '/try/') {
+    return <ThemeProvider><LanguageProvider>
+      <React.Suspense fallback={<p role="status">Opening walkthrough…</p>}><Experience /></React.Suspense>
+    </LanguageProvider></ThemeProvider>
+  }
   return (
     <ThemeProvider>
       <LanguageProvider>

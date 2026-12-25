@@ -75,7 +75,14 @@ export function pickSupportedRecorderMimeType() {
  */
 export function startMediaRecorderCapture(stream, timeslice = 200) {
   const mimeType = pickSupportedRecorderMimeType();
-  const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  const lite = localStorage.sjLite === '1' || navigator.connection?.saveData
+  const options = mimeType ? { mimeType } : {}
+  let recorder
+  try {
+    recorder = new MediaRecorder(stream, lite ? {...options, audioBitsPerSecond: 24000} : options)
+  } catch {
+    recorder = new MediaRecorder(stream, options)
+  }
   const chunks = [];
   let stopped = false;
 

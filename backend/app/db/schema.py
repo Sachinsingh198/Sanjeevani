@@ -77,6 +77,28 @@ users_table = Table(
     Column("created_at", DateTime, nullable=False, server_default=func.now()),
 )
 
+team_settings = Table(
+    "team_settings", metadata,
+    Column("uid", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("directory_access", Boolean),
+    Column("specialty", String(100)),
+    Column("languages", String(120)),
+    Column("renewal", DateTime),
+    Column("field_status", String(16)),
+    Column("workplace", String(120)),
+    Column("worker_code", String(60)),
+    Column("decision", String(240)),
+    Column("updated", DateTime),
+)
+
+clinic_leave = Table(
+    "clinic_leave", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("uid", Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False),
+    Column("starts", DateTime, nullable=False),
+    Column("ends", DateTime, nullable=False),
+)
+
 doctor_applications = Table(
     "doctor_applications", metadata,
     Column("uid", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),

@@ -3,6 +3,8 @@ package com.getcapacitor.myapp;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import java.io.InputStream;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.junit.Test;
@@ -22,5 +24,9 @@ public class ExampleInstrumentedTest {
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
         assertEquals("in.sanjeevani.care", appContext.getPackageName());
+        assertEquals(0, appContext.getApplicationInfo().flags & ApplicationInfo.FLAG_ALLOW_BACKUP);
+        try (InputStream entry = appContext.getAssets().open("public/index.html")) {
+            assertTrue(entry.read() >= 0);
+        }
     }
 }

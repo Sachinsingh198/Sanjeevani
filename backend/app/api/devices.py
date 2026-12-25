@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, insert, select, update, func
 
 from app.api.community import now
+from app.core.auth import needs_factor, check_individual
 from app.config import settings
 from app.core.limiter import limiter
 from app.core.auth import get_current_user, verify_password, create_access_token, create_refresh_token
@@ -49,6 +50,7 @@ def check(db, uid, code, active=True):
 
 
 def issue(db, user, request, code=None):
+    check_individual(user)
     uid = user["id"]
     check(db, uid, code)
     sid = str(uuid4())
@@ -67,7 +69,9 @@ def inventory(user=Depends(get_current_user)):
     with get_db_connection() as db:
         rows = db.execute(select(devices).where(d.uid == user["id"], d.expires > now(),
             d.version == (user.get("token_version") or 0)).order_by(d.seen.desc()))
-        return {"enabled": bool(db.scalar(select(f.active).where(f.uid == user["id"]))),
+        from app.core.operations import alerts
+        return {"required": needs_factor(db, user), "warning": bool(alerts(user["id"])),
+                "enabled": bool(db.scalar(select(f.active).where(f.uid == user["id"]))),
                 "devices": [dict(id=r.id, current=r.id == user.get("_sid"),
                                  agent=r.agent, seen=r.seen.isoformat()+"Z") for r in rows]}
 
@@ -102,6 +106,8 @@ def factor(action: str, proof: Proof, request: Request, user=Depends(get_current
         if action == "confirm" and row and not row.active:
             check(db, uid, proof.code, False)
         elif action == "disable" and row and row.active:
+            if needs_factor(db, user):
+                raise HTTPException(403, "Staff accounts require two-step sign-in")
             check(db, uid, proof.code)
             db.execute(delete(factors).where(f.uid == uid))
         else:

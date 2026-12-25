@@ -73,7 +73,8 @@ export function Nearby() {
     <p>{source === 'cached' ? l('ऑफलाइन प्रति • जाने से पहले पुष्टि करें','Saved copy · confirm before travelling') : l('लाइव जानकारी नहीं। पहले केंद्र से पुष्टि करें।','Updates are periodic. Confirm with the facility before travelling.')}</p>
     {!show.length && <div className="jr-note" role="status">{source === 'loading' ? l('खोज जारी…','Searching…') : l('कोई सत्यापित जानकारी नहीं मिली।','No verified matches available.')}</div>}
     <Terrain items={items}/>
-    {kind === 'facility' && <VillageMap rows={show} position={position}/>}
+    <VillageMap rows={show} position={position}/>
+    <Link to="/care/offline">{l('ऑफ़लाइन नक्शा और सेवाएँ सहेजें','Save map and directory for offline use')}</Link>
     {show.map(r => <section className="jr-card" key={r.id}>
       <h2>{r.title}</h2>
       <strong>{r.place}{Number.isFinite(distance(r)) && ' · '+distance(r).toFixed(1)+' km'}</strong>

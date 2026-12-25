@@ -220,6 +220,7 @@ export default function Home() {
             }}>
               <Link to={careRoutes.voice} className="btn-primary"><Mic size={21}/>{l('बोलकर सलाह लें', 'Start voice consult')}<ArrowRight size={18}/></Link>
               <Link to={careRoutes.chat} className="btn-secondary"><GlassLens/>{l('चैट करें', 'Start chat')}</Link>
+              <Link to="/try" className="btn-secondary"><CirclePlay size={20}/>{l('संजीवनी आज़माएँ', 'Try Sanjeevani')}</Link>
             </div>
             <div className="quick-help">
               {!isAuthenticated && <Link to="/care/guest">{l('बिना लॉगिन मदद','Try as guest')}</Link>}

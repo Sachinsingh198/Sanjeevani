@@ -1,0 +1,207 @@
+.sx {
+  max-width: 1060px;
+  padding: 22px 18px 90px;
+  margin: auto;
+  color: var(--text-primary);
+  --line: color-mix(in srgb, currentColor 16%, transparent);
+  --card: var(--surface, #fff);
+  --mint: #bdf6d9;
+}
+.sx :is(button, a, .sx-id, .sx-top, .sx-times) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+}
+.sx button {
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.94rem;
+  font-weight: 620;
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+.sx-top,
+.sx-option,
+.sx-next {
+  justify-content: space-between;
+}
+.sx header {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 26px;
+  background: linear-gradient(116deg, #0a3534, #236265);
+  color: white;
+}
+.sx header svg {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  max-width: 78%;
+  mask-image: linear-gradient(90deg, transparent, black 50%);
+  z-index: -1;
+}
+.sx header div {
+  padding: clamp(22px, 4vw, 46px);
+  max-width: 62%;
+  text-shadow: 0 1px 10px #07272b;
+}
+.sx h1,
+.sx h2 {
+  font-family: Georgia, serif;
+  line-height: 1.05;
+  font-weight: 700;
+}
+.sx h1 {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+  margin: 12px 0;
+  color: white;
+}
+.sx small {
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+}
+.sx nav,
+.sx-layout,
+.sx-metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 18px 0;
+}
+.sx nav button,
+.sx-option,
+.sx-times button {
+  background: var(--card);
+  border: 1px solid var(--line);
+  justify-content: center;
+}
+.sx nav i {
+  width: 7px;
+  height: 7px;
+  background: #efa231;
+  border-radius: 50%;
+}
+.sx button[aria-pressed='true'],
+.sx aside button[aria-current] {
+  background: var(--mint);
+  color: #0a473a;
+}
+.sx-layout {
+  grid-template-columns: 1.35fr 1fr;
+  align-items: start;
+}
+.sx section,
+.sx aside {
+  display: grid;
+  gap: 13px;
+  padding: clamp(15px, 3vw, 30px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--card);
+}
+.sx aside {
+  gap: 5px;
+}
+.sx aside button {
+  font-size: 0.84rem;
+  padding: 8px;
+  line-height: 1.4;
+}
+.sx aside small {
+  display: block;
+}
+.sx aside span,
+.sx-id span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.sx-id span {
+  width: 52px;
+  height: 52px;
+}
+.sx aside [data-past='true'] span,
+.sx-id span,
+.sx-next {
+  background: #12614f;
+  color: white;
+}
+.sx h2 {
+  font-size: 1.65rem;
+}
+.sx h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-top: 10px;
+}
+.sx .sx-option {
+  justify-content: space-between;
+  padding: 14px;
+}
+.sx .sx-next {
+  margin-top: 10px;
+  padding: 16px;
+}
+.sx-note,
+.sx-metrics div {
+  border-radius: 14px;
+  background: color-mix(in srgb, #58c2a0 12%, transparent);
+  padding: 15px;
+}
+.sx-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-size: 0.8rem;
+}
+.sx-metrics strong {
+  display: block;
+  font-size: 1.6rem;
+}
+@media (max-width: 680px) {
+  .sx-layout {
+    grid-template-columns: 1fr;
+  }
+  .sx nav {
+    gap: 5px;
+  }
+  .sx nav button {
+    padding: 9px 2px;
+    flex-direction: column;
+    font-size: 0.77rem;
+    position: relative;
+  }
+  .sx nav i {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+  }
+  .sx header div {
+    max-width: 92%;
+  }
+  .sx header svg {
+    opacity: 0.46;
+  }
+  .sx-metrics div {
+    padding: 7px;
+  }
+  .sx-metrics {
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sx section {
+    animation: sx-fade 0.28s ease-out;
+  }
+  @keyframes sx-fade {
+    from {
+      opacity: 0.2;
+      transform: translateY(6px);
+    }
+  }
+}

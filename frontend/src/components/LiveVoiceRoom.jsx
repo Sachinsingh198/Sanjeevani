@@ -92,7 +92,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
   const barsRef = useRef(null);
   const energyRef = useRef(0);
   const [mode,setMode] = useState(()=>localStorage.sjVoiceStyle || 'orb');
-  const safeMode = reducedMotion || highContrast || saveData || tier === 'Red' ? 'simple': mode;
+  const safeMode = reducedMotion || highContrast || saveData || localStorage.sjLite==='1' || tier === 'Red' ? 'simple': mode;
   const noiseFloorRef = useRef(0.014);
   const bargeInFramesRef = useRef(0);
   const bargeInIntervalRef = useRef(null);
@@ -1143,6 +1143,13 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
                 )}
               </p>
             </div>
+            <details className="text-left text-sm text-white max-h-[26dvh] overflow-auto">
+              <summary className="cursor-pointer font-bold">{l('बातचीत का सार','Call recap')}</summary>
+              {['user','assistant'].map(role=>{
+                const last=transcript.filter(t=>role==='user'?t.role==='user':t.role!=='user').at(-1)
+                return last && <p key={role} className="mt-3 whitespace-pre-wrap"><b>{role==='user'?l('आप','You'):l('संजीवनी','Sanjeevani')} · </b>{last.text}</p>
+              })}
+            </details>
             {lastOutcome?.remedies?.length > 0 && (
               <div className="p-3 rounded-2xl bg-white/5 border border-white/10 text-left text-xs text-white/90 space-y-1">
                 <strong className="text-emerald-300 block">{l('सुझाया गया उपचार:', 'Recommended care:')}</strong>

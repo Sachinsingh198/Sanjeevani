@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react';
 
 // Drop telemetry containing one-use pass links or authenticator enrollment data.
-const privateLink = event => /#pass=|otpauth:|%23pass%3D/i.test(JSON.stringify(event))
+const privateLink = event => /#pass=|otpauth:|%23(pass|house)%3D|verify-note|[?#&]house=|clinic\/verify|field-access|admin\/operations/i.test(JSON.stringify(event))
 
 export function initializeMonitoring(sentryDsn) {
   Sentry.init({

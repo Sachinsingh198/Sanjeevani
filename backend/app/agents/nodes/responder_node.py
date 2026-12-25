@@ -477,6 +477,8 @@ def get_llm():
     return None
 
 
+from app.core.operations import usage as record_usage
+
 def _try_llm(llm, messages) -> Optional[str]:
     """Calls the LLM with fast failover on rate limits and returns content string, or None."""
     try:
@@ -489,6 +491,7 @@ def _try_llm(llm, messages) -> Optional[str]:
             max_delay=1.5,
             caller_name="LLM_Inference"
         )
+        record_usage(res)
         return str(res.content).strip()
     except Exception as e:
         err_low = str(e).lower()
@@ -499,6 +502,7 @@ def _try_llm(llm, messages) -> Optional[str]:
                 if sarvam_fb is not None:
                     res_fb = sarvam_fb.invoke(messages)
                     if res_fb and getattr(res_fb, "content", None):
+                        record_usage(res_fb)
                         return str(res_fb.content).strip()
             except Exception as fb_err:
                 logger.warning(f"[LLM] Sarvam rate-limit failover note: {fb_err}")
@@ -519,6 +523,7 @@ def _try_llm(llm, messages) -> Optional[str]:
                     base_delay=0.4,
                     caller_name="Sarvam_Fallback_Retry"
                 )
+                record_usage(res)
                 return str(res.content).strip()
             except Exception as retry_err:
                 logger.error(f"[LLM] Sarvam retry error: {retry_err}")

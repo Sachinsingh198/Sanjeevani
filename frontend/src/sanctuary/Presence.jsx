@@ -76,7 +76,8 @@ function Guide({state}) {
     <path d="M42 47L51 17L126 11L138 45L123 53Q76 43 42 54Z" fill="#f3ebcd"/>
     <path d="M45 40Q87 27 136 35" fill="none" stroke="#0e7967" strokeWidth="13"/>
     <path d="M68 41l7-8 8 6 9-8 9 6 8-7" stroke="#ffd681" fill="none" strokeWidth="3"/>
-    <g className="sj-eyes" fill="#202332"><ellipse cx="73" cy="83" rx="4" ry="5"/><ellipse cx="107" cy="83" rx="4" ry="5"/></g>
+    <path d={state==='listening'?'M65 72Q73 64 81 72 M99 72Q107 64 115 72':state==='thinking'?'M65 73L81 76 M99 73L115 70':'M65 74Q73 70 81 74 M99 74Q107 70 115 74'} fill="none" stroke="#51342a" strokeWidth="2" strokeLinecap="round"/>
+    <g className="sj-eyes" fill="#202332"><ellipse cx={state==='thinking'?76:73} cy="83" rx="4" ry="5"/><ellipse cx={state==='thinking'?110:107} cy="83" rx="4" ry="5"/></g>
     <path d="M81 102Q90 110 99 102" fill="none" stroke="#8c4434" strokeWidth="2.6" strokeLinecap="round"/>
     {state==='speaking' && <ellipse className="sj-mouth" cx="90" cy="105" rx="8" ry="5" fill="#783529"/>}
     <g className="sj-hand"><path d="M131 173L147 137" stroke="#efdfbd" strokeWidth="18"/><path d="M146 144Q134 123 139 117L146 124L151 104Q156 99 156 115Q173 106 162 133L155 144" fill="#e8ad81"/></g>

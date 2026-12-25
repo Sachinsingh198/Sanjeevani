@@ -24,12 +24,16 @@ export default function VideoVisit({ id, host }) {
   const session = useRef(null),
     local = useRef(null),
     peer = useRef(null)
+  const [audioOnly, setAudioOnly] = useState(
+    () => localStorage.sjLite === '1' || !!navigator.connection?.saveData,
+  )
   const path = '/clinic/calls/' + id
   function stop(message = 'Call ended', send = true) {
     const s = session.current
     if (!s) return
     session.current = null
     clearTimeout(s.timer)
+    clearTimeout(s.grace)
     s.stream?.getTracks().forEach((t) => t.stop())
     s.pc?.close()
     if (send && s.call) staffPost(path, { kind: 'end', call: s.call }).catch(() => {})
@@ -58,7 +62,10 @@ export default function VideoVisit({ id, host }) {
     mute(false)
     hide(false)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: audioOnly ? false : { width: { ideal: 640 }, frameRate: { ideal: 20 } },
+        audio: true,
+      })
       if (!active()) {
         stream.getTracks().forEach((t) => t.stop())
         return
@@ -73,8 +80,16 @@ export default function VideoVisit({ id, host }) {
       }
       pc.onconnectionstatechange = () => {
         if (!active()) return
-        if (pc.connectionState === 'connected') set('Connected')
-        if (['failed', 'disconnected'].includes(pc.connectionState)) fail()
+        if (pc.connectionState === 'connected') {
+          clearTimeout(s.grace)
+          set('Connected')
+        }
+        if (pc.connectionState === 'disconnected') {
+          set('Reconnecting…')
+          clearTimeout(s.grace)
+          s.grace = setTimeout(fail, 12000)
+        }
+        if (pc.connectionState === 'failed') fail()
       }
       stream.getTracks().forEach((t) => pc.addTrack(t, stream))
       async function publish(kind) {
@@ -102,9 +117,20 @@ export default function VideoVisit({ id, host }) {
             } else if (host && m.kind === 'answer' && m.call === s.call)
               await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp })
           }
-          if (pc.connectionState !== 'connected' && Date.now() > until) return fail()
+          s.misses = 0
+          if (!['connected', 'disconnected'].includes(pc.connectionState) && Date.now() > until) return fail()
           if (active()) s.timer = setTimeout(poll, pc.connectionState === 'connected' ? 6000 : 1800)
-        } catch {
+        } catch (error) {
+          if (
+            active() &&
+            pc.connectionState === 'connected' &&
+            (!error.response || error.response.status >= 500) &&
+            (s.misses || 0) < 2
+          ) {
+            s.misses = (s.misses || 0) + 1
+            s.timer = setTimeout(poll, 2500)
+            return
+          }
           fail()
         }
       }
@@ -133,10 +159,12 @@ export default function VideoVisit({ id, host }) {
               <Mic />
               {muted ? 'Unmute' : 'Mute'}
             </button>
-            <button className="st-btn" onClick={() => toggle('video', hidden, hide)}>
-              <Camera />
-              {hidden ? 'Show' : 'Hide'}
-            </button>
+            {!audioOnly && (
+              <button className="st-btn" onClick={() => toggle('video', hidden, hide)}>
+                <Camera />
+                {hidden ? 'Show' : 'Hide'}
+              </button>
+            )}
             <button className="st-btn danger" onClick={() => stop()}>
               <PhoneOff />
               End call
@@ -144,12 +172,23 @@ export default function VideoVisit({ id, host }) {
           </div>
         </>
       ) : (
-        <button className="st-btn" onClick={connect}>
-          <Video />
-          {host ? 'Start' : 'Join'} video visit
-        </button>
+        <>
+          <label className="st-check">
+            <input type="checkbox" checked={audioOnly} onChange={(e) => setAudioOnly(e.target.checked)} />
+            Microphone only
+          </label>
+          <button className="st-btn" onClick={connect}>
+            <Video />
+            {host ? 'Start' : 'Join'} video visit
+          </button>
+        </>
       )}
-      <small role="status">{status || 'Uses your camera and microphone. Both people must join.'}</small>
+      <small role="status">
+        {status ||
+          (audioOnly
+            ? 'Camera off. Both people must join.'
+            : 'Uses your camera and microphone. Both people must join.')}
+      </small>
     </div>
   )
 }

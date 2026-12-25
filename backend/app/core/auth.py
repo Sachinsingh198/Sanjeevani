@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.config import settings
 
@@ -139,7 +139,20 @@ def validate_session(conn, payload, renew=False):
             seen=stamp, expires=stamp+timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS)))
 
 
+def check_individual(user):
+    if settings.APP_ENV.lower() == "production" and user.get("phone") in ("admin", "asha", "patient"):
+        raise HTTPException(403, "Shared demo accounts are disabled. Use your own account.")
+
+
+def needs_factor(db, user):
+    if settings.APP_ENV.lower() != "production":
+        return False
+    from app.api.doctors import clinician_profile
+    return user["role"] in ("admin", "asha") or bool(clinician_profile(db, user["id"]))
+
+
 def get_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> Dict[str, Any]:
     """
@@ -162,6 +175,14 @@ def get_current_user(
         stmt = select(users_table).where(users_table.c.id == user_id)
         row = conn.execute(stmt).fetchone()
         validate_session(conn, payload)
+        if row:
+            check_individual(row._mapping)
+            path = request.scope["route"].path
+            if path not in ("/auth/me", "/auth/logout", "/auth/change-password", "/devices",
+                            "/devices/factor/{action}", "/devices/{sid}/revoke") and needs_factor(conn, row._mapping):
+                from app.db.schema import factors
+                if not conn.scalar(select(factors.c.active).where(factors.c.uid == user_id)):
+                    raise HTTPException(403, "Authenticator setup required")
 
     if not row:
         raise HTTPException(status_code=404, detail="User not found")
@@ -179,37 +200,18 @@ def get_current_user(
 
 
 def get_optional_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
 ) -> Optional[Dict[str, Any]]:
-    """
-    Optional user dependency: returns user dict if valid Bearer token provided,
-    otherwise returns None without raising HTTPException.
-    """
+    """Apply the same session and enrollment checks on routes that also accept guests."""
     if not credentials or not credentials.credentials:
         return None
     try:
-        payload = decode_access_token(credentials.credentials)
-        user_id = payload.get("user_id")
-        if not user_id:
+        return get_current_user(request, credentials)
+    except HTTPException as error:
+        if error.status_code in (401, 403, 404):
             return None
-        from app.db import get_db_connection, users_table, row_to_dict
-        from sqlalchemy import select
-
-        with get_db_connection() as conn:
-            stmt = select(users_table).where(users_table.c.id == user_id)
-            row = conn.execute(stmt).fetchone()
-            validate_session(conn, payload)
-            if not row:
-                return None
-            user_dict = row_to_dict(row)
-            # Validate token_version silently
-            token_ver = payload.get("token_version", 0)
-            db_ver = user_dict.get("token_version", 0) or 0
-            if token_ver < db_ver:
-                return None
-            return user_dict
-    except Exception:
-        return None
+        raise
 
 
 def require_role(*roles: str):

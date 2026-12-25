@@ -1,0 +1,43 @@
+.journey .weekly-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.journey .weekly-bars button {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  font-size: 0.74rem;
+  min-width: 0;
+  min-height: 122px;
+  align-items: center;
+  padding: 6px 0;
+  gap: 5px;
+  border-radius: 13px;
+}
+.journey .weekly-bars i {
+  display: block;
+  width: 50%;
+  max-width: 26px;
+  border-radius: 6px;
+  background: linear-gradient(#48bd99, #128e73);
+}
+.week-card .jr-row select {
+  width: auto;
+  max-width: 100%;
+}
+.weekly-next {
+  background: color-mix(in srgb, #3eb79f 14%, transparent);
+  padding: 13px;
+  border-radius: 15px;
+  font-weight: 630;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .weekly-bars i {
+    transition: height 0.35s ease;
+  }
+}
+.dark .week-card {
+  background: linear-gradient(140deg, #112e31, #141e32);
+  border-color: #32635c;
+}

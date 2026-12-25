@@ -12,7 +12,9 @@ from app.api import community as care
 @pytest.fixture
 def service(monkeypatch):
     db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    from app.db.schema import doctor_applications
+    from app.db.schema import doctor_applications, team_settings, clinic_leave
+    team_settings.create(db)
+    clinic_leave.create(db)
     care.users.create(db)
     doctor_applications.create(db)
     care.items.create(db)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sanjeevani closed month report
+
+[Service]
+Type=oneshot
+User=sanjeevani
+WorkingDirectory=/opt/sanjeevani/backend
+EnvironmentFile=/etc/sanjeevani/worker.env
+UMask=0077
+ExecStart=/opt/sanjeevani/backend/.venv/bin/python -m scripts.monthly_report /var/lib/sanjeevani/reports

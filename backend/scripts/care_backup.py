@@ -36,7 +36,13 @@ def snapshot(url):
     target = sqlite3.connect(":memory:")
     try:
         source.backup(target)
-        return b"S" + target.serialize()
+        image = target.serialize()
+        # The backup already includes committed WAL pages. A standalone image
+        # needs rollback format for SQLite's in-memory deserialize operation.
+        # https://www.sqlite.org/c3ref/deserialize.html
+        if image[18:20] == b"\x02\x02":
+            image = image[:18] + b"\x01\x01" + image[20:]
+        return b"S" + image
     finally:
         target.close()
         source.close()
@@ -58,6 +64,13 @@ def verify(archive):
         raise ValueError("Unknown archive type")
 
 
+def marker(kind):
+    directory = os.getenv("CARE_BACKUP_STATUS_DIR")
+    if directory:
+        Path(directory).mkdir(mode=0o700, parents=True, exist_ok=True)
+        (Path(directory) / (kind + ".ok")).touch()
+
+
 def run(directory, url, key):
     cipher = Fernet(key)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -69,6 +82,7 @@ def run(directory, url, key):
     try:
         verify(cipher.decrypt(temp.read_bytes()))
         temp.replace(target)
+        marker("snapshot")
     finally:
         temp.unlink(missing_ok=True)
     return target
@@ -88,6 +102,7 @@ if __name__ == "__main__":
             fd = os.open(args.restore_to, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, "wb") as output:
                 output.write(raw[1:])
+            marker("restore")
         print("Archive verified")
     elif args.restore_to:
         cli.error("Specify --verify with --restore-to")

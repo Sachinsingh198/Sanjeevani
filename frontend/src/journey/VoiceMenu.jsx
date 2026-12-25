@@ -12,6 +12,9 @@ export default function VoiceMenu() {
   const [listening,setListening] = useState(false)
   const current = useRef(null)
   const choices = [
+    ['/journey?tab=book',l('डॉक्टर का समय','Book a visit')],['/mitra/wellness',l('योग','Yoga')],
+    ['/mitra/screen',l('कैमरा','Screening')],['/care/history',l('इतिहास','History')],
+    ['/care/passport',l('पासपोर्ट','Passport')],['/mitra',l('डैशबोर्ड','Dashboard')],
     ['/care/cabinet',l('दवा','Medicine')],['/care/recovery',l('तबीयत','Recovery')],
     ['/care/community',l('आशा','ASHA')],['/care/nearby',l('अस्पताल','Hospital')],
     ['/care/reports',l('रिपोर्ट','Reports')],['/care/family',l('परिवार','Family')],
@@ -45,6 +48,7 @@ export default function VoiceMenu() {
     if(native){
       setListening(true)
       native.listen({language}).then(({text})=>{
+        if (confirming && /^(yes|हाँ|हां|open|खोलें)[.!।]?$/i.test(text.trim())) return navigate(confirming[0])
         const choice=choices.find(([url])=>url===matchCommand(text.trim()))
         setPending(choice||null)
         setMessage(choice?choice[1]+'?':l('फिर प्रयास करें','Try again'))

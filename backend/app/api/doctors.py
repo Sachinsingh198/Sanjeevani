@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.activity_logger import log_activity
 from app.core.auth import get_current_user, require_role
 from app.db import get_db_connection, users_table as users
-from app.db.schema import doctor_applications as applications, care_items
+from app.db.schema import doctor_applications as applications, care_items, team_settings
 
 
 def private(response: Response):
@@ -97,8 +97,9 @@ def administrator(admin=Depends(require_role("admin"))):
 
 
 def audit(db, user, uid, state):
+    subject = "Field access" if state.startswith("field_") else "Doctor access"
     if not log_activity(user_id=user["id"], user_role=user["role"], user_name=user.get("name"),
-                        action="DOCTOR_" + state.upper(), description=f"Doctor access for account #{uid} · {state}",
+                        action="DOCTOR_" + state.upper(), description=f"{subject} for account #{uid} · {state}",
                         conn=db):
         raise HTTPException(503, "Could not record the decision. Try again.")
 
@@ -145,6 +146,12 @@ def queue(admin=Depends(administrator)):
         for row in db.execute(directory().where(a.uid.is_(None))):
             result.append(dict(uid=row.id, status="approved", revision="legacy", full_name=row.name,
                                account_name=row.name, facility=row.assigned_phc))
+        profiles = {r.uid:r for r in db.execute(select(team_settings))}
+        for data in result:
+            profile = profiles.get(data["uid"])
+            if profile:
+                data["specialty"] = profile.specialty
+                data["renewal"] = profile.renewal.isoformat()+"Z" if profile.renewal else None
         return result
 
 
@@ -183,6 +190,7 @@ def decide(uid: int, decision: Review, admin=Depends(administrator)):
                 if not db.execute(update(applications).where(where).values(**values)).rowcount:
                     raise stale
             if state == "revoked":
+                db.execute(update(team_settings).where(team_settings.c.uid == uid).values(specialty=None, renewal=None, languages=None))
                 c = care_items.c
                 db.execute(delete(care_items).where(c.owner == uid, c.kind == "slot", c.status == "open"))
             audit(db, admin, uid, state)

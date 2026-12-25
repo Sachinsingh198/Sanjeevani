@@ -1,0 +1,41 @@
+.sd-apply {
+  margin-block: 15px;
+  font-size: 0.94rem;
+}
+.sd-apply summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.sd-apply form,
+.sd-apply label,
+.sd-stack,
+.sd-numbers {
+  display: grid;
+  gap: 12px;
+  margin-block: 10px;
+}
+.sd-apply input:not([type='checkbox']) {
+  display: block;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid #829990;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.sd-numbers {
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+}
+.sd-numbers div {
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 15px;
+}
+.sd-numbers strong {
+  display: block;
+  font-size: 1.18rem;
+}
+@media (max-width: 760px) {
+  .district .st-side nav:has(button:nth-child(9)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

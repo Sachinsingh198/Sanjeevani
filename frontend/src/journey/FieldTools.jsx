@@ -7,6 +7,7 @@ import { useJournal } from './JournalProvider'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 
 export function VillageMap({rows,position}) {
+  const [selected,select]=useState('')
   const { l } = useLanguage()
   const points = rows.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng))
   if (!points.length) return null
@@ -24,12 +25,13 @@ export function VillageMap({rows,position}) {
       <rect width="320" height="200" fill="var(--surface-secondary)" rx="18"/>
       {[1,2,3,4].map(i => <path key={i} stroke="currentColor" opacity=".12" d={'M0 '+i*40+'h320M'+i*64+' 0v200'}/>)}
       <text x="6" y="18" fontSize="11" fill="currentColor">N ↑</text>
-      {points.map((p,i) => <g key={p.id} transform={'translate('+(160+((p.lng-west)*factor-width/2)*scale)+' '+(100+((north-p.lat)-height/2)*scale)+')'}>
-        <circle r="12" fill={p.id === 'here' ? '#964520':'#174e42'}/>
+      {points.map((p,i) => <g key={p.id} onClick={()=>select(p.id)} style={{cursor:'pointer'}} transform={'translate('+(160+((p.lng-west)*factor-width/2)*scale)+' '+(100+((north-p.lat)-height/2)*scale)+')'}>
+        <circle r={selected===p.id?15:12} fill={p.id === 'here' ? '#964520':selected===p.id?'#325da3':'#174e42'}/>
         <text y="4" textAnchor="middle" fill="white" fontSize="11">{i+1}</text>
       </g>)}
     </svg>
-    {points.map((p,i) => <p key={p.id}>{i+1} · {p.title} {p.place}</p>)}
+    {points.map((p,i) => <div key={p.id}><button aria-pressed={selected===p.id} onClick={()=>select(p.id)}>{i+1} · {p.title} {p.place}</button>
+      {selected===p.id&&p.id!=='here'&&<p>{[p.hours,p.access,p.transport,p.detail].filter(Boolean).join(' · ')} {p.phone&&<a href={'tel:'+p.phone}>{p.phone}</a>}</p>}</div>)}
   </details>
 }
 

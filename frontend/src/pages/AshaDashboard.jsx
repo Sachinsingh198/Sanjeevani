@@ -44,6 +44,8 @@ const empty = {
   reviewOn: '',
 }
 
+import {FieldCalendar} from '../staff/ServiceDesk'
+import {Dictate} from '../clinic/VisitDesk'
 export default function AshaDashboard() {
   const { user } = useAuth()
   const { l } = useLanguage()
@@ -81,6 +83,7 @@ export default function AshaDashboard() {
     ['followups', l('फ़ॉलो-अप', 'Follow-ups'), CalendarCheck, review.length],
     ['alerts', l('इनबॉक्स', 'Inbox'), Bell, open],
     ['route', l('मार्ग', 'Route'), MapPin],
+    ['register', l('रजिस्टर', 'Register'), CalendarCheck],
     ['sync', l('सिंक', 'Sync'), CloudUpload, pending.length],
   ]
   const active = [...tabs.map((t) => t[0]), 'new'].includes(params.get('tab'))
@@ -566,6 +569,7 @@ export default function AshaDashboard() {
                 onChange={update('symptom')}
               />
             </label>
+            <Dictate onText={text=>edit(old=>({...old,symptom:(old.symptom+' '+text).trim().slice(0,3000)}))}/>
             <div className="st-full st-vitals">
               {[
                 ['spo2', 'SpO₂ (%)', 100],
@@ -626,6 +630,7 @@ export default function AshaDashboard() {
           </form>
         </Panel>
       )}
+      {active === 'register' && <FieldCalendar/>}
       {active === 'route' && (
         <Planner
           start={(village) => {

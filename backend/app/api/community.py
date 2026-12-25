@@ -14,7 +14,7 @@ from sqlalchemy import and_, delete, insert, or_, select, update
 from app.core.auth import get_current_user
 from app.api.doctors import directory as doctor_directory, clinician_profile, clinician_ids
 from app.db import get_db_connection, users_table as users
-from app.db.schema import care_items as items
+from app.db.schema import care_items as items, team_settings as team, clinic_leave as leave
 
 router = APIRouter(prefix="/community", tags=["Community care"])
 PUBLIC = ("facility", "event", "road")
@@ -27,20 +27,29 @@ def now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def staff_ids():
-    # No automatic access for demo logins or self-declared districts.
-    return [int(x) for x in os.getenv("CARE_STAFF_IDS", "").split(",") if x.strip().isdigit()]
+def staff_ids(db):
+    allowed = {int(x) for x in os.getenv("CARE_STAFF_IDS", "").split(",") if x.strip().isdigit()}
+    for uid, enabled in db.execute(select(team.c.uid, team.c.directory_access).where(team.c.directory_access.is_not(None))):
+        (allowed.add if enabled else allowed.discard)(uid)
+    return allowed
+
+
+def available(db, uid, start):
+    db.execute(select(users.c.id).where(users.c.id == uid).with_for_update())
+    if db.scalar(select(leave.c.id).where(leave.c.uid == uid, leave.c.starts < start + timedelta(minutes=15),
+                                        leave.c.ends > start)):
+        raise HTTPException(409, "This interval overlaps scheduled leave.")
 
 
 CLINICAL = ("appointment", "review")
 
 
-def staff(user):
-    return user["role"] in ("asha", "admin") and user["id"] in staff_ids()
+def staff(user, db):
+    return user["role"] in ("asha", "admin") and user["id"] in staff_ids(db)
 
 
-def reviewer(user):
-    return staff(user) and user["role"] == "admin"
+def reviewer(user, db):
+    return staff(user, db) and user["role"] == "admin"
 
 
 class Entry(BaseModel):
@@ -66,6 +75,8 @@ class Entry(BaseModel):
 
 def render(row, uid=None):
     body = json.loads(row.body)
+    if row.kind == "appointment" and row.owner == uid:
+        body["doctor"] = row.recipient
     body.pop("reservations", None)
     if row.owner != uid:
         body.pop("member", None)
@@ -89,19 +100,22 @@ def inbox(response: Response, user=Depends(get_current_user)):
     response.headers["Cache-Control"] = "private, no-store"
     uid = user["id"]
     visible = [c.owner == uid, and_(c.recipient == uid, ~c.kind.in_((*REQUESTS, *CLINICAL)))]
-    if staff(user):
-        visible.append(and_(c.recipient == uid, c.kind.in_(REQUESTS)))
-    if reviewer(user):
-        visible.append(c.kind.in_((*PUBLIC, "dialect")))
     with get_db_connection() as db:
+        permitted = staff_ids(db)
+        field = user["role"] in ("asha","admin") and uid in permitted
+        review = field and user["role"] == "admin"
+        if field:
+            visible.append(and_(c.recipient == uid, c.kind.in_(REQUESTS)))
+        if review:
+            visible.append(c.kind.in_((*PUBLIC, "dialect")))
         doctors = db.execute(doctor_directory()).mappings().all()
         verified = any(d["id"] == uid for d in doctors)
         if verified:
             visible.append(and_(c.recipient == uid, c.kind.in_(CLINICAL)))
         workers = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
-            users.c.id.in_(staff_ids()), users.c.role == "asha")).mappings().all()
+            users.c.id.in_(permitted), users.c.role == "asha")).mappings().all()
         rows = db.execute(select(items).where(or_(*visible), c.expires > now(), c.kind.not_in(("slot", "signal", "grant", "receipt"))).order_by(c.created.desc()))
-        return dict(clinician=verified, doctors=[dict(d) for d in doctors], staff=staff(user), reviewer=reviewer(user), workers=[dict(w) for w in workers],
+        return dict(clinician=verified, doctors=[dict(d) for d in doctors], staff=field, reviewer=review, workers=[dict(w) for w in workers],
                     items=[render(r, uid) for r in rows])
 
 
@@ -128,14 +142,14 @@ def create(entry: Entry, user=Depends(get_current_user)):
             c.kind != "slot", c.status != "booked", c.expires <= stamp - timedelta(minutes=15)
         )))
         if kind in PUBLIC:
-            if not staff(user):
+            if not staff(user, db):
                 raise HTTPException(403)
             if not entry.place or not entry.source or (kind == "event" and not when):
                 raise HTTPException(422, "Missing location, source or event time")
             body.update(place=entry.place, source=entry.source, phone=entry.phone, hours=entry.hours,
                         access=entry.access, transport=entry.transport, lat=entry.lat, lng=entry.lng)
             expires = when if kind == "event" else stamp + timedelta(days=1 if kind == "road" else 30)
-            if reviewer(user):
+            if reviewer(user, db):
                 status = "published"
         elif kind in CLINICAL:
             body["member"] = entry.member
@@ -150,7 +164,7 @@ def create(entry: Entry, user=Depends(get_current_user)):
                 expires = when + timedelta(days=7)
         elif kind in REQUESTS:
             recipient = entry.recipient
-            if recipient not in staff_ids() or not db.scalar(select(users.c.id).where(
+            if recipient not in staff_ids(db) or not db.scalar(select(users.c.id).where(
                     users.c.id == recipient, users.c.role == "asha")):
                 raise HTTPException(422, "Select an available worker")
             if not entry.phone or not entry.place:
@@ -192,10 +206,10 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         row = db.execute(select(items).where(c.id == item_id, c.expires > now(), c.kind.not_in(("slot", "signal", "grant", "receipt")))).first()
         if not row:
             raise HTTPException(404)
-        review = reviewer(user) and row.kind in (*PUBLIC, "dialect")
+        review = reviewer(user, db) and row.kind in (*PUBLIC, "dialect")
         doctor = clinician_profile(db, uid) if row.kind in CLINICAL else None
         assigned = row.recipient == uid and (
-            (staff(user) and row.kind in REQUESTS) or doctor is not None)
+            (staff(user, db) and row.kind in REQUESTS) or doctor is not None)
         if action == "remove" and (row.owner == uid or review or (row.recipient == uid and row.kind in ("share", "proposal"))):
             if not db.execute(delete(items).where(c.id == item_id, c.status == row.status)).rowcount:
                 raise HTTPException(409, "Request changed. Refresh and try again.")
@@ -228,6 +242,7 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
                 # Reserve intersecting quarter hours, also for a free-form time request.
                 from app.api.clinic import write
                 start = datetime.fromisoformat(when.replace("Z", "+00:00")).replace(tzinfo=None)
+                available(db, uid, start)
                 quarter = start.replace(minute=start.minute//15*15, second=0, microsecond=0)
                 reservations = []
                 while quarter < start + timedelta(minutes=15):

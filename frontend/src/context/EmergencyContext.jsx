@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   PhoneCall, ShieldAlert, HeartHandshake, Users, MessageSquare,
   Plus, CheckCircle2, MapPin, Send, ExternalLink
@@ -43,6 +43,7 @@ export function EmergencyProvider({ children }) {
     reason: '',
     flags: [],
   });
+  const attempt = useRef(0);
   const [dispatching, setDispatching] = useState(false);
   const [dispatchResult, setDispatchResult] = useState(null);
   const [gpsCoords, setGpsCoords] = useState(null);
@@ -64,6 +65,7 @@ export function EmergencyProvider({ children }) {
 
   const triggerBackendDispatch = useCallback(
     async (ctx, coords = null) => {
+      const id = attempt.current;
       setDispatching(true);
       try {
         const contactsPayload = collectEmergencyFamilyContacts(user, getFamilyMembers(user)).map((c) => ({
@@ -79,9 +81,9 @@ export function EmergencyProvider({ children }) {
           longitude: coords?.lon ?? null,
           family_contacts: contactsPayload,
         });
-        setDispatchResult(res);
+        if (id === attempt.current) setDispatchResult(res);
       } catch {
-        setDispatchResult(null);
+        if (id === attempt.current) setDispatchResult({failed:true});
       } finally {
         setDispatching(false);
       }
@@ -101,27 +103,17 @@ export function EmergencyProvider({ children }) {
       setShowQuickAdd(false);
       setModalOpen(true);
 
-      if (typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const coords = {
-              lat: Number(pos.coords.latitude.toFixed(4)),
-              lon: Number(pos.coords.longitude.toFixed(4)),
-            };
-            setGpsCoords(coords);
-            triggerBackendDispatch(mergedCtx, coords);
-          },
-          () => {
-            triggerBackendDispatch(mergedCtx, null);
-          },
-          { timeout: 3000 }
-        );
-      } else {
-        triggerBackendDispatch(mergedCtx, null);
-      }
-    },
-    [triggerBackendDispatch]
+      attempt.current++;
+      setGpsCoords(null);
+    }, []
   );
+  function toggleLocation(){
+    const id=++attempt.current
+    if(gpsCoords){setGpsCoords(null);return}
+    navigator.geolocation.getCurrentPosition(({coords})=>{
+      if(id===attempt.current) setGpsCoords({lat:Number(coords.latitude.toFixed(4)),lon:Number(coords.longitude.toFixed(4))})
+    },()=>toast.error(l('स्थान उपलब्ध नहीं','Location unavailable')), {timeout:8000})
+  }
 
   const handleQuickAddContact = (e) => {
     e.preventDefault();
@@ -150,7 +142,7 @@ export function EmergencyProvider({ children }) {
     const who = user?.name || 'Sanjeevani User';
     const maps = gpsCoords ? ` GPS: https://maps.google.com/?q=${gpsCoords.lat},${gpsCoords.lon}` : '';
     const detail = sosContext.reason ? ` (${sosContext.reason})` : '';
-    return `EMERGENCY SOS - ${who}${detail}. Demo Helpline: +91 ${config.emergency_number}.${maps}`;
+    return `EMERGENCY SOS - ${who}${detail}. ${config.block_real_108 ? "Demo contact" : "Contact"} ${config.emergency_number}.${maps}`;
   };
 
   const handleSmsAllContacts = () => {
@@ -241,6 +233,12 @@ export function EmergencyProvider({ children }) {
             </div>
           </div>
 
+          {navigator.geolocation && <button type="button" disabled={dispatching} className="btn-secondary" onClick={toggleLocation}><MapPin size={17}/>{gpsCoords ? l('स्थान हटाएँ','Remove location') : l('अलर्ट व संदेश में स्थान जोड़ें','Include my location in alerts and messages')}</button>}
+          {user && <details className="rounded-xl border border-border-subtle p-3 text-sm"><summary>{l('आपातकालीन कार्ड','Emergency card')} · {l('इस डिवाइस पर','On this device')}</summary>
+            <p>{user.name} · {user.blood_group}</p><p>{l('एलर्जी','Allergies')} · {user.allergies || '—'}</p>
+            <p>{l('संपर्क','Contact')} · {user.emergency_contact_name} {user.emergency_contact_phone}</p>
+            <small>{l('प्रोफाइल की जानकारी','Self-reported profile information')}</small>
+          </details>}
           {/* Family / Emergency Contacts Section */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -332,64 +330,17 @@ export function EmergencyProvider({ children }) {
             )}
           </div>
 
-          {/* Automated Server Call & Dispatch Status Banner */}
-          <div className="p-3.5 rounded-xl bg-surface-secondary/75 border border-border-subtle text-xs space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-semibold text-primary">
-                {dispatching ? (
-                  <>
-                    <Send className="w-3.5 h-3.5 animate-pulse text-forest" />
-                    <span>{l('सर्वर से स्वचालित कॉल व अलर्ट भेजा जा रहा है...', 'Server auto-dispatching emergency calls & alerts...')}</span>
-                  </>
-                ) : dispatchResult?.automated_call?.automated_call_placed ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-forest shrink-0" />
-                    <span>
-                      {l(
-                        `सर्वर से स्वचालित कॉल सक्रिय (${(dispatchResult.automated_call.providers_used || []).join(', ')})`,
-                        `Automated server call triggered via ${(dispatchResult.automated_call.providers_used || []).join(', ')}`
-                      )}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-forest shrink-0" />
-                    <span>
-                      {l(
-                        'आपातकालीन अलर्ट सर्वर DB व निःशुल्क चैनलों पर स्वतः दर्ज',
-                        'Emergency alert logged to server DB & free notification channels'
-                      )}
-                    </span>
-                  </>
-                )}
-              </span>
-
-              <a
-                href="tel:104"
-                className="text-xs font-bold text-forest dark:text-sage inline-flex items-center gap-1 shrink-0 hover:underline"
-              >
-                <HeartHandshake className="w-3.5 h-3.5" /> 104 Advice
-              </a>
-            </div>
-
-            {!dispatching && dispatchResult?.automated_call?.requires_bridge_config && (
-              <p className="text-[11px] text-secondary leading-relaxed">
-                {l(
-                  'सर्वर से बिना फ़ोन उठाए स्वचालित कॉल करने हेतु backend/.env में EMERGENCY_CALL_WEBHOOK_URL (निःशुल्क Android MacroDroid/Tasker), CALLMEBOT_TELEGRAM_USER या PLIVO_AUTH_ID जोड़ें। अभी आप ऊपर से निःशुल्क कॉल कर सकते हैं।',
-                  'For unattended server-side phone calling (without your phone), add EMERGENCY_CALL_WEBHOOK_URL (free MacroDroid/n8n bridge), CALLMEBOT_TELEGRAM_USER, or Plivo Voice API in backend/.env. Free 1-tap calls remain ready above.'
-                )}
-              </p>
-            )}
-
-            <p className="text-sm font-semibold">
-              {l('अलर्ट भेजने से एम्बुलेंस आने की पुष्टि नहीं होती।','A call or alert does not confirm ambulance dispatch.')}
-            </p>
-            {dispatchResult?.free_notification_channels?.length > 0 && (
-              <p className="text-[11px] font-semibold text-forest dark:text-sage">
-                {l('भेजे गए निःशुल्क अलर्ट:', 'Free alerts sent via:')}{' '}
-                {dispatchResult.free_notification_channels.join(', ')}
-              </p>
-            )}
+          <div className="p-3.5 rounded-xl bg-surface-secondary/75 border border-border-subtle text-sm space-y-2">
+            <p>{l('नाम, कारण और पारिवारिक संपर्क सर्वर को भेजे जाएँगे। सेवाएँ कॉल या संदेश भेज सकती हैं।','Sends your name, reason and family contacts to the server. Configured services may call or message them.')}</p>
+            <button type="button" className="btn-emergency" disabled={dispatching || dispatchResult?.success} onClick={()=>triggerBackendDispatch(sosContext,gpsCoords)}>
+              <Send size={16}/>{dispatching ? l('भेज रहे हैं…','Sending…') : config.block_real_108 ? l('डेमो अलर्ट भेजें','Send demo alert') : l('अलर्ट भेजें','Send alert')}
+            </button>
+            <div role="status">{dispatchResult?.success ? <>
+              <p>{l('सर्वर पर दर्ज','Recorded on server')} · #{dispatchResult.alert_id}</p>
+              <p>{l('चैनल','Reported channels')} · {dispatchResult.free_notification_channels?.join(', ') || '—'}</p>
+              <strong>{l('प्राप्ति या सहायता की पुष्टि नहीं हुई है।','Delivery and emergency response are unconfirmed.')}</strong>
+            </> : dispatchResult ? l('स्थिति अज्ञात है। सीधे कॉल करें।','Status unknown. Call directly.') : !dispatching && l('अलर्ट नहीं भेजा गया।','No alert requested.')}</div>
+            <a className="underline" href="tel:104">104 Advice</a>
           </div>
         </DialogContent>
       </Dialog>
