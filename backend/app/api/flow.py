@@ -310,7 +310,7 @@ def operations(admin=Depends(require_role("admin"))):
     health = {}
     folder = os.getenv("CARE_BACKUP_STATUS_DIR")
     if folder:
-        for key in ("snapshot","restore"):
+        for key in ("snapshot","restore","sqlite_drill","postgres_verified"):
             try:
                 stamp = (Path(folder) / (key+".ok")).stat().st_mtime
                 health[key] = datetime.fromtimestamp(stamp,timezone.utc).isoformat()

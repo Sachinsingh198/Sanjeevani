@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Heart,
@@ -43,9 +43,22 @@ export default function Experience() {
     [3, l('जिले की गतिविधि देखें', 'Review district activity'), l('समीक्षा पूरी करें', 'Finish review')],
   ]
   const next = stages[step]
+  const [playing,play]=useState(false)
+  useEffect(()=>{
+    if(!playing||step>=6)return
+    const pause=()=>{if(document.hidden)play(false)}
+    const timer=setTimeout(()=>{
+      advance(step+1)
+      if(step<5)open([0,1,0,2,1,3][step+1])
+      else play(false)
+    },7500)
+    document.addEventListener('visibilitychange',pause)
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',pause)}
+  },[playing,step])
   const current = next?.[0] === role
   const [Icon, label, name] = roles[role]
   function reset() {
+    play(false)
     advance(0)
     open(0)
     choose('10:30')
@@ -105,7 +118,10 @@ export default function Experience() {
           </p>
         </div>
       </header>
-      <nav aria-label="Demo roles">
+      {step<6&&<button className="sx-option" aria-pressed={playing} onClick={()=>{open(next[0]);play(!playing)}}>
+        {playing?l('रोकें','Pause tour'):l('खुद देखें','Play guided tour')} · {step+1} / 6
+      </button>}
+      <nav aria-label="Demo roles" onClick={()=>play(false)}>
         {roles.map(([Symbol, title], i) => (
           <button key={title} aria-pressed={role === i} onClick={() => open(i)}>
             <Symbol />
@@ -194,6 +210,7 @@ export default function Experience() {
           <button
             className="sx-next"
             onClick={() => {
+              play(false)
               if (!next) return reset()
               if (current) advance(step + 1)
               open(stages[step + (current ? 1 : 0)]?.[0] ?? 3)

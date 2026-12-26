@@ -69,6 +69,7 @@ class Entry(BaseModel):
     parent: Short = ""
     member: Short = ""
     transport: Short = ""
+    facility_type: Literal["hospital", "phc", "pharmacy", "clinic", "other"] = "other"
     allow_proposals: bool = False
     consent: Literal[True]
 
@@ -142,6 +143,8 @@ def create(entry: Entry, user=Depends(get_current_user)):
             c.kind != "slot", c.status != "booked", c.expires <= stamp - timedelta(minutes=15)
         )))
         if kind in PUBLIC:
+            if kind == "facility":
+                body["facility_type"] = entry.facility_type
             if not staff(user, db):
                 raise HTTPException(403)
             if not entry.place or not entry.source or (kind == "event" and not when):

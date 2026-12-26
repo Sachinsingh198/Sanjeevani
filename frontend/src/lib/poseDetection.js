@@ -167,7 +167,7 @@ export function evaluatePosture(landmarks, id, aspect = 1) {
     const ids=[11,13,15,23,25,27].map(i=>i+offset);
     const [shoulder,elbow,wrist,hip,knee,ankle]=ids.map(i=>landmarks[i]);
     const needed=id==='tadasana' ? [ids[0],...ids.slice(3)] : ids;
-    const weight=needed.every(visible)?Math.min(...needed.map(i=>landmarks[i].visibility)):0;
+    const weight=needed.every(visible)?Math.min(...needed.map(i=>Math.min(landmarks[i].visibility,landmarks[i].presence??1))):0;
     return {offset,weight,shoulder,elbow,wrist,hip,knee,ankle};
   });
   const best=sides[0].weight>=sides[1].weight?sides[0]:sides[1];
@@ -177,6 +177,8 @@ export function evaluatePosture(landmarks, id, aspect = 1) {
     if (id!=='tadasana' && !visible(15) && !visible(16)) return missing('hands');
     return missing('frame');
   }
+  const visibility=Math.min(...used.map(s=>s.weight));
+  if(visibility<.75)return {...missing('signal'),visibility};
   for(const side of used) {
     const {shoulder,elbow,wrist,hip,knee,ankle}=side;
     if(dist(shoulder,hip)<.085 || dist(hip,knee)<.035 || dist(knee,ankle)<.035) return missing('distance');
@@ -223,17 +225,23 @@ export function evaluatePosture(landmarks, id, aspect = 1) {
     }
   }
   const failed=checks.find(item=>!item.passed);
-  return {checks,isReady:!failed,jointsInView:true,reason:failed?.id || 'ready',side:sideView?best.offset:null};
+  return {checks,isReady:!failed,jointsInView:true,visibility,reason:failed?.id || 'ready',side:sideView?best.offset:null,
+    anchors:used.flatMap(s=>[s.shoulder,s.hip,s.knee,s.ankle]).map(p=>[p.x*aspect,p.y])};
 }
 
 // Count only consecutive good camera frames after a settling interval.
 // Clock gaps, missing joints and changing sides must never earn time.
 export function trackHold(previous, assessment, now) {
   const side=assessment.side;
-  const continuous=assessment.isReady && previous?.valid && now>previous.at && now-previous.at<=350 && previous.side===side;
+  const anchors=assessment.anchors;
+  const moved=anchors&&previous?.anchors&&anchors.some(([x,y],i)=>{
+    const p=previous.anchors[i]
+    return !p || Math.hypot(x-p[0],y-p[1])>.08
+  });
+  const continuous=!moved && assessment.isReady && previous?.valid && now>previous.at && now-previous.at<=350 && previous.side===side;
   const since=continuous?previous.since:now;
   const steady=assessment.isReady && now-since>=700;
-  return {at:now,since,side,valid:assessment.isReady,steady,
+  return {at:now,since,side,anchors,valid:assessment.isReady,steady,
     elapsed:continuous && steady && previous.steady ? now-previous.at:0};
 }
 

@@ -1,0 +1,210 @@
+.care-inset,
+.care-stats > div,
+.care-agenda {
+  --care-tint: var(--accent, #18715e);
+  background: color-mix(in srgb, var(--care-tint) 7%, var(--surface, #fff));
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--care-tint) 18%, transparent);
+  border-radius: 16px;
+  padding: clamp(12px, 1.5vw, 20px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.care-inset {
+  display: grid;
+  gap: 12px;
+  margin-block: 10px;
+}
+details.care-inset {
+  display: block;
+}
+.care-inset summary {
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 36px;
+  align-content: center;
+}
+.care-inset[open] > summary {
+  margin-bottom: 12px;
+}
+.care-inset progress {
+  width: 100%;
+  accent-color: #128264;
+}
+.care-columns,
+.care-stats {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.care-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-size: 0.83rem;
+  margin-block: 10px;
+}
+.care-stats > div {
+  padding: clamp(8px, 1.4vw, 16px);
+}
+.care-stats strong {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.care-bars {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 10px;
+  padding: 12px 0;
+}
+.care-bars i {
+  display: block;
+  height: 7px;
+  border-radius: 5px;
+  background: var(--accent);
+  grid-column: 1/-1;
+}
+.care-bars i + i {
+  opacity: 0.42;
+}
+.care-agenda {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  line-height: 1.45;
+}
+.care-agenda time {
+  font-size: 0.82em;
+  font-weight: 700;
+  max-width: 36%;
+}
+.care-agenda span {
+  flex: 1;
+}
+.care-brief h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.care-brief .cx-draft textarea {
+  width: 100%;
+  min-height: 110px;
+}
+.care-brief .cx-draft label {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.care-mic {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(90px + env(safe-area-inset-bottom));
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #0c584d;
+  color: #fff;
+  box-shadow: 0 4px 20px #00281f38;
+  z-index: 24;
+  cursor: pointer;
+  border: 2px solid #aeebd8;
+}
+.care-dock {
+  width: min(450px, calc(100vw - 28px));
+  max-height: 82dvh;
+  margin: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid #849e934a;
+  border-radius: 22px;
+}
+.care-dock::backdrop {
+  background: #081b22aa;
+}
+.care-dock .journey {
+  padding: 16px;
+  width: 100%;
+}
+body:has(.care-dock[open]) {
+  overflow: hidden;
+}
+.staff .care-focus {
+  scroll-margin-top: 110px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 16px 45px #12272d12;
+}
+.staff:has(.care-focus) .cx-visit:not(.care-focus) {
+  display: none;
+}
+.staff .care-focus .cx-text {
+  font-size: 1.08em;
+  line-height: 1.7;
+}
+.staff .care-focus :is(video, textarea) {
+  max-height: 44dvh;
+}
+.staff .care-focus textarea {
+  min-height: 125px;
+}
+.staff .care-inset .st-grid {
+  grid-template-columns: 1fr;
+}
+:is(.staff, .journey, .care-dock, .sx) :focus-visible {
+  outline: 3px solid #318cca;
+  outline-offset: 3px;
+}
+:is(.staff, .journey, .sx) :is(input, textarea, select, button, a) {
+  scroll-margin: 110px 0;
+}
+.sx > .sx-option {
+  width: 100%;
+  margin: 12px 0;
+  padding: 10px 18px;
+  border-radius: 15px;
+  background: var(--card);
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .care-bars {
+    grid-template-columns: 1fr;
+  }
+  :is(.staff, .journey) :is(input, textarea, select) {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  :is(.staff, .journey) button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .care-mic:hover {
+    transform: translateY(-2px);
+  }
+  .care-mic,
+  .care-agenda {
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .care-agenda:hover {
+    box-shadow: 0 6px 16px #18382d14;
+  }
+  .care-dock[open] {
+    animation: care-rise 0.2s ease-out;
+  }
+  @keyframes care-rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+@media print {
+  .care-mic,
+  .care-dock {
+    display: none;
+  }
+}

@@ -565,11 +565,13 @@ export const broadcastOutbreakAlert = async (payload) => {
 // Staff requests use the same token refresh and error handling as account tools.
 export const staffGet = (path, params) => authApi.get(path, {params}).then(res => res.data);
 export const staffPost = (path, data = {}) => authApi.post(path, data).then(res => res.data);
-export async function monthlyPdf() {
-  const {data} = await authApi.get('/admin/monthly.pdf', {responseType:'blob'})
+export const monthlyExcel = () => monthlyFile('xlsx')
+export const monthlyPdf = () => monthlyFile('pdf')
+async function monthlyFile(extension) {
+  const {data} = await authApi.get('/admin/monthly.'+extension, {responseType:'blob'})
   const link = document.createElement('a')
   link.href = URL.createObjectURL(data)
-  link.download = 'Sanjeevani-monthly.pdf'
+  link.download = 'Sanjeevani-monthly.'+extension
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }

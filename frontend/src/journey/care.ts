@@ -38,6 +38,11 @@ export function activeCases<T extends Event>(events:T[]) {
 }
 
 export function matchCommand(text:string) {
+  if (/^(?:doctor workspace|डॉक्टर कक्ष)$/i.test(text.trim())) return '/doctor'
+  if (/^(?:field diary|आशा डायरी)$/i.test(text.trim())) return '/asha'
+  if (/^(?:district|ज़िला)$/i.test(text.trim())) return '/admin?tab=district'
+  if (/^(?:my visits|मेरी मुलाकातें|meri mulakat)$/i.test(text.trim())) return '/journey?tab=queue'
+  if (/^(?:doctor ka samay|doctor ki appointment|डॉक्टर की अपॉइंटमेंट)$/i.test(text.trim())) return '/journey?tab=book'
   if (/^(?:book (?:a |an )?(?:doctor )?(?:appointment|visit)|appointment|doctor booking|डॉक्टर का समय|मुलाकात बुक करें|अपॉइंटमेंट)[.!।]?$/i.test(text.trim())) return '/journey?tab=book'
   const commands = [
     [/wellness|yoga|योग|ध्यान/i,careRoutes.wellness],

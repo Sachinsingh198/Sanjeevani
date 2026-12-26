@@ -348,22 +348,18 @@ function AccountNotifications({ children }) {
 
   const removeReminder = useCallback(
     async (idOrUid) => {
-      let serverId = null;
-      setSchedules((prev) =>
-        prev.filter((item) => {
-          if (matchKey(item, idOrUid)) {
-            serverId = item.id;
-            clearScheduleCooldown(item);
-            return false;
-          }
-          return true;
-        })
-      );
-      if (isAuthenticated && serverId) {
+      const item = schedulesRef.current.find(entry => matchKey(entry, idOrUid));
+      if (!item) return true;
+      if (isAuthenticated && item.id) {
         try {
-          await deleteScheduleApi(serverId);
-        } catch {}
+          await deleteScheduleApi(item.id);
+        } catch (error) {
+          if (error.response?.status !== 404) return false;
+        }
       }
+      clearScheduleCooldown(item);
+      setSchedules(prev => prev.filter(entry => !matchKey(entry, idOrUid)));
+      return true;
     },
     [isAuthenticated]
   );

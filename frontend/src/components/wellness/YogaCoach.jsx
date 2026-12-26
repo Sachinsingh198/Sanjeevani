@@ -80,6 +80,7 @@ export default function YogaCoach({pose,choose,complete}) {
     return ()=>clearTimeout(timer)
   },[step,steps.length,lesson,camera])
   const cues={
+    signal:l('कैमरा स्थिर रखें और जोड़ों को साफ दिखाएँ।','Tracking is uncertain. Steady the camera and keep your joints visible.'),
     frame:l('सिर से पैर तक दिखें और रोशनी जाँचें।','Fit your full body in the frame with even lighting.'),
     distance:l('थोड़ा पास आएँ और पूरा शरीर दिखाएँ।','Move a little closer while keeping your whole body in view.'),
     feet:l('कैमरे में पैर भी दिखाएँ।','Move back until your ankles are visible.'),
@@ -212,7 +213,12 @@ export default function YogaCoach({pose,choose,complete}) {
             {armed?<Pause size={16}/>:<Play size={16}/>}{armed?l('रोकें','Pause'):l('टाइमर शुरू करें','Start hold')}
           </button>
         </div>}
-        {tracking && <p className="studio-note" role="status">{cue}</p>}
+        {tracking && <div className="care-inset">
+          <strong>{assessment?.jointsInView?l('शरीर दिख रहा है','Joints visible'):l('कैमरा जाँचें','Check framing')}</strong>
+          <progress aria-label={l('स्थिर समय','Stable hold time')} max={pose.targetHoldsSec} value={pose.targetHoldsSec-seconds}/>
+          <p role="status">{cue}</p>
+          <small>{l('स्थिर और स्पष्ट फ़्रेम में ही समय गिना जाएगा।','Only steady, clearly tracked frames count. This is a two-dimensional camera estimate.')}</small>
+        </div>}
         <button className={'studio-btn '+(camera?'':'primary')} onClick={()=>setStatus(camera?'idle':'starting')}>
           {camera?<CameraOff size={18}/>:<Camera size={18}/>}
           {tracking?l('कैमरा बंद करें','Stop camera'):camera?l('खुल रहा है · रद्द करें','Starting · Cancel'):l('कैमरे के साथ अभ्यास','Practice with camera')}

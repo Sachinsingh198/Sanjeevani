@@ -9,9 +9,16 @@ export function BodyExplorer({regions,parts,side,back,turn,toggle}) {
   const speech=useRef()
   const Recognition=window.SpeechRecognition || window.webkitSpeechRecognition
   const [labels,show]=useState(false)
+  const [organ,choose]=useState(20)
+  const organs=[
+    [l('हृदय','Heart'),l('हृदय शरीर में रक्त पंप करता है।','The heart pumps blood around the body.'),'https://www.nhlbi.nih.gov/health/heart'],
+    [l('फेफड़े','Lungs'),l('फेफड़े रक्त में ऑक्सीजन पहुँचाते हैं।','The lungs move oxygen from inhaled air into the blood.'),'https://www.nhlbi.nih.gov/health/lungs'],
+    [l('गुर्दे','Kidneys'),l('गुर्दे रक्त से अतिरिक्त पानी और अपशिष्ट निकालते हैं।','Kidneys filter waste and extra water from the blood.'),'https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work']
+  ]
   useEffect(()=>()=>{if(speech.current){speech.current.onresult=null;speech.current.abort()}},[])
   const select=(id,b)=>{
     if(id===-1) turn(b)
+    else if(id>=20)choose(id)
     else toggle(side+' · '+regions[id][0])
   }
   const names=regions.map(r=>r[0])
@@ -33,9 +40,15 @@ export function BodyExplorer({regions,parts,side,back,turn,toggle}) {
   }
   const ids=parts.map(part=>names.findIndex(n=>part===side+' · '+n)).filter(i=>i>=0)
   return <>
-    <Scene kind="body" model={{ids,back}} activate={select}/>
+    <Scene kind="body" model={{ids:labels?[]:ids,back,guide:labels?organ:null}} activate={select}/>
     <p>{l('घुमाने के लिए खींचें।','Drag to rotate')} · {side}</p>
     <button aria-pressed={labels} onClick={()=>show(!labels)}>{l('शरीर के भाग','Anatomy guide')}</button>
+    {labels&&<section className="care-inset">
+      <small>{l('सांकेतिक चित्र। लक्षण चुनने के लिए गाइड बंद करें।','Illustrative locations. Close this guide to select symptoms on the model.')}</small>
+      <div className="jr-row">{organs.map(([title],i)=><button key={i} aria-pressed={organ===i+20} onClick={()=>choose(i+20)}>{title}</button>)}</div>
+      <p aria-live="polite">{organs[organ-20][1]}</p>
+      <a href={organs[organ-20][2]} rel="noreferrer" target="_blank">NIH · {organs[organ-20][0]} ↗</a>
+    </section>}
     {labels && <p>{back ? l('पीठ के ऊपर और नीचे अलग हिस्से हैं।','The upper back spans the shoulder blades. The lower back sits above the hips.'):
       l('छाती के नीचे और कूल्हों के ऊपर पेट है।','The abdomen lies below the chest and above the hips.')} {l('बायाँ और दायाँ आपका अपना है।','Left and right refer to your own body.')}</p>}
     {Recognition && 'processLocally' in Recognition.prototype && <button onClick={listen}>{l('जगह बोलें','Voice selection')}</button>}
@@ -56,7 +69,8 @@ export function GardenExplorer({blooms}) {
     [l('जंगली पुदीना','Wild mint'),'Mentha longifolia',l('लंबे सुगंधित पत्ते','A mint with long, aromatic leaves.')]
   ]
   const discovered=data.discovered || []
-  const growth=blooms+data.facts.length+data.events.filter(e=>e.kind==='followup').length+discovered.length
+  const practiceDays=new Set(Object.values(data.journeys||{}).flat()).size
+  const growth=blooms+practiceDays+data.facts.length+data.events.filter(e=>e.kind==='followup').length+discovered.length
   const [name,latin,description]=plants[chosen]
   const discover=index=>{
     pick(index)
@@ -65,6 +79,7 @@ export function GardenExplorer({blooms}) {
   return <details className="jr-card">
     <summary>{l('3D हिमालयी बगीचा','Explore the 3D garden')} · {discovered.length}/6</summary>
     <WhenOpen><Scene kind="garden" model={{growth,selected:chosen}} activate={discover}/></WhenOpen>
+    <p>{l('लक्ष्य पूरे करने के दिन','Days with a completed goal')} · {practiceDays}</p>
     <p>{l('अभ्यास, नोट और फ़ॉलोअप से पौधे बढ़ते हैं।','Practice, journal notes, discoveries and check-ins grow your garden.')}</p>
     <div className="jr-row">{plants.map(([title],i)=><button key={title} aria-pressed={chosen===i} onClick={()=>discover(i)}>{title}</button>)}</div>
     <h3>{name} · <i>{latin}</i></h3><p>{description}</p>

@@ -1,0 +1,7 @@
+[Unit]
+Description=Weekly Sanjeevani backup exercise
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

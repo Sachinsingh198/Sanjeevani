@@ -43,6 +43,9 @@ if __name__ == "__main__":
     result = monthly_report()
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True,exist_ok=True,mode=0o700)
-    path = folder / (result["period"] + ".pdf")
-    path.with_suffix(".tmp").write_bytes(render(result))
-    path.with_suffix(".tmp").replace(path)
+    from app.api.coordination import workbook
+    for suffix, build in ((".pdf", render), (".xlsx", workbook)):
+        path = folder / (result["period"] + suffix)
+        temporary = path.with_suffix(suffix + ".tmp")
+        temporary.write_bytes(build(result))
+        temporary.replace(path)

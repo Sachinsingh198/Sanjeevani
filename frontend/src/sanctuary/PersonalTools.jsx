@@ -29,6 +29,8 @@ function MemberPassport() {
     ['contact',l('आपात संपर्क','Emergency contact'),contact],
     ...data.facts.filter(f=>[0,1].includes(+f.category)).map(f=>[f.id,+f.category?l('दवा','Medicine'):l('एलर्जी','Allergy'),f.detail]),
     ...(data.medicines||[]).map(m=>[m.id,l('दवा','Medicine'),m.name]),
+    ...data.events.filter(e=>e.kind==='visit-note'&&e.id).slice(0,3).map(e=>[e.id,l('भेंट नोट','Visit note'),[e.title,e.detail].filter(Boolean).join(' · ')]),
+    ...data.events.filter(e=>e.reading&&e.id).slice(0,3).map(e=>[e.id,l('जाँच','Measurement'),[e.reading.date,e.reading.label,e.reading.value,e.reading.unit].join(' ')]),
     ...data.events.filter(e=>e.kind==='consult').slice(0,3).map(e=>[e.id,l('परामर्श','Consultation'),new Date(e.at).toLocaleDateString()+' · '+e.title]),
   ].filter(f=>f[2])
   const included=fields.filter(([id])=>chosen.includes(id))

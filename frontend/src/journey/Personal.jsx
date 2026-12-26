@@ -50,7 +50,11 @@ export function Family() {
           <p>{info.plans} {l('जारी योजनाएँ','active plans')} · {info.low} {l('कम स्टॉक','low stock')}</p>
           {next.map(r => <p key={r.client_uid}>{localStorage.sjShared === '1' ? l('रिमाइंडर','Reminder'):r.title} · {new Date(r.next_due_at).toLocaleString()}</p>)}
         </>}
-        <button onClick={() => {setActiveFamilyMember(m.id,user); navigate('/mitra')}}>{l('प्रोफ़ाइल खोलें','Open profile')}</button>
+        <div className="jr-row">
+          <button onClick={() => {setActiveFamilyMember(m.id,user); navigate('/mitra')}}>{l('प्रोफ़ाइल खोलें','Open profile')}</button>
+          <button onClick={() => {setActiveFamilyMember(m.id,user); navigate('/journey?tab=queue')}}>{l('भेंट','Visits')}</button>
+          <button onClick={() => {setActiveFamilyMember(m.id,user); navigate('/care/history')}}>{l('इतिहास','History')}</button>
+        </div>
       </section>
     })}
   </>

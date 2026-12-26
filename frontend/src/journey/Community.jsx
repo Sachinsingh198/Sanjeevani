@@ -53,6 +53,8 @@ export function Nearby() {
   const { isAuthenticated } = useAuth()
   const { scheduleReminder } = useNotifications()
   const [kind,choose] = useState('facility')
+  const [category,pickType] = useState('')
+  const types={hospital:l('अस्पताल','Hospital'),phc:l('प्राथमिक स्वास्थ्य केंद्र','PHC'),pharmacy:l('दवा की दुकान','Pharmacy'),clinic:l('क्लिनिक','Clinic'),other:l('अन्य','Other')}
   const [query,search] = useState('')
   const [position,locate] = useState(null)
   const now = useClock()
@@ -64,11 +66,15 @@ export function Nearby() {
       Math.cos(position.latitude*radians)*Math.cos(item.lat*radians)*Math.sin((position.longitude-item.lng)*radians/2)**2
     return 12742*Math.asin(Math.sqrt(a))
   }
-  const show = items.filter(r => r.kind === kind && [r.title,r.place,r.detail,r.access].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const show = items.filter(r => r.kind === kind && (kind!=='facility'||!category||(r.facility_type||'other')===category) && [r.title,r.place,r.detail,r.access,types[r.facility_type]].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a,b) => kind === 'event' ? Date.parse(a.when)-Date.parse(b.when) : distance(a)-distance(b))
   return <>
     <div className="jr-row">{Object.keys(labels).map(key => <button key={key} onClick={() => choose(key)} aria-pressed={kind === key}>{labels[key]}</button>)}</div>
     <label>{l('गाँव या सेवा','Village or service')}<input type="search" value={query} onChange={e => search(e.target.value)}/></label>
+    {kind==='facility'&&<label>{l('केंद्र का प्रकार','Facility type')}<select value={category} onChange={e=>pickType(e.target.value)}>
+      <option value="">{l('सभी','All facilities')}</option>
+      {Object.entries(types).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+    </select></label>}
     {kind === 'facility' && navigator.geolocation && <button onClick={() => navigator.geolocation.getCurrentPosition(p => locate(p.coords),() => toast.error(l('स्थान उपलब्ध नहीं','Location unavailable')),{timeout:8000})}>{l('दूरी के अनुसार','Sort by straight-line distance')}</button>}
     <p>{source === 'cached' ? l('ऑफलाइन प्रति • जाने से पहले पुष्टि करें','Saved copy · confirm before travelling') : l('लाइव जानकारी नहीं। पहले केंद्र से पुष्टि करें।','Updates are periodic. Confirm with the facility before travelling.')}</p>
     {!show.length && <div className="jr-note" role="status">{source === 'loading' ? l('खोज जारी…','Searching…') : l('कोई सत्यापित जानकारी नहीं मिली।','No verified matches available.')}</div>}
@@ -196,6 +202,10 @@ export function Community({ question }) {
             {input('lat',l('अक्षांश','Latitude'),'number',false,{step:'any'})}{input('lng',l('देशांतर','Longitude'),'number',false,{step:'any'})}
           </>}
           {kind === 'facility' && <>
+            <label>{l('केंद्र का प्रकार','Facility type')}<select name="facility_type">
+              <option value="other">Other</option><option value="hospital">Hospital</option><option value="phc">PHC</option>
+              <option value="pharmacy">Pharmacy</option><option value="clinic">Clinic</option>
+            </select></label>
             {input('transport',l('स्थानीय परिवहन','Public transport details'),'text',false)}
             {input('hours',l('समय','Hours'))}{input('access',l('सेवाएँ और एम्बुलेंस पहुँच','Services & ambulance access'))}
           </>}

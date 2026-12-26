@@ -46,6 +46,8 @@ const empty = {
 
 import {FieldCalendar} from '../staff/ServiceDesk'
 import {Dictate} from '../clinic/VisitDesk'
+import FieldKit from '../staff/FieldKit'
+import OfflineInput from '../journey/OfflineInput'
 export default function AshaDashboard() {
   const { user } = useAuth()
   const { l } = useLanguage()
@@ -84,6 +86,7 @@ export default function AshaDashboard() {
     ['alerts', l('इनबॉक्स', 'Inbox'), Bell, open],
     ['route', l('मार्ग', 'Route'), MapPin],
     ['register', l('रजिस्टर', 'Register'), CalendarCheck],
+    ['kit', l('फ़ील्ड किट', 'Field kit'), ClipboardList],
     ['sync', l('सिंक', 'Sync'), CloudUpload, pending.length],
   ]
   const active = [...tabs.map((t) => t[0]), 'new'].includes(params.get('tab'))
@@ -543,9 +546,15 @@ export default function AshaDashboard() {
           </div>
         </>
       )}
+      {active === 'kit' && <FieldKit/>}
       {active === 'new' && (
         <Panel title={l('नया दौरा दर्ज करें', 'Record a visit')} icon={ClipboardList}>
           <form className="st-grid" onSubmit={record}>
+            <div className="st-line st-full">
+              <OfflineInput label={l('नाम बोलें','Dictate name offline')} onText={name=>edit(old=>({...old,name:name.slice(0,150)}))}/>
+              <OfflineInput label={l('गाँव बोलें','Dictate village offline')} onText={village=>edit(old=>({...old,village:village.slice(0,150)}))}/>
+              <OfflineInput label={l('नोट बोलें','Dictate notes offline')} onText={text=>edit(old=>({...old,symptom:(old.symptom+' '+text).trim().slice(0,3000)}))}/>
+            </div>
             <label>
               {l('रोगी का नाम', 'Patient name')}
               <input required maxLength={150} value={draft.name} onChange={update('name')} />

@@ -1,13 +1,14 @@
 import HealthViews from '../components/HealthViews'
 import Week from './Week'
+import Briefing from './Briefing'
+import {useFeed} from '../staff/useStaff'
 import PatientServices from '../components/PatientServices'
 import { Rhythm } from '../sanctuary/PersonalTools'
 import { Pill, ClipboardCheck, CalendarCheck, Heart, AudioLines, Landmark, Pin } from 'lucide-react'
-import { activeCases, forMember, remaining } from './care'
+import { activeCases, remaining } from './care'
 import { Link, useNavigate } from 'react-router-dom'
 import { Accessibility, CalendarDays, Camera, ChevronRight, FileHeart, Footprints, HeartPulse, MapPin, Mic, NotebookPen, Search, Sprout, Stethoscope, Users, Volume2, WifiOff } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
-import { useNotifications } from '../context/NotificationContext'
 import { useJournal } from './JournalProvider'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import FamilyProfileSelector from '../components/FamilyProfileSelector'
@@ -19,9 +20,9 @@ import { useEffect, useState } from 'react'
 export default function Today() {
   const { data, add, member, save } = useJournal()
   const { l, lang } = useLanguage()
-  const { schedules } = useNotifications()
   const navigate = useNavigate()
   const [simple, setSimple] = useState(() => localStorage.sjSimple === '1')
+  const feed = useFeed(simple ? null : '/community/inbox',{},60000)
   useEffect(() => {
     getVoiceProviderConfig().catch(() => {})
     return () => stopSpeaking()
@@ -29,7 +30,6 @@ export default function Today() {
   const hour = new Date().getHours()
   const today = getLocalDateKey()
   const mood = data.events.find(e => e.kind === 'mood' && getLocalDateKey(e.at) === today)
-  const next = forMember(schedules,member.id)[0]
   const concern = activeCases(data.events)[0]
   const low = (data.medicines || []).filter(m => remaining(m) <= m.low)
   const greeting = hour < 12 ? l('सुप्रभात','Good morning') : hour < 17 ? l('नमस्ते','Good afternoon') : l('शुभ संध्या','Good evening')
@@ -104,14 +104,9 @@ export default function Today() {
       <button onClick={() => speak(large.map(t => t[2]).join('. '),lang)}><Volume2/>{l('विकल्प सुनें','Read choices aloud')}</button>
       {large.map(([path,Icon,label]) => <Link className="jr-btn" key={path} to={path}><Icon/>{label}</Link>)}
     </> : <>
-      {(next || low.length > 0 || concern) && <section className="jr-card">
-        <h2>{l('अगले कदम','Up next')}</h2>
-        {next && <Link to={next.target_url?.startsWith('/care/') ? next.target_url : '/care/history'}>{localStorage.sjShared === '1' ? l('रिमाइंडर','Reminder') : next.title} · {new Date(next.next_due_at).toLocaleString()}</Link>}
-        {concern && <Link to="/care/recovery">{l('तबीयत दर्ज करें','Check in')} · {concern.title}</Link>}
-        {low.length > 0 && <Link to="/care/cabinet">{l('कम स्टॉक','Low stock')} · {low.length}</Link>}
-      </section>}
       <PatientServices/>
-      <Week key={member.id}/>
+      <Briefing key={member.id} feed={feed} low={low.length} concern={concern}/>
+      <Week key={member.id} feed={feed}/>
       <Rhythm/>
       <Link className="jr-line" to="/mitra?tab=overview"><HeartPulse/>{l('मेरा पूरा डैशबोर्ड','Full dashboard & consultations')}<ChevronRight/></Link>
       <details><summary><Pin/> {l('पसंदीदा सेवाएँ','Pin favourite tools')} · {pins.length}/3</summary>

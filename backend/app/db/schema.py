@@ -5,6 +5,18 @@ from app.core.logger import logger
 
 metadata = MetaData()
 
+facility_resources = Table(
+    "facility_resources", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("facility", String(100), nullable=False),
+    Column("resource", String(100), nullable=False),
+    Column("quantity", Integer, nullable=False),
+    Column("minimum", Integer, nullable=False),
+    Column("revision", Integer, nullable=False),
+    Column("updated", DateTime, nullable=False),
+    Index("unique_facility_resource", "facility", "resource", unique=True),
+)
+
 devices = Table(
     "login_devices", metadata,
     Column("id", String(36), primary_key=True),

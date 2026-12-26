@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import {LocalRoute} from './FieldKit'
 import { Link } from 'react-router-dom'
 import { Map as MapIcon, CalendarClock, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -209,6 +210,7 @@ export function Planner({ start }) {
   return (
     <>
       <Panel title={l('दौरे की योजना', 'Daily route')} icon={CalendarClock}>
+        <LocalRoute stops={stops} change={change} saving={saving}/>
         <p role="status">
           {saveStatus === 'idle' && l('दौरे के क्रम में घर लगाएँ।', 'Arrange stops in the order you intend to visit.')}
           {saving && l('इस डिवाइस पर सहेज रहे हैं…', 'Saving on this device…')}

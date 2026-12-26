@@ -79,7 +79,11 @@ function Guide({state}) {
     <path d={state==='listening'?'M65 72Q73 64 81 72 M99 72Q107 64 115 72':state==='thinking'?'M65 73L81 76 M99 73L115 70':'M65 74Q73 70 81 74 M99 74Q107 70 115 74'} fill="none" stroke="#51342a" strokeWidth="2" strokeLinecap="round"/>
     <g className="sj-eyes" fill="#202332"><ellipse cx={state==='thinking'?76:73} cy="83" rx="4" ry="5"/><ellipse cx={state==='thinking'?110:107} cy="83" rx="4" ry="5"/></g>
     <path d="M81 102Q90 110 99 102" fill="none" stroke="#8c4434" strokeWidth="2.6" strokeLinecap="round"/>
-    {state==='speaking' && <ellipse className="sj-mouth" cx="90" cy="105" rx="8" ry="5" fill="#783529"/>}
+    {state==='speaking' && <g className="sj-mouth">
+      <ellipse cx="90" cy="105" rx="8" ry="5" fill="#783529"/>
+      <path d="M84 104 Q90 101 96 104 Q90 106 84 104" fill="#fff4db"/>
+      <path d="M85 108 Q90 104 95 108 Q90 111 85 108" fill="#da866f"/>
+    </g>}
     <g className="sj-hand"><path d="M131 173L147 137" stroke="#efdfbd" strokeWidth="18"/><path d="M146 144Q134 123 139 117L146 124L151 104Q156 99 156 115Q173 106 162 133L155 144" fill="#e8ad81"/></g>
   </svg>
 }

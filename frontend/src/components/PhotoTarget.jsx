@@ -77,7 +77,8 @@ export default function PhotoTarget({src, center, onChange, onQuality, disabled}
     const mean=total/(edge*edge)
     const status=mean<40?'dark':mean>225?'bright':clipped>edge*edge*.1?'glare':
       checkDetail(gray,edge)?'ready':'blur'
-    onQuality({status, pixels:{x:left,y:top,width:edge,height:edge}})
+    onQuality({status,brightness:Math.round(mean),clipping:Math.round(1000*clipped/(edge*edge))/10,
+      pixels:{x:left,y:top,width:edge,height:edge}})
   },[x,y,edge,dims,onQuality])
   const move=(cx,cy,s=size)=>{
     if(!dims || disabled) return

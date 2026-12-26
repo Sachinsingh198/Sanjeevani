@@ -1,5 +1,7 @@
 # Connected care pilot
 
+See [the coordination update](coordination.md) for the patient briefing, clinician referrals, ASHA tools, district inventory, recovery exercises and optional Android signing.
+
 Preview the [doctor queue](ui-redesign/connected-care/doctor.png), [availability form](ui-redesign/connected-care/openings.png), [patient booking](ui-redesign/connected-care/journey.png) and [walkthrough](ui-redesign/connected-care/demo.png) on a phone. These captures use fictional accounts.
 
 ## Register and verify a doctor
@@ -49,7 +51,7 @@ Back up the database and test recovery before rollout. Install the updated backe
 
 **Operations** shows metrics from the current API process. They reset on restart and vary across workers. The latency sample covers recent requests. Repeated failed password attempts flag accounts for review. `CARE_COST_PER_MILLION_INR` gives a blended estimate only for responses with token counts. Use provider records for billing.
 
-**Monthly reports** cover the previous complete UTC month. Download an aggregate PDF under Operations or run `python -m scripts.monthly_report /private/reports` from the backend directory. The optional `ops/sanjeevani-monthly.service` and timer need a private writable report directory, a service account and the correct environment file. Review retention and access before enabling either schedule.
+**Monthly reports** cover the previous complete UTC month. Download an aggregate PDF or Excel workbook under District or run `python -m scripts.monthly_report /private/reports` from the backend directory to create both. The optional `ops/sanjeevani-monthly.service` and timer need a private writable report directory, a service account and the correct environment file. Review retention and access before enabling either schedule.
 
 **Backup status** reads modification times of `snapshot.ok` and `restore.ok` in `CARE_BACKUP_STATUS_DIR`. Give the worker write access and the API read-only access to that directory. Keep archives and keys elsewhere. The timestamps alone cannot establish recoverability.
 

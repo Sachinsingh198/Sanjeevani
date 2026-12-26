@@ -26,6 +26,12 @@ function oval(group,id,x,y,z,w,h,d,color) {
 }
 
 function body(group) {
+  // Keep the schematic organ layer separate from symptom registration.
+  for(const sign of [-1,1]){
+    oval(group,21,sign*.17,1,.03,.119,.228,.125,'#ef9592').rotation.z=-sign*.13
+    oval(group,22,sign*.134,.635,-.07,.071,.118,.064,'#ac4e7d').rotation.z=sign*.24
+  }
+  oval(group,20,.055,.95,.142,.094,.124,.068,'#d3414a').rotation.z=.4
   const shape=(id,x,y,z,w,h,d,angle=0)=>{
     const m=oval(group,id,x,y,z,w,h,d,id%2?'#94cfc6':'#b1dbca')
     m.rotation.z=angle
@@ -180,8 +186,9 @@ export function createScene(canvas,kind,signal) {
     if(!click)return
     const r=canvas.getBoundingClientRect()
     ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera)
-    const hit=ray.intersectObjects((isMap?markers:group).children)[0]?.object
-    if(hit?.userData.id>=0) onPick?.(isBody?index(hit.userData.id):hit.userData.id)
+    const hit=ray.intersectObjects((isMap?markers:group).children).find(({object})=>
+      object.visible && (!isBody || (object.userData.id>=20)===!!model.guide))?.object
+    if(hit?.userData.id>=0) onPick?.(isBody&&hit.userData.id<20?index(hit.userData.id):hit.userData.id)
   }
   return {ready,move,update(next,activate,reduced) {
     onPick=activate
@@ -189,6 +196,15 @@ export function createScene(canvas,kind,signal) {
     if(isBody) {
       if(lastBack!==next.back) {lastBack=next.back;angle=lastBack?Math.PI:0}
       group.children.forEach(o=>{
+        const organ=o.userData.id>=20
+        o.visible=!organ||!!next.guide
+        o.material.transparent=!!next.guide&&!organ
+        o.material.opacity=o.material.transparent ? .21 : 1
+        o.material.depthWrite=!o.material.transparent
+        if(organ){
+          o.material.emissive.set(o.userData.id===next.guide?'#bb6423':'black')
+          return
+        }
         const selected=next.ids.includes(index(o.userData.id))
         o.material.color.set(selected?'#f37957':o.userData.color)
         o.material.emissive.set(selected?'#97371e':'black')

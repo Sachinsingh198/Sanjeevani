@@ -264,10 +264,12 @@ export function Waiting({ row, host, reload, clock }) {
   const q = useFeed(windowOpen && row.arrived ? path + '/queue' : null, {}, 15000)
   const feed = useFeed(action === 'move' ? '/clinic/slots' : null)
   const choices = list(feed).filter((r) => r.doctor === Number(row.doctor || row.slot?.split('-')[1]))
-  const refresh = (operation) => {
+  const refresh = async (operation) => {
     if (!host && (operation === 'move' || operation === 'cancel')) {
-      removeReminder('clinic-'+row.id)
-      if(operation==='move') toast.success('Time changed. Set a new reminder for this visit.')
+      const suffix = row.member && row.member!=='self' ? '-'+row.member : ''
+      const cleared=await removeReminder('clinic-'+row.id+suffix)
+      if(cleared===false) toast.error('Visit updated. The old reminder could not be cleared. Check your reminders.')
+      else if(operation==='move') toast.success('Time changed. Set a new reminder for this visit.')
     }
     ask('')
     reload()

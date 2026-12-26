@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { CalendarCheck, FolderLock, Medal, TrendingUp, Download } from 'lucide-react'
 import { useJournal } from './JournalProvider'
 import { useLanguage } from '../context/LanguageContext'
-import { useFeed, when } from '../staff/useStaff'
+import { when } from '../staff/useStaff'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import toast from 'react-hot-toast'
 import './week.css'
@@ -115,10 +115,9 @@ function Vault() {
   )
 }
 
-export default function Week() {
+export default function Week({feed}) {
   const { member, data, save } = useJournal()
   const { l } = useLanguage()
-  const feed = useFeed('/community/inbox', {}, 60000)
   const [selected, select] = useState(6)
   const [metric, set] = useState('all')
   const days = Array.from({ length: 7 }, (_, i) => {

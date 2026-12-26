@@ -8,8 +8,11 @@ import { useNotifications } from '../context/NotificationContext'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import { remaining, moveStock, forMember } from './care'
 import { Extract } from './Visit'
+import OfflineInput from './OfflineInput'
+import {reminderTime} from './commands'
 
 function Medicine({ item }) {
+  const [selectedTime,setTime]=useState('')
   const navigate = useNavigate()
   const { save, member, carry } = useJournal()
   const { l } = useLanguage()
@@ -49,7 +52,7 @@ function Medicine({ item }) {
     </form>
     {active.map(s => <div className="jr-row" key={s.client_uid}>
       <span>{s.title} · {new Date(s.next_due_at).toLocaleString()}</span>
-      <button onClick={() => removeReminder(s.id ?? s.client_uid)}>{l('रद्द करें','Cancel reminder')}</button>
+      <button onClick={async () => {if(await removeReminder(s.id ?? s.client_uid)===false)toast.error(l('रद्द नहीं हुआ। कनेक्शन जाँचें।','Reminder still active. Check your connection and retry.'))}}>{l('रद्द करें','Cancel reminder')}</button>
     </div>)}
     <details className="jr-control">
       <summary>{l('रिमाइंडर जोड़ें','Add reminder')}</summary>
@@ -65,6 +68,7 @@ function Medicine({ item }) {
             time_of_day:kind === 'daily' ? when.slice(11,16):null,next_due_at:new Date(when).toISOString(),
             target_url:'/care/cabinet',meta:{medicineId:item.id}})
           form.reset()
+          setTime('')
         } finally {setBusy(false)}
       }}>
         <label>{l('प्रकार','Type')}<select name="kind">
@@ -72,8 +76,13 @@ function Medicine({ item }) {
           {!expired && <option value="daily">{l('रोज़','Daily')}</option>}
           <option value="refill">{l('फिर खरीदें','Refill')}</option>
         </select></label>
-        <label>{l('समय','Time')}<input required name="when" type="datetime-local"/></label>
-        <label className="jr-check"><input required type="checkbox"/>{l('निर्देश जाँचे। खाते में समय सहेजें।','I verified the instructions and agree to save the time to account reminders.')}</label>
+        <OfflineInput label={l('समय बोलें · कल 18:30','Speak a time · tomorrow 6 PM')} onText={text=>{
+          const next=reminderTime(text,new Date())
+          setTime(next)
+          if(!next)toast.error(l('समय जाँचें','Choose a future time manually'))
+        }}/>
+        <label>{l('समय','Time')}<input required name="when" type="datetime-local" value={selectedTime} onChange={e=>setTime(e.target.value)}/></label>
+        <label className="jr-check"><input key={selectedTime} required type="checkbox"/>{l('निर्देश जाँचे। खाते में समय सहेजें।','I verified the instructions and agree to save the time to account reminders.')}</label>
         <button disabled={busy}>{l('सहेजें','Save reminder')}</button>
       </form>
     </details>
@@ -101,13 +110,14 @@ export default function Cabinet() {
       <button className="jr-control" onClick={() => window.print()}><Printer/>{l('प्रिंट','Print list')}</button></div>
     <details className="jr-card jr-control" open={!list.length}>
       <summary>{l('दवा जोड़ें','Add medicine')}</summary>
-      <Extract onPick={f => setDraft({name:f.label || '',instructions:[f.value,f.unit,f.frequency,f.instructions].filter(Boolean).join(' ')})}/>
+      <Extract kind="medication" onPick={f => setDraft({name:(f.label || '').slice(0,100),printed:f.printed_expiry||'',instructions:[f.value,f.unit,f.frequency,f.instructions].filter(Boolean).join(' ').slice(0,400)})}/>
+      {draft.printed&&<p role="status">{l('पैक से जाँचें और तारीख खुद भरें','Check the packaging and enter expiry manually')} · {draft.printed}</p>}
       <form onSubmit={async e => {
         e.preventDefault()
         const form = e.currentTarget
         const {initial,low,expiry} = Object.fromEntries(new FormData(form))
         if (!draft.name.trim()) return
-        const item = {...draft,id:crypto.randomUUID(),at:new Date().toISOString(),initial:Number(initial),low:Number(low),expiry,movements:[]}
+        const item = {name:draft.name,instructions:draft.instructions,id:crypto.randomUUID(),at:new Date().toISOString(),initial:Number(initial),low:Number(low),expiry,movements:[]}
         if (await save(d => ({...d,medicines:[item,...(d.medicines || [])]}))) {
           setDraft({name:'',instructions:''})
           form.reset()

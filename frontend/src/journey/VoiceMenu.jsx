@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Mic, Volume2 } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
 import { matchCommand } from './care'
+import {useAuth} from '../context/AuthContext'
 
 export default function VoiceMenu() {
   const {lang,l} = useLanguage()
@@ -11,7 +12,11 @@ export default function VoiceMenu() {
   const [pending,setPending] = useState(null)
   const [listening,setListening] = useState(false)
   const current = useRef(null)
+  const {user}=useAuth()
   const choices = [
+    ...(user?.role==='admin'?[['/admin?tab=district',l('ज़िला','District')]]:[]),
+    ...(user?.role==='asha'?[['/asha',l('आशा डायरी','Field diary')]]:[]),
+    ['/doctor',l('डॉक्टर कक्ष','Doctor workspace')],['/journey?tab=queue',l('मेरी मुलाकातें','My visits')],
     ['/journey?tab=book',l('डॉक्टर का समय','Book a visit')],['/mitra/wellness',l('योग','Yoga')],
     ['/mitra/screen',l('कैमरा','Screening')],['/care/history',l('इतिहास','History')],
     ['/care/passport',l('पासपोर्ट','Passport')],['/mitra',l('डैशबोर्ड','Dashboard')],
@@ -47,11 +52,16 @@ export default function VoiceMenu() {
     window.speechSynthesis?.cancel()
     if(native){
       setListening(true)
+      const session={abort:()=>{}}
+      current.current=session
       native.listen({language}).then(({text})=>{
+        if(current.current!==session)return
         if (confirming && /^(yes|हाँ|हां|open|खोलें)[.!।]?$/i.test(text.trim())) return navigate(confirming[0])
         const choice=choices.find(([url])=>url===matchCommand(text.trim()))
         setPending(choice||null)
-        setMessage(choice?choice[1]+'?':l('फिर प्रयास करें','Try again'))
+        const prompt=choice?choice[1]+l(' खोलें? हाँ बोलें।','? Say yes to open.'):l('फिर प्रयास करें','Try again')
+        setMessage(prompt)
+        if(choice)read(prompt,()=>{if(current.current===session)listen(choice)})
       }).catch(()=>setMessage(l('ऑफ़लाइन पैक और माइक जाँचें','Check microphone and offline language pack'))).finally(()=>setListening(false))
       return
     }
@@ -77,6 +87,7 @@ export default function VoiceMenu() {
   }
   return <>
     <section className="jr-card">
+      {lang!=='en'&&<small>हिन्दी में बोलें। गढ़वाली विकल्प भी हिन्दी पहचान का उपयोग करता है।</small>}
       <p>{l('सेवा का नाम बोलें। पहचान डिवाइस पर होगी।','Say one service name. This menu uses device-only recognition.')}</p>
       <button onClick={() => {if(!read(choices.map(c => c[1]).join('. '))) setMessage(l('स्थानीय आवाज़ नहीं मिली','No local voice installed'))}}>
         <Volume2/>{l('दोहराएँ','Read choices again')}</button>

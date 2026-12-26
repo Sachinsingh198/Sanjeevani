@@ -1,6 +1,11 @@
 name: Android test package
 on:
   workflow_dispatch:
+    inputs:
+      sign_bundle:
+        description: Sign the release bundle with the configured upload key
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -29,4 +34,36 @@ jobs:
         with:
           name: Sanjeevani-android-unsigned
           path: mobile/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+  sign:
+    if: inputs.sign_bundle && github.ref == 'refs/heads/main'
+    needs: android
+    environment: android-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sanjeevani-android-unsigned
+      - name: Sign and verify release bundle
+        env:
+          UPLOAD_STORE: ${{ secrets.ANDROID_UPLOAD_STORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$UPLOAD_STORE" | base64 --decode > "$key"
+          jarsigner -keystore "$key" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD -signedjar Sanjeevani.aab app-release.aab "$KEY_ALIAS"
+          jarsigner -verify -keystore "$key" -storepass:env STORE_PASSWORD -strict Sanjeevani.aab "$KEY_ALIAS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sanjeevani-android-signed
+          path: Sanjeevani.aab
           if-no-files-found: error

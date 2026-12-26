@@ -169,6 +169,10 @@ export function OperationsDesk() {
             </small>
             <p>Latest verified snapshot · {when(data.backup?.snapshot)}</p>
             <p>Latest recovery file written · {when(data.backup?.restore)}</p>
+            <p>SQLite restore exercise · {when(data.backup?.sqlite_drill)}</p>
+            <p>PostgreSQL archive verification · {when(data.backup?.postgres_verified)}</p>
+            {data.backup?.snapshot && feed.at-Date.parse(data.backup.snapshot)>36*3600000 &&
+              <p role="alert">The latest snapshot is over 36 hours old. Check the backup worker.</p>}
             {!data.backup?.snapshot && (
               <small>No backup worker status available. Check the worker before relying on backups.</small>
             )}

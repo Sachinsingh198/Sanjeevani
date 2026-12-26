@@ -11,6 +11,7 @@ import { getLocalDateKey, shiftLocalDateKey, loadDailyWellnessState } from '../l
 import { listSessions } from '../lib/sessionStore'
 import { getAllFollowUps } from '../lib/followUpStore'
 import { speak } from './journal'
+import {forMember} from './care'
 import toast from 'react-hot-toast'
 
 export function Memory() {
@@ -52,7 +53,7 @@ export function Settings() {
   const { l } = useLanguage()
   const journal = useJournal()
   const [working,setWorking] = useState(false)
-  const [flags, setFlags] = useState(() => Object.fromEntries(['sjShared','sjLite','sjVoiceReview','sjSimple'].map(k => [k,localStorage[k] === '1'])))
+  const [flags, setFlags] = useState(() => Object.fromEntries(['sjShared','sjLite','sjVoiceReview','sjSimple','sjVoiceDock'].map(k => [k,localStorage[k] === '1'])))
   return <>
     <Palette/>
     <section className="jr-card">
@@ -61,6 +62,7 @@ export function Settings() {
         ['sjLite',l('कम डेटा • वीडियो और सजावटी गति कम करें','Low data · skip home videos and decorative motion')],
         ['sjShared',l('साझा फ़ोन • स्थानीय अलर्ट में विवरण छिपाएँ','Shared phone · hide details in browser alerts')],
         ['sjVoiceReview',l('लाइव आवाज़ भेजने से पहले जाँचें','Review speech before sending in live voice')],
+        ['sjVoiceDock',l('आवाज़ का बटन दिखाएँ','Floating voice shortcut · Alt + V')],
       ].map(([key,title]) => <label key={key} className="jr-check">
         <input type="checkbox" checked={flags[key]} onChange={e => {
           localStorage[key] = e.target.checked ? '1':'0'
@@ -78,7 +80,7 @@ export function Settings() {
       <p>{l('इस सदस्य का नया जर्नल ही एन्क्रिप्ट होगा। पुरानी चैट, खाता और डाउनलोड अलग हैं। पासफ़्रेज़ खोने पर पुनर्प्राप्ति संभव नहीं है।','Encrypt this member’s journal on this device. Existing chats, account data and exports are separate. Lost passphrases cannot be recovered.')}</p>
       {journal.protected ? <div className="jr-row">
         <button onClick={journal.lock}>{l('लॉक करें','Lock now')}</button>
-        <button onClick={() => { if (journal.data.documents?.length) return toast.error(l('पहले दस्तावेज़ हटाएँ','Remove vault files before turning off protection')); if (confirm(l('लॉक हटाएँ?','Remove encryption from this journal?'))) journal.protect('') }}>{l('लॉक हटाएँ','Remove lock')}</button>
+        <button onClick={() => { if (journal.data.mapPoints?.length) return toast.error(l('पहले नक्शे के पिन हटाएँ','Remove household pins before turning off protection')); if (journal.data.documents?.length) return toast.error(l('पहले दस्तावेज़ हटाएँ','Remove vault files before turning off protection')); if (confirm(l('लॉक हटाएँ?','Remove encryption from this journal?'))) journal.protect('') }}>{l('लॉक हटाएँ','Remove lock')}</button>
       </div> : <form onSubmit={async e => {
         e.preventDefault()
         const {pass,again} = Object.fromEntries(new FormData(e.currentTarget))
@@ -100,13 +102,18 @@ export function History() {
   const { data, member, save } = useJournal()
   const { schedules } = useNotifications()
   const [filter, setFilter] = useState('')
+  const [query,search]=useState('')
+  const [month,chooseMonth]=useState('')
   const week = shiftLocalDateKey(getLocalDateKey(),-6)
-  const labels = { consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
+  const labels = { 'visit-note':l('भेंट नोट','Visit note'), medication:l('दवा','Medication'), consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
   const sessions = listSessions(user.id).filter(s => s.memberId === member.id)
   const follow = getAllFollowUps().filter(f => f.scope === user.id+'/'+member.id)
-  const reminders = schedules.filter(s => s.status === 'active' && s.next_due_at)
+  const reminders = forMember(schedules,member.id)
   const rows = [
     ...data.events.filter(e => e.kind !== 'flower'),
+    ...(data.medicines||[]).flatMap(m=>(m.movements||[]).map(x=>({
+      kind:'medication',at:x.at,title:m.name,detail:x.action+' · '+x.amount,url:'/care/cabinet'
+    }))),
     ...sessions.filter(s => !data.events.some(e => e.conversationId === s.conversationId)).map(s => ({kind:'consult', conversationId:s.conversationId, at:s.updatedAt, title:s.summary, url:'/mitra/chat?conv='+encodeURIComponent(s.conversationId)})),
     ...follow.map(f => ({kind:'followup', at:f.completedAt || f.dueAt, title:f.condition, detail:f.status})),
     ...reminders.map(s => ({kind:'reminder',at:s.next_due_at,title:s.title})),
@@ -131,7 +138,11 @@ export function History() {
     <Link className="jr-line" to="/mitra?tab=overview" >{l('पुराना इतिहास और खाते के रिकॉर्ड','Older history & account records')} →</Link>
     <label>{l('दिखाएँ','View')}<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{l('सभी','All activity')}</option>
       {Object.entries(labels).map(([k,label]) => <option key={k} value={k}>{label}</option>)}</select></label>
-    <ol className="jr-timeline">{rows.filter(r => !filter || filter === r.kind).map((r,i) => <li key={r.id || i}>
+    <div className="care-columns">
+      <label>{l('खोजें','Search history')}<input type="search" value={query} onChange={e=>search(e.target.value)}/></label>
+      <label>{l('महीना','Month')}<input type="month" value={month} onChange={e=>chooseMonth(e.target.value)}/></label>
+    </div>
+    <ol className="jr-timeline">{rows.filter(r => (!month||getLocalDateKey(r.at).startsWith(month))&&(!filter || filter === r.kind)&&[r.title,r.detail,labels[r.kind]].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map((r,i) => <li key={r.id || i}>
       <small>{new Date(r.at).toLocaleString()} · {labels[r.kind]}</small><h3>{r.title}</h3>
       {r.detail && <p>{r.detail}</p>}
       {r.url && <Link to={r.url}>{l('फिर खोलें','Reopen')}</Link>}

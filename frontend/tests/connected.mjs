@@ -23,12 +23,18 @@ async function open(role,width=375){
  },user)
  const upcoming={id:'test-visit',kind:'appointment',status:'accepted',member:'self',mine:true,doctor:4,clinician_name:'Dr Tara',when:new Date(Date.now()+900000).toISOString(),expires:new Date(Date.now()+605700000).toISOString(),title:'Clinic appointment',detail:'Visit note'}
  const replacement={id:'replacement',doctor:4,mine:false,when:new Date(Date.now()+6000000).toISOString(),clinician_name:'Dr Tara'}
+ const district={villages:[{name:'Mandal',recent:9,previous:2}],workload:[{name:'Tara',role:'Doctor',active:3,completed:4}],resources:[]}
  await page.route('**/*',route=>{
    const req=route.request(), url=new URL(req.url()),path=url.pathname
    if(url.origin===base && !['fetch','xhr'].includes(req.resourceType()))return route.continue()
    if(req.method()==='POST')writes.push(path)
    const respond=json=>route.fulfill({json})
    if(path==='/auth/me')return respond(user)
+   if(path==='/admin/district')return respond(district)
+   if(path==='/admin/resources'){
+     district.resources.push({...req.postDataJSON(),id:'kit',revision:1,updated:new Date().toISOString()})
+     return respond({success:true})
+   }
    if(path==='/activity/emergency-config')return respond({block_real_108:true,tel_uri:'tel:000',emergency_number:'000'})
    if(path==='/activity/emergency-dispatch'){
      alerts.push(req.postDataJSON())
@@ -52,7 +58,10 @@ async function open(role,width=375){
  async function check(label){
    await page.waitForTimeout(300)
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),label+' overflow')
-   if(folder){await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await page.screenshot({path:folder+'/'+label+'.png',fullPage:true})}
+   if(folder){
+     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+     await page.screenshot({path:folder+'/'+label+'.png',fullPage:true,style:'[data-rht-toaster]{visibility:hidden!important}'})
+   }
  }
  return {page,visit,see,click,check}
 }
@@ -60,6 +69,8 @@ try{
  const guest=await open(null,360)
  await guest.visit('/try')
  await guest.see('One visit, four perspectives')
+ await guest.page.getByRole('button',{name:/Play guided tour/}).click()
+ await guest.page.getByRole('button',{name:/Pause tour/}).click()
  await guest.check('experience')
  for(const action of ['Send to ASHA','Prepare referral','Approve and book','Send visit note','Log follow-up','Finish review'])await guest.click(action)
  await guest.see('Care journey complete')
@@ -68,6 +79,15 @@ try{
  const patient=await open('patient')
  await patient.visit('/mitra')
  await patient.see('Your week')
+ await patient.see('Today’s briefing')
+ const sameDay=await patient.page.evaluate(()=>new Date().toDateString()===new Date(Date.now()+900000).toDateString())
+ if(sameDay)await patient.page.locator('.care-brief').getByText('Appointment',{exact:true}).waitFor()
+ await patient.page.keyboard.press('Alt+v')
+ await patient.click('Pin shortcut')
+ await patient.click('Close')
+ await patient.click('Open voice shortcut')
+ await patient.click('Hide shortcut')
+ await patient.click('Close')
  await patient.page.getByLabel('Activity chart').selectOption('medication')
  await patient.check('personal-week')
  const beforeSOS=await patient.page.evaluate(()=>window.positionRequests)
@@ -123,6 +143,24 @@ try{
  await admin.click('Approve as ASHA')
  await admin.see('Access updated')
  assert.ok(writes.includes('/admin/field-access/12'))
+ await admin.click('District')
+ await admin.see('Mandal · Review')
+ await admin.page.getByLabel('Facility',{exact:true}).fill('North PHC')
+ await admin.page.getByLabel('Resource and unit').fill('Field bags')
+ await admin.page.getByLabel('Available units').fill('2')
+ await admin.page.getByLabel('Low stock threshold').fill('5')
+ await admin.click('Add resource')
+ await admin.see('North PHC · Field bags')
+ await admin.page.getByRole('slider').fill('10')
+ assert.equal(await admin.page.getByText('Mandal · Review',{exact:true}).count(),0)
+ await admin.page.getByRole('slider').fill('5')
+ await admin.check('district')
+ await admin.page.evaluate(()=>{localStorage.theme='dark'})
+ await admin.page.setViewportSize({width:340,height:720})
+ await admin.visit('/admin?tab=district')
+ await admin.see('North PHC · Field bags')
+ await admin.page.locator('html.dark').waitFor()
+ await admin.check('district-dark')
  await admin.page.close()
  const asha=await open('asha')
  await asha.visit('/asha?tab=route')
@@ -142,6 +180,14 @@ try{
  const household=asha.page.getByLabel('Household',{exact:true})
  await household.waitFor()
  assert.equal(await household.inputValue(),'Home-1')
+ await asha.click('Field kit')
+ await asha.page.getByLabel('Supply and unit').fill('Bandage packs')
+ await asha.page.getByLabel('On hand').fill('4')
+ await asha.page.getByLabel('Low stock at').fill('3')
+ await asha.click('Add supply')
+ await asha.click('Use one')
+ await asha.see('Restock')
+ await asha.check('supplies')
  assert.deepEqual(errors,[])
  console.log('Four-role simulation, personal week, SOS consent, queue, vault, worker permissions and register passed')
 } catch(error){

@@ -1,0 +1,14 @@
+[Unit]
+Description=Check the latest encrypted Sanjeevani backup
+[Service]
+Type=oneshot
+User=sanjeevani
+WorkingDirectory=/opt/sanjeevani/backend
+EnvironmentFile=/etc/sanjeevani/backup.env
+UnsetEnvironment=DATABASE_URL
+ExecStart=/opt/sanjeevani/backend/.venv/bin/python -m scripts.recovery_check /var/backups/sanjeevani
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ReadOnlyPaths=/var/backups/sanjeevani

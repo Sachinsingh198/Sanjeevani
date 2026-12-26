@@ -36,6 +36,7 @@ async function open(role) {
     if (p === '/community/inbox')
       return result({
         clinician: host,
+        doctors:[{id:5,name:'Dr Leela'}],
         staff: user.role === 'asha',
         items: items.map((t) => ({ ...t, mine: !host })),
       })
@@ -44,6 +45,14 @@ async function open(role) {
       return result({ success: true })
     }
     if (p === '/clinic/slots') return result(slots.map((s) => ({ ...s, mine: host })))
+    if (p === '/clinic/visits/1/refer') {
+      items[0].handoff={...body,name:'Dr Leela',state:'proposed',revision:'test'}
+      return result({success:true})
+    }
+    if (p === '/clinic/visits/1/decision') {
+      items[0].handoff.state=body.choice==='share'?'shared':'declined'
+      return result({success:true})
+    }
     if (p === '/clinic/slots/1/book') {
       items.push({
         ...slots.pop(),
@@ -116,11 +125,31 @@ try {
   await patient.click('End call')
   await dr.see('Call ended')
   await dr.click('Write consultation note')
+  await dr.click('Focus on this visit')
+  await dr.page.getByText('Medication instruction builder').click()
+  await dr.page.getByLabel('Medicine & strength').fill('Training example')
+  await dr.page.getByLabel('Dose & route').fill('Example')
+  await dr.page.getByLabel('Frequency').fill('Example')
+  await dr.page.getByLabel('Duration').fill('Example')
+  await dr.click('Add line to instructions')
+  assert.match(await dr.page.locator('textarea[name=prescription]').inputValue(),/Training example/)
+  await dr.page.locator('textarea[name=prescription]').fill('')
+  await dr.click('Show all visits')
   await dr.page.getByLabel('Reviewed consultation note').fill('Reviewed in clinic')
   await dr.page.getByLabel('I reviewed this message for the requester.').check()
   await dr.click('Send and complete')
   await dr.see('No matching visits.')
+  await dr.visit('/doctor?tab=done')
+  await dr.page.getByText('Suggest another doctor').click()
+  await dr.page.locator('select[name=target]').selectOption('5')
+  await dr.page.getByLabel('Referral for patient approval').fill('Review requested')
+  await dr.click('Propose referral')
+  await dr.see('Awaiting patient approval')
   await patient.visit('/journey?tab=done')
+  assert.ok(await patient.page.getByRole('button',{name:'Send referral'}).isDisabled())
+  await patient.page.getByLabel(/Share only this message/).check()
+  await patient.click('Send referral')
+  await patient.see('Sent for review')
   await patient.page.locator('.cx-letter').getByText('Reviewed in clinic', { exact: true }).waitFor()
   await patient.page.getByText('Consultation document', { exact: true }).click()
   await patient.page.locator('.sd-print').getByText('Reviewed in clinic', { exact: true }).waitFor()

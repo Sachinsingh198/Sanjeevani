@@ -73,6 +73,9 @@ function RouteLoadingFallback() {
   );
 }
 
+import VoiceDock from './journey/VoiceDock'
+import './care.css'
+
 function AppContent() {
   const location = useLocation();
   const compact = useCompactNavigation();
@@ -148,6 +151,8 @@ function AppContent() {
         <Navbar nav={nav} compact={compact} />
         <LiveNotificationBanner />
         <NotificationCenter />
+        {isAuthenticated && !isChatPage && /^\/(mitra|doctor|journey|admin|asha|care|profile)(\/|$)/.test(location.pathname)
+          && !/wellness|yoga|screen|voice|login|register/.test(location.pathname) && <VoiceDock key={location.key}/>}
         <main id="main-content" tabIndex="-1" className={isChatPage ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'flex-1 focus:outline-none'}>
           <AnimatePresence mode="wait">
             <motion.div

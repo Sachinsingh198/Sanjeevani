@@ -33,6 +33,7 @@ import { DoctorReviews } from '../clinic/DoctorAccess'
 import { OperationsDesk } from '../staff/ServiceDesk'
 import PageVoiceGuide from '../components/PageVoiceGuide'
 
+import District from '../staff/District'
 export default function AdminDashboard() {
   const { l } = useLanguage()
   const [params, setParams] = useSearchParams()
@@ -48,6 +49,7 @@ export default function AdminDashboard() {
     ['users', l('खाते', 'Accounts'), Users],
     ['doctors', l('डॉक्टर', 'Doctors'), Stethoscope],
     ['operations', l('संचालन', 'Operations'), Activity],
+    ['district', l('ज़िला', 'District'), BarChart3],
     ['broadcast', l('सूचनाएँ', 'Notices'), Megaphone],
     ['audit', l('गतिविधि', 'Activity'), ClipboardList],
     ['system-config', l('सेटिंग', 'Settings'), Sliders],
@@ -105,6 +107,7 @@ export default function AdminDashboard() {
       {active === 'users' && <Directory />}
       {active === 'doctors' && <DoctorReviews />}
       {active === 'operations' && <OperationsDesk />}
+      {active === 'district' && <District/>}
       {active === 'audit' && <Audit />}
       {active === 'broadcast' && (
         <AdminBroadcastManager key={params.get('village')} village={params.get('village')} />

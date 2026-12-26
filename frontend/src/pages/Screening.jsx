@@ -545,6 +545,13 @@ export default function Screening() {
           {screeningType!=='SKIN' && <p>{l('चेहरा भी दिखाएँ। छोटा चौकोर हिस्सा केवल चुनी जगह पर रखें।','Include the surrounding face. Keep the square fully inside the target area.')}</p>}
           {isDemoSample ? <p className="studio-note">{l('यह केवल अभ्यास है।','This illustration is for practice. Nothing is uploaded or measured.')}</p> : editing ? <>
             <p className="studio-note" role="status">{tips[quality]}</p>
+            {preview?.pixels&&<details className="care-inset">
+              <summary>{l('तस्वीर की गुणवत्ता','Photo quality details')}</summary>
+              <p>{l('चुना भाग','Crop')} · {preview.pixels.width} × {preview.pixels.height} px</p>
+              <p>{l('चमक','Brightness')} · {preview.brightness} / 255</p>
+              <p>{l('बहुत गहरे या हल्के पिक्सेल','Very dark or bright pixels')} · {preview.clipping}%</p>
+              <small>{l('केवल फोटो की गुणवत्ता।','These checks measure the image only. They cannot establish clinical accuracy.')}</small>
+            </details>}
             {quality==='ready' && <label className="studio-confirm"><input type="checkbox" checked={confirmed} disabled={loading} onChange={e=>confirm(e.target.checked)}/>{l('मैंने चुने हुए भाग की जाँच कर ली है।','The enlarged square shows the area I want to measure.')}</label>}
             {screeningError?.fit ? <>
               <p role="alert">{l('चौकोर भाग पहचान की सीमा से बाहर है। नया भाग जाँचकर ही भेजें।','The square extends outside the detected area. Check the enlarged view again before sending.')}</p>

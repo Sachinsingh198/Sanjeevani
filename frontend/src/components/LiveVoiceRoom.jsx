@@ -1262,7 +1262,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
           </div>
 
           {/* Live Patient Speech Transcript */}
-          <div className="voice-heard empty:hidden w-full text-center">
+          <div className="voice-heard empty:hidden w-full text-center" role="log" aria-live="polite" aria-atomic="true" aria-label={l('आपकी आवाज़','Your live captions')}>
             {interimUserText ? (
               <p className="text-base sm:text-xl font-bold text-[#F5C19E] leading-snug">"{interimUserText}"</p>
             ) : latestUserText ? (
@@ -1365,7 +1365,7 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
                 ))}
               </div>
             ) : (
-              <div className={`text-white text-base leading-relaxed ${isTextExpanded ? 'max-h-60 overflow-y-auto pr-1 whitespace-pre-wrap' : 'max-h-36 overflow-y-auto pr-1 whitespace-pre-wrap'}`}>
+              <div key={latestReply} tabIndex={0} role="region" aria-label={l('सहायक का उत्तर','Assistant captions')} className={`text-white text-base leading-relaxed ${isTextExpanded ? 'max-h-60 overflow-y-auto pr-1 whitespace-pre-wrap' : 'max-h-36 overflow-y-auto pr-1 whitespace-pre-wrap'}`}>
                 {latestReply}
               </div>
             )}

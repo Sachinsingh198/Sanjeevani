@@ -8,7 +8,7 @@ import { uploadMedicalDocuments } from '../api/aiCareClient'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import toast from 'react-hot-toast'
 
-export function Extract({ onPick }) {
+export function Extract({ onPick,kind }) {
   const { l } = useLanguage()
   const [fields, setFields] = useState([])
   const [status, setStatus] = useState('')
@@ -23,7 +23,9 @@ export function Extract({ onPick }) {
       setStatus('busy'); setFields([])
       try {
         const result = await uploadMedicalDocuments(crypto.randomUUID(),[file])
-        const items = result.latest_document?.extracted_fields
+        const doc=result.latest_document
+        if(doc?.is_demo||doc?.source_verification?.simulated_demo)throw new Error()
+        const items = doc?.extracted_fields?.filter(f=>!kind||f.field_group===kind)
         if (!items?.length) throw new Error()
         setFields(items)
         setStatus('')
@@ -31,9 +33,15 @@ export function Extract({ onPick }) {
     }}/>
     <p role="status">{status === 'busy' ? l('पढ़ रहे हैं…','Reading…') : status && l('पढ़ नहीं पाए। खुद भरें।','Could not extract values. Enter them manually.')}</p>
     {fields.length>0&&<p>{l('पैक से मिलाएँ और पुष्टि करें।','Compare each highlighted value with the original label before saving. Select a line to review it.')}</p>}
-    {fields.map((f,i) => <button type="button" key={i} onClick={() => onPick(f)}>
+    {fields.map((f,i) => <div className="care-inset" key={i}>
+      <small>{l('पृष्ठ','Page')} {f.source_page||'—'} · {l('मूल दस्तावेज़ से जाँचें','Check against the original')}</small>
+      {f.source_excerpt&&<blockquote>{f.source_excerpt}</blockquote>}
+      {f.uncertainty_reason&&<p>{f.uncertainty_reason}</p>}
+      {f.reference_range&&kind==='lab_result'&&<p>{l('लिखित सीमा','Reported reference range')} · {f.reference_range}</p>}
+      {kind==='medication'&&<p>{l('समाप्ति','Expiry text')} · {f.printed_expiry||l('नहीं मिला','Not found')}</p>}
+      <button type="button" onClick={() => onPick(f)}>
       {f.uncertainty_flag && l('अस्पष्ट • ','Uncertain • ')}<strong>{f.label}</strong> <mark>{[f.value,f.unit].filter(Boolean).join(' ')}</mark> {f.frequency}
-    </button>)}
+    </button></div>)}
   </details>
 }
 
@@ -82,9 +90,14 @@ export function Reports() {
   const question = l('डॉक्टर से पूछें — क्या यह बदलाव महत्वपूर्ण है?', 'Ask your clinician whether this change matters and if the tests are comparable.')
   const reading = x => [x.label,x.value,x.unit].join(' ')
   return <>
+    <details className="jr-card">
+      <summary>{l('रिपोर्ट के शब्द समझें','How to read the report fields')}</summary>
+      <p>{l('मान रिपोर्ट में लिखी संख्या है। इकाई बताती है कि वह कैसे मापी गई।','Value is the reported measurement. Unit is the scale used for that number.')}</p>
+      <p>{l('संदर्भ सीमा उसी रिपोर्ट की तुलना के लिए है। मूल रिपोर्ट और इकाइयाँ जाँचें।','Reference range is the comparison interval printed by that lab. Check the units and source before comparing values.')}</p>
+    </details>
     <div className="jr-pair">{pair.map((item,i) => <section key={i} className="jr-card">
       <h2>{i ? l('नई रिपोर्ट','Later report') : l('पुरानी रिपोर्ट','Earlier report')}</h2>
-      <Extract onPick={f => change(i,{label:f.label || '', value:String(f.value ?? ''), unit:f.unit || ''})}/>
+      <Extract kind="lab_result" onPick={f => change(i,{label:f.label || '', value:String(f.value ?? ''), unit:f.unit || ''})}/>
       {data.events.some(e => e.reading) && <select aria-label={l('सहेजे माप','Saved measurements')} value="" onChange={e => {
         const record = data.events.find(r => r.id === e.target.value)
         if (record) change(i,record.reading)

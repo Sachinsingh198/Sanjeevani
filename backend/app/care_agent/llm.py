@@ -165,6 +165,7 @@ def interpret_medical_document_with_openrouter(
         '      "reference_range": "written range if present else Not documented in original",\n'
         '      "frequency": "if prescription else empty string",\n'
         '      "duration": "if prescription else empty string",\n'
+        '      "printed_expiry": "Medication packaging only. Exact printed EXP text or empty string. Never infer a date from manufacture or batch data.",\n'
         '      "instructions": "exact written instructions if present",\n'
         '      "source_page": 1,\n'
         '      "source_excerpt": "short exact quote from source text",\n'

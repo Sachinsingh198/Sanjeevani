@@ -22,6 +22,9 @@ import { ScheduleTools, BookingSummary, Waiting, VisitDocument } from './VisitDe
 import { DoctorApplication } from './DoctorAccess'
 import toast from 'react-hot-toast'
 import './clinic.css'
+import {Handoff, NoteBuilder, Rounds} from './Rounds'
+import OfflineInput from '../journey/OfflineInput'
+import {slotNumber} from '../journey/commands'
 
 function Reader() {
   const [token, edit] = useState(() => new URLSearchParams(location.hash.slice(1)).get('pass') || '')
@@ -126,11 +129,19 @@ function Openings({ host, refresh, referral }) {
       <FeedState feed={feed} empty={!slots.length}>
         {host ? 'Publish a time to begin.' : 'No open slots. You can still request a time.'}
       </FeedState>
-      {slots.map((slot) => (
+      {!host && slots.length>0 && <div className="st-line">
+        <OfflineInput key={slots.map(s=>s.id).join(',')} label={l('विकल्प संख्या बोलें','Say an option number')} onText={text=>{
+          const match=slots[slotNumber(text)-1]
+          if(!match)return toast.error(l('विकल्प संख्या जाँचें','Check the option number'))
+          select(match.id)
+          document.getElementById('choice-'+match.id)?.scrollIntoView({block:'center'})
+        }}/>
+      </div>}
+      {slots.map((slot,index) => (
         <article key={slot.id} className="st-item">
           <div className="st-between">
             <div>
-              <strong>{when(slot.when)}</strong>
+              <strong id={'choice-'+slot.id}>{!host&&(index+1)+' · '}{when(slot.when)}</strong>
               <p>{slot.clinician_name}</p>
               <small>{[slot.specialty,slot.languages].filter(Boolean).join(' · ')}</small>
             </div>
@@ -184,7 +195,7 @@ function Openings({ host, refresh, referral }) {
   )
 }
 
-function Visit({ row: r, host, reload, clock }) {
+function Visit({ row: r, host, reload, clock, doctors }) {
   const { busy, send } = useAction()
   const [note, edit] = useState('')
   const [write, toggle] = useState(false)
@@ -197,8 +208,12 @@ function Visit({ row: r, host, reload, clock }) {
       reload()
     })
   const patient = !host && r.mine
+  const [focus, zoom] = useState(false)
   return (
-    <article className="st-item cx-visit">
+    <article className={'st-item cx-visit'+(focus?' care-focus':'')}>
+      {host && clinical && r.status==='accepted' && <button type="button" className="st-btn" aria-pressed={focus} onClick={e=>{zoom(!focus);e.currentTarget.closest('article').scrollIntoView({block:'start'})}}>{focus?'Show all visits':'Focus on this visit'}</button>}
+      {host && clinical && r.status==='done' && <Handoff row={r} host doctors={doctors} reload={reload}/>}
+      {patient && clinical && r.status==='done' && <Handoff row={r} reload={reload}/>}
       <div className="st-between">
         <span className="st-overline">
           {r.kind} · {r.id.slice(0, 6)}
@@ -269,10 +284,7 @@ function Visit({ row: r, host, reload, clock }) {
               </label>
               {clinical && (
                 <>
-                  <label>
-                    Prescription instructions · optional, clinician authored
-                    <textarea name="prescription" maxLength={1500} />
-                  </label>
+                  <NoteBuilder note={note} edit={edit}/>
                   <label>
                     Suggested follow-up
                     <input type="datetime-local" name="followup" />
@@ -318,6 +330,7 @@ function Visit({ row: r, host, reload, clock }) {
                     await scheduleReminder({
                       category: 'followup',
                       client_uid: 'clinic-' + r.id,
+                      meta: {memberId:r.member || 'self'},
                       title: 'Care visit',
                       body: 'Open your care journey',
                       schedule_kind: 'once',
@@ -443,6 +456,7 @@ export default function Clinic() {
           ...(host
             ? [
                 ['hours', 'Availability', CalendarPlus],
+                ['rounds', 'Follow-ups', CalendarDays],
                 ['pass', 'Open pass', ScanLine],
               ]
             : []),
@@ -518,7 +532,7 @@ export default function Clinic() {
         )
       ) : (
         <>
-          {tab === 'hours' || tab === 'book' ? (
+          {tab === 'rounds' && host ? <Rounds rows={rows} clock={clock} open={r=>{go('done');filter(r.id)}}/> : tab === 'hours' || tab === 'book' ? (
             <Openings
               host={host}
               referral={rows.find(
@@ -581,7 +595,7 @@ export default function Clinic() {
                   />
                   {!listRows.length && !inbox.busy && !inbox.error && <p>No matching visits.</p>}
                   {listRows.map((r) => (
-                    <Visit key={r.id} row={r} clock={clock} host={host} reload={inbox.reload} />
+                    <Visit key={r.id} row={r} doctors={inbox.data?.doctors || []} clock={clock} host={host} reload={inbox.reload} />
                   ))}
                 </Panel>
               )}
