@@ -3,6 +3,48 @@
 
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // This must run before the module graph loads. React cannot catch an entry script failure.
+    (function () {
+      var handled = false;
+      function recover() {
+        if (handled) return;
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', recover, { once: true });
+          return;
+        }
+        handled = true;
+        var starting = !document.getElementById('root').hasChildNodes();
+        // Never interrupt a running session or loop if a file stays unavailable.
+        if (starting && navigator.onLine) {
+          try {
+            var key = 'sj-module-retry';
+            var now = Date.now();
+            if (now - Number(sessionStorage.getItem(key)) > 60000) {
+              sessionStorage.setItem(key, String(now));
+              location.reload();
+              return;
+            }
+          } catch (error) { /* Storage blocked. Offer a manual retry. */ }
+        }
+        document.getElementById('initial-pwa-splash')?.remove();
+        var notice = document.getElementById('load-recovery');
+        notice.hidden = false;
+        notice.querySelector('button').onclick = function () { location.reload(); };
+        var dismiss = notice.querySelector('button:last-child');
+        dismiss.hidden = starting;
+        dismiss.onclick = function () { notice.hidden = true; handled = false; };
+      }
+      window.addEventListener('error', function (event) {
+        var script = event.target;
+        if (script instanceof HTMLScriptElement && script.type === 'module' &&
+            script.src.startsWith(location.origin + '/assets/')) recover();
+      }, true);
+      window.addEventListener('vite:preloadError', function (event) {
+        if (/dynamically imported module|module script|importing a module|preload CSS/i.test(event.payload?.message)) recover();
+      });
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -57,6 +99,15 @@
     })();
   </script>
   <div id="root"></div>
+  <aside id="load-recovery" role="alert" hidden
+    style="position:fixed;z-index:2147483647;inset:12% 16px auto;max-width:400px;margin:auto;padding:20px;border-radius:18px;background:#fff;color:#133c34;font:16px/1.5 system-ui;box-shadow:0 8px 40px #102e2840;">
+    <strong>Sanjeevani</strong>
+    <p style="margin:8px 0 14px;">The app couldn’t finish loading. Check your connection and try again.<br>
+      <span lang="hi">ऐप पूरा नहीं खुला। इंटरनेट जाँचें और फिर से कोशिश करें।</span>
+    </p>
+    <button type="button" style="min-height:44px;padding:8px 16px;background:#164e41;color:white;border-radius:12px;">Reload · फिर से खोलें</button>
+    <button type="button" style="min-height:44px;padding:8px;">Close · बंद करें</button>
+  </aside>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

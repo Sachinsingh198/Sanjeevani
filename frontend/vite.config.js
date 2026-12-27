@@ -69,8 +69,23 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           importScripts: ['/sw-notifications.js'],
+          // Migrate away from older precaches that may contain HTML under script URLs.
+          cacheId: 'sanjeevani',
+          cleanupOutdatedCaches: true,
+          // Let online navigations load the current deployment, including at "/".
+          directoryIndex: null,
+          navigateFallback: null,
           globIgnores: ['**/wasm/**', '**/models/**', '**/videos/**'],
           runtimeCaching: [
+            {
+              urlPattern: ({ request, url, sameOrigin }) =>
+                sameOrigin && request.mode === 'navigate' &&
+                !url.pathname.startsWith('/assets/') && !url.pathname.includes('.'),
+              handler: 'NetworkOnly',
+              options: {
+                precacheFallback: { fallbackURL: 'index.html' },
+              },
+            },
             {
               // NEVER cache chat, auth, or sensitive API endpoints
               urlPattern: ({ url }) =>
@@ -85,10 +100,8 @@ export default defineConfig(({ mode }) => {
               handler: 'NetworkOnly',
             },
             {
-              // Static assets (CSS, JS, fonts, images)
+              // Vite scripts and styles belong only in the build's precache.
               urlPattern: ({ request }) =>
-                request.destination === 'style' ||
-                request.destination === 'script' ||
                 request.destination === 'image' ||
                 request.destination === 'font',
               handler: 'StaleWhileRevalidate',
