@@ -18,6 +18,7 @@ def service(monkeypatch):
     care.users.create(db)
     doctor_applications.create(db)
     care.items.create(db)
+    care.visit_extras.create(db)
     with db.begin() as conn:
         for i, role in enumerate(["patient", "patient", "asha", "asha", "admin"], 1):
             conn.execute(insert(care.users).values(id=i, name=str(i), role=role, phone=str(i), hashed_password="fixture"))

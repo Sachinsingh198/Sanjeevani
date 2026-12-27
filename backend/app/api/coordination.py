@@ -91,7 +91,7 @@ def decide(key: str, entry: Decision, user=Depends(get_current_user)):
                 raise HTTPException(409, "Doctor details have changed. Contact the clinic.")
             # Send only the reviewed proposal. Household IDs are stripped by render().
             write(db, row.owner, "review", "pending", now() + timedelta(days=7),
-                  dict(title="Referral review", clinician_name=target["name"],
+                  dict(title="Referral review", clinician_name=target["name"], referral_source=row.id,
                        detail=proposal["message"], member=body.get("member", "self")),
                   recipient=proposal["target"])
             proposal["state"] = "shared"

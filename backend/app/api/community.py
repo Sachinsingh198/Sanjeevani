@@ -14,7 +14,7 @@ from sqlalchemy import and_, delete, insert, or_, select, update
 from app.core.auth import get_current_user
 from app.api.doctors import directory as doctor_directory, clinician_profile, clinician_ids
 from app.db import get_db_connection, users_table as users
-from app.db.schema import care_items as items, team_settings as team, clinic_leave as leave
+from app.db.schema import care_items as items, team_settings as team, clinic_leave as leave, visit_extras
 
 router = APIRouter(prefix="/community", tags=["Community care"])
 PUBLIC = ("facility", "event", "road")
@@ -69,7 +69,7 @@ class Entry(BaseModel):
     parent: Short = ""
     member: Short = ""
     transport: Short = ""
-    facility_type: Literal["hospital", "phc", "pharmacy", "clinic", "other"] = "other"
+    facility_type: Literal["hospital", "chc", "phc", "pharmacy", "clinic", "other"] = "other"
     allow_proposals: bool = False
     consent: Literal[True]
 
@@ -79,6 +79,7 @@ def render(row, uid=None):
     if row.kind == "appointment" and row.owner == uid:
         body["doctor"] = row.recipient
     body.pop("reservations", None)
+    body.pop("referral_source", None)
     if row.owner != uid:
         body.pop("member", None)
         body.pop("referral", None)
@@ -115,9 +116,15 @@ def inbox(response: Response, user=Depends(get_current_user)):
             visible.append(and_(c.recipient == uid, c.kind.in_(CLINICAL)))
         workers = db.execute(select(users.c.id, users.c.name, users.c.assigned_phc).where(
             users.c.id.in_(permitted), users.c.role == "asha")).mappings().all()
+        extra = visit_extras.c
+        active = set(db.execute(select(extra.visit, extra.kind).where(
+            extra.patient == uid, extra.kind.in_(("rating", "checkin")), extra.expires > now())).tuples())
         rows = db.execute(select(items).where(or_(*visible), c.expires > now(), c.kind.not_in(("slot", "signal", "grant", "receipt"))).order_by(c.created.desc()))
         return dict(clinician=verified, doctors=[dict(d) for d in doctors], staff=field, reviewer=review, workers=[dict(w) for w in workers],
-                    items=[render(r, uid) for r in rows])
+                    items=[dict(render(r, uid), feedback_given=(r.id, "rating") in active,
+                                follow_enabled=(r.id, "checkin") in active)
+                           if r.owner == uid and r.kind in CLINICAL and r.status == "done"
+                           else render(r, uid) for r in rows])
 
 
 @router.post("/items", status_code=201)
@@ -139,6 +146,7 @@ def create(entry: Entry, user=Depends(get_current_user)):
         # Clear expired content without waiting for a dedicated scheduler.
         # Published slots expire at their start for discovery. Keep the reservation
         # through the visit so a manual request cannot book the remaining minutes.
+        db.execute(delete(visit_extras).where(visit_extras.c.expires <= stamp))
         db.execute(delete(items).where(c.expires <= stamp, or_(
             c.kind != "slot", c.status != "booked", c.expires <= stamp - timedelta(minutes=15)
         )))
@@ -216,6 +224,8 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         if action == "remove" and (row.owner == uid or review or (row.recipient == uid and row.kind in ("share", "proposal"))):
             if not db.execute(delete(items).where(c.id == item_id, c.status == row.status)).rowcount:
                 raise HTTPException(409, "Request changed. Refresh and try again.")
+            if row.kind in CLINICAL:
+                db.execute(delete(visit_extras).where(visit_extras.c.visit == item_id, visit_extras.c.kind == "file"))
             if row.kind == "appointment":
                 details = json.loads(row.body)
                 slot = details.get("slot")
@@ -270,6 +280,16 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         values = dict(status=status, reviewed=now())
         if status == "accepted":
             body["accepted_at"] = now().isoformat() + "Z"
+            if row.kind == "review" and body.get("referral_source"):
+                original = db.execute(select(items).where(c.id == body["referral_source"],
+                    c.owner == row.owner, c.status == "done", c.expires > now()).with_for_update()).first()
+                if original:
+                    previous = json.loads(original.body)
+                    handoff = previous.get("handoff", {})
+                    if handoff.get("target") == uid and handoff.get("state") == "shared":
+                        handoff["acknowledged"] = body["accepted_at"]
+                        db.execute(update(items).where(c.id == original.id, c.body == original.body)
+                                   .values(body=json.dumps(previous, ensure_ascii=False)))
         if row.kind == "review" and status == "done" and (not reply or not reply.note.strip()):
             raise HTTPException(422, "Add a review note")
         if status == "done" and assigned and reply:
@@ -285,4 +305,6 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
         if not db.execute(update(items).where(c.id == item_id, c.status == row.status)
                           .values(**values)).rowcount:
             raise HTTPException(409)
+        if row.kind in CLINICAL and status == "done":
+            db.execute(delete(visit_extras).where(visit_extras.c.visit == item_id, visit_extras.c.kind == "file"))
         return {"status": status}

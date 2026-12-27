@@ -30,6 +30,10 @@ def test_patient_controls_handoff(doctors, monkeypatch, choice):
     if choice == "share":
         assert len(received) == 1 and received[0]["detail"] == referral["message"]
         assert "member" not in received[0] and "Private" not in str(received)
+        assert "referral_source" not in received[0]
+        assert client.post("/community/items/"+received[0]["id"]+"/accept", headers=target).is_success
+        original = client.get("/community/inbox", headers=source).json()["items"][0]
+        assert original["handoff"]["acknowledged"]
     else:
         assert not received
 

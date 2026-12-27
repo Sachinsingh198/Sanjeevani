@@ -5,6 +5,18 @@ from app.core.logger import logger
 
 metadata = MetaData()
 
+visit_extras = Table(
+    "visit_extras", metadata,
+    Column("visit", String(40), primary_key=True),
+    Column("kind", String(16), primary_key=True),
+    Column("patient", Integer, nullable=False, index=True),
+    Column("doctor", Integer, nullable=False, index=True),
+    Column("member", String(120), nullable=False),
+    Column("value", Text, nullable=False),
+    Column("expires", DateTime, nullable=False, index=True),
+    Column("created", DateTime, nullable=False),
+)
+
 facility_resources = Table(
     "facility_resources", metadata,
     Column("id", String(36), primary_key=True),
