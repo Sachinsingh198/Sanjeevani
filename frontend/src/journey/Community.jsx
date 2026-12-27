@@ -1,3 +1,4 @@
+import { csv } from '../staff/useStaff'
 import { Terrain } from '../sanctuary/Explore'
 import { useJournal } from './JournalProvider'
 import { useSearchParams } from 'react-router-dom'
@@ -24,6 +25,18 @@ function useClock() {
   return now
 }
 
+const directoryURL = 'https://chamoli.gov.in/public-utility-category/hospitals/'
+const districtListings = [
+  ['CHC Gairsain', 'Gairsain', 'chc', '246428'],
+  ['CHC Karanprayag', 'Karanprayag', 'chc', '246444'],
+  ['CHC Pokhari Nagnath', 'Pokhari Nagnath', 'chc', '246473'],
+  ['CHC Tharali', 'Tharali', 'chc', '246481'],
+  ['District Hospital Gopeshwar', 'Gopeshwar', 'hospital', '', '01372252245'],
+  ['Jila Ayurvedic Ayush Wing Gopeshwar', 'Gopeshwar', 'other'],
+].map(([title,place,facility_type,pin,phone])=>({
+  id:'chamoli-'+title, title, place, facility_type, phone, kind:'facility', districtListing:true,
+  source:'Chamoli district directory', detail:'Chamoli, Uttarakhand'+(pin?' · '+pin:'')
+}))
 function useDirectory() {
   const now = useClock()
   const [rows,setRows] = useState([])
@@ -44,7 +57,10 @@ function useDirectory() {
     const timer = setInterval(load,60000)
     return () => { live = false; clearInterval(timer) }
   },[])
-  return [rows.filter(r => Date.parse(r.expires) > now),source]
+  const live = rows.filter(r => Date.parse(r.expires) > now)
+  const normalize = title=>title.toLowerCase().replace(/[^a-z0-9]/g,'')
+  const names = new Set(live.filter(r=>r.kind==='facility').map(r=>normalize(r.title)))
+  return [[...live,...districtListings.filter(r=>!names.has(normalize(r.title)))],source]
 }
 
 export function Nearby() {
@@ -54,7 +70,7 @@ export function Nearby() {
   const { scheduleReminder } = useNotifications()
   const [kind,choose] = useState('facility')
   const [category,pickType] = useState('')
-  const types={hospital:l('अस्पताल','Hospital'),phc:l('प्राथमिक स्वास्थ्य केंद्र','PHC'),pharmacy:l('दवा की दुकान','Pharmacy'),clinic:l('क्लिनिक','Clinic'),other:l('अन्य','Other')}
+  const types={chc:l('सामुदायिक स्वास्थ्य केंद्र','CHC'),hospital:l('अस्पताल','Hospital'),phc:l('प्राथमिक स्वास्थ्य केंद्र','PHC'),pharmacy:l('दवा की दुकान','Pharmacy'),clinic:l('क्लिनिक','Clinic'),other:l('अन्य','Other')}
   const [query,search] = useState('')
   const [position,locate] = useState(null)
   const now = useClock()
@@ -78,6 +94,10 @@ export function Nearby() {
     {kind === 'facility' && navigator.geolocation && <button onClick={() => navigator.geolocation.getCurrentPosition(p => locate(p.coords),() => toast.error(l('स्थान उपलब्ध नहीं','Location unavailable')),{timeout:8000})}>{l('दूरी के अनुसार','Sort by straight-line distance')}</button>}
     <p>{source === 'cached' ? l('ऑफलाइन प्रति • जाने से पहले पुष्टि करें','Saved copy · confirm before travelling') : l('लाइव जानकारी नहीं। पहले केंद्र से पुष्टि करें।','Updates are periodic. Confirm with the facility before travelling.')}</p>
     {!show.length && <div className="jr-note" role="status">{source === 'loading' ? l('खोज जारी…','Searching…') : l('कोई सत्यापित जानकारी नहीं मिली।','No verified matches available.')}</div>}
+    {!!show.length && <button onClick={()=>csv('sanjeevani-'+kind,[
+      ['Name','Place','Details','Phone','Hours','Event time','Source','Reviewed','Expires'],
+      ...show.map(r=>[r.title,r.place,r.detail,r.phone,r.hours,r.when,r.districtListing?directoryURL:r.source,r.reviewed,r.expires])
+    ])}>{l('सूची डाउनलोड करें','Download filtered list')} · CSV</button>}
     <Terrain items={items}/>
     <VillageMap rows={show} position={position}/>
     <Link to="/care/offline">{l('ऑफ़लाइन नक्शा और सेवाएँ सहेजें','Save map and directory for offline use')}</Link>
@@ -89,7 +109,8 @@ export function Nearby() {
         <p className="jr-note" key={a.id}>{l('स्थानीय सड़क सूचना','Local road report')} · {a.title} · {a.detail} · {new Date(a.reviewed).toLocaleString()}</p>)}
       <p>{[r.hours,r.access,r.transport].filter(Boolean).join(' · ')}</p>
       {r.when && <b>{new Date(r.when).toLocaleString()}</b>}
-      <small>{l('स्रोत','Source')} · {r.source} · {new Date(r.reviewed).toLocaleString()}</small>
+      {r.districtListing ? <small><a href={directoryURL} target="_blank" rel="noreferrer">{r.source} ↗</a> · {l('जाने से पहले पुष्टि करें','Confirm before travelling')}</small> :
+        <small>{l('स्रोत','Source')} · {r.source} · {new Date(r.reviewed).toLocaleString()}</small>}
       <div className="jr-row">{r.phone && <a className="jr-btn" href={'tel:'+r.phone}>{r.phone}</a>}
         {kind !== 'road' && ['driving','walking'].map(mode => <a className="jr-btn" target="_blank" rel="noreferrer" key={mode}
           href={'https://www.google.com/maps/dir/?api=1&travelmode='+mode+'&destination='+encodeURIComponent(r.lat != null && r.lng != null ? r.lat+','+r.lng : r.title+', '+r.place)}>
@@ -203,7 +224,7 @@ export function Community({ question }) {
           </>}
           {kind === 'facility' && <>
             <label>{l('केंद्र का प्रकार','Facility type')}<select name="facility_type">
-              <option value="other">Other</option><option value="hospital">Hospital</option><option value="phc">PHC</option>
+              <option value="other">Other</option><option value="hospital">Hospital</option><option value="chc">CHC</option><option value="phc">PHC</option>
               <option value="pharmacy">Pharmacy</option><option value="clinic">Clinic</option>
             </select></label>
             {input('transport',l('स्थानीय परिवहन','Public transport details'),'text',false)}

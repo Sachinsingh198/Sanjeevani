@@ -3,6 +3,7 @@ import { Camera, CameraOff, Volume2, ArrowLeft, ArrowRight, Pause, Play, CheckCi
 import { useLanguage } from '../../context/LanguageContext'
 import { initPoseLandmarker } from '../../lib/mediapipePoseClient'
 import { YOGA_ASANAS, evaluatePosture, drawSkeletonOnCanvas, detectPoseFromVideo, resetPoseSmoothing, trackHold } from '../../lib/poseDetection'
+import Instructor from './Instructor'
 import { speakText } from '../../api/voiceClient'
 
 // Head, neck, hips, then two arm and leg paths in a common illustration space.
@@ -56,6 +57,7 @@ const hindiSteps = {
 export default function YogaCoach({pose,choose,complete}) {
   const {l,lang,isHindi}=useLanguage()
   const [step,setStep]=useState(0)
+  const [model,showModel]=useState(false)
   const [lesson,guide]=useState(false)
   const [status,setStatus]=useState('idle')
   const [armed,arm]=useState(false)
@@ -223,6 +225,8 @@ export default function YogaCoach({pose,choose,complete}) {
           {camera?<CameraOff size={18}/>:<Camera size={18}/>}
           {tracking?l('कैमरा बंद करें','Stop camera'):camera?l('खुल रहा है · रद्द करें','Starting · Cancel'):l('कैमरे के साथ अभ्यास','Practice with camera')}
         </button>
+        <button className="studio-btn" aria-expanded={model} onClick={()=>showModel(!model)}>{model?l('3D बंद करें','Hide 3D instructor'):l('3D में देखें','Show 3D instructor')}</button>
+        {model&&<Instructor key={pose.id} pose={pose.id}/>}
         {status==='failed' && <p role="alert">{l('कैमरा या मॉडल उपलब्ध नहीं। नीचे के चरण आज़माएँ।','Camera or model unavailable. Check permissions or continue with the illustrated steps.')}</p>}
         <p className="studio-small">{side?cues.side:cues.front} {l('वीडियो इसी डिवाइस पर रहता है।','Video stays on this device.')}</p>
       </div>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
 import './experience.css'
+import Village from './Village'
 
 export default function Experience() {
   const { l } = useLanguage()
@@ -20,6 +21,7 @@ export default function Experience() {
   const [step, advance] = useState(0)
   const [time, choose] = useState('10:30')
   const [request, set] = useState(0)
+  const [question, ask] = useState(-1)
   const roles = [
     [Heart, l('मरीज', 'Patient'), 'Meera'],
     [MapPin, l('आशा', 'ASHA'), 'Anita'],
@@ -43,22 +45,28 @@ export default function Experience() {
     [3, l('जिले की गतिविधि देखें', 'Review district activity'), l('समीक्षा पूरी करें', 'Finish review')],
   ]
   const next = stages[step]
-  const [playing,play]=useState(false)
-  useEffect(()=>{
-    if(!playing||step>=6)return
-    const pause=()=>{if(document.hidden)play(false)}
-    const timer=setTimeout(()=>{
-      advance(step+1)
-      if(step<5)open([0,1,0,2,1,3][step+1])
+  const [playing, play] = useState(false)
+  useEffect(() => {
+    if (!playing || step >= 6) return
+    const pause = () => {
+      if (document.hidden) play(false)
+    }
+    const timer = setTimeout(() => {
+      advance(step + 1)
+      if (step < 5) open([0, 1, 0, 2, 1, 3][step + 1])
       else play(false)
-    },7500)
-    document.addEventListener('visibilitychange',pause)
-    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',pause)}
-  },[playing,step])
+    }, 7500)
+    document.addEventListener('visibilitychange', pause)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', pause)
+    }
+  }, [playing, step])
   const current = next?.[0] === role
   const [Icon, label, name] = roles[role]
   function reset() {
     play(false)
+    ask(-1)
     advance(0)
     open(0)
     choose('10:30')
@@ -76,52 +84,38 @@ export default function Experience() {
           {l('फिर से', 'Restart')}
         </button>
       </div>
-      <header>
-        <svg viewBox="0 0 600 260" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-          <circle cx="448" cy="76" r="81" fill="#ffdf91" opacity=".12" />
-          <circle cx="448" cy="76" r="46" fill="#ffe2a2" />
-          <path
-            d="M0 222L123 136L201 164L308 60L356 109L396 78L495 166L565 83L600 108V260H0"
-            fill="#7faaa7"
-          />
-          <path
-            d="M257 110L308 60L356 109L331 98L317 108L300 87L284 110L282 98Z M542 110L565 83L600 108V123L565 103L558 113Z"
-            fill="#fff5d7"
-          />
-          <path d="M0 250Q214 115 384 188L600 116V260H0" fill="#337975" />
-          <path d="M0 260Q229 145 407 213L600 161V260" fill="#16554f" />
-          {Array.from({ length: 15 }, (_, i) => (
-            <path
-              key={i}
-              fill="#123f3c"
-              transform={
-                'translate(' +
-                (210 + i * 30) +
-                ' ' +
-                (242 - 18 * Math.sin(i) + i * -3) +
-                ') scale(' +
-                (0.38 + (i % 5) * 0.18) +
-                ')'
-              }
-              d="M0 -80L-17 -43H-10L-25 -8H-6V42H6V-8H25L10 -43H17Z"
-            />
-          ))}
-        </svg>
+      <div className="village-intro">
         <div>
-          <small>{l('काल्पनिक उदाहरण', 'FICTIONAL CASE')} · 01 / CHAMOLI</small>
+          <small>{l('काल्पनिक उदाहरण', 'FICTIONAL CASE')} · MANDAL / CHAMOLI</small>
           <h1>{l('एक सफ़र, चार भूमिकाएँ', 'One visit, four perspectives')}</h1>
           <p>
             {l(
-              'किसी भी भूमिका में देखें। कोई वास्तविक डेटा या संदेश नहीं।',
-              'Switch roles at any time. No real records, calls or messages.',
+              'मानचित्र में कोई जगह चुनें। सभी पात्र और संदेश काल्पनिक हैं।',
+              'Choose a stop on the map. All people and messages are simulated.',
             )}
           </p>
         </div>
-      </header>
-      {step<6&&<button className="sx-option" aria-pressed={playing} onClick={()=>{open(next[0]);play(!playing)}}>
-        {playing?l('रोकें','Pause tour'):l('खुद देखें','Play guided tour')} · {step+1} / 6
-      </button>}
-      <nav aria-label="Demo roles" onClick={()=>play(false)}>
+        {next && (
+          <button
+            aria-pressed={playing}
+            onClick={() => {
+              open(next[0])
+              play(!playing)
+            }}
+          >
+            {playing ? l('रोकें', 'Pause tour') : l('खुद देखें', 'Play guided tour')} · {step + 1} / 6
+          </button>
+        )}
+      </div>
+      <Village
+        role={role}
+        step={step}
+        select={(i) => {
+          play(false)
+          open(i)
+        }}
+      />
+      <nav aria-label="Demo roles" onClick={() => play(false)}>
         {roles.map(([Symbol, title], i) => (
           <button key={title} aria-pressed={role === i} onClick={() => open(i)}>
             <Symbol />
@@ -198,6 +192,40 @@ export default function Experience() {
                 {i === request && <Check />}
               </button>
             ))}
+          {current && step === 0 && (
+            <div className="village-chat">
+              <b>{l('संजीवनी · नमूना वार्ता', 'Sanjeevani · Sample conversation')}</b>
+              {[l('क्या साझा होगा?', 'What will Anita see?'), l('अब क्या होगा?', 'What happens next?')].map(
+                (q, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={question === i}
+                    onClick={() => {
+                      play(false)
+                      ask(i)
+                    }}
+                  >
+                    {q}
+                  </button>
+                ),
+              )}
+              {question !== -1 && (
+                <p role="status">
+                  {question === 0
+                    ? l(
+                        'अनीता को यह संदेश और गाँव का नाम दिखेगा।',
+                        'Anita will see the selected message and village name.',
+                      ) +
+                      ' ' +
+                      reasons[request]
+                    : l(
+                        'आशा कार्यकर्ता भेंट दर्ज करेंगी। आप डॉक्टर से जानकारी साझा करने से पहले इसे देख सकते हैं।',
+                        'Your ASHA worker records the visit. You can review the referral before sharing it with the doctor.',
+                      )}
+                </p>
+              )}
+            </div>
+          )}
           {current && step === 2 && (
             <div className="sx-times">
               {['10:30', '12:00', '15:15'].map((s) => (
@@ -233,7 +261,10 @@ export default function Experience() {
               key={title}
               data-past={j < step}
               aria-current={j === step ? 'step' : undefined}
-              onClick={() => open(i)}
+              onClick={() => {
+                play(false)
+                open(i)
+              }}
             >
               <span>{j < step ? <Check size={16} /> : j + 1}</span>
               <div>

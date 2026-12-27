@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import process from 'node:process'
@@ -5,9 +6,11 @@ import {Buffer} from 'node:buffer'
 const [, ,base,channel,folder]=process.argv
 const browser=await chromium.launch({channel})
 const errors=[],writes=[],alerts=[]
+let ciphertext
+const pdf=Buffer.from('%PDF-1.4\n%%EOF')
 async function open(role,width=375){
  const page=await browser.newPage({viewport:{width,height:812},serviceWorkers:'block',reducedMotion:'reduce'})
- const user=role?{id:98,role,name:'Tara',village:'Test'}:null
+ const user=role?{id:98,role:role==='doctor'?'patient':role,name:'Tara',village:'Test'}:null
  page.setDefaultTimeout(18000)
  page.on('pageerror',e=>errors.push(e.message))
  await page.addInitScript(user=>{
@@ -21,7 +24,7 @@ async function open(role,width=375){
    localStorage.sanjeevani_token='fixture.'+btoa(JSON.stringify({sub:'98',exp:Date.now()/1000+3600}))+'.fixture'
   }
  },user)
- const upcoming={id:'test-visit',kind:'appointment',status:'accepted',member:'self',mine:true,doctor:4,clinician_name:'Dr Tara',when:new Date(Date.now()+900000).toISOString(),expires:new Date(Date.now()+605700000).toISOString(),title:'Clinic appointment',detail:'Visit note'}
+ const upcoming={id:'00000000-0000-4000-8000-000000000021',kind:'appointment',status:'accepted',member:'self',mine:true,doctor:4,clinician_name:'Dr Tara',when:new Date(Date.now()+900000).toISOString(),expires:new Date(Date.now()+605700000).toISOString(),title:'Clinic appointment',detail:'Visit note'}
  const replacement={id:'replacement',doctor:4,mine:false,when:new Date(Date.now()+6000000).toISOString(),clinician_name:'Dr Tara'}
  const district={villages:[{name:'Mandal',recent:9,previous:2}],workload:[{name:'Tara',role:'Doctor',active:3,completed:4}],resources:[]}
  await page.route('**/*',route=>{
@@ -40,11 +43,19 @@ async function open(role,width=375){
      alerts.push(req.postDataJSON())
      return respond({success:true,alert_id:'fixture',free_notification_channels:[]})
    }
-   if(path==='/community/inbox')return respond({items:[upcoming]})
-   if(path==='/clinic/visits/test-visit/arrive'){upcoming.arrived=new Date().toISOString();return respond({success:true})}
-   if(path==='/clinic/visits/test-visit/queue')return respond({position:2,estimate_minutes:15})
+   if(path==='/community/inbox')return respond({items:[upcoming],clinician:role==='doctor'})
+   const visitPath='/clinic/visits/'+upcoming.id+'/'
+   if(path===visitPath+'file'){
+     ciphertext=req.postDataJSON().ciphertext
+     return respond({expires:new Date(Date.now()+600000).toISOString()})
+   }
+   if(path===visitPath+'open-file')return respond({ciphertext})
+   if(path===visitPath+'revoke/file'){ciphertext=null;return respond({success:true})}
+   if(path==='/admin/continuity')return respond({ratings:3,mean:null,cancelled:1,unreviewed:2,referrals:1})
+   if(path==='/clinic/visits/00000000-0000-4000-8000-000000000021/arrive'){upcoming.arrived=new Date().toISOString();return respond({success:true})}
+   if(path==='/clinic/visits/00000000-0000-4000-8000-000000000021/queue')return respond({position:2,estimate_minutes:15})
    if(path==='/clinic/slots')return respond([replacement])
-   if(path==='/clinic/visits/test-visit/move'){
+   if(path==='/clinic/visits/00000000-0000-4000-8000-000000000021/move'){
      Object.assign(upcoming,{previous:upcoming.when,when:replacement.when,arrived:null})
      return respond({success:true})
    }
@@ -69,6 +80,9 @@ try{
  const guest=await open(null,360)
  await guest.visit('/try')
  await guest.see('One visit, four perspectives')
+ await guest.click('Clinic')
+ assert.equal(await guest.page.getByRole('button',{name:'Clinic',exact:true}).getAttribute('aria-pressed'),'true')
+ await guest.click('Meera’s home')
  await guest.page.getByRole('button',{name:/Play guided tour/}).click()
  await guest.page.getByRole('button',{name:/Pause tour/}).click()
  await guest.check('experience')
@@ -109,7 +123,7 @@ try{
  await patient.page.getByRole('button',{name:/Confirm ·/}).click()
  await patient.page.getByText(/Moved from/).waitFor()
  assert.equal(await patient.page.getByText(/Queue #2/).count(),0)
- assert.ok(writes.includes('/clinic/visits/test-visit/move'))
+ assert.ok(writes.includes('/clinic/visits/00000000-0000-4000-8000-000000000021/move'))
  await patient.visit('/care/settings')
  await patient.page.locator('[name=pass]').fill('fixture-only')
  await patient.page.locator('[name=again]').fill('fixture-only')
@@ -123,9 +137,28 @@ try{
  await unlock('/mitra')
  await patient.page.locator('summary').filter({hasText:'Document vault'}).click()
  await patient.page.getByLabel(/Add file/).setInputFiles({
-   name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')
+   name:'fixture.pdf',mimeType:'application/pdf',buffer:pdf
  })
  await patient.see('fixture.pdf')
+ await patient.page.getByLabel(/Add file/).setInputFiles({name:'copy.pdf',mimeType:'application/pdf',buffer:pdf})
+ await patient.see('This file is already in your vault')
+ await unlock('/journey?tab=queue')
+ await patient.page.getByText('Share a vault file').click()
+ await patient.page.getByRole('combobox',{name:/Vault file/i}).selectOption({label:'fixture.pdf'})
+ await patient.page.getByLabel(/I checked this file/).check()
+ await patient.click('Create private link')
+ const url=await patient.page.getByLabel('Private document link').inputValue()
+ assert.ok(!Buffer.from(ciphertext,'base64').includes(pdf))
+ const doctor=await open('doctor')
+ await doctor.visit(new URL(url).pathname+new URL(url).hash)
+ assert.equal(await doctor.page.getByLabel('Private link from patient').inputValue(),new URL(url).hash)
+ const [received]=await Promise.all([doctor.page.waitForEvent('download'),doctor.click('Download document')])
+ assert.deepEqual(await readFile(await received.path()),pdf)
+ assert.ok(!doctor.page.url().includes('#document'))
+ await doctor.page.close()
+ await patient.click('Revoke current file')
+ await patient.see('File link revoked')
+ assert.equal(ciphertext,null)
  await unlock('/care/settings')
  await patient.click('Remove lock')
  await patient.see('Remove vault files before turning off protection')
@@ -168,6 +201,13 @@ try{
  await asha.page.getByLabel('Village',{exact:true}).fill('Mandal')
  await asha.click('Save household')
  await asha.see('Add to route')
+ await asha.page.getByText('Household survey').click()
+ await asha.page.getByLabel('Household size').fill('4')
+ await asha.click('Save survey')
+ await asha.see('Survey saved on this device')
+ await asha.click('Add to route')
+ await asha.click('Mark visited')
+ await asha.page.getByText(/1 of 1 households marked visited/).waitFor()
  await asha.click('Register')
  await asha.page.getByLabel('Household',{exact:true}).selectOption('Home-1')
  await asha.page.getByLabel('Programme').selectOption({label:'Child immunization'})

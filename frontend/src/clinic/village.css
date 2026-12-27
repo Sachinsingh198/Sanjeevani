@@ -1,0 +1,163 @@
+.valley-map {
+  position: relative;
+  isolation: isolate;
+  border-radius: 24px;
+  overflow: hidden;
+  margin-top: 16px;
+  color: #153f3b;
+  background: #183f40;
+  box-shadow: 0 12px 32px #123d361a;
+}
+.valley-map > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.valley-map .valley-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #fffcf2;
+  border: 2px solid white;
+  box-shadow: 0 6px 20px #012c3e44;
+  border-radius: 24px;
+  color: #163933;
+  white-space: nowrap;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.valley-map .valley-pin[aria-pressed='true'] {
+  background: #134e43;
+  color: #fff;
+  border-color: #b6fbe1;
+}
+.valley-pin i {
+  width: 11px;
+  height: 11px;
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: #ffad55;
+  border-radius: 50%;
+  border: 2px solid white;
+}
+.valley-preview {
+  margin: 0;
+  max-height: 328px;
+}
+.valley-preview > svg {
+  margin-top: -2%;
+}
+.valley-invite {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0;
+  padding: clamp(15px, 4vw, 50px);
+  justify-content: center;
+  color: #fff !important;
+  gap: 8px;
+  background: linear-gradient(90deg, #053836f2, #053836a8 34%, transparent 68%);
+}
+.valley-invite span {
+  font-size: clamp(10px, 1.1vw, 13px);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #ffdda0;
+}
+.valley-invite strong {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font:
+    700 clamp(1.5rem, 4vw, 3rem) / 1.08 Georgia,
+    serif;
+}
+.valley-invite:focus-visible {
+  outline-offset: -5px;
+}
+.sx .village-intro {
+  display: flex;
+  gap: 15px;
+  align-items: end;
+  justify-content: space-between;
+  margin-top: 24px;
+}
+.sx .village-intro h1 {
+  font-size: clamp(1.85rem, 4vw, 3rem);
+  color: var(--text-primary);
+  margin: 6px 0;
+}
+.sx .village-intro small {
+  color: var(--text-secondary);
+}
+.sx .village-intro button {
+  white-space: nowrap;
+  background: #124f46;
+  color: white;
+  justify-content: center;
+}
+.sx .village-chat {
+  background: var(--surface-secondary);
+  padding: 14px;
+  border-radius: 16px;
+  display: grid;
+  gap: 8px;
+}
+.sx .village-chat button {
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+@keyframes valley-flow {
+  to {
+    stroke-dashoffset: -104;
+  }
+}
+@keyframes valley-drift {
+  to {
+    transform: translateX(55px);
+  }
+}
+@keyframes valley-ring {
+  to {
+    stroke-opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-motion) .valley-mist {
+    animation: valley-drift 14s ease-in-out infinite alternate;
+  }
+  html:not(.reduce-motion) .valley-signal {
+    animation: valley-flow 3.4s linear infinite;
+  }
+  html:not(.reduce-motion) .valley-ring {
+    animation: valley-ring 1.5s ease-in-out infinite alternate;
+  }
+}
+@media (max-width: 730px) {
+  .valley-map .valley-pin {
+    padding: 8px;
+  }
+  .valley-pin span {
+    display: none;
+  }
+  .sx .village-intro {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    align-items: center;
+  }
+  .sx .village-intro p {
+    font-size: 0.86rem;
+  }
+  .valley-preview > svg {
+    margin-top: 0;
+  }
+  .valley-invite {
+    justify-content: flex-end;
+    background: linear-gradient(transparent, #042f32eb);
+  }
+}

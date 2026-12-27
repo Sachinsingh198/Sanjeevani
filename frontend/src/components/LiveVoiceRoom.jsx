@@ -1,3 +1,5 @@
+import { useJournal } from '../journey/JournalProvider'
+import toast from 'react-hot-toast'
 import { evaluateLocalRedFlags } from '../lib/localTriageFallback';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { PhoneOff, Volume2, VolumeX, Mic, X, AlertCircle, Sparkles, PhoneCall, CheckCircle2, BookOpen, Keyboard, Camera, Send, MessageCircle, Pause, Play, Gauge, MessageSquareText } from 'lucide-react';
@@ -43,6 +45,7 @@ const INITIAL_GREETING = 'Namaste! Main Sanjeevani hoon. Aaj kis baare mein baat
 
 export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, progress }) {
   const { lang, l } = useLanguage();
+  const journal = useJournal();
   const turnHandler = useRef(onTurn);
   turnHandler.current = onTurn;
   const greeting = useRef(lang === 'en' ? 'Hello, I’m Sanjeevani. What would you like to talk about?' : INITIAL_GREETING).current;
@@ -1361,6 +1364,13 @@ export default function LiveVoiceRoom({ onClose, onTurn, onOpenPhoto, trace, pro
                       {item.role === 'user' ? l('आप', 'You') : 'Dr. Sanjeevani'}
                     </span>
                     <span className="whitespace-pre-wrap">{item.text}</span>
+                    {item.role!=='user' && item.text && journal?.scope && <button type="button" className="block min-h-11 underline text-emerald-200"
+                      disabled={journal.data.events.some(e=>e.kind==='voice-bookmark'&&e.detail===item.text)}
+                      onClick={async()=>{
+                        if(confirm(l('इस डिवाइस की डायरी में सहेजें?', 'Save this AI reply in the local journal for')+' '+journal.member.name+'?') &&
+                          await journal.add({kind:'voice-bookmark',title:l('सहेजा गया AI उत्तर','Saved AI reply'),detail:item.text}))
+                          toast.success(l('डायरी में सहेजा गया','Saved to document vault'))
+                      }}>{journal.data.events.some(e=>e.kind==='voice-bookmark'&&e.detail===item.text)?l('सहेजा गया','Saved'):l('उत्तर सहेजें','Save reply')}</button>}
                   </div>
                 ))}
               </div>

@@ -101,15 +101,24 @@ function Medicine({ item }) {
 }
 
 export default function Cabinet() {
-  const { data, save, member } = useJournal()
+  const { data, save, member, draft:visit } = useJournal()
   const { l } = useLanguage()
   const [draft, setDraft] = useState({name:'',instructions:''})
   const list = data.medicines || []
   return <div className="jr-stack jr-print">
     <div className="jr-row jr-between"><b>{member.name} · {list.length} {l('दवाएँ','medicines')}</b>
       <button className="jr-control" onClick={() => window.print()}><Printer/>{l('प्रिंट','Print list')}</button></div>
-    <details className="jr-card jr-control" open={!list.length}>
+    <details className="jr-card jr-control" open={!list.length||!!visit?.prescription}>
       <summary>{l('दवा जोड़ें','Add medicine')}</summary>
+      {visit?.prescription && <section className="jr-note">
+        <strong>{l('भेंट के निर्देश','Visit instructions')} · {visit.author}</strong>
+        <p style={{whiteSpace:'pre-wrap'}}>{visit.prescription}</p>
+        <small>{l('एक बार में एक दवा दर्ज करें। मूल पर्ची से मिलाएँ।','Enter one medicine at a time. Check each entry against the original prescription.')}</small>
+        {visit.prescription.length<=400 && !visit.prescription.includes('\n') && <button type="button"
+          disabled={!!draft.instructions} onClick={()=>setDraft({...draft,instructions:visit.prescription})}>
+          {l('निर्देश कॉपी करें','Copy to written instructions')}
+        </button>}
+      </section>}
       <Extract kind="medication" onPick={f => setDraft({name:(f.label || '').slice(0,100),printed:f.printed_expiry||'',instructions:[f.value,f.unit,f.frequency,f.instructions].filter(Boolean).join(' ').slice(0,400)})}/>
       {draft.printed&&<p role="status">{l('पैक से जाँचें और तारीख खुद भरें','Check the packaging and enter expiry manually')} · {draft.printed}</p>}
       <form onSubmit={async e => {

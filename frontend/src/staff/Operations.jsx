@@ -1,5 +1,6 @@
+import toast from 'react-hot-toast'
 import { useState } from 'react'
-import {LocalRoute} from './FieldKit'
+import { LocalRoute } from './FieldKit'
 import { Link } from 'react-router-dom'
 import { Map as MapIcon, CalendarClock, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -183,6 +184,12 @@ export function Planner({ start }) {
   const [saveStatus, setSaveStatus] = useState('idle')
   const saving = saveStatus === 'saving'
   const houses = data.households || []
+  const month = date.slice(0, 7)
+  const visited = new Set(
+    (data.stops || []).filter((s) => s.done && s.date.startsWith(month)).map((s) => s.code),
+  )
+  const covered = houses.filter((h) => visited.has(h.code)).length
+  const [unvisited, limit] = useState(false)
   const stops = (data.stops || []).filter((s) => s.date === date).sort((a, b) => a.order - b.order)
   const change = async (fn) => {
     if (saving) return
@@ -210,9 +217,10 @@ export function Planner({ start }) {
   return (
     <>
       <Panel title={l('दौरे की योजना', 'Daily route')} icon={CalendarClock}>
-        <LocalRoute stops={stops} change={change} saving={saving}/>
+        <LocalRoute stops={stops} change={change} saving={saving} />
         <p role="status">
-          {saveStatus === 'idle' && l('दौरे के क्रम में घर लगाएँ।', 'Arrange stops in the order you intend to visit.')}
+          {saveStatus === 'idle' &&
+            l('दौरे के क्रम में घर लगाएँ।', 'Arrange stops in the order you intend to visit.')}
           {saving && l('इस डिवाइस पर सहेज रहे हैं…', 'Saving on this device…')}
           {saveStatus === 'saved' && l('इस डिवाइस पर सहेजा गया।', 'Saved on this device.')}
           {saveStatus === 'failed' && l('बदलाव सहेजा नहीं गया।', 'Route change was not saved.')}
@@ -236,7 +244,11 @@ export function Planner({ start }) {
               <button className="st-btn" disabled={saving || !i} onClick={() => move(s, i - 1)}>
                 Earlier
               </button>
-              <button className="st-btn" disabled={saving || i === stops.length - 1} onClick={() => move(s, i + 1)}>
+              <button
+                className="st-btn"
+                disabled={saving || i === stops.length - 1}
+                onClick={() => move(s, i + 1)}
+              >
                 Later
               </button>
               <button className="st-btn" onClick={() => start(s.village)}>
@@ -254,6 +266,19 @@ export function Planner({ start }) {
         ))}
       </Panel>
       <Panel title="Household register" icon={Users}>
+        {!!houses.length && (
+          <>
+            <strong>
+              {month} · {covered} of {houses.length} households marked visited (
+              {Math.round((100 * covered) / houses.length)}%)
+            </strong>
+            <progress aria-label="Monthly route coverage" value={covered} max={houses.length} />
+            <label className="st-check">
+              <input type="checkbox" checked={unvisited} onChange={(e) => limit(e.target.checked)} />
+              Only show households without a visit this month
+            </label>
+          </>
+        )}
         <form
           className="st-grid"
           onSubmit={async (e) => {
@@ -266,7 +291,10 @@ export function Planner({ start }) {
               village &&
               (await save((d) => ({
                 ...d,
-                households: [...(d.households || []).filter((h) => h.code !== code), { code, village }],
+                households: [
+                  ...(d.households || []).filter((h) => h.code !== code),
+                  { ...d.households?.find((h) => h.code === code), code, village },
+                ],
               })))
             )
               form.reset()
@@ -282,20 +310,72 @@ export function Planner({ start }) {
           </label>
           <button className="st-btn primary">Save household</button>
         </form>
-        {houses.map((h) => (
-          <div key={h.code} className="st-between">
-            <strong>
-              {h.code} · {h.village}
-            </strong>
-            <button
-              disabled={saving || stops.some((s) => s.code === h.code)}
-              className="st-btn"
-              onClick={() => schedule(h.code, h.village)}
-            >
-              Add to route
-            </button>
-          </div>
-        ))}
+        {houses
+          .filter((h) => !unvisited || !visited.has(h.code))
+          .map((h) => (
+            <div key={h.code} className="st-between">
+              <strong>
+                {h.code} · {h.village}
+              </strong>
+              <button
+                disabled={saving || stops.some((s) => s.code === h.code)}
+                className="st-btn"
+                onClick={() => schedule(h.code, h.village)}
+              >
+                Add to route
+              </button>
+              <details className="care-inset">
+                <summary>Household survey {h.survey && '· ' + h.survey.updated}</summary>
+                <form
+                  className="st-grid"
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    const survey = { ...Object.fromEntries(new FormData(e.currentTarget)), updated: today() }
+                    if (
+                      await save((d) => ({
+                        ...d,
+                        households: d.households.map((row) =>
+                          row.code === h.code ? { ...row, survey } : row,
+                        ),
+                      }))
+                    )
+                      toast.success('Survey saved on this device')
+                  }}
+                >
+                  <small>Optional, with household permission. Stored in this local register.</small>
+                  <label>
+                    Household size
+                    <input
+                      type="number"
+                      min="1"
+                      max="200"
+                      required
+                      name="size"
+                      defaultValue={h.survey?.size}
+                    />
+                  </label>
+                  <label>
+                    Reliable drinking water
+                    <select name="water" defaultValue={h.survey?.water || 'unknown'}>
+                      <option value="unknown">Not recorded</option>
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </label>
+                  <label>
+                    Next visit
+                    <input type="date" name="due" defaultValue={h.survey?.due} />
+                  </label>
+                  <button className="st-btn">Save survey</button>
+                </form>
+              </details>
+              {h.survey?.due && (
+                <small>
+                  {h.survey.due < today() ? 'Review due' : 'Planned'} · {h.survey.due}
+                </small>
+              )}
+            </div>
+          ))}
       </Panel>
     </>
   )

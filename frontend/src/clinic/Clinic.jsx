@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   CalendarDays,
   CalendarPlus,
@@ -22,6 +22,7 @@ import { ScheduleTools, BookingSummary, Waiting, VisitDocument } from './VisitDe
 import { DoctorApplication } from './DoctorAccess'
 import toast from 'react-hot-toast'
 import './clinic.css'
+import {VisitFile, DocumentReader, AfterVisit, CheckIns} from './Continuity'
 import {Handoff, NoteBuilder, Rounds} from './Rounds'
 import OfflineInput from '../journey/OfflineInput'
 import {slotNumber} from '../journey/commands'
@@ -200,7 +201,8 @@ function Visit({ row: r, host, reload, clock, doctors }) {
   const [note, edit] = useState('')
   const [write, toggle] = useState(false)
   const { scheduleReminder } = useNotifications()
-  const { data: journal, add } = useJournal()
+  const { data: journal, add, carry } = useJournal()
+  const navigate = useNavigate()
   const clinical = ['appointment', 'review'].includes(r.kind)
   const act = (key, body) =>
     send('/community/items/' + r.id + '/' + key, body, () => {
@@ -243,6 +245,10 @@ function Visit({ row: r, host, reload, clock, doctors }) {
             <>
               <strong>Medication instructions</strong>
               <p>{r.prescription}</p>
+              {patient && clinical && r.status==='done' && <button className="st-btn" onClick={()=>
+                navigate('/care/cabinet',carry({prescription:r.prescription,author:r.author||r.clinician_name}))}>
+                Review in medicine cabinet
+              </button>}
             </>
           )}
           {r.followup && <p>Follow-up · {when(r.followup)}</p>}
@@ -367,6 +373,8 @@ function Visit({ row: r, host, reload, clock, doctors }) {
           </button>
         </div>
       )}
+      {clinical && patient && r.status==='accepted' && <VisitFile row={r}/>}
+      {clinical && patient && r.status==='done' && <AfterVisit row={r} reload={reload}/>}
       <small>Shared until {when(r.expires)}</small>
     </article>
   )
@@ -466,9 +474,10 @@ export default function Clinic() {
           ['book', l('समय लें', 'Book'), CalendarPlus],
           ['queue', l('भेंट', 'Visits'), Stethoscope],
           ['done', l('नोट्स', 'Notes'), CircleCheck],
+          ['checkins', l('हालचाल', 'Check-ins'), CalendarDays],
         ]
   const tab =
-    hash.startsWith('#pass=') && host
+    (hash.startsWith('#pass=') || hash.startsWith('#document=')) && host
       ? 'pass'
       : tabs.find(([k]) => params.get('tab') === k)?.[0] || tabs[0][0]
   const listRows = (
@@ -532,7 +541,7 @@ export default function Clinic() {
         )
       ) : (
         <>
-          {tab === 'rounds' && host ? <Rounds rows={rows} clock={clock} open={r=>{go('done');filter(r.id)}}/> : tab === 'hours' || tab === 'book' ? (
+          {tab === 'checkins' ? <CheckIns/> : tab === 'rounds' && host ? <><CheckIns host/><Rounds rows={rows} clock={clock} open={r=>{go('done');filter(r.id)}}/></> : tab === 'hours' || tab === 'book' ? (
             <Openings
               host={host}
               referral={rows.find(
@@ -547,7 +556,7 @@ export default function Clinic() {
               }}
             />
           ) : tab === 'pass' ? (
-            <Reader />
+            <><DocumentReader hash={hash}/><Reader /></>
           ) : (
             <>
               <Hero

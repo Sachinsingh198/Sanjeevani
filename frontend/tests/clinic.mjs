@@ -7,6 +7,7 @@ const browser = await chromium.launch({
   args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 })
 const future = new Date(Date.now() + 86400000).toISOString()
+let checkin
 const slots = [],
   items = [],
   signals = {},
@@ -65,6 +66,25 @@ async function open(role) {
       })
       return result({ success: true })
     }
+    if (p === '/clinic/visits/1/feedback'){
+      items[0].feedback_given=body.stars===4
+      return result({success:true})
+    }
+    if (p === '/clinic/visits/1/follow'){
+      items[0].follow_enabled=body.consent
+      checkin={visit:'1',member:'self',clinician:'Dr Tara',state:'planned',due:future,expires:future}
+      return result({success:true})
+    }
+    if(p==='/clinic/follow')return result(checkin?[{...checkin,mine:!host}]:[])
+    if(p==='/clinic/visits/1/checkin'){
+      if(host)checkin.state=body.state
+      else Object.assign(checkin,{state:'sent',answer:body.state})
+      return result({success:true})
+    }
+    if(p==='/clinic/visits/1/revoke/checkin'){
+      checkin=null
+      return result({success:true})
+    }
     if (p === '/clinic/calls/1') {
       if (req.method() === 'POST') {
         signals[id] = body
@@ -73,7 +93,7 @@ async function open(role) {
       return result({ signal: signals[host ? 1 : 3], iceServers: [] })
     }
     if (p === '/community/items/1/complete') {
-      Object.assign(items[0], { response: body.note, status: 'done', reviewed: new Date().toISOString() })
+      Object.assign(items[0], { response: body.note, prescription:'Example instructions', followup:future, status: 'done', reviewed: new Date().toISOString() })
       return result({ status: 'done' })
     }
     if (p === '/clinic/passes') return result({ token: 'x'.repeat(43), expires: future })
@@ -119,6 +139,10 @@ try {
   await dr.visit('/doctor')
   await dr.see('Example note')
   await dr.shot('doctor')
+  await dr.page.getByText('Check microphone and speaker').click()
+  await dr.click('Record sound test')
+  await dr.see('Play back to check the sound.')
+  await dr.click('Clear test')
   await dr.click('Start video visit')
   await patient.click('Join video visit')
   await Promise.all([patient.see('Connected'), dr.see('Connected')])
@@ -154,6 +178,28 @@ try {
   await patient.page.getByText('Consultation document', { exact: true }).click()
   await patient.page.locator('.sd-print').getByText('Reviewed in clinic', { exact: true }).waitFor()
   await patient.page.locator('.sd-print svg').waitFor()
+  await patient.page.getByText('Check-in & visit feedback').click()
+  await patient.page.locator('select[name=rating]').selectOption('4')
+  await patient.click('Submit feedback')
+  await patient.see('Feedback received')
+  assert.equal(items[0].feedback_given,true)
+  await patient.page.getByLabel(/Allow Dr Tara to review/).check()
+  await patient.click('Enable check-in')
+  await patient.page.getByText('View check-ins').click()
+  patient.page.once('dialog',dialog=>dialog.accept())
+  await patient.click('same')
+  await patient.see('Patient update · same')
+  await dr.visit('/doctor?tab=rounds')
+  await dr.click('Acknowledge check-in')
+  await dr.page.getByText(/Suggested date .* reviewed/).waitFor()
+  await patient.click('Revoke check-in')
+  await patient.see('No check-ins shared.')
+  await patient.visit('/journey?tab=done')
+  await patient.click('Review in medicine cabinet')
+  await patient.click('Copy to written instructions')
+  assert.equal(await patient.page.getByRole('textbox',{name:/Written instructions/}).inputValue(),'Example instructions')
+  assert.equal(await patient.page.getByRole('textbox',{name:/Medicine name/}).inputValue(),'')
+  assert.ok(!patient.page.url().includes('Example'))
   await patient.visit('/doctor')
   await patient.see('Verification required')
   await patient.visit('/access')

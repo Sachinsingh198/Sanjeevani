@@ -63,6 +63,15 @@ try {
   await click('Next step')
   await page.getByText('Step 2 / 4').waitFor()
   await page.locator('.studio-pick select').selectOption('virabhadrasana')
+  await click('Show 3D instructor')
+  const model=page.getByRole('slider',{name:/Rotate view/})
+  await model.or(page.getByText(/3D unavailable/)).first().waitFor()
+  if(await model.isVisible()){
+    await model.press('ArrowRight')
+    assert.equal(await model.inputValue(),'5')
+    await page.getByLabel('3D pose reference').waitFor()
+  }
+  await click('Hide 3D instructor')
   await click('Practice with camera')
   await page.getByRole('button',{name:'Start hold'}).waitFor({timeout:45000})
   await click('Start hold')

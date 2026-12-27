@@ -28,8 +28,9 @@ import Valley from '../components/visuals/Valley';
 export default function Login({ doctor = false }) {
   const navigate = useNavigate();
   const destination = useLocation().state?.careTool;
-  const requested = doctor && !/^\/doctor#pass=[a-zA-Z0-9_-]{43}$/.test(destination) ? '/doctor' : destination;
-  const careTool = /^\/doctor#pass=[a-zA-Z0-9_-]{43}$/.test(requested) ? requested : ['/journey','/doctor','/field-inbox','/journey?tab=book','/access','/care/passport','/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
+  const privateVisit = /^\/doctor#(?:pass=|document=[0-9a-f-]{36}\.)[a-zA-Z0-9_-]{43}$/.test(destination);
+  const requested = doctor && !privateVisit ? '/doctor' : destination;
+  const careTool = privateVisit ? requested : ['/journey','/doctor','/field-inbox','/journey?tab=book','/access','/care/passport','/care/camps','/care/cabinet','/care/recovery','/care/family','/care/women','/care/summary','/care/body', '/care/history', '/care/memory', '/care/community', '/care/garden', '/care/visit', '/care/reports', '/care/settings', '/profile', '/mitra/chat', '/mitra/chat?voice=true', '/mitra/screen', '/mitra/wellness', '/mitra/saathi'].includes(requested) ? requested : null;
   const { login, loginWithOtp, isAuthenticated } = useAuth();
   const { l, isHindi } = useLanguage();
 

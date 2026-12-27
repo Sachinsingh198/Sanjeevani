@@ -3,6 +3,31 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
 }
+.journal-days {
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  gap:4px;
+  text-align:center;
+  margin-block:12px;
+}
+.journey .journal-days button {
+  background:transparent;
+  min-width:0;
+  min-height:40px;
+  color:inherit;
+  padding:0;
+  border:1px solid #879e9738;
+  border-radius:12px;
+}
+.journey .journal-days button[data-active=true] {
+  background:#28c79930;
+  font-weight:800;
+}
+.journey .journal-days button[aria-pressed=true] {
+  background:#13634e;
+  color:white;
+  outline:2px solid #74caa6;
+}
 .journey .weekly-bars button {
   display: flex;
   flex-direction: column;

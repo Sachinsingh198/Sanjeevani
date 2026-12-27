@@ -4,7 +4,7 @@ import { CalendarCheck, FolderLock, Medal, TrendingUp, Download } from 'lucide-r
 import { useJournal } from './JournalProvider'
 import { useLanguage } from '../context/LanguageContext'
 import { when } from '../staff/useStaff'
-import { getLocalDateKey } from '../lib/dailyWellnessStore'
+import { getLocalDateKey, computeStreakDays, shiftLocalDateKey } from '../lib/dailyWellnessStore'
 import toast from 'react-hot-toast'
 import './week.css'
 
@@ -14,8 +14,13 @@ function Vault() {
   const { l } = useLanguage()
   const [busy, set] = useState(false)
   const files = data.documents || []
+  const [folder, group] = useState('Reports')
+  const [expires, date] = useState('')
+  const today = getLocalDateKey()
+  const soon = shiftLocalDateKey(today, 30)
+  const due = files.filter((f) => f.expires && f.expires <= soon).length
   const [query, filter] = useState('')
-  const notes = data.events.filter((e) => ['visit-note', 'report'].includes(e.kind))
+  const notes = data.events.filter((e) => ['visit-note', 'report', 'voice-bookmark'].includes(e.kind))
   const matches = (key) => String(key).toLowerCase().includes(query.trim().toLowerCase())
   async function attach(event) {
     const f = event.target.files[0]
@@ -35,15 +40,30 @@ function Vault() {
         r.onerror = reject
         r.readAsDataURL(f)
       })
+      if (files.some((x) => x.content === content)) return toast.error('This file is already in your vault')
       const item = {
+        folder,
+        expires,
         id: crypto.randomUUID(),
         name: f.name,
         size: f.size,
         at: new Date().toISOString(),
         content,
       }
-      if (await save((d) => ({ ...d, documents: [item, ...(d.documents || [])] })))
+      if (
+        await save((d) => {
+          const existing = d.documents || []
+          if (
+            existing.some((x) => x.content === content) ||
+            existing.reduce((n, x) => n + x.size, 0) + item.size > 8 * 1024 ** 2
+          )
+            throw Error()
+          return { ...d, documents: [item, ...existing] }
+        })
+      ) {
+        date('')
         toast.success('Saved on this device')
+      }
     } catch {
       toast.error('Could not save file')
     } finally {
@@ -55,6 +75,7 @@ function Vault() {
       <summary>
         <FolderLock />
         {l('दस्तावेज़', 'Document vault')} · {notes.length + files.length}
+        {due > 0 && <small> · {due} expired or due within 30 days</small>}
       </summary>
       <small>
         {l('केवल इस डिवाइस पर।', 'This device only.')}{' '}
@@ -63,29 +84,52 @@ function Vault() {
           : 'Enable a journal passphrase before adding files.'}
       </small>
       {locked ? (
-        <label>
-          Add file · PDF, PNG, JPEG up to 2 MB
-          <input
-            type="file"
-            disabled={busy}
-            accept="image/jpeg,image/png,application/pdf"
-            onChange={attach}
-          />
-        </label>
+        <>
+          <div className="jr-row">
+            <label>
+              Folder for new file
+              <select value={folder} onChange={(e) => group(e.target.value)}>
+                {['Reports', 'Prescriptions', 'Insurance', 'Other'].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Expiry date (optional)
+              <input type="date" value={expires} onChange={(e) => date(e.target.value)} />
+            </label>
+          </div>
+          <label>
+            Add file · PDF, PNG, JPEG up to 2 MB
+            <input
+              type="file"
+              disabled={busy}
+              accept="image/jpeg,image/png,application/pdf"
+              onChange={attach}
+            />
+          </label>
+        </>
       ) : (
         <Link to="/care/settings">Protect this journal</Link>
       )}
       <input
         type="search"
         aria-label="Find saved document"
-        placeholder="Find a report or note"
+        placeholder="Search files, folders or notes"
         value={query}
         onChange={(e) => filter(e.target.value)}
       />
       {files
-        .filter((f) => matches(f.name))
+        .filter((f) => matches(f.name + ' ' + (f.folder || 'Other')))
         .map((f) => (
           <div className="jr-row" key={f.id}>
+            <small>
+              {f.folder || 'Other'}
+              {f.expires &&
+                ' · ' +
+                  (f.expires < today ? 'Expired ' : f.expires <= soon ? 'Due soon · ' : 'Expires ') +
+                  f.expires}
+            </small>
             <a download={f.name} href={f.content}>
               <Download />
               {f.name}
@@ -101,7 +145,7 @@ function Vault() {
           </div>
         ))}
       {notes
-        .filter((e) => matches(e.title + ' ' + (e.reading?.label || '')))
+        .filter((e) => matches([e.title, e.reading?.label, e.detail].join(' ')))
         .map((e) => (
           <details key={e.id || e.at}>
             <summary>
@@ -115,7 +159,75 @@ function Vault() {
   )
 }
 
-export default function Week({feed}) {
+function MonthlyLog({ events }) {
+  const { l } = useLanguage()
+  const today = getLocalDateKey()
+  const [month, pick] = useState(today.slice(0, 7))
+  const [selected, show] = useState(today)
+  const first = new Date(month + '-01T12:00:00')
+  const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+  const entries = events.filter((e) => dayOf(e).startsWith(month + '-'))
+  const practices = events.filter((e) => e.kind === 'practice').map(dayOf)
+  const doses = entries.filter((e) => e.kind === 'medication')
+  return (
+    <details className="jr-card">
+      <summary>
+        {l('मासिक डायरी', 'Monthly journal')} · {computeStreakDays(practices)}{' '}
+        {l('दिन अभ्यास', 'day practice streak')}
+      </summary>
+      <label>
+        {l('महीना', 'Month')}
+        <input
+          type="month"
+          value={month}
+          max={today.slice(0, 7)}
+          onChange={(e) => {
+            if (e.target.value && e.target.validity.valid) {
+              pick(e.target.value)
+              show(e.target.value + '-01')
+            }
+          }}
+        />
+      </label>
+      <p>
+        {entries.filter((e) => e.kind === 'practice').length} practices ·{' '}
+        {doses.filter((e) => e.action === 'taken').length} taken ·{' '}
+        {doses.filter((e) => e.action === 'skip').length} skipped
+      </p>
+      <small>Only self-recorded doses appear. Empty dates have no entries.</small>
+      <div className="journal-days">
+        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((k) => (
+          <small key={k}>{k}</small>
+        ))}
+        {Array.from({ length: count }, (_, i) => {
+          const key = month + '-' + String(i + 1).padStart(2, '0')
+          const total = entries.filter((e) => dayOf(e) === key).length
+          return (
+            <button
+              key={key}
+              aria-label={key + ' · ' + total + ' entries'}
+              aria-pressed={selected === key}
+              data-active={!!total}
+              style={{ gridColumnStart: i === 0 ? first.getDay() + 1 : undefined }}
+              onClick={() => show(key)}
+            >
+              {i + 1}
+            </button>
+          )
+        })}
+      </div>
+      <p role="status">
+        {selected} ·{' '}
+        {entries
+          .filter((e) => dayOf(e) === selected)
+          .map((e) => e.title || e.kind)
+          .join(' · ') || 'No entries'}
+      </p>
+    </details>
+  )
+}
+
+export default function Week({ feed }) {
   const { member, data, save } = useJournal()
   const { l } = useLanguage()
   const [selected, select] = useState(6)
@@ -239,6 +351,7 @@ export default function Week({feed}) {
           </div>
         </details>
       </section>
+      <MonthlyLog events={events} />
       <Vault />
     </>
   )

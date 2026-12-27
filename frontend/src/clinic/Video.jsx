@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Camera, Mic, PhoneOff, Video } from 'lucide-react'
 import { staffGet, staffPost } from '../api/authClient'
 
@@ -16,6 +16,95 @@ function gather(pc) {
     }
   })
 }
+function SoundCheck() {
+  const active = useRef(null)
+  const [state, set] = useState('')
+  const [clip, play] = useState('')
+  function clear() {
+    const check = active.current
+    active.current = null
+    if (!check) return
+    clearTimeout(check.timer)
+    if (check.recorder?.state === 'recording') check.recorder.stop()
+    check.stream?.getTracks().forEach((t) => t.stop())
+    if (check.url) URL.revokeObjectURL(check.url)
+  }
+  function reset() {
+    clear()
+    set('')
+    play('')
+  }
+  const onHide = useEffectEvent(reset)
+  useEffect(() => {
+    const leave = () => {
+      if (document.hidden) onHide()
+    }
+    document.addEventListener('visibilitychange', leave)
+    return () => {
+      clear()
+      document.removeEventListener('visibilitychange', leave)
+    }
+  }, [])
+  async function test() {
+    reset()
+    const check = {}
+    active.current = check
+    const failed = () => {
+      if (active.current !== check) return
+      clear()
+      set('Check microphone permission or try another browser.')
+    }
+    set('Waiting for microphone…')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (active.current !== check) return stream.getTracks().forEach((t) => t.stop())
+      check.stream = stream
+      const recorder = (check.recorder = new MediaRecorder(stream))
+      const parts = []
+      recorder.ondataavailable = (e) => parts.push(e.data)
+      recorder.onerror = failed
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        if (active.current !== check) return
+        const blob = new Blob(parts, { type: recorder.mimeType })
+        if (!blob.size) return failed()
+        check.url = URL.createObjectURL(blob)
+        play(check.url)
+        set('Play back to check the sound.')
+      }
+      recorder.start()
+      set('Speak now · recording for 3 seconds')
+      check.timer = setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop()
+      }, 3000)
+    } catch {
+      failed()
+    }
+  }
+  if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) return null
+  return (
+    <details
+      className="care-inset"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) reset()
+      }}
+    >
+      <summary>Check microphone and speaker</summary>
+      <p>Record three seconds on this device. The clip is discarded on close or when joining.</p>
+      <button type="button" className="st-btn" onClick={test}>
+        Record sound test
+      </button>
+      {!!state && <small role="status">{state}</small>}
+      {clip && <audio style={{ width: '100%' }} controls controlsList="nodownload" src={clip} />}
+      {!!state && (
+        <button className="st-btn" onClick={reset}>
+          Clear test
+        </button>
+      )}
+    </details>
+  )
+}
+
 export default function VideoVisit({ id, host }) {
   const [status, set] = useState(''),
     [running, start] = useState(false)
@@ -27,11 +116,14 @@ export default function VideoVisit({ id, host }) {
   const [audioOnly, setAudioOnly] = useState(
     () => localStorage.sjLite === '1' || !!navigator.connection?.saveData,
   )
+  const [delay, measure] = useState(null)
   const path = '/clinic/calls/' + id
   function stop(message = 'Call ended', send = true) {
     const s = session.current
     if (!s) return
     session.current = null
+    clearInterval(s.stats)
+    measure(null)
     clearTimeout(s.timer)
     clearTimeout(s.grace)
     s.stream?.getTracks().forEach((t) => t.stop())
@@ -83,8 +175,27 @@ export default function VideoVisit({ id, host }) {
         if (pc.connectionState === 'connected') {
           clearTimeout(s.grace)
           set('Connected')
+          clearInterval(s.stats)
+          if (pc.getStats)
+            s.stats = setInterval(async () => {
+              try {
+                const stats = await pc.getStats()
+                if (!active() || pc.connectionState !== 'connected') return
+                const pairs = Array.from(stats.values())
+                const selected = pairs.find((p) => p.type === 'transport' && p.selectedCandidatePairId)
+                const pair = selected
+                  ? stats.get(selected.selectedCandidatePairId)
+                  : pairs.find((p) => p.type === 'candidate-pair' && p.nominated && p.state === 'succeeded')
+                const seconds = pair?.currentRoundTripTime
+                measure(Number.isFinite(seconds) ? Math.round(1000 * seconds) : null)
+              } catch {
+                if (active()) measure(null)
+              }
+            }, 5000)
         }
         if (pc.connectionState === 'disconnected') {
+          clearInterval(s.stats)
+          measure(null)
           set('Reconnecting…')
           clearTimeout(s.grace)
           s.grace = setTimeout(fail, 12000)
@@ -177,12 +288,14 @@ export default function VideoVisit({ id, host }) {
             <input type="checkbox" checked={audioOnly} onChange={(e) => setAudioOnly(e.target.checked)} />
             Microphone only
           </label>
+          <SoundCheck />
           <button className="st-btn" onClick={connect}>
             <Video />
             {host ? 'Start' : 'Join'} video visit
           </button>
         </>
       )}
+      {delay != null && <small>Network round trip · {delay} ms</small>}
       <small role="status">
         {status ||
           (audioOnly

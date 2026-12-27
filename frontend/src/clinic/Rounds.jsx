@@ -79,7 +79,7 @@ export function Handoff({ host, row, doctors, reload }) {
         </>
       ) : (
         <small role="status">
-          {info.state === 'shared'
+          {info.acknowledged ? 'Accepted by receiving doctor · '+when(info.acknowledged) : info.state === 'shared'
             ? 'Sent for review'
             : info.state === 'declined'
               ? 'Declined'

@@ -12,6 +12,8 @@ import { useAuth } from '../context/AuthContext'
 export default function District() {
   const { user } = useAuth()
   const { l } = useLanguage()
+  const continuity = useFeed('/admin/continuity', {}, 30000)
+  const stats = continuity.data
   const feed = useFeed('/admin/district', {}, 30000)
   const { busy, send } = useAction()
   const key = 'sj-growth-' + user.id
@@ -45,6 +47,31 @@ export default function District() {
   }
   return (
     <>
+      <FeedState feed={continuity} />
+      {stats?.ratings != null && (
+        <Panel title={l('भेंट के बाद', 'Visit follow-through')} icon={Activity}>
+          <div className="care-stats">
+            {[
+              ['Check-ins awaiting review', stats.unreviewed],
+              ['Pending referrals', stats.referrals],
+              ['Cancelled bookings', stats.cancelled],
+            ].map(([label, n]) => (
+              <div key={label}>
+                <strong>{n}</strong>
+                {label}
+              </div>
+            ))}
+          </div>
+          <p>
+            Visit feedback ·{' '}
+            {stats.mean == null ? 'Average available after five ratings' : stats.mean + ' / 5'} ·{' '}
+            {stats.ratings} ratings in the past 90 days
+          </p>
+          <small>
+            Counts include current records only. Expired visits drop out of booking and referral counts.
+          </small>
+        </Panel>
+      )}
       <FeedState feed={feed} />
       <Panel
         title={l('ज़िला गतिविधि', 'District activity')}

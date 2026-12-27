@@ -1,6 +1,7 @@
 import Atmosphere from '../sanctuary/Atmosphere'
 import '../sanctuary/landscape.css'
 const Demo = React.lazy(() => import('../clinic/Demo'))
+const Village=React.lazy(()=>import('../clinic/Village'))
 const GuidedTour = React.lazy(() => import('../sanctuary/GuidedTour'))
 import { careRoutes } from '../journey/care';
 import React, { useEffect, useState } from 'react';
@@ -276,6 +277,7 @@ export default function Home() {
         <PageVoiceGuide pageKey="home" />
 
         {/* ── INTERACTIVE VIDEO SHOWCASE & USAGE WALKTHROUGHS ── */}
+        <React.Suspense fallback={null}><Village preview/></React.Suspense>
         <section id="video-walkthroughs" className="clean-card p-6 sm:p-8 space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1.5">
