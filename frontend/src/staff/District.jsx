@@ -1,3 +1,5 @@
+import { VillageMap } from '../journey/FieldTools'
+import { useDirectory } from '../journey/useDirectory'
 import { useState } from 'react'
 import { Activity, Building2, UsersRound, Download } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -11,6 +13,7 @@ import { useAuth } from '../context/AuthContext'
 
 export default function District() {
   const { user } = useAuth()
+  const [directory,source] = useDirectory()
   const { l } = useLanguage()
   const continuity = useFeed('/admin/continuity', {}, 30000)
   const stats = continuity.data
@@ -20,7 +23,9 @@ export default function District() {
   const [limit, setLimit] = useState(() => Number(localStorage.getItem(key)) || 5)
   const [edit, select] = useState(null)
   const [query, search] = useState('')
-  const { villages = [], resources = [], workload = [] } = feed.data || {}
+  const [byVisit, chooseDates] = useState(false)
+  const { villages: synced = [], recorded = [], resources = [], workload = [] } = feed.data || {}
+  const villages = byVisit ? recorded : synced
   const sorted = [...villages].sort((a, b) => b.recent - b.previous - (a.recent - a.previous))
   const flags = sorted.filter((v) => v.recent - v.previous >= limit)
   const max = Math.max(1, ...villages.flatMap((v) => [v.recent, v.previous]))
@@ -82,6 +87,16 @@ export default function District() {
           </button>
         }
       >
+        <VillageMap layers rows={directory.map(row=>{
+          const norm = s=>s?.trim().toLowerCase()
+          const trend = villages.find(v=>norm(v.name)===norm(row.place))
+          const stock = row.kind==='facility' ? resources.filter(r=>norm(r.facility)===norm(row.title)) : []
+          return {...row,layers:[
+            ...stock.map(r=>r.resource+' · '+r.quantity+' ('+when(r.updated)+')'),
+            trend && trend.recent>=5 && trend.previous>=5 && (byVisit?'Visits':'Uploads')+' · '+trend.previous+' → '+trend.recent,
+          ].filter(Boolean).join(' · ')}
+        })}/>
+        <small>{source==='cached'?'Cached public locations. ':''}Map matches exact place and facility names. Trends appear with at least five records in each week.</small>
         <small>Updated {when(feed.at)} · auto-refresh every 30 seconds</small>
         <div className="care-stats">
           {[
@@ -95,10 +110,12 @@ export default function District() {
             </div>
           ))}
         </div>
-        <p>
-          Synced field visits in the last seven days compared with the preceding week. Delayed sync can affect
-          totals.
-        </p>
+        <div className="st-line">
+          <button className="st-btn" aria-pressed={!byVisit} onClick={()=>chooseDates(false)}>Upload date</button>
+          <button className="st-btn" aria-pressed={byVisit} disabled={!feed.data?.recorded} onClick={()=>chooseDates(true)}>Visit date</button>
+        </div>
+        <p>Last seven days compared with the previous seven by {byVisit ? 'device-recorded visit time' : 'upload time'}.</p>
+        {feed.data?.recorded && <small>Uploads in 14 days · {feed.data.delayed} delayed by at least 24 hours · {feed.data.unknown_dates} without a visit date, excluded from visit totals.</small>}
         <label>
           Flag an increase of at least {limit} visits
           <input
@@ -124,7 +141,7 @@ export default function District() {
             <i style={{ width: (100 * v.previous) / max + '%' }} />
           </div>
         ))}
-        {!sorted.length && <small>No recent synced visits available.</small>}
+        {!sorted.length && <small>No visits recorded for these dates.</small>}
         <div className="st-line">
           <Link className="st-btn" to="/admin?tab=surveillance">
             Village coverage map

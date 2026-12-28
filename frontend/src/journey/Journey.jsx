@@ -1,4 +1,8 @@
 import { Passport } from '../sanctuary/PersonalTools'
+import Caregivers from './Caregivers'
+import Alerts from './Alerts'
+import { useFeed, when } from '../staff/useStaff'
+import { myVisits } from './planning'
 import Cabinet from './Cabinet'
 import Recovery from './Recovery'
 import VoiceMenu from './VoiceMenu'
@@ -27,6 +31,17 @@ import { Nearby, Offline, Community } from './Community'
 function Finder({ tools }) {
   const { l,lang } = useLanguage()
   const [q, search] = useState('')
+  const { data, member } = useJournal()
+  const term = q.trim().toLowerCase()
+  const feed = useFeed(member && term.length>=2 ? '/community/inbox' : null)
+  const records = !member || term.length<2 ? [] : [
+    ...(data.medicines||[]).map(m=>[m.name,'/care/cabinet',l('दवा','Medicine')]),
+    ...data.events.filter(e=>['report','visit-note','diary','consult'].includes(e.kind))
+      .map(e=>[e.title||e.reading?.label,'/care/history',when(e.at),e.detail,e.reading?.label]),
+    ...(data.documents||[]).map(d=>[d.name,'/mitra',d.folder]),
+    ...myVisits(feed.data?.items,member.id).map(v=>[v.clinician_name||v.title,
+      '/journey?tab='+(['done','cancelled'].includes(v.status)?'done':'queue'),when(v.when||v.created),v.title]),
+  ].filter(row=>[row[0],...row.slice(2)].join(' ').toLowerCase().includes(term)).slice(0,20)
   const [status, setStatus] = useState('')
   const [listening, setListening] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
@@ -136,8 +151,12 @@ function Finder({ tools }) {
       <label>{l('कौन सी सेवा चाहिए?','What do you need?')}<input type="search" value={q} onChange={e => search(e.target.value)}/></label>
       {(canRecord || Recognition) && <><button disabled={transcribing} onClick={listen}><Mic/>{listening ? l('रोकें और खोजें','Stop & search') : l('सेवा का नाम बोलें','Say a tool name')}</button>
         <small>{l('आवाज़ संजीवनी की Sarvam / Bhashini सेवा से पहचानी जाती है। केवल सेवा का नाम बोलें।','Voice is transcribed via Sanjeevani’s Sarvam / Bhashini speech service. Say only the tool name.')}</small></>}
-      <p role="status">{status || (!match(q).length && l('कोई परिणाम नहीं','No matches'))}</p>
+      <p role="status">{status || (!records.length && !match(q).length && l('कोई परिणाम नहीं','No matches'))}</p>
     </section>
+    {records.length>0 && <section className="jr-card">
+      <h2>{l('रिकॉर्ड','Records')} · {member.name}</h2>
+      {records.map(([title,to,label],i)=><Link key={i} className="jr-line" to={to}>{title} · {label} →</Link>)}
+    </section>}
     <div className="jr-grid">{match(q).map(([to,name]) => <Link className="jr-tile" key={to} to={to}>{name}</Link>)}</div>
   </>
 }
@@ -159,6 +178,8 @@ export default function Journey() {
     }
   },[pane])
   const pages = {
+    caregivers:[l('देखभालकर्ता','Caregiver dashboard'),Caregivers,'caregiver share check-ins'],
+    alerts:[l('सूचनाएँ','Notification centre'),Alerts,'alerts notifications reminders'],
     passport:[l('स्वास्थ्य पास','Health passport'),Passport,'passport health card QR पास'],
     cabinet:[l('दवा सूची','Medicine cabinet'),Cabinet,'medicine stock tablet refill expiry दवा'],
     recovery:[l('तबीयत की निगरानी','Recovery tracker'),Recovery,'plan recovery follow-up referral'],
@@ -185,6 +206,7 @@ export default function Journey() {
   if (!isAuthenticated && !['guest','search','nearby','offline','schemes','voice'].includes(pane)) return <Navigate to="/login" replace state={{careTool:'/care/'+pane}}/>
   const [title,Page] = pages[pane]
   const tools = [
+    ['/journey',l('देखभाल यात्रा','Care journey'),'timeline appointments visits doctor'],
     ['/mitra/chat',l('परामर्श','Consult'),'chat speak चैट परामर्श'],
     ['/mitra/screen',l('कैमरा जाँच','Scan'),'screen camera जाँच'],
     ...Object.entries(pages).filter(([k]) => k !== 'search').map(([k,[name,,words]]) => ['/care/'+k,name,words]),

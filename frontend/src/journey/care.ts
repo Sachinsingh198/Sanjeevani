@@ -44,6 +44,9 @@ export function matchCommand(text:string) {
   if (/^(?:my visits|मेरी मुलाकातें|meri mulakat)$/i.test(text.trim())) return '/journey?tab=queue'
   if (/^(?:doctor ka samay|doctor ki appointment|डॉक्टर की अपॉइंटमेंट)$/i.test(text.trim())) return '/journey?tab=book'
   if (/^(?:book (?:a |an )?(?:doctor )?(?:appointment|visit)|appointment|doctor booking|डॉक्टर का समय|मुलाकात बुक करें|अपॉइंटमेंट)[.!।]?$/i.test(text.trim())) return '/journey?tab=book'
+  if (/^(?:care journey|देखभाल यात्रा)$/i.test(text.trim())) return '/journey'
+  if (/^(?:saathi|sathi|diary|साथी|डायरी)$/i.test(text.trim())) return '/mitra/saathi'
+  if (/^(?:alerts|reminders|सूचनाएँ|रिमाइंडर)$/i.test(text.trim())) return '/care/alerts'
   const commands = [
     [/wellness|yoga|योग|ध्यान/i,careRoutes.wellness],
     [/screening|camera|कैमरा|जाँच/i,careRoutes.screening],

@@ -61,7 +61,7 @@ export function mergeVisits(local, remote) {
     result.push({
       ...row,
       synced: true,
-      createdAt: row.synced_at,
+      createdAt: row.createdAt || null,
       reviewOn: row.reviewOn || '',
       followedUp: !!row.followedUp,
     })

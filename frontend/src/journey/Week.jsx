@@ -1,3 +1,5 @@
+import StockAlert from './StockAlert'
+import { useNotifications } from '../context/NotificationContext'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarCheck, FolderLock, Medal, TrendingUp, Download } from 'lucide-react'
@@ -10,9 +12,10 @@ import './week.css'
 
 const dayOf = (entry) => getLocalDateKey(entry.at)
 function Vault() {
-  const { data, save, protected: locked } = useJournal()
+  const { data, save, member, protected: locked } = useJournal()
   const { l } = useLanguage()
   const [busy, set] = useState(false)
+  const { removeReminder } = useNotifications()
   const files = data.documents || []
   const [folder, group] = useState('Reports')
   const [expires, date] = useState('')
@@ -130,15 +133,17 @@ function Vault() {
                   (f.expires < today ? 'Expired ' : f.expires <= soon ? 'Due soon · ' : 'Expires ') +
                   f.expires}
             </small>
+            <StockAlert type="document" id={f.id} date={f.expires}/>
             <a download={f.name} href={f.content}>
               <Download />
               {f.name}
             </a>
             <button
-              onClick={() =>
-                confirm('Delete this local copy?') &&
+              onClick={async () => {
+                if (!confirm('Delete this local copy and its expiry alert?')) return
+                if (!await removeReminder('document-'+f.id+(member.id==='self'?'':'-'+member.id))) return toast.error('Could not cancel alert. Please retry.')
                 save((d) => ({ ...d, documents: d.documents.filter((x) => x.id !== f.id) }))
-              }
+              }}
             >
               Remove
             </button>

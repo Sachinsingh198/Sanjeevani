@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import { useJournal } from '../journey/JournalProvider'
 import { VillageMap } from '../journey/FieldTools'
 import { Panel } from './Workspace'
-import { suggestedOrder, applyOrder } from './route'
+import { useDirectory } from '../journey/useDirectory'
+import { suggestedOrder, applyOrder, planAccess } from './route'
 import { csv, when } from './useStaff'
 import { today } from './visits'
 import { useLanguage } from '../context/LanguageContext'
@@ -13,7 +14,10 @@ export function LocalRoute({ stops, change, saving }) {
   const { data, save, protected: secured } = useJournal()
   const homes = data.households || []
   const points = (data.mapPoints || []).filter((p) => homes.some((h) => h.code === p.code))
-  const ordered = suggestedOrder(stops, points)
+  const [directory,source] = useDirectory()
+  const access = planAccess(stops,points,data.encounters||[],directory)
+  const blocked = access.some(a=>a.blocked)
+  const ordered = suggestedOrder(stops, points,access)
   const [house, choose] = useState('')
   if (!homes.length) return null
   return (
@@ -36,7 +40,7 @@ export function LocalRoute({ stops, change, saving }) {
             onSubmit={async (e) => {
               e.preventDefault()
               const fields = new FormData(e.currentTarget)
-              const point = { code: house, lat: Number(fields.get('lat')), lng: Number(fields.get('lng')) }
+              const point = { code: house, terrain:fields.get('terrain'), lat: Number(fields.get('lat')), lng: Number(fields.get('lng')) }
               if (
                 await save((d) => ({
                   ...d,
@@ -57,6 +61,11 @@ export function LocalRoute({ stops, change, saving }) {
             </label>
             {house && (
               <div className="care-columns" key={house}>
+                <label>Terrain and access<select name="terrain" defaultValue={points.find(p=>p.code===house)?.terrain || 'normal'}>
+                  <option value="normal">Regular</option>
+                  <option value="steep">Steep or difficult</option>
+                  <option value="blocked">Inaccessible</option>
+                </select></label>
                 {[
                   ['lat', 'Latitude', 90],
                   ['lng', 'Longitude', 180],
@@ -92,18 +101,22 @@ export function LocalRoute({ stops, change, saving }) {
             )}
           </form>
           <VillageMap rows={points.map((p) => ({ ...p, id: p.code, title: p.code }))} />
-          {!ordered ? (
+          <small>{source==='online'?'Published alerts':'Road updates unavailable or cached'} · Matched by village name. Confirm conditions before travel.</small>
+          {access.filter(a=>a.priority||a.steep||a.blocked||a.warnings.length).map(a=>
+            <p key={a.code} className="st-note amber">{[a.code,a.blocked&&'Access blocked',a.priority&&'Follow-up due',
+              a.steep&&'Difficult terrain',...a.warnings.map(r=>r.title+' · '+r.detail)].filter(Boolean).join(' · ')}</p>)}
+          {blocked ? <strong>Review inaccessible stops before planning a route.</strong> : !ordered ? (
             <small>Pin all remaining stops for a suggestion. A minimum of three stops is needed.</small>
           ) : (
             <>
               <p>
-                Start at the first pending stop. This estimate uses straight-line distances and ignores roads
-                and terrain.
+                The first stop stays fixed. Due follow-ups come next. Difficult terrain and road advisories
+                each double the distance used for ordering. Confirm access locally before using this order.
               </p>
               <b>{ordered.map((s) => s.code).join(' → ')}</b>
               <button
                 className="st-btn"
-                disabled={saving}
+                disabled={saving || source==='loading'}
                 onClick={() => change((all) => applyOrder(all, stops, ordered))}
               >
                 Use suggested order

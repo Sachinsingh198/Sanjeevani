@@ -11,6 +11,11 @@
   overflow-wrap: anywhere;
   line-height: 1.55;
 }
+.journey.sj-daily { width:100%; margin:0; padding:0; }
+.journey.sj-daily .sd-dictate { display:grid; gap:.55rem; }
+.journey.jr-simple { font-size:1.18rem; }
+.journey.jr-simple :is(button,.jr-btn,.care-agenda) { min-height:3.75rem; font-size:1.15rem; }
+.journey .care-agenda span { overflow-wrap:anywhere; min-width:0; }
 .dark .journey { --jr-accent: var(--sage); }
 .journey :is(h1,h2) { font-family:var(--font-serif); font-weight:650; line-height:1.18; text-wrap:balance; }
 .journey h1 { font-size:clamp(1.8rem,5vw,2.6rem); letter-spacing:-.028em; }

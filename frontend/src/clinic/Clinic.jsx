@@ -24,6 +24,10 @@ import toast from 'react-hot-toast'
 import './clinic.css'
 import {VisitFile, DocumentReader, AfterVisit, CheckIns} from './Continuity'
 import {Handoff, NoteBuilder, Rounds} from './Rounds'
+import Waitlist from '../journey/Waitlist'
+import { useAuth } from '../context/AuthContext'
+import { listSessions } from '../lib/sessionStore'
+import { activeCases } from '../journey/care'
 import OfflineInput from '../journey/OfflineInput'
 import {slotNumber} from '../journey/commands'
 
@@ -76,7 +80,7 @@ function Reader() {
   )
 }
 
-function Openings({ host, refresh, referral }) {
+function Openings({ host, refresh, referral, doctors }) {
   const feed = useFeed('/clinic/slots', {}, 30000)
   const { member } = useJournal()
   const [chosen, select] = useState('')
@@ -98,6 +102,7 @@ function Openings({ host, refresh, referral }) {
         </button>
       }
     >
+      {!host && <Waitlist doctors={doctors} openings={feed}/>}
       {host ? (
         <form
           className="st-line"
@@ -381,41 +386,68 @@ function Visit({ row: r, host, reload, clock, doctors }) {
 }
 
 function Timeline({ rows }) {
-  const { data } = useJournal()
+  const { data, member } = useJournal()
+  const { user } = useAuth()
   const { l } = useLanguage()
+  const follow = useFeed('/clinic/follow',{},30000)
+  const [category, choose] = useState('')
+  const open = activeCases(data.events)
+  const actions = [
+    ...rows.filter(r=>r.handoff?.state==='proposed').map(r=>[l('रेफ़रल देखें','Review referral'),r.title,'done']),
+    ...list(follow).filter(r=>r.mine && r.member===member.id && r.state==='planned').map(r=>[l('हालचाल भेजें','Send check-in'),when(r.due),'checkins']),
+    ...rows.filter(r=>['pending','accepted'].includes(r.status)).sort((a,b)=>Date.parse(a.when||a.created)-Date.parse(b.when||b.created))
+      .map(r=>[r.status==='pending'?l('उत्तर की प्रतीक्षा','Awaiting reply'):l('भेंट देखें','View visit'),r.title+(r.when?' · '+when(r.when):''),'queue']),
+    ...open.map(c=>[l('तबीयत दर्ज करें','Update recovery'),c.title,'/care/recovery']),
+  ]
   const events = data.events
-    .filter((v) => ['consult', 'followup', 'visit-note'].includes(v.kind))
-    .map((v) => ({ at: v.at, title: v.title, detail: v.detail || v.outcome, source: 'Personal journal' }))
+    .filter(v => ['consult','followup','visit-note','diary','screening','visit'].includes(v.kind))
+    .map((v) => ({ at: v.at, title: v.title, detail: v.detail || v.outcome, source: l('जर्नल','Journal'), group:'local', to:['consult','followup'].includes(v.kind)?'/care/recovery':'/care/history' }))
+  for (const s of listSessions(user.id).filter(s=>s.memberId===member.id && !data.events.some(e=>e.conversationId===s.conversationId))) {
+    events.push({at:s.updatedAt,title:s.summary,source:l('परामर्श','Consultation'),group:'local',to:'/mitra/chat?conv='+encodeURIComponent(s.conversationId)})
+  }
   for (const r of rows) {
-    events.push({ at: r.created, title: r.title, detail: r.clinician_name || r.kind, source: 'Requested' })
+    const group = ['visit','callback'].includes(r.kind) ? 'ASHA' : 'doctor'
+    const meta = {group,to:'/journey?tab='+(['done','cancelled'].includes(r.status)?'done':'queue')}
+    events.push({ ...meta, at: r.created, title: r.title, detail: r.clinician_name || r.kind, source: 'Requested' })
     if (r.accepted_at)
       events.push({
-        at: r.accepted_at,
+        ...meta, at: r.accepted_at,
         title: r.title,
         detail: r.clinician_name || r.kind,
         source: 'Accepted',
       })
     if (r.status === 'cancelled')
-      events.push({at:r.reviewed,title:r.title,detail:r.clinician_name,source:'Cancelled by '+r.cancelled_by})
+      events.push({...meta,at:r.reviewed,title:r.title,detail:r.clinician_name,source:'Cancelled by '+r.cancelled_by})
     if (r.status === 'done')
-      events.push({ at: r.reviewed, title: r.title, detail: r.response, source: 'Completed' })
+      events.push({ ...meta, at: r.reviewed, title: r.title, detail: [r.response,r.prescription,r.followup && l('फ़ॉलोअप','Follow-up')+' · '+when(r.followup)].filter(Boolean).join(' · '), source: l('पूर्ण','Completed') })
+    if (r.handoff) events.push({...meta,at:r.reviewed,title:l('रेफ़रल','Referral'),detail:r.handoff.name,source:r.handoff.state})
   }
-  events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const shown = events.filter(e=>!category || category===e.group).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
   return (
     <Panel title={l('देखभाल का इतिहास', 'Care timeline')} icon={Waypoints}>
-      <p>Recent shared requests and this profile’s journal · newest first</p>
+      <h3>{l('अगले कदम','Next steps')}</h3>
+      {actions.map(([label,detail,to],i)=><Link key={i} className="st-btn" to={to.startsWith('/')?to:'/journey?tab='+to}>{label} · {detail} →</Link>)}
+      {follow.error && <small>{l('हालचाल उपलब्ध नहीं','Check-ins unavailable')}</small>}
+      <div className="st-line">
+        <Link className="st-btn" to="/mitra/chat">{l('लक्षण बताएँ','Describe symptoms')}</Link>
+        <Link className="st-btn" to="/journey?tab=book">{l('समय लें','Book a visit')}</Link>
+        <Link className="st-btn" to="/care/cabinet">{l('दवा सूची','Medicine cabinet')}</Link>
+      </div>
+      <h3>{l('हाल की गतिविधि','Recent activity')}</h3>
+      <div className="st-line">{[['',l('सभी','All')],['local',l('जर्नल','Journal')],['ASHA',l('आशा','ASHA')],['doctor',l('डॉक्टर','Doctor')]].map(([key,label])=>
+        <button className="st-btn" key={key} aria-pressed={category===key} onClick={()=>choose(key)}>{label}</button>)}</div>
       <ol className="cx-track">
-        {events.map((r, i) => (
+        {shown.map((r, i) => (
           <li key={i}>
             <small>
               {when(r.at)} · {r.source}
             </small>
-            <strong>{r.title}</strong>
+            <Link to={r.to}><strong>{r.group==='local'?'':(r.group==='doctor'?l('डॉक्टर','Doctor'):l('आशा','ASHA'))+' · '}{r.title} →</strong></Link>
             <p>{r.detail}</p>
           </li>
         ))}
       </ol>
-      {!events.length && <p>Start a consultation or send a request to see your timeline.</p>}
+      {!shown.length && <p>{l('इस दृश्य में कोई गतिविधि नहीं।','No activity in this view.')}</p>}
       <div className="st-line">
         <Link className="st-btn" to="/care/recovery">
           Record recovery
@@ -543,6 +575,7 @@ export default function Clinic() {
         <>
           {tab === 'checkins' ? <CheckIns/> : tab === 'rounds' && host ? <><CheckIns host/><Rounds rows={rows} clock={clock} open={r=>{go('done');filter(r.id)}}/></> : tab === 'hours' || tab === 'book' ? (
             <Openings
+              doctors={inbox.data?.doctors || []}
               host={host}
               referral={rows.find(
                 (r) =>
@@ -572,7 +605,7 @@ export default function Clinic() {
                 }
               >
                 <p>
-                  {rows.length - done.length} open · {done.length} completed
+                  {rows.length - done.length} open · {done.filter(r=>r.status==='done').length} completed{done.some(r=>r.status==='cancelled') && ' · '+done.filter(r=>r.status==='cancelled').length+' cancelled'}
                 </p>
                 <button
                   className="st-btn"

@@ -1,4 +1,5 @@
 import { csv } from '../staff/useStaff'
+import { useTheme } from '../context/ThemeContext'
 import { Terrain } from '../sanctuary/Explore'
 import { useJournal } from './JournalProvider'
 import { useSearchParams } from 'react-router-dom'
@@ -16,56 +17,12 @@ import { discardPending, getPendingSyncCounts, syncAllPendingData } from '../lib
 import NearbyFacilityFinder from '../components/NearbyFacilityFinder'
 import { speak } from './journal'
 
-function useClock() {
-  const [now,tick] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => tick(Date.now()),30000)
-    return () => clearInterval(timer)
-  },[])
-  return now
-}
-
-const directoryURL = 'https://chamoli.gov.in/public-utility-category/hospitals/'
-const districtListings = [
-  ['CHC Gairsain', 'Gairsain', 'chc', '246428'],
-  ['CHC Karanprayag', 'Karanprayag', 'chc', '246444'],
-  ['CHC Pokhari Nagnath', 'Pokhari Nagnath', 'chc', '246473'],
-  ['CHC Tharali', 'Tharali', 'chc', '246481'],
-  ['District Hospital Gopeshwar', 'Gopeshwar', 'hospital', '', '01372252245'],
-  ['Jila Ayurvedic Ayush Wing Gopeshwar', 'Gopeshwar', 'other'],
-].map(([title,place,facility_type,pin,phone])=>({
-  id:'chamoli-'+title, title, place, facility_type, phone, kind:'facility', districtListing:true,
-  source:'Chamoli district directory', detail:'Chamoli, Uttarakhand'+(pin?' · '+pin:'')
-}))
-function useDirectory() {
-  const now = useClock()
-  const [rows,setRows] = useState([])
-  const [source,setSource] = useState('loading')
-  useEffect(() => {
-    let live = true
-    async function load() {
-      try {
-        const res = await api.get('/community/directory',{timeout:6000})
-        if (!Array.isArray(res.data)) throw new Error()
-        if (live) { setRows(res.data); setSource('online') }
-      } catch {
-        const pack = await get('sj-public-pack').catch(() => null)
-        if (live) {setRows(pack?.rows || []); setSource('cached')}
-      }
-    }
-    load()
-    const timer = setInterval(load,60000)
-    return () => { live = false; clearInterval(timer) }
-  },[])
-  const live = rows.filter(r => Date.parse(r.expires) > now)
-  const normalize = title=>title.toLowerCase().replace(/[^a-z0-9]/g,'')
-  const names = new Set(live.filter(r=>r.kind==='facility').map(r=>normalize(r.title)))
-  return [[...live,...districtListings.filter(r=>!names.has(normalize(r.title)))],source]
-}
+import { useClock, useDirectory, directoryURL } from './useDirectory'
 
 export function Nearby() {
   const { l } = useLanguage()
   const [items,source] = useDirectory()
+  const { saveData } = useTheme()
   const { isAuthenticated } = useAuth()
   const { scheduleReminder } = useNotifications()
   const [kind,choose] = useState('facility')
@@ -82,7 +39,7 @@ export function Nearby() {
       Math.cos(position.latitude*radians)*Math.cos(item.lat*radians)*Math.sin((position.longitude-item.lng)*radians/2)**2
     return 12742*Math.asin(Math.sqrt(a))
   }
-  const show = items.filter(r => r.kind === kind && (kind!=='facility'||!category||(r.facility_type||'other')===category) && [r.title,r.place,r.detail,r.access,types[r.facility_type]].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const show = items.filter(r => r.kind === kind && (kind!=='facility'||!category||(r.facility_type||'other')===category) && [r.title,r.place,r.detail,r.access,r.supplies,types[r.facility_type]].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a,b) => kind === 'event' ? Date.parse(a.when)-Date.parse(b.when) : distance(a)-distance(b))
   return <>
     <div className="jr-row">{Object.keys(labels).map(key => <button key={key} onClick={() => choose(key)} aria-pressed={kind === key}>{labels[key]}</button>)}</div>
@@ -98,8 +55,8 @@ export function Nearby() {
       ['Name','Place','Details','Phone','Hours','Event time','Source','Reviewed','Expires'],
       ...show.map(r=>[r.title,r.place,r.detail,r.phone,r.hours,r.when,r.districtListing?directoryURL:r.source,r.reviewed,r.expires])
     ])}>{l('सूची डाउनलोड करें','Download filtered list')} · CSV</button>}
-    <Terrain items={items}/>
-    <VillageMap rows={show} position={position}/>
+    {!saveData && <Terrain items={items}/>}
+    <VillageMap layers rows={items} position={position}/>
     <Link to="/care/offline">{l('ऑफ़लाइन नक्शा और सेवाएँ सहेजें','Save map and directory for offline use')}</Link>
     {show.map(r => <section className="jr-card" key={r.id}>
       <h2>{r.title}</h2>
@@ -107,6 +64,7 @@ export function Nearby() {
       <p>{r.detail}</p>
       {kind === 'facility' && items.filter(a => a.kind === 'road' && a.place.trim().toLowerCase() === r.place.trim().toLowerCase()).map(a =>
         <p className="jr-note" key={a.id}>{l('स्थानीय सड़क सूचना','Local road report')} · {a.title} · {a.detail} · {new Date(a.reviewed).toLocaleString()}</p>)}
+      {r.supplies && <p>{l('सामग्री की सूचना','Reported supplies')} · {r.supplies}</p>}
       <p>{[r.hours,r.access,r.transport].filter(Boolean).join(' · ')}</p>
       {r.when && <b>{new Date(r.when).toLocaleString()}</b>}
       {r.districtListing ? <small><a href={directoryURL} target="_blank" rel="noreferrer">{r.source} ↗</a> · {l('जाने से पहले पुष्टि करें','Confirm before travelling')}</small> :
@@ -138,7 +96,7 @@ export function Community({ question }) {
   const now = useClock()
   const { user } = useAuth()
   const { l } = useLanguage()
-  const { scheduleReminder } = useNotifications()
+  const { scheduleReminder, reconcileVisit } = useNotifications()
   const {member} = useJournal()
   const [params] = useSearchParams()
   const service = params.get('service')
@@ -169,6 +127,10 @@ export function Community({ question }) {
     try {
       const result = await api.post('/community/items'+path,body)
       if (!result.data.status) throw new Error()
+      if (result.data.status === 'removed') {
+        const removed = info.items?.find(r => path === '/'+r.id+'/remove' && r.mine && r.kind === 'appointment')
+        if (removed?.status === 'accepted') reconcileVisit(removed)
+      }
       form?.reset()
       toast.success(l('सहेजा','Saved'))
       await refresh()
@@ -180,7 +142,7 @@ export function Community({ question }) {
     const form = e.currentTarget
     const fields = Object.fromEntries([...new FormData(form)].filter(([,value]) => value !== ''))
     if (fields.when) fields.when = new Date(fields.when).toISOString()
-    send('',{ ...fields, ...((clinical||kind==='visit'||kind==='callback') && !fields.parent ? {member:member.id}:{}), kind:fields.parent ? 'proposal':kind, consent:true, allow_proposals:!!fields.allow_proposals },form)
+    send('',{ ...fields, ...((clinical||kind==='visit'||kind==='callback'||kind==='share') && !fields.parent ? {member:member.id}:{}), kind:fields.parent ? 'proposal':kind, consent:true, allow_proposals:!!fields.allow_proposals },form)
   }
   const input = (name,label,type='text',required=true,props={}) => <label>{label}<input name={name} type={type} required={required} maxLength={120} {...props}/></label>
   const consent = <label className="jr-check"><input type="checkbox" required/>{l('ऊपर दी गई जानकारी साझा करने की अनुमति है।','I have permission to share these details with the indicated recipient.')}</label>
@@ -219,14 +181,17 @@ export function Community({ question }) {
           <p>{l('समीक्षा के बाद सार्वजनिक।','Public once reviewed. Admin submissions publish immediately.')}</p>
           {input('source',l('सत्यापन स्रोत','Verification source'))}
           {kind === 'event' && input('when',l('कार्यक्रम','Starts'),'datetime-local')}
-          {(kind === 'event' || kind === 'facility') && <>
-            {input('lat',l('अक्षांश','Latitude'),'number',false,{step:'any'})}{input('lng',l('देशांतर','Longitude'),'number',false,{step:'any'})}
-          </>}
+          {kind==='road' && <label>{l('पहुँच','Road access')}<select name="access">
+            <option value="Advisory">{l('सूचना','Advisory')}</option>
+            <option value="Closed">{l('बंद','Closed')}</option>
+          </select></label>}
+          {input('lat',l('अक्षांश','Latitude'),'number',false,{step:'any'})}{input('lng',l('देशांतर','Longitude'),'number',false,{step:'any'})}
           {kind === 'facility' && <>
             <label>{l('केंद्र का प्रकार','Facility type')}<select name="facility_type">
               <option value="other">Other</option><option value="hospital">Hospital</option><option value="chc">CHC</option><option value="phc">PHC</option>
               <option value="pharmacy">Pharmacy</option><option value="clinic">Clinic</option>
             </select></label>
+            {input('supplies',l('दवा और उपकरण उपलब्धता','Medicine and equipment availability'),'text',false)}
             {input('transport',l('स्थानीय परिवहन','Public transport details'),'text',false)}
             {input('hours',l('समय','Hours'))}{input('access',l('सेवाएँ और एम्बुलेंस पहुँच','Services & ambulance access'))}
           </>}
@@ -251,11 +216,11 @@ export function Community({ question }) {
               <label>{l('समीक्षा का उत्तर','Review note for patient')}<textarea required maxLength={1200} name="note"/></label>
               <button disabled={busy}>{l('उत्तर भेजें','Send response')}</button>
             </form>}
-          <p>{[r.place,r.source,r.hours,r.access].filter(Boolean).join(' · ')}</p>
+          <p>{[r.place,r.source,r.hours,r.access,r.supplies].filter(Boolean).join(' · ')}</p>
           {r.phone && <a href={'tel:'+r.phone}>{r.phone}</a>}
           {r.when && <b>{new Date(r.when).toLocaleString()}</b>}
-          {r.mine && r.kind === 'appointment' && r.status === 'accepted' && Date.parse(r.when) > now && <button onClick={async () => {
-            await scheduleReminder({category:'followup',client_uid:'visit-'+r.id,title:l('डॉक्टर का समय','Doctor visit'),body:l('अनुरोध देखें','Check your appointment'),schedule_kind:'once',next_due_at:r.when,target_url:'/care/community'})
+          {r.mine && (r.member||'self')===member.id && r.kind === 'appointment' && r.status === 'accepted' && Date.parse(r.when) > now && <button onClick={async () => {
+            await scheduleReminder({category:'followup',client_uid:'clinic-'+r.id,title:l('डॉक्टर का समय','Doctor visit'),body:l('अनुरोध देखें','Check your appointment'),schedule_kind:'once',next_due_at:r.when,target_url:'/care/community'})
             toast.success(l('सहेजा','Reminder saved'))
           }}>{l('समय याद दिलाएँ','Remind me at visit time')}</button>}
           {r.kind === 'proposal' && !r.mine && Date.parse(r.when)>now && <button disabled={busy} onClick={async () => {
@@ -299,6 +264,7 @@ export function Offline() {
     names.forEach(n => window.addEventListener(n,refresh))
     return () => names.forEach(n => window.removeEventListener(n,refresh))
   },[])
+  const [clips, setClips] = useState(false)
   const download = async () => {
     working(true)
     const text = language === 'en' ? 'For a visit, list your questions and bring your reports. Use the body map to point to discomfort. Check the date on saved facility details before travelling. Emergency contact 108. Health helpline 104.' :
@@ -316,7 +282,24 @@ export function Offline() {
       } catch {
         audio = null
       }
-      const copy = {text,language,rows,at:Date.now(),audio}
+      const prompts = language==='en' ? [
+        ['Voice menu','Say a tool name, then confirm your choice.','/care/voice'],
+        ['Reminders','Choose a reminder to see its time. Check that you have the right family member.','/care/alerts'],
+        ['Daily diary','Speak or type how you feel. Review the text and tap save.','/mitra/saathi']
+      ] : [
+        ['आवाज़ से चुनें','सेवा का नाम बोलें और फिर पुष्टि करें।','/care/voice'],
+        ['रिमाइंडर','रिमाइंडर का समय देखें और परिवार के सदस्य की जाँच करें।','/care/alerts'],
+        ['डायरी','आज का हाल बोलें या लिखें। जाँच के बाद सहेजें।','/mitra/saathi']
+      ]
+      const guides = []
+      if (clips) for (const [label,prompt,path] of prompts) {
+        try {
+          const url = await synthesizeSpeech(prompt,language)
+          const blob = url && await fetch(url).then(r=>r.blob())
+          if (blob?.type.startsWith('audio/')) guides.push({label,path,blob})
+        } catch { /* Report partial downloads below. */ }
+      }
+      const copy = {text,language,rows,at:Date.now(),audio,guides,clips}
       await set('sj-guide-'+language,copy)
       await set('sj-public-pack',copy)
       setPack(copy)
@@ -354,10 +337,23 @@ export function Offline() {
         choose(choice)
         setPack(await get('sj-guide-'+choice) || null)
       }}><option value="hi">हिन्दी</option><option value="en">English</option></select>
+      <label className="jr-check"><input type="checkbox" checked={clips} onChange={e=>setClips(e.target.checked)}/>
+        {l('आवाज़ मेनू, रिमाइंडर और डायरी के ऑडियो भी सहेजें','Include offline voice prompts for navigation, reminders and diary')}</label>
       <button disabled={busy || !online || source === 'loading'} onClick={download}>{busy ? '…' : l('इस फ़ोन पर सहेजें','Save guide & directory on this phone')}</button>
       {pack && <>
         <p>{new Date(pack.at).toLocaleString()} · {pack.rows.filter(r => Date.parse(r.expires)>now).length} {l('स्थान और सूचनाएँ','directory entries')}</p>
         <p>{pack.text}</p>
+        {pack.clips && <small>{l('ऑडियो निर्देश','Voice prompts')} · {pack.guides.length}/3</small>}
+        {pack.guides?.map(g=><div key={g.path} className="jr-row">
+          <button onClick={()=>{
+            const url = URL.createObjectURL(g.blob)
+            const player = new Audio(url)
+            player.onended = ()=>URL.revokeObjectURL(url)
+            player.play().catch(()=>{URL.revokeObjectURL(url);toast.error(l('ऑडियो नहीं चला','Audio unavailable'))})
+          }}>{l('सुनें','Listen')} · {g.label}</button>
+          <Link to={g.path}>{g.label} →</Link>
+        </div>)}
+        <Link to="/care/voice">{l('डिवाइस पर आवाज़ पहचान सेट करें','Set up device voice recognition')} →</Link>
         <p>{pack.audio ? l('ऑडियो सहेजा','Audio saved') : l('ऑडियो सहेजा नहीं गया','No audio downloaded')}</p>
         <button onClick={() => {
           stopAllVoiceAudio()

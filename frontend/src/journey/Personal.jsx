@@ -38,6 +38,7 @@ export function Family() {
     return [label+info.low+' low-stock items, '+info.plans+' active plans',...forMember(familySchedules,m.id).map(r=>label+'Reminder '+new Date(r.next_due_at).toLocaleString())]
   }).join('\n')
   return <>
+    <Link className="jr-line" to="/care/caregivers">{l('देखभालकर्ता','Caregiver dashboard')} →</Link>
     <Link to="/journey">{l('देखभाल यात्रा','Care journey')}</Link>
     {tasks&&<Draft key={tasks} source={tasks} planning/>}
     <p>{l('खाते के रिमाइंडर और इस फ़ोन की योजनाएँ।','Account reminders and plans on this device.')}</p>

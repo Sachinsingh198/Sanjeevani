@@ -255,7 +255,7 @@ function dateKey(date) {
 }
 
 export function Waiting({ row, host, reload, clock }) {
-  const { removeReminder } = useNotifications()
+  const { reconcileVisit } = useNotifications()
   const path = '/clinic/visits/' + row.id
   const delta = Date.parse(row.when) - clock
   const windowOpen = delta <= 1800000 && delta >= -7200000
@@ -264,12 +264,10 @@ export function Waiting({ row, host, reload, clock }) {
   const q = useFeed(windowOpen && row.arrived ? path + '/queue' : null, {}, 15000)
   const feed = useFeed(action === 'move' ? '/clinic/slots' : null)
   const choices = list(feed).filter((r) => r.doctor === Number(row.doctor || row.slot?.split('-')[1]))
-  const refresh = async (operation) => {
+  const refresh = (operation, next) => {
     if (!host && (operation === 'move' || operation === 'cancel')) {
-      const suffix = row.member && row.member!=='self' ? '-'+row.member : ''
-      const cleared=await removeReminder('clinic-'+row.id+suffix)
-      if(cleared===false) toast.error('Visit updated. The old reminder could not be cleared. Check your reminders.')
-      else if(operation==='move') toast.success('Time changed. Set a new reminder for this visit.')
+      reconcileVisit(row, next)
+      if (operation === 'move') toast.success('Visit time updated')
     }
     ask('')
     reload()
@@ -333,7 +331,7 @@ export function Waiting({ row, host, reload, clock }) {
                   key={r.id}
                   className="st-btn"
                   disabled={busy}
-                  onClick={() => send(path + '/move', { slot: r.id }, () => refresh('move'))}
+                  onClick={() => send(path + '/move', { slot: r.id }, () => refresh('move', r.when))}
                 >
                   Confirm · {when(r.when)}
                 </button>

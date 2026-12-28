@@ -5,7 +5,9 @@ import toast from 'react-hot-toast'
 import { useJournal } from './JournalProvider'
 import { useLanguage } from '../context/LanguageContext'
 import { useNotifications } from '../context/NotificationContext'
-import { getLocalDateKey } from '../lib/dailyWellnessStore'
+import StockAlert from './StockAlert'
+import { supplyDays } from './planning'
+import { getLocalDateKey, shiftLocalDateKey } from '../lib/dailyWellnessStore'
 import { remaining, moveStock, forMember } from './care'
 import { Extract } from './Visit'
 import OfflineInput from './OfflineInput'
@@ -20,6 +22,7 @@ function Medicine({ item }) {
   const [busy, setBusy] = useState(false)
   const active = forMember(schedules,member.id).filter(s => s.meta?.medicineId === item.id)
   const count = remaining(item)
+  const days = supplyDays(item,count,getLocalDateKey())
   const expired = item.expiry && item.expiry < getLocalDateKey()
   const update = async (action,amount) => {
     const entry = {action,amount,at:new Date().toISOString()}
@@ -34,6 +37,10 @@ function Medicine({ item }) {
     <div className="jr-row jr-between"><h2><Pill/> {item.name}</h2>
       <strong>{count} {l('बाकी','left')}</strong></div>
     <p>{item.instructions}</p>
+    {!expired && <small>{days ? l('दर्ज उपयोग के अनुसार अनुमानित दिन शेष','Estimated days left from logged use')+' · '+days :
+      count>0 && l('अनुमान के लिए पिछले 14 दिनों में कम से कम 3 दिन का रिकॉर्ड चाहिए।','Log use on at least 3 days in the past 14 for a stock estimate.')}</small>}
+    <StockAlert type="refill" id={item.id} date={days && !expired ? shiftLocalDateKey(getLocalDateKey(),days) : null}/>
+    <StockAlert type="expiry" id={item.id} date={item.expiry}/>
     {item.expiry && <small>{l('समाप्ति','Expiry')} · {item.expiry}</small>}
     {expired && <p role="alert">{l('तारीख बीत गई','Past expiry date')}</p>}
     {count <= item.low && <div className="jr-note">
@@ -50,7 +57,7 @@ function Medicine({ item }) {
         <button value="refill" disabled={busy || expired}>{labels.refill}</button>
       </div>
     </form>
-    {active.map(s => <div className="jr-row" key={s.client_uid}>
+    {active.filter(s=>!s.meta?.alertType).map(s => <div className="jr-row" key={s.client_uid}>
       <span>{s.title} · {new Date(s.next_due_at).toLocaleString()}</span>
       <button onClick={async () => {if(await removeReminder(s.id ?? s.client_uid)===false)toast.error(l('रद्द नहीं हुआ। कनेक्शन जाँचें।','Reminder still active. Check your connection and retry.'))}}>{l('रद्द करें','Cancel reminder')}</button>
     </div>)}

@@ -42,6 +42,7 @@ const empty = {
   temp: '',
   pulse: '',
   reviewOn: '',
+  household: '',
 }
 
 import {FieldCalendar} from '../staff/ServiceDesk'
@@ -141,7 +142,11 @@ export default function AshaDashboard() {
         batch,
         async (visits) => {
           assertAccount()
-          const response = await syncAshaBatch(visits.map((v) => ({ ...v, reviewOn: v.reviewOn || null })))
+          const response = await syncAshaBatch(visits.map((v) => {
+            const payload = { ...v, reviewOn: v.reviewOn || null }
+            delete payload.household
+            return payload
+          }))
           // An older API can acknowledge the visit without saving its follow-up.
           return {
             ids: visits
@@ -229,6 +234,7 @@ export default function AshaDashboard() {
         tier: priority,
         createdAt: new Date().toISOString(),
         reviewOn: draft.reviewOn,
+        household: draft.household,
         vitals: { spo2: draft.spo2 || '--', temp: draft.temp || '--', pulse: draft.pulse || '--' },
         synced: false,
         followedUp: false,
@@ -555,6 +561,12 @@ export default function AshaDashboard() {
               <OfflineInput label={l('गाँव बोलें','Dictate village offline')} onText={village=>edit(old=>({...old,village:village.slice(0,150)}))}/>
               <OfflineInput label={l('नोट बोलें','Dictate notes offline')} onText={text=>edit(old=>({...old,symptom:(old.symptom+' '+text).trim().slice(0,3000)}))}/>
             </div>
+            {!!data.households?.length && <label>{l('परिवार कोड · इस फ़ोन पर','Household code · device only')}
+              <select value={draft.household} onChange={update('household')}>
+                <option value="">—</option>
+                {data.households.map(h=><option key={h.code} value={h.code}>{h.code} · {h.village}</option>)}
+              </select>
+            </label>}
             <label>
               {l('रोगी का नाम', 'Patient name')}
               <input required maxLength={150} value={draft.name} onChange={update('name')} />

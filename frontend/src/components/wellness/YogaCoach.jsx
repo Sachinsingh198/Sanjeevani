@@ -57,6 +57,7 @@ const hindiSteps = {
 export default function YogaCoach({pose,choose,complete}) {
   const {l,lang,isHindi}=useLanguage()
   const [step,setStep]=useState(0)
+  const saveData = localStorage.sjLite==='1' || navigator.connection?.saveData
   const [model,showModel]=useState(false)
   const [lesson,guide]=useState(false)
   const [status,setStatus]=useState('idle')
@@ -221,12 +222,14 @@ export default function YogaCoach({pose,choose,complete}) {
           <p role="status">{cue}</p>
           <small>{l('स्थिर और स्पष्ट फ़्रेम में ही समय गिना जाएगा।','Only steady, clearly tracked frames count. This is a two-dimensional camera estimate.')}</small>
         </div>}
+        {saveData ? <p>{l('कम डेटा मोड में चित्रों से अभ्यास करें।','Low data mode uses illustrated steps. Camera and 3D downloads are off.')}</p> : <>
         <button className={'studio-btn '+(camera?'':'primary')} onClick={()=>setStatus(camera?'idle':'starting')}>
           {camera?<CameraOff size={18}/>:<Camera size={18}/>}
           {tracking?l('कैमरा बंद करें','Stop camera'):camera?l('खुल रहा है · रद्द करें','Starting · Cancel'):l('कैमरे के साथ अभ्यास','Practice with camera')}
         </button>
         <button className="studio-btn" aria-expanded={model} onClick={()=>showModel(!model)}>{model?l('3D बंद करें','Hide 3D instructor'):l('3D में देखें','Show 3D instructor')}</button>
         {model&&<Instructor key={pose.id} pose={pose.id}/>}
+        </>}
         {status==='failed' && <p role="alert">{l('कैमरा या मॉडल उपलब्ध नहीं। नीचे के चरण आज़माएँ।','Camera or model unavailable. Check permissions or continue with the illustrated steps.')}</p>}
         <p className="studio-small">{side?cues.side:cues.front} {l('वीडियो इसी डिवाइस पर रहता है।','Video stays on this device.')}</p>
       </div>

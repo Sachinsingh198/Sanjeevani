@@ -548,7 +548,21 @@ function AccountNotifications({ children }) {
     }));
   }, []);
 
+  // The appointment API has already committed these changes on the server.
+  const reconcileVisit = useCallback((row, next) => {
+    const member = row.member || 'self'
+    const key = row.id + (member === 'self' ? '' : '-' + member)
+    setSchedules(items => items.flatMap(item => {
+      if (!['clinic-'+key, 'visit-'+key].includes(item.client_uid) || item.status !== 'active' ||
+          (item.meta?.memberId || 'self') !== member || item.schedule_kind !== 'once') return [item]
+      if (!next) return []
+      if (Date.parse(next) === Date.parse(item.next_due_at)) return [item]
+      return [{...item, next_due_at:next, last_notified_at:null, last_acked_at:null}]
+    }))
+  }, [])
+
   const value = {
+    reconcileVisit,
     schedules: memberSchedules,
     familySchedules: schedules,
     dueAlerts,

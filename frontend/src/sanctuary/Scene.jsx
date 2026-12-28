@@ -9,8 +9,9 @@ export default function Scene({kind,model,activate,still=false}) {
   const live=useRef(null)
   const [status,setStatus]=useState('loading')
   const {l}=useLanguage()
-  const {reducedMotion}=useTheme()
+  const {reducedMotion,saveData}=useTheme()
   useEffect(()=>{
+    if (saveData) return
     let active=true
     const node=holder.current
     const control=new AbortController()
@@ -30,11 +31,12 @@ export default function Scene({kind,model,activate,still=false}) {
       live.current?.dispose()
       live.current=null
     }
-  },[kind])
+  },[kind,saveData])
   useEffect(()=>{
     if(status==='ready') live.current?.update(model,activate,reducedMotion || still)
   },[status,model,activate,reducedMotion,still])
   const title=kind==='body'?l('शरीर','Body'):kind==='garden'?l('बगीचा','Garden'):l('पहाड़ी भूभाग','Terrain')
+  if (saveData) return <p>{l('कम डेटा मोड में नीचे दिए विकल्प चुनें।','Low data mode is on. Use the choices below instead of 3D.')}</p>
   return <div className={'sj-view sj-'+kind}>
     <canvas ref={holder} aria-label={title+' · 3D'} hidden={status==='failed'}/>
     {status!=='ready' ? <p role="status">{status==='loading'?l('खुल रहा है…','Loading 3D…'):l('3D उपलब्ध नहीं। सूची से चुनें।','3D unavailable. Use the choices below.')}</p> :

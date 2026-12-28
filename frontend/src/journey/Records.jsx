@@ -1,3 +1,4 @@
+import Backup from './Backup'
 import { Palette } from '../sanctuary/PersonalTools'
 import { GardenExplorer } from '../sanctuary/Explore'
 import { useState } from 'react'
@@ -56,10 +57,11 @@ export function Settings() {
   const [flags, setFlags] = useState(() => Object.fromEntries(['sjShared','sjLite','sjVoiceReview','sjSimple','sjVoiceDock'].map(k => [k,localStorage[k] === '1'])))
   return <>
     <Palette/>
+    <Backup/>
     <section className="jr-card">
       {[
         ['sjSimple',l('सरल होम','Simple home')],
-        ['sjLite',l('कम डेटा • वीडियो और सजावटी गति कम करें','Low data · skip home videos and decorative motion')],
+        ['sjLite',l('कम डेटा • वीडियो, 3D और योग कैमरा बंद','Low data · skip home videos, 3D, yoga camera and decorative motion')],
         ['sjShared',l('साझा फ़ोन • स्थानीय अलर्ट में विवरण छिपाएँ','Shared phone · hide details in browser alerts')],
         ['sjVoiceReview',l('लाइव आवाज़ भेजने से पहले जाँचें','Review speech before sending in live voice')],
         ['sjVoiceDock',l('आवाज़ का बटन दिखाएँ','Floating voice shortcut · Alt + V')],
@@ -105,7 +107,7 @@ export function History() {
   const [query,search]=useState('')
   const [month,chooseMonth]=useState('')
   const week = shiftLocalDateKey(getLocalDateKey(),-6)
-  const labels = { 'visit-note':l('भेंट नोट','Visit note'), medication:l('दवा','Medication'), consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
+  const labels = { diary:l('डायरी','Diary'), 'visit-note':l('भेंट नोट','Visit note'), medication:l('दवा','Medication'), consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
   const sessions = listSessions(user.id).filter(s => s.memberId === member.id)
   const follow = getAllFollowUps().filter(f => f.scope === user.id+'/'+member.id)
   const reminders = forMember(schedules,member.id)

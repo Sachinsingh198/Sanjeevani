@@ -1,3 +1,4 @@
+import Waitlist from './Waitlist'
 import HealthViews from '../components/HealthViews'
 import Week from './Week'
 import Briefing from './Briefing'
@@ -22,7 +23,7 @@ export default function Today() {
   const { l, lang } = useLanguage()
   const navigate = useNavigate()
   const [simple, setSimple] = useState(() => localStorage.sjSimple === '1')
-  const feed = useFeed(simple ? null : '/community/inbox',{},60000)
+  const feed = useFeed('/community/inbox',{},60000)
   useEffect(() => {
     getVoiceProviderConfig().catch(() => {})
     return () => stopSpeaking()
@@ -43,6 +44,7 @@ export default function Today() {
       ['/care/nearby',MapPin,l('पास की सेवाएँ','Nearby care')],
     ]],
     [l('परिवार और रिकॉर्ड','Family and records'),[
+      ['/care/caregivers',Users,l('देखभालकर्ता','Caregivers')],
       ['/care/family',Users,l('परिवार','Family overview')],
       ['/care/community',Users,l('आशा व परिवार','ASHA & family')],
       ['/care/reports',FileHeart,l('रिपोर्ट','Reports')],
@@ -52,6 +54,7 @@ export default function Today() {
       ['/care/women',Heart,l('महिला स्वास्थ्य','Women’s health')],
     ]],
     [l('अन्य सेवाएँ','More tools'),[
+      ['/mitra/saathi',AudioLines,l('साथी','Saathi')],
       ['/care/garden',Sprout,l('मेरा बगीचा','My garden')],
       ['/care/voice',AudioLines,l('आवाज़ से चुनें','Voice menu')],
       ['/care/offline',WifiOff,l('ऑफलाइन पैक','Offline pack')],
@@ -60,9 +63,18 @@ export default function Today() {
   ]
   const tools = [...categories.flatMap(([,group])=>group), ['/mitra/screen',Camera,l('कैमरा जाँच','Scan')]]
   const pins = data.pins || []
+  const used = new Map()
+  for (const e of data.events.slice(0,60)) {
+    const path = {report:'/care/reports',consult:'/care/recovery',followup:'/care/recovery',screening:'/mitra/screen','visit-note':'/care/visit',diary:'/mitra/saathi'}[e.kind]
+    if (path) used.set(path,(used.get(path)||0)+1)
+  }
+  used.set('/care/cabinet',(data.medicines||[]).reduce((n,m)=>n+m.movements.length,0))
+  const frequent = tools.filter(([path])=>used.get(path)>1 && !pins.includes(path))
+    .sort(([a],[b])=>used.get(b)-used.get(a)).slice(0,3)
   const groups = [
     [l('पसंदीदा सेवाएँ','Favourites'),tools.filter(([path])=>pins.includes(path))],
-    ...categories.map(([title,group])=>[title,group.filter(([path])=>!pins.includes(path))]),
+    [l('अक्सर इस्तेमाल की सेवाएँ','Frequently used'),frequent],
+    ...categories.map(([title,group])=>[title,group.filter(t=>!pins.includes(t[0])&&!frequent.includes(t))]),
   ]
   const large = [
     ['/mitra/chat?voice=true',Mic,l('अपनी समस्या बताएं','Speak about symptoms')],
@@ -100,12 +112,18 @@ export default function Today() {
         <path fill="#19463c" d="M0 140Q140 143 420 89V140"/>
       </svg>
     </section>
+    <Briefing key={member.id} feed={feed} low={low.length} concern={concern}/>
+    <Waitlist/>
     {simple ? <>
       <button onClick={() => speak(large.map(t => t[2]).join('. '),lang)}><Volume2/>{l('विकल्प सुनें','Read choices aloud')}</button>
       {large.map(([path,Icon,label]) => <Link className="jr-btn" key={path} to={path}><Icon/>{label}</Link>)}
     </> : <>
+      {groups.slice(0,2).map(([title,group])=>group.length>0 && <section key={title} className="patient-section">
+        <h2>{title}</h2>
+        <div className="jr-row">{group.map(([path,Icon,name])=>
+          <Link key={path} className="jr-btn" to={path}><Icon/>{name}</Link>)}</div>
+      </section>)}
       <PatientServices/>
-      <Briefing key={member.id} feed={feed} low={low.length} concern={concern}/>
       <Week key={member.id} feed={feed}/>
       <Rhythm/>
       <Link className="jr-line" to="/mitra?tab=overview"><HeartPulse/>{l('मेरा पूरा डैशबोर्ड','Full dashboard & consultations')}<ChevronRight/></Link>
@@ -113,7 +131,7 @@ export default function Today() {
         <div className="jr-grid">{tools.map(([path,Icon,label]) => <button key={path} disabled={!pins.includes(path) && pins.length >= 3}
           aria-pressed={pins.includes(path)} onClick={() => save(d => ({...d,pins:pins.includes(path) ? pins.filter(p => p !== path):[...pins,path]}))}>
           <Icon/>{label}</button>)}</div></details>
-      {groups.map(([title, group]) => {
+      {groups.slice(2).map(([title, group]) => {
         if (!group.length) return null
         return <section className="patient-section" key={title}>
           <h2>{title}</h2>

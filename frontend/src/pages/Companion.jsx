@@ -1,3 +1,4 @@
+import Daily from '../journey/Daily'
 import {useJournal} from '../journey/JournalProvider'
 import '../components/studio.css';
 import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
@@ -426,6 +427,7 @@ export default function Companion() {
         </nav>
         <div key={activeTab} className="saathi-page">
         {activeTab === 'ghar' && <div className="studio-stack">
+          <Daily/>
           <section className="saathi-welcome">
             <div className="studio-stack">
               <h2>{l('आज मन में क्या है?', 'What’s on your mind?')}</h2>

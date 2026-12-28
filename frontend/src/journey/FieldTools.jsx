@@ -6,32 +6,43 @@ import { useLanguage } from '../context/LanguageContext'
 import { useJournal } from './JournalProvider'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 
-export function VillageMap({rows,position}) {
+export function VillageMap({rows,position,layers=false}) {
+  const [hidden,toggle] = useState([])
   const [selected,select]=useState('')
   const { l } = useLanguage()
-  const points = rows.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng))
-  if (!points.length) return null
+  const mapped = rows.filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+  const points = mapped.filter(r=>!hidden.includes(r.kind))
+  if (!mapped.length && !layers) return null
+  const types = {facility:l('स्वास्थ्य केंद्र','Facilities'),road:l('सड़कें','Roads'),event:l('शिविर','Camps')}
+  const colors = {event:'#7743a5',road:'#ad4018',facility:'#174e42'}
   if (position) points.push({id:'here',title:l('आप','You'),lat:position.latitude,lng:position.longitude})
   const lat = points.map(p => p.lat)
   const lng = points.map(p => p.lng)
-  const west = Math.min(...lng), north = Math.max(...lat)
+  const west = lng.length ? Math.min(...lng) : 0, north = lat.length ? Math.max(...lat) : 0
   const factor = Math.max(0.01, Math.cos(north*Math.PI/180))
-  const width = (Math.max(...lng)-west)*factor, height = north-Math.min(...lat)
+  const width = (Math.max(west,...lng)-west)*factor, height = north-Math.min(north,...lat)
   const scale = Math.min(270/(width || 0.0001),148/(height || 0.0001))
   return <details className="jr-card">
     <summary>{l('गाँव का नक्शा','Village map')}</summary>
-    <p>{l('स्थान संकेत मात्र। सड़क या मार्ग नहीं।','Relative locations only. Roads and routes are unavailable here.')}</p>
-    <svg viewBox="0 0 320 200" width="100%" role="img" aria-label={l('केंद्रों की स्थिति','Facility locations')}>
+    <p>{l('स्थान संकेत मात्र। सड़क या मार्ग नहीं।','Relative locations only. Confirm road conditions before travel.')}</p>
+    {layers && <>
+      <div className="jr-row">{Object.entries(types).map(([key,label])=>
+        <button key={key} aria-pressed={!hidden.includes(key)} onClick={()=>toggle(old=>old.includes(key)?old.filter(k=>k!==key):[...old,key])}>
+          <span aria-hidden style={{color:colors[key]}}>●</span> {label} · {mapped.filter(r=>r.kind===key).length}
+        </button>)}</div>
+      {rows.length>mapped.length && <small>{rows.length-mapped.length} {l('बिना निर्देशांक के, केवल सूची में','without coordinates, available in lists only')}</small>}
+    </>}
+    {points.length>0 && <svg viewBox="0 0 320 200" width="100%" role="img" aria-label={l('केंद्रों की स्थिति','Facility locations')}>
       <rect width="320" height="200" fill="var(--surface-secondary)" rx="18"/>
       {[1,2,3,4].map(i => <path key={i} stroke="currentColor" opacity=".12" d={'M0 '+i*40+'h320M'+i*64+' 0v200'}/>)}
       <text x="6" y="18" fontSize="11" fill="currentColor">N ↑</text>
       {points.map((p,i) => <g key={p.id} onClick={()=>select(p.id)} style={{cursor:'pointer'}} transform={'translate('+(160+((p.lng-west)*factor-width/2)*scale)+' '+(100+((north-p.lat)-height/2)*scale)+')'}>
-        <circle r={selected===p.id?15:12} fill={p.id === 'here' ? '#964520':selected===p.id?'#325da3':'#174e42'}/>
+        <circle r={selected===p.id?15:12} fill={p.id === 'here' ? '#964520':selected===p.id?'#325da3':colors[p.kind]||'#174e42'}/>
         <text y="4" textAnchor="middle" fill="white" fontSize="11">{i+1}</text>
       </g>)}
-    </svg>
+    </svg>}
     {points.map((p,i) => <div key={p.id}><button aria-pressed={selected===p.id} onClick={()=>select(p.id)}>{i+1} · {p.title} {p.place}</button>
-      {selected===p.id&&p.id!=='here'&&<p>{[p.hours,p.access,p.transport,p.detail].filter(Boolean).join(' · ')} {p.phone&&<a href={'tel:'+p.phone}>{p.phone}</a>}</p>}</div>)}
+      {selected===p.id&&p.id!=='here'&&<p>{[p.when&&new Date(p.when).toLocaleString(),p.hours,p.access,p.transport,p.detail,p.supplies,p.layers].filter(Boolean).join(' · ')} {p.phone&&<a href={'tel:'+p.phone}>{p.phone}</a>}</p>}</div>)}
   </details>
 }
 

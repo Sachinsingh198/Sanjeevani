@@ -20,6 +20,8 @@ export default function VoiceMenu() {
     ['/journey?tab=book',l('डॉक्टर का समय','Book a visit')],['/mitra/wellness',l('योग','Yoga')],
     ['/mitra/screen',l('कैमरा','Screening')],['/care/history',l('इतिहास','History')],
     ['/care/passport',l('पासपोर्ट','Passport')],['/mitra',l('डैशबोर्ड','Dashboard')],
+    ['/journey',l('देखभाल यात्रा','Care journey')],['/mitra/saathi',l('साथी','Saathi')],
+    ['/care/alerts',l('सूचनाएँ','Alerts')],
     ['/care/cabinet',l('दवा','Medicine')],['/care/recovery',l('तबीयत','Recovery')],
     ['/care/community',l('आशा','ASHA')],['/care/nearby',l('अस्पताल','Hospital')],
     ['/care/reports',l('रिपोर्ट','Reports')],['/care/family',l('परिवार','Family')],
