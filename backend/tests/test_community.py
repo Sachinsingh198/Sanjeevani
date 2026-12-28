@@ -13,6 +13,7 @@ from app.api import community as care
 def service(monkeypatch):
     db = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     from app.db.schema import doctor_applications, team_settings, clinic_leave
+    care.schedules.create(db)
     team_settings.create(db)
     clinic_leave.create(db)
     care.users.create(db)
@@ -108,21 +109,24 @@ def test_clinician_consent_scope_and_revocation(service, monkeypatch):
 def test_worker_scoping_and_replay(service, monkeypatch):
     from app.api import asha
     from app.core import activity_logger
-    from app.db.schema import patient_encounters_table, emergency_alerts_table, field_followups
+    from app.db.schema import patient_encounters_table, emergency_alerts_table, field_followups, field_visit_dates
 
     with care.get_db_connection() as conn:
         patient_encounters_table.create(conn)
         field_followups.create(conn)
+        field_visit_dates.create(conn)
         emergency_alerts_table.create(conn)
     monkeypatch.setattr(asha, "get_db_connection", care.get_db_connection)
     monkeypatch.setattr(activity_logger, "log_activity", lambda **kwargs: None)
     user = {"id": 3, "role": "asha", "name": "Worker"}
-    record = asha.PatientEncounterItem(id="REC-1", name="A", tier="Red")
+    record = asha.PatientEncounterItem(id="REC-1", name="A", tier="Red", createdAt=datetime.now(timezone.utc)-timedelta(days=2))
     request = asha.SyncBatchRequest(encounters=[record])
     for _ in range(2):
         assert asha.sync_batch_encounters(request, user).ids == ["REC-1"]
     with care.get_db_connection() as conn:
         assert len(conn.execute(care.select(emergency_alerts_table)).all()) == 1
+    restored = asha.list_synced_encounters(user=user)[0]
+    assert datetime.fromisoformat(restored["createdAt"].replace("Z", "+00:00")) == record.createdAt
     request.encounters[0].name = "B"
     with pytest.raises(asha.HTTPException) as conflict:
         asha.sync_batch_encounters(request, user)

@@ -183,6 +183,13 @@ patient_encounters_table = Table(
     Column("synced_at", DateTime, nullable=False, server_default=func.now()),
 )
 
+# Kept separate so legacy encounters retain an unknown visit time.
+field_visit_dates = Table(
+    "field_visit_dates", metadata,
+    Column("encounter_id", String(255), primary_key=True),
+    Column("visited_at", DateTime, nullable=False, index=True),
+)
+
 # Keep mutable completion state separate from immutable visit details.
 field_followups = Table(
     "field_followups", metadata,

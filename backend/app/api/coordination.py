@@ -16,7 +16,7 @@ from app.api.doctors import clinician_profile, directory
 from app.core.activity_logger import log_activity
 from app.core.auth import get_current_user, require_role
 from app.db import get_db_connection, users_table as users
-from app.db.schema import care_items, facility_resources, patient_encounters_table
+from app.db.schema import care_items, facility_resources, patient_encounters_table, field_visit_dates
 
 router = APIRouter(tags=["Coordination"], dependencies=[Depends(private)])
 c = care_items.c
@@ -146,15 +146,26 @@ def district(user=Depends(admin_only)):
         workers = {str(w.id): dict(name=w.name, role="ASHA", completed=0)
                    for w in db.execute(select(users.c.id, users.c.name).where(users.c.role == "asha"))}
         villages = {}
-        for key, village, synced in db.execute(select(e.id, e.village, e.synced_at).where(
+        recorded, unknown, delayed = {}, 0, 0
+        dates = field_visit_dates.c
+        for key, village, synced, visited in db.execute(
+                select(e.id, e.village, e.synced_at, dates.visited_at)
+                .outerjoin(field_visit_dates, dates.encounter_id == e.id).where(
                 e.synced_at >= stamp-timedelta(days=30))):
             parts = key.split(":", 2)
             if len(parts) == 3 and parts[0] == "worker" and parts[1] in workers:
                 workers[parts[1]]["completed"] += 1
+            name = (village or "").strip() or "Unmapped"
+            if visited and visited >= stamp-timedelta(days=14):
+                recorded.setdefault(name, [0, 0])[0 if visited >= stamp-timedelta(days=7) else 1] += 1
             if synced >= stamp-timedelta(days=14):
+                unknown += int(visited is None)
+                delayed += int(bool(visited and synced-visited >= timedelta(days=1)))
                 counts = villages.setdefault((village or "").strip() or "Unmapped", [0, 0])
                 counts[0 if synced >= stamp-timedelta(days=7) else 1] += 1
         return dict(resources=supplies, workload=[*team.values(), *workers.values()],
+                    recorded=[dict(name=k, recent=v[0], previous=v[1]) for k,v in recorded.items()],
+                    unknown_dates=unknown, delayed=delayed,
                     villages=[dict(name=k, recent=v[0], previous=v[1]) for k,v in villages.items()])
 
 

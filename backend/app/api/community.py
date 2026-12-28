@@ -14,7 +14,7 @@ from sqlalchemy import and_, delete, insert, or_, select, update
 from app.core.auth import get_current_user
 from app.api.doctors import directory as doctor_directory, clinician_profile, clinician_ids
 from app.db import get_db_connection, users_table as users
-from app.db.schema import care_items as items, team_settings as team, clinic_leave as leave, visit_extras
+from app.db.schema import notification_schedules_table as schedules, care_items as items, team_settings as team, clinic_leave as leave, visit_extras
 
 router = APIRouter(prefix="/community", tags=["Community care"])
 PUBLIC = ("facility", "event", "road")
@@ -68,10 +68,24 @@ class Entry(BaseModel):
     recipient: int | None = None
     parent: Short = ""
     member: Short = ""
+    supplies: Short = ""
     transport: Short = ""
     facility_type: Literal["hospital", "chc", "phc", "pharmacy", "clinic", "other"] = "other"
     allow_proposals: bool = False
     consent: Literal[True]
+
+
+def adjust_visit_reminders(db, row, body, due=None):
+    member = body.get("member") or "self"
+    suffix = "" if member == "self" else "-" + member
+    keys = [prefix + row.id + suffix for prefix in ("clinic-", "visit-")]
+    match = and_(schedules.c.user_id == row.owner, schedules.c.client_uid.in_(keys),
+                 schedules.c.schedule_kind == "once", schedules.c.status == "active")
+    if due is None:
+        db.execute(delete(schedules).where(match))
+    else:
+        db.execute(update(schedules).where(match).values(next_due_at=due, updated_at=now(),
+                   last_notified_at=None, last_acked_at=None))
 
 
 def render(row, uid=None):
@@ -153,6 +167,7 @@ def create(entry: Entry, user=Depends(get_current_user)):
         if kind in PUBLIC:
             if kind == "facility":
                 body["facility_type"] = entry.facility_type
+                body["supplies"] = entry.supplies
             if not staff(user, db):
                 raise HTTPException(403)
             if not entry.place or not entry.source or (kind == "event" and not when):
@@ -186,7 +201,7 @@ def create(entry: Entry, user=Depends(get_current_user)):
             if uid == recipient or not db.scalar(select(users.c.id).where(users.c.id == recipient)):
                 raise HTTPException(422, "Invalid caregiver")
             status = "shared"
-            body.update(allow_proposals=entry.allow_proposals)
+            body.update(allow_proposals=entry.allow_proposals, member=entry.member)
         elif kind == "proposal":
             parent = db.execute(select(items).where(c.id == entry.parent, c.kind == "share",
                                                      c.recipient == uid, c.expires > stamp)).first()
@@ -228,16 +243,18 @@ def change(item_id: str, action: Literal["publish", "accept", "complete", "remov
                 db.execute(delete(visit_extras).where(visit_extras.c.visit == item_id, visit_extras.c.kind == "file"))
             if row.kind == "appointment":
                 details = json.loads(row.body)
+                if row.status == "accepted":
+                    adjust_visit_reminders(db, row, details)
                 slot = details.get("slot")
                 if row.status == "accepted":
                     for key, published in details.get("reservations", []):
                         if published:
-                            db.execute(update(items).where(c.kind == "slot", c.id == key, c.owner.in_(clinician_ids())).values(status="open"))
+                            db.execute(update(items).where(c.kind == "slot", c.id == key, c.owner.in_(clinician_ids())).values(status="open", reviewed=now()))
                         else:
                             db.execute(delete(items).where(c.kind == "slot", c.id == key))
                 if slot and row.status == "accepted":
                     db.execute(update(items).where(c.id == slot, c.kind == "slot",
-                        c.expires > now(), c.owner.in_(clinician_ids())).values(status="open"))
+                        c.expires > now(), c.owner.in_(clinician_ids())).values(status="open", reviewed=now()))
             if row.kind == "share":
                 for r in db.execute(select(items).where(c.kind == "proposal", c.owner == row.recipient,
                                                          c.recipient == row.owner)).all():

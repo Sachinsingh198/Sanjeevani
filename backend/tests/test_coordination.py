@@ -44,7 +44,19 @@ def test_district_access_and_revision(doctors):
     assert client.post("/admin/resources", headers=patient, json=entry).status_code == 403
     assert client.get("/admin/district", headers=patient).status_code == 403
     assert client.post("/admin/resources", headers=admin, json=entry).is_success
-    rows = client.get("/admin/district", headers=admin).json()["resources"]
+    from datetime import timedelta
+    from app.api.community import now
+    from app.db import get_db_connection
+    from app.db.schema import patient_encounters_table, field_visit_dates
+    place = str(uuid4())
+    with get_db_connection() as db:
+        db.execute(patient_encounters_table.insert().values(id=place, name="Test", village=place))
+        db.execute(field_visit_dates.insert().values(encounter_id=place, visited_at=now()-timedelta(days=8)))
+    summary = client.get("/admin/district", headers=admin).json()
+    assert dict(name=place, recent=1, previous=0) in summary["villages"]
+    assert dict(name=place, recent=0, previous=1) in summary["recorded"]
+    assert summary["delayed"] >= 1
+    rows = summary["resources"]
     row = next(r for r in rows if r["facility"] == entry["facility"])
     entry.update(id=row["id"], revision=row["revision"], quantity=2)
     assert client.post("/admin/resources", headers=admin, json=entry).is_success

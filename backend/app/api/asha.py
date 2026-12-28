@@ -3,13 +3,13 @@ ASHA Field Worker API: batch synchronization for rural offline-first health enco
 Migrated to SQLAlchemy Core abstraction layer.
 """
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import select, insert, func, update
 from sqlalchemy.exc import IntegrityError
-from app.db.schema import field_followups, field_claims, outbreak_actions_table as tasks
+from app.db.schema import field_visit_dates, field_followups, field_claims, outbreak_actions_table as tasks
 from app.db import get_db_connection, patient_encounters_table, row_to_dict, rows_to_dicts
 from app.core.auth import require_role
 
@@ -25,6 +25,7 @@ class PatientEncounterItem(BaseModel):
     vitals: Optional[Dict[str, Any]] = None
     synced: Optional[bool] = False
     followedUp: Optional[bool] = False
+    createdAt: Optional[datetime] = None
     reviewOn: Optional[date] = None
 
 
@@ -67,6 +68,9 @@ def sync_batch_encounters(
                     raise HTTPException(409, "Encounter ID already saved with different details")
             else:
                 conn.execute(insert(patient_encounters_table).values(id=key, **values))
+                if enc.createdAt and enc.createdAt.tzinfo and enc.createdAt <= datetime.now(timezone.utc):
+                    conn.execute(insert(field_visit_dates).values(
+                        encounter_id=key, visited_at=enc.createdAt.astimezone(timezone.utc).replace(tzinfo=None)))
                 if values["tier"].lower() == "red":
                     from app.core.alerts_service import record_emergency_alert
                     alert = record_emergency_alert(
@@ -154,7 +158,9 @@ def list_synced_encounters(
     """
     with get_db_connection() as conn:
         stmt = (
-            select(patient_encounters_table, field_followups.c.completed_at, field_followups.c.review_on)
+            select(patient_encounters_table, field_followups.c.completed_at, field_followups.c.review_on,
+                   field_visit_dates.c.visited_at)
+            .outerjoin(field_visit_dates, field_visit_dates.c.encounter_id == patient_encounters_table.c.id)
             .outerjoin(field_followups, field_followups.c.encounter_id == patient_encounters_table.c.id)
             .order_by(patient_encounters_table.c.synced_at.desc())
             .limit(max(1, min(500, limit)))
@@ -167,6 +173,9 @@ def list_synced_encounters(
         result = []
         for r in rows:
             item = row_to_dict(r)
+            item.pop("visited_at", None)
+            if r.visited_at:
+                item["createdAt"] = r.visited_at.isoformat() + "Z"
             item["followedUp"] = item["completed_at"] is not None
             item["reviewOn"] = item.pop("review_on") or ""
             item["synced"] = True

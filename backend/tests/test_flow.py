@@ -51,11 +51,24 @@ def test_leave_cancel_and_atomic_move(clinic):
     slots=c.get("/clinic/slots",headers=a).json()
     key=c.post("/clinic/slots/"+slots[0]["id"]+"/book",headers=a,json={"consent":True,"detail":"example"}).json()["id"]
     path="/clinic/visits/"+key
+    from app.db.schema import notification_schedules_table as reminders
+    with get_db_connection() as db:
+        owner = db.scalar(select(items.c.owner).where(items.c.id == key))
+        db.execute(reminders.insert().values(user_id=owner, client_uid="clinic-"+key, title="Visit",
+                   category="followup", body="Open app", schedule_kind="once", next_due_at=start.replace(tzinfo=None)))
+    def due():
+        with get_db_connection() as db:
+            return db.scalar(select(reminders.c.next_due_at).where(reminders.c.client_uid=="clinic-"+key))
     assert c.post(path+"/move",headers=a,json={"slot":"missing"}).status_code==409
+    assert due() == start.replace(tzinfo=None)
     assert c.post(path+"/move",headers=a,json={"slot":slots[1]["id"]}).status_code==200
-    assert c.get("/clinic/slots",headers=a).json()[0]["id"]==slots[0]["id"]
+    assert due() == start.replace(tzinfo=None)+timedelta(minutes=15)
+    reopened=c.get("/clinic/slots",headers=a).json()[0]
+    assert reopened["id"]==slots[0]["id"] and reopened["reviewed"]
     assert c.post(path+"/cancel",headers=b).status_code==404
+    assert due() is not None
     assert c.post(path+"/cancel",headers=dr).status_code==200
+    assert due() is None
     assert c.get("/clinic/calls/"+key,headers=a).status_code==404
 
 

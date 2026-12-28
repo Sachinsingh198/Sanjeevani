@@ -10,7 +10,7 @@ from sqlalchemy import select, delete, insert, update, and_, func
 from sqlalchemy.exc import IntegrityError
 
 from app.api.clinic import doctor, utc, private, visit
-from app.api.community import now
+from app.api.community import now, adjust_visit_reminders
 from app.api.doctors import clinician_profile, audit
 from app.core.auth import get_current_user, require_role
 from app.core.limiter import limiter
@@ -50,7 +50,7 @@ def release(db, row, body, reopen):
     for key, published in keys:
         match = and_(c.id == key, c.owner == row.recipient, c.kind == "slot", c.status == "booked")
         if published and reopen:
-            db.execute(update(items).where(match).values(status="open"))
+            db.execute(update(items).where(match).values(status="open", reviewed=now()))
         else:
             db.execute(delete(items).where(match))
 
@@ -61,6 +61,7 @@ def cancel(key: str, user=Depends(get_current_user)):
         row, body = editable(db, key, user)
         if start(body) <= now():
             raise HTTPException(409, "This visit has already started.")
+        adjust_visit_reminders(db, row, body)
         patient = row.owner == user["id"]
         release(db, row, body, patient and bool(clinician_profile(db, row.recipient)))
         change(db, row, dict(when=body["when"], member=body.get("member",""), title="Cancelled visit",
@@ -85,6 +86,7 @@ def reschedule(key: str, entry: Move, user=Depends(get_current_user)):
             c.status == "open", c.expires > now()).values(status="booked").returning(c.expires)).first()
         if not slot:
             raise HTTPException(409, "Opening no longer available. Original visit kept.")
+        adjust_visit_reminders(db, row, body, slot.expires)
         release(db, row, body, True)
         for field in ("reservations", "arrived", "called"):
             body.pop(field, None)
