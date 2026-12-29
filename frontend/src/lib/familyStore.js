@@ -3,7 +3,7 @@
  * Scopes household profiles strictly per signed-in user (or isolated guest store)
  * and syncs changes atomically to the user's backend profile (settings_json) when authenticated.
  */
-import { updateUserProfile } from '../api/authClient';
+import { updateUserProfile } from '../api/authClient.js';
 
 const STORAGE_PREFIX = 'sanjeevani_family_members';
 const ACTIVE_PREFIX = 'sanjeevani_active_family_member';
@@ -35,11 +35,11 @@ function getActiveMemberKey(user) {
 }
 
 export function resolveAvatar(member) {
-  const ageNum = Number(member?.age) || 0;
+  const ageNum = member?.age;
   const rel = member?.relationship || 'other';
   const gender = member?.gender || 'other';
   if (rel === 'self') return gender === 'female' ? '👩' : gender === 'male' ? '👨' : '👤';
-  if ((ageNum > 0 && ageNum < 12) || rel === 'child') return '👶';
+  if ((ageNum != null && ageNum < 12) || rel === 'child') return '👶';
   if (ageNum > 60 || rel === 'elder' || rel === 'parent') return gender === 'female' ? '👵' : '👴';
   return gender === 'female' ? '👩' : gender === 'male' ? '👨' : '👤';
 }
@@ -49,12 +49,12 @@ export function buildSelfProfile(user) {
   const base = {
     id: 'self',
     name: effectiveUser?.name || 'Self',
-    age: effectiveUser?.age || undefined,
+    age: effectiveUser?.age ?? undefined,
     gender: effectiveUser?.gender || 'other',
     relationship: 'self',
     knownConditions: [],
     isSelf: true,
-    isPediatric: Boolean(effectiveUser?.age && Number(effectiveUser.age) < 12),
+    isPediatric: effectiveUser?.age != null && Number(effectiveUser.age) < 12,
   };
   return { ...base, avatar: resolveAvatar(base) };
 }
@@ -178,15 +178,16 @@ export function getFamilyMembers(user = null) {
 export function saveFamilyMember(member, user = null, onUserUpdated = null, options = {}) {
   try {
     const current = getFamilyMembers(user);
-    const ageNum = member.age ? Number(member.age) : undefined;
+    const age = member.age == null || String(member.age).trim() === '' ? undefined : Number(member.age);
+    const ageNum = Number.isInteger(age) && age >= 0 && age <= 125 ? age : undefined;
     const normalized = {
       ...member,
       name: (member.name || '').trim() || 'Member',
-      age: ageNum && ageNum > 0 ? ageNum : undefined,
+      age: ageNum,
       gender: member.gender || 'other',
       relationship: member.relationship || 'other',
       knownConditions: Array.isArray(member.knownConditions) ? member.knownConditions : [],
-      isPediatric: Boolean(ageNum && ageNum > 0 && ageNum < 12),
+      isPediatric: ageNum != null && ageNum < 12,
     };
     normalized.avatar = member.avatar && member.keepAvatar ? member.avatar : resolveAvatar(normalized);
 

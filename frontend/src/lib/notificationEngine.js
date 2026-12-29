@@ -359,6 +359,17 @@ export async function requestBrowserNotificationPermission() {
   }
 }
 
+export async function deliverBrowserReminder(item, now = Date.now()) {
+  try {
+    if (!await triggerBrowserNotification(item)) return false;
+    recordScheduleFired(item, now);
+    return true;
+  } catch {
+    // Notification permission can change while an occurrence is being delivered.
+    return false;
+  }
+}
+
 export async function triggerBrowserNotification(schedule) {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;

@@ -48,19 +48,15 @@ export function queueOfflineChat(consultation) {
   if (!consultation || !consultation.conversation_id) return;
   const queue = readQueue(queueKeys().CHAT);
   
-  // Deduplicate by conversation_id
-  const existingIdx = queue.findIndex(item => item.conversation_id === consultation.conversation_id);
-  const record = {
+  // Several offline turns can belong to one consultation. Retries retain the same ID.
+  const turnId = consultation.turn_id || crypto.randomUUID();
+  if (queue.some(item => item.turn_id === turnId)) return;
+  queue.push({
     ...consultation,
+    turn_id: turnId,
     queued_at: new Date().toISOString(),
     synced: false,
-  };
-
-  if (existingIdx >= 0) {
-    queue[existingIdx] = record;
-  } else {
-    queue.push(record);
-  }
+  });
 
   writeQueue(queueKeys().CHAT, queue);
   notifyQueueChanged();
@@ -146,10 +142,14 @@ export async function syncAllPendingData() {
         const payload = {
           consultations: pendingChats.map(c => ({
             conversation_id: c.conversation_id,
+            turn_id: c.turn_id,
+            reply_text: c.reply_text || '',
+            detected_language: c.detected_language || 'hindi',
+            flags: c.flags || [],
             summary: c.consultation_summary?.condition || c.reply_text?.slice(0, 120) || 'Offline Consultation',
             tier: c.tier || 'Green',
             user_message: c.raw_user_message || '',
-            created_at: c.offline_cached_at || new Date().toISOString(),
+            created_at: c.offline_cached_at || c.queued_at,
           }))
         };
 
@@ -160,9 +160,12 @@ export async function syncAllPendingData() {
 
         if (res.data && res.data.synced_count > 0) {
           totalSynced += res.data.synced_count;
-          const sent = new Map(pendingChats.map(c => [c.conversation_id, c.queued_at]));
-          const left = readQueue(keys.CHAT).filter(c => !res.data.synced_ids?.includes(c.conversation_id) ||
-            sent.get(c.conversation_id) !== c.queued_at);
+          const accepted = new Set(res.data.synced_turn_ids || []);
+          // Only legacy queue entries lack IDs. Never clear a later turn added mid-upload.
+          const legacy = new Map(pendingChats.filter(c => !c.turn_id).map(c => [c.conversation_id, c.queued_at]));
+          const left = readQueue(keys.CHAT).filter(c => c.turn_id
+            ? !accepted.has(c.turn_id)
+            : !res.data.synced_ids?.includes(c.conversation_id) || legacy.get(c.conversation_id) !== c.queued_at);
           writeQueue(keys.CHAT, left);
         }
       } catch {

@@ -20,7 +20,7 @@ import {
   markSchedulesNotifiedApi,
   normalizeScheduleInput,
   recordDismissedToast,
-  recordScheduleFired,
+  deliverBrowserReminder,
   requestBrowserNotificationPermission,
   rollForwardExpiredSchedules,
   saveLocalPrefs,
@@ -90,7 +90,7 @@ function AccountNotifications({ children }) {
   schedulesRef.current = schedules;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
-  const hasSyncedUserRef = useRef(null);
+  const pushRetryAt = useRef(new Map());
   const syncReadyRef = useRef(!isAuthenticated || !userId);
   const inFlightNotifyKeysRef = useRef(new Set());
 
@@ -106,13 +106,10 @@ function AccountNotifications({ children }) {
     setSchedules(combinedInitial);
 
     if (!isAuthenticated || !userId) {
-      hasSyncedUserRef.current = null;
       syncReadyRef.current = true;
       setSyncSettledTick((t) => t + 1);
       return;
     }
-    if (hasSyncedUserRef.current === userId) return;
-    hasSyncedUserRef.current = userId;
     syncReadyRef.current = false;
 
     let cancelled = false;
@@ -168,11 +165,15 @@ function AccountNotifications({ children }) {
     }
 
     const dueItems = rolledCurrent.filter((item) => isScheduleDue(item, now));
+    for (const [key, until] of pushRetryAt.current) {
+      if (until <= now) pushRetryAt.current.delete(key);
+    }
     if (dueItems.length === 0) return;
 
     const notifiedIds = [];
     const notifiedUids = [];
     const notifiedKeys = new Set();
+    const pushKeys = new Set();
 
     for (const item of dueItems) {
       const itemKey = item.client_uid || String(item.id);
@@ -181,14 +182,13 @@ function AccountNotifications({ children }) {
 
       if (canFireBrowserNotification(item, now, prefsRef.current)) {
         inFlightNotifyKeysRef.current.add(occurrenceKey);
-        recordScheduleFired(item, now);
-        notifiedKeys.add(itemKey);
-        if (item.id != null) notifiedIds.push(item.id);
-        if (item.client_uid) notifiedUids.push(item.client_uid);
-
         try {
-          if (getNotificationPermission() === 'granted') {
-            await triggerBrowserNotification(item);
+          if (await deliverBrowserReminder(item, now)) {
+            notifiedKeys.add(occurrenceKey);
+            if (item.id != null) notifiedIds.push(item.id);
+            if (item.client_uid) notifiedUids.push(item.client_uid);
+          } else if (!pushRetryAt.current.has(occurrenceKey)) {
+            pushKeys.add(occurrenceKey);
           }
         } finally {
           inFlightNotifyKeysRef.current.delete(occurrenceKey);
@@ -201,15 +201,34 @@ function AccountNotifications({ children }) {
       setSchedules((prev) =>
         prev.map((item) => {
           const itemKey = item.client_uid || String(item.id);
-          return notifiedKeys.has(itemKey) ? { ...item, last_notified_at: notifiedIso } : item;
+          return notifiedKeys.has(`${itemKey}:${item.next_due_at || ''}`) ? { ...item, last_notified_at: notifiedIso } : item;
         })
       );
 
       if (isAuthenticated) {
-        markSchedulesNotifiedApi(notifiedIds, notifiedUids).catch(() => {});
-        if (prefsRef.current?.ntfy_topic && prefsRef.current?.push_enabled) {
-          dispatchDuePushApi().catch(() => {});
+        await markSchedulesNotifiedApi(notifiedIds, notifiedUids).catch(() => {});
+      }
+    }
+    // Push is the alternate channel. The server deduplicates successful deliveries.
+    if (pushKeys.size && isAuthenticated && prefsRef.current?.ntfy_topic && prefsRef.current?.push_enabled) {
+      for (const key of pushKeys) pushRetryAt.current.set(key, now + 60000);
+      try {
+        await dispatchDuePushApi();
+        // Counts alone cannot identify which push succeeded. Only apply confirmed
+        // delivery times to the exact occurrence, preserving unrelated local edits.
+        const remote = await fetchSchedulesApi();
+        const delivered = new Map(remote.filter(item => item.last_notified_at &&
+          Date.parse(item.last_notified_at) >= Date.parse(item.next_due_at))
+          .map(item => [item.id, item]));
+        if (delivered.size) {
+          setSchedules(prev => prev.map(item => {
+            const match = delivered.get(item.id);
+            return match && Date.parse(match.next_due_at) === Date.parse(item.next_due_at)
+              ? { ...item, last_notified_at: match.last_notified_at } : item;
+          }));
         }
+      } catch {
+        // A later heartbeat can retry an unconfirmed occurrence.
       }
     }
   }, [isAuthenticated, userId]);

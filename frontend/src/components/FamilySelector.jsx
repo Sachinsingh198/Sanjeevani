@@ -45,7 +45,7 @@ export default function FamilySelector({ onMemberChange }) {
   const openModal = (member = null) => {
     setEditingId(member?.id || null);
     setFormName(member?.name || '');
-    setFormAge(member?.age ? String(member.age) : '');
+    setFormAge(member?.age != null ? String(member.age) : '');
     setFormGender(member?.gender || 'female');
     setShowModal(true);
     setIsOpen(false);
@@ -59,7 +59,7 @@ export default function FamilySelector({ onMemberChange }) {
     const memPayload = {
       id: editingId || `fam-${Date.now()}`,
       name: formName.trim(),
-      age: Number.isFinite(ageNum) && ageNum > 0 ? ageNum : undefined,
+      age: Number.isFinite(ageNum) && ageNum >= 0 ? ageNum : undefined,
       gender: formGender,
       relationship: editingId === 'self' ? 'self' : ageNum < 12 ? 'child' : ageNum > 60 ? 'elder' : 'other',
     };
@@ -93,7 +93,7 @@ export default function FamilySelector({ onMemberChange }) {
       >
         <span className="text-sm">{displayActive.avatar || '👤'}</span>
         <span className="max-w-[85px] sm:max-w-[120px] truncate">{displayActive.name}</span>
-        {displayActive.age && (
+        {displayActive.age != null && (
           <span className="hidden sm:inline-block text-xs px-1 py-0.2 bg-sage/20 rounded-md font-semibold">
             {displayActive.age}y
           </span>
@@ -133,7 +133,7 @@ export default function FamilySelector({ onMemberChange }) {
                           {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
                         </div>
                         <div className="text-xs font-medium text-muted dark:text-gray-400">
-                          {mem.age ? `${mem.age}y` : ''} {mem.isPediatric ? '• ' + l('बाल रोग', 'Pediatric') : ''}
+                          {mem.age != null ? `${mem.age}y` : ''} {mem.isPediatric ? '• ' + l('बाल रोग', 'Pediatric') : ''}
                         </div>
                       </div>
                     </button>

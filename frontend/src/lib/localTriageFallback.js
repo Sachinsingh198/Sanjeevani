@@ -87,9 +87,9 @@ export function isNegated(text, start, end) {
 export function evaluateLocalRedFlags(text, age) {
   const normalized = String(text || '').normalize('NFKC').toLowerCase().replaceAll('’', "'").replace(/\s+/g, ' ');
   const checks = { ...RED_PATTERNS, ...extra };
-  if (age != null && age < 1) checks.infant = [/fever|bukhar|बुखार/i];
+  if (age != null && age !== '' && age < 1) checks.infant = [/\b(?:fever|bukhar|taap)\b|बुखार/i];
   let kind = 'clear';
-  for (const clause of normalized.split(/[.!?।;\n]|\b(?:but|however|lekin|magar|aur ab|and (?=i |my |she |he |now |severe |sudden |cannot |can't ))\b|लेकिन|, *(?=(?:i |my |now |she |he |cannot|can't|difficulty|severe))/)) {
+  for (const clause of normalized.split(/[.!?।;\n]|(?=\bhistory of\b)|\b(?:but|however|lekin|magar|aur ab|and (?=i |my |she |he |now |severe |sudden |cannot |can't |have |has |is having |having |experiencing |unable to ))\b|लेकिन|, *(?=(?:i |my |now |she |he |cannot|can't|difficulty|severe))/)) {
     const general = /what (?:is|are|causes|if|should someone)|can .+ cause|causes? of|symptoms of|explain|hypothetical|if (?:someone|a person|one)|why do people|kya hot[ai]|agar kisi|क्या होत|कारण|अगर किसी/.test(clause)
       && !/\bi (?:have|feel|am having)|\b(?:mother|father|friend|child|baby|wife|he|she) (?:has|is|can't|cannot)|my chest|right now|currently|mujhe|abhi|मुझे|अभी/.test(clause);
     const historical = /last year|years? ago|last month|as a child|used to|history of|pichle saal|पिछले साल/.test(clause)

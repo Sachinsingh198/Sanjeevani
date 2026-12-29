@@ -52,7 +52,6 @@ import { downloadConsultationReport } from '../api/reportsClient';
 import { listSessions, clearSessionHistory, deleteSession, recordSessionTurn, fetchServerSessions, saveSessionMessages, loadSessionMessages } from '../lib/sessionStore';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { evaluateLocalRedFlags } from '../lib/localTriageFallback';
 import {
   Dialog,
   DialogContent,
@@ -352,8 +351,13 @@ export default function Chat() {
       if (e.detail) setVoiceConfig(e.detail);
       else setVoiceConfig(getCachedVoiceConfig());
     };
+    const onSync = event => { if (event.detail?.totalSynced) refreshSessions(); };
+    window.addEventListener('sanjeevani-sync-completed', onSync);
     window.addEventListener('sanjeevani:voice-config-changed', onVoiceChange);
-    return () => window.removeEventListener('sanjeevani:voice-config-changed', onVoiceChange);
+    return () => {
+      window.removeEventListener('sanjeevani-sync-completed', onSync);
+      window.removeEventListener('sanjeevani:voice-config-changed', onVoiceChange);
+    };
   }, [user, refreshSessions]);
 
   const handleFamilyMemberChange = useCallback((member) => {
@@ -945,6 +949,10 @@ export default function Chat() {
         reason: trimmed, flags: event.flags || [], autoTriggered:true,
       });
     };
+    // Surface local danger before token refresh or a stalled network request.
+    const local = processOfflineConsultation(trimmed, knownConditions, conversationIdRef.current,
+      messages, patientContext.age, lang);
+    if (local.escalation_triggered) showUrgency(local);
     try {
       let streamedText = '';
       const res = await streamChatMessage(
@@ -995,7 +1003,7 @@ export default function Chat() {
             });
           },
           onToken: (chunk) => {
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted || urgent) return;
             streamedText += chunk;
             voice?.onPartial?.(streamedText);
             setMessages(p => {
@@ -1032,6 +1040,10 @@ export default function Chat() {
       );
 
       if (controller.signal.aborted) return;
+      if (urgent && res.tier !== 'Red' && !res.escalation_triggered && res.phase !== 'EMERGENCY') {
+        // Never replace an announced emergency with a routine reply.
+        throw new Error('Emergency assessment conflict');
+      }
       record(res.is_offline_fallback ? 'offline':'reply',res);
       if (res.conversation_id && res.conversation_id !== conversationIdRef.current) {
         conversationIdRef.current = res.conversation_id;
@@ -1138,23 +1150,18 @@ export default function Chat() {
     } catch (err) {
       setMessages(items => items.filter(item => !item.isLiveStreaming));
       if (controller.signal.aborted && controller.signal.reason?.name !== 'TimeoutError') return;
-      const risk = evaluateLocalRedFlags(trimmed, patientContext.age);
-      if (err.status === 409 && !risk.isRed && !urgent) {
+      if (err.status === 409 && !urgent) {
         setError(l('संदेश पहले ही भेजा गया। इतिहास देखें।', 'Already sent. Check history before resending.'));
         return;
       }
-      const offline = processOfflineConsultation(trimmed, knownConditions, conversationIdRef.current,
-        messages, patientContext.age, lang);
+      const offline = local;
       // Never downgrade an emergency already received over SSE.
       if (urgent && !offline.escalation_triggered) {
         Object.assign(offline, { tier: 'Red', phase: 'EMERGENCY', conversation_mode: 'EMERGENCY',
           escalation_triggered: true, clinical_turn: true, requires_immediate_doctor: true,
+          safety_assessment: 'emergency', consultation_status: 'COMPLETED',
           reply_text: l('तुरंत 108 पर कॉल करें।', 'Call 108 for emergency help now.') });
         offline.spoken_reply_text = offline.reply_text;
-      }
-      if (offline.escalation_triggered && !urgent) {
-        voice?.onEmergency?.();
-        openEmergencyModal({ source: 'chat_offline_red_auto', reason: trimmed, flags: offline.flags, autoTriggered: true });
       }
       record('offline',offline);
       setCurrentPhase(offline.phase);

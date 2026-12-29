@@ -82,7 +82,7 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
     setEditingMemberId(member.id);
     setFormName(member.name || '');
     setFormRelation(member.relationship || 'other');
-    setFormAge(member.age ? String(member.age) : '');
+    setFormAge(member.age != null ? String(member.age) : '');
     setFormGender(member.gender || 'other');
     setFormPhone(member.phone || '');
     setFormConditions(Array.isArray(member.knownConditions) ? member.knownConditions : []);
@@ -121,7 +121,7 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
       id: editingMemberId || `fam-${Date.now()}`,
       name: formName.trim(),
       relationship: formRelation,
-      age: Number.isFinite(ageNum) && ageNum > 0 ? ageNum : undefined,
+      age: Number.isFinite(ageNum) && ageNum >= 0 ? ageNum : undefined,
       gender: formGender,
       phone: /^[6-9]\d{9}$/.test(cleanPhoneDigits) ? cleanPhoneDigits : undefined,
       knownConditions: formConditions,
@@ -241,7 +241,7 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
                 >
                   <span>{m.avatar || '👤'}</span>
                   <span className="truncate max-w-[130px]">{m.name}</span>
-                  {m.age ? (
+                  {m.age != null ? (
                     <span className="text-xs opacity-80">
                       ({toEnglishDigits(m.age)}y)
                     </span>
@@ -368,7 +368,7 @@ export default function FamilyProfileSelector({ onProfileChange, embedded = fals
                             )}
                           </p>
                           <p className="text-xs text-muted truncate">
-                            {m.age ? `${toEnglishDigits(m.age)} ${l('वर्ष', 'yrs')}` : l('आयु अनिर्दिष्ट', 'Age not set')} •{' '}
+                            {m.age != null ? `${toEnglishDigits(m.age)} ${l('वर्ष', 'yrs')}` : l('आयु अनिर्दिष्ट', 'Age not set')} •{' '}
                             {m.gender === 'female' ? l('महिला', 'Female') : m.gender === 'male' ? l('पुरुष', 'Male') : l('अन्य', 'Other')}
                             {Array.isArray(m.knownConditions) && m.knownConditions.length > 0
                               ? ` • ${m.knownConditions.join(', ')}`
