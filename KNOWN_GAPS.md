@@ -6,7 +6,7 @@ This document records architectural decisions, deferred items, and known operati
 
 ### 1. Relational Database Scaling & Postgres Production Benchmarking
 - **Status:** Cloud PostgreSQL Active (`Neon`); High-Scale Load Testing Deferred.
-- **Details:** Production runs on **Neon Cloud PostgreSQL** via SQLAlchemy Core (`backend/app/db/engine.py`) with automatic offline fallback to local WAL-mode SQLite (`sanjeevani_local.db`) whenever remote DNS/connectivity is unavailable.
+- **Details:** Production runs on **Neon Cloud PostgreSQL** via SQLAlchemy Core (`backend/app/db/engine.py`) with connection retries against the configured primary. Outages can interrupt saves. SQLite remains available as an explicit local database. Reconcile any records from earlier fallback deployments before retiring those files.
 - **Next Step:** Perform high-concurrency load testing against a dedicated managed PostgreSQL cluster before broad multi-district state rollout.
 
 ### 2. Distributed Rate Limiting & Session Storage (Redis)

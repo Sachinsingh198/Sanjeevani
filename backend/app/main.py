@@ -8,6 +8,7 @@ from app.api import auth_api, admin_api, activity_api, notifications
 from app.api import asha, community, clinic, devices, doctors, flow, coordination, continuity
 from app.models import create_tables, seed_default_admin, get_db
 from app.config import settings
+from app.db.session import DatabaseUnavailable
 from app.api import voice
 from app.api import reports
 from app.api import companion
@@ -65,7 +66,7 @@ async def lifespan(app: FastAPI):
         init_system_config()
         logger.info("[Sanjeevani] Database initialized, admin seeded, dynamic config loaded.")
     except Exception as db_init_err:
-        logger.warning(f"[Sanjeevani] Database initialization warning ({db_init_err}). Running in resilient offline-first mode.")
+        logger.error("[Sanjeevani] Database initialization failed (%s). No alternate database will be used.", type(db_init_err).__name__)
 
     # Validate the staff schema at startup without fetching any patient or worker records.
     app.state.staff_storage = "error"
@@ -114,6 +115,12 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+@app.exception_handler(DatabaseUnavailable)
+async def database_unavailable(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Database temporarily unavailable. Try again."},
+                        headers={"Retry-After": "5"})
+
 
 # SlowAPI Rate Limiting setup
 from slowapi.errors import RateLimitExceeded

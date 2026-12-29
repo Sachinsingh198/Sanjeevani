@@ -114,7 +114,7 @@ flowchart TD
     end
 
     subgraph Persistence ["Data & Observability Tier"]
-        DB[(PostgreSQL / Neon Cloud + SQLite Fallback)]
+        DB[(PostgreSQL / Neon Cloud or local SQLite)]
         Sessions[(SQLite - sessions.db LangGraph Checkpoints)]
         Qdrant[(Qdrant Cloud / Local / BM25 Fallback)]
         LangSmith[("LangSmith Observability Platform")]
@@ -238,7 +238,7 @@ flowchart TD
 | **Offline TTS Engine** | **AI4Bharat Indic-TTS / Parler-TTS** | Local neural acoustic model fallback for zero-connectivity setups |
 | **Computer Vision** | **OpenCV (`opencv-python-headless`) & MediaPipe** | Color space conversion (RGB $\rightarrow$ CIELAB, HSV), posture tracking, ROI masking |
 | **Medical Vision & OCR** | **RapidOCR + Medical Vision MCP (`/mcp`)** | Edge medicine strip/prescription OCR with RxNav & openFDA grounding |
-| **Relational Storage** | **PostgreSQL (Neon Cloud) + SQLite WAL Fallback** | SQLAlchemy Core persistence for users, schedules, daily wellness, and audit logs |
+| **Relational Storage** | **PostgreSQL (Neon Cloud) or local SQLite WAL** | SQLAlchemy Core persistence for users, schedules, daily wellness, and audit logs |
 | **Live Notifications** | **PWA Service Worker (`sw-notifications.js`) + `ntfy.sh`** | Window-bounded scheduled reminders, quiet hours, and zero-cost mobile push |
 | **Authentication** | **JWT (Access + Refresh Rotation), Google OAuth & Free OTP** | Gmail SMTP, Resend/Brevo HTTP, ntfy.sh, Telegram Bot, and optional Fast2SMS |
 
@@ -460,7 +460,7 @@ Sanjeevani/
 │   │   ├── main.py                # FastAPI app creation, CORS, Rate Limiting & lifespan
 │   │   ├── config.py              # Pydantic Settings & environment loader
 │   │   ├── models.py              # Compatibility layer, DB helpers & dev seeding
-│   │   ├── db/                    # SQLAlchemy Core schema, Neon Postgres & SQLite fallback
+│   │   ├── db/                    # SQLAlchemy Core schema, Neon Postgres or local SQLite
 │   │   ├── agents/                # LangGraph clinical workflow (graph, state, nodes/)
 │   │   ├── api/                   # FastAPI route controllers
 │   │   │   ├── auth_api.py        # Auth, JWT refresh rotation, Google OAuth & free OTP

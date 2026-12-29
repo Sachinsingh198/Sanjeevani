@@ -28,7 +28,9 @@ ACTUAL = re.compile(
 )
 HISTORY = re.compile(r"\b(?:last year|years? ago|last month|as a child|used to|history of|in (?:19|20)\d\d|pichle saal)\b|पिछले साल")
 NEG = re.compile(r"\b(?:not|never|without|denies|no|don't|doesn't|didn't)\b(?:\s+\w+){0,5}\s*$")
-SPLIT = re.compile(r"[.!?।;\n]|\b(?:but|however|lekin|magar|aur ab|and (?=i |my |she |he |now |severe |sudden |cannot |can't ))\b|लेकिन|, *(?=(?:i |my |now |she |he |cannot|can't|difficulty|severe))")
+# A history qualifier can introduce a separate condition after an active symptom.
+# Keep "history of chest pain" together, but split "chest pain and a history of asthma".
+SPLIT = re.compile(r"[.!?।;\n]|(?=\bhistory of\b)|\b(?:but|however|lekin|magar|aur ab|and (?=i |my |she |he |now |severe |sudden |cannot |can't |have |has |is having |having |experiencing |unable to ))\b|लेकिन|, *(?=(?:i |my |now |she |he |cannot|can't|difficulty|severe))")
 
 
 @dataclass(frozen=True)

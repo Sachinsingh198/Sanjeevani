@@ -32,6 +32,10 @@ On the new device, sign in with the same account, select the same member and pro
 
 ## Deployment and checks
 
-Upgrade the backend first. The database initializer creates the additive `field_visit_dates` table. Existing records keep unknown visit times. Deploy the web client after confirming schema creation. Refresh the PWA and download updated packs. Test on target phones with synthetic accounts, including microphone permission, available local languages, offline playback and notification delivery.
+Upgrade the backend first. The database initializer adds a nullable offline turn identifier and a unique index to the consultations table. Allow the schema upgrade to finish before serving traffic. Older clients can still upload queued consultations. Refresh the web app after upgrading the backend so it can acknowledge each turn separately.
+
+During a database outage the server keeps using the configured database. Retry failed saves after recovery. Local SQLite installations still work with an explicit SQLite URL. If a previous deployment used automatic SQLite fallback, preserve its local files and reconcile them with the primary before retiring that deployment. The upgrade does not import those files. Re-enter infant ages that older versions stored as blank.
+
+The database initializer creates the additive `field_visit_dates` table. Existing records keep unknown visit times. Deploy the web client after confirming schema creation. Refresh the PWA and download updated packs. Test on target phones with synthetic accounts, including microphone permission, available local languages, offline playback and notification delivery.
 
 From `frontend` run `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:browser -- chrome` and `npm run test:roadmap -- chrome`. Browser tests mock the API. In `backend`, use a disposable test database and run `python -m pytest tests/test_community.py tests/test_flow.py tests/test_clinic.py tests/test_coordination.py`.

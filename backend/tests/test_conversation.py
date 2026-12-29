@@ -59,6 +59,7 @@ def ask():
     ("How do I upload a photo?", "APP_ASSISTANCE", "camera"),
     ("What is metformin?", "MEDICATION_INFORMATION", "pharmacist"),
     ("Can you explain my lab report?", "MEDICAL_REPORT_QUERY", "units"),
+    ("I have a history of chest pain", "CASUAL_CONVERSATION", "Thanks"),
     ("I had chest pain last year", "CASUAL_CONVERSATION", "Thanks"),
     ("Thanks!", "GRATITUDE", "welcome"),
     ("Goodbye", "FAREWELL", "care"),
@@ -78,6 +79,9 @@ def test_no_assessment(ask, text, intent, fragment):
 
 
 @pytest.mark.parametrize("text", [
+    "I cannot breathe and have a history of asthma",
+    "I have severe chest pain and a history of asthma",
+    "I have a history of asthma and have chest pain",
     "Hello, I have severe chest pain and difficulty breathing.",
     "My mother cannot breathe properly.", "My father has severe chest pain and cannot breathe properly.",
     "No fever but my chest hurts", "I am not having chest pain but I cannot breathe.",
@@ -251,3 +255,8 @@ def test_model_intake_cannot_prescribe(ask, monkeypatch):
     llm.invoke.return_value.content = "Take 500mg paracetamol"
     monkeypatch.setattr(responder_node, "get_llm", lambda: llm)
     assert "500" not in ask("I have a headache").reply_text
+
+
+def test_age_zero_triggers_infant_screen(ask):
+    result = ask("I have fever", patient_context={"age": 0})
+    assert result.tier == "Red" and result.escalation_triggered

@@ -8,7 +8,7 @@ from threading import BoundedSemaphore, Lock
 from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.exc import IntegrityError
 from app.db.schema import chat_receipts
-from app.db.session import get_db_connection as receipt_connection
+from app.db.session import DatabaseUnavailable, get_db_connection as receipt_connection
 import traceback
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel, Field
@@ -71,8 +71,8 @@ def _get_thread_owner_user_id(conversation_id: str) -> Optional[int]:
             ).fetchone()
             if c_row and c_row[0] is not None:
                 return c_row[0]
-    except Exception:
-        pass
+    except Exception as exc:
+        raise HTTPException(503, "Session temporarily unavailable.") from exc
     return None
 
 
@@ -307,6 +307,29 @@ class _StreamSanitizer:
         return "".join(self.emitted_parts)
 
 
+def _persist_turn(conn, *, user_id, conversation_id, tier, summary, created_at, offline_key=None, **fields):
+    """Write the turn and its summary in the caller's transaction. Return False for retries."""
+    from sqlalchemy import insert, select, update
+    from app.db import conversation_index_table as index, consultations_table as turns
+
+    existing = conn.execute(select(index).where(index.c.conversation_id == conversation_id)
+                            .with_for_update()).first()
+    if existing and existing.user_id is not None and existing.user_id != user_id:
+        raise HTTPException(409, "Consultation changed. Refresh history.")
+    if offline_key and conn.scalar(select(turns.c.id).where(turns.c.offline_key == offline_key)):
+        return False
+    conn.execute(insert(turns).values(
+        user_id=user_id, conversation_id=conversation_id, offline_key=offline_key,
+        tier=tier, created_at=created_at, **fields,
+    ))
+    values = dict(summary=summary, tier=tier, updated_at=created_at, user_id=user_id)
+    if not existing:
+        conn.execute(insert(index).values(conversation_id=conversation_id, created_at=created_at, **values))
+    elif existing.updated_at <= created_at:
+        conn.execute(update(index).where(index.c.conversation_id == conversation_id).values(**values))
+    return True
+
+
 def _run_consultation(
     req: ChatRequest,
     user: Optional[Dict[str, Any]] = None,
@@ -467,78 +490,28 @@ def _run_consultation(
         detected_lang = result.get("detected_language") or req.language_hint or "hi"
 
         spoken = result.get("spoken_reply_text") or result.get("final_reply_text", "")
-        # Upsert lightweight consultation summary into conversation_index
-        summary_clean = ""
+        # A failed turn must not leave an index entry that looks like a saved consultation.
+        summary_raw = result.get("consultation_notes") or req.message or result.get("final_reply_text", "")
+        summary_clean = str(summary_raw).strip()
+        if len(summary_clean) > 250:
+            summary_clean = summary_clean[:247] + "..."
         try:
-            from app.db import get_db_connection, conversation_index_table, row_to_dict, rows_to_dicts
-            from sqlalchemy import select, insert, update, or_, func
-
-            summary_raw = result.get("consultation_notes") or req.message or result.get("final_reply_text", "")
-            summary_clean = str(summary_raw).strip()
-            if len(summary_clean) > 250:
-                summary_clean = summary_clean[:247] + "..."
-            user_id = user["id"] if user else None
+            from app.db import get_db_connection
 
             with get_db_connection() as conn:
-                existing = conn.execute(
-                    select(conversation_index_table.c.conversation_id, conversation_index_table.c.user_id)
-                    .where(conversation_index_table.c.conversation_id == req.conversation_id)
-                ).fetchone()
-
-                if existing:
-                    upd = (
-                        update(conversation_index_table)
-                        .where(conversation_index_table.c.conversation_id == req.conversation_id)
-                        .values(
-                            user_id=user_id if user_id is not None else existing.user_id,
-                            summary=summary_clean,
-                            tier=tier,
-                            updated_at=func.now(),
-                        )
-                    )
-                    conn.execute(upd)
-                else:
-                    ins = insert(conversation_index_table).values(
-                        conversation_id=req.conversation_id,
-                        user_id=user_id,
-                        summary=summary_clean,
-                        tier=tier,
-                        created_at=func.now(),
-                        updated_at=func.now(),
-                    )
-                    conn.execute(ins)
-        except Exception as idx_err:
-            logger.error(f"[ConversationIndex Upsert Error]: {idx_err}")
-
-        # Write rich consultation encounter to consultations_table (Phase 2 Data Layer)
-        try:
-            from app.db import get_db_connection, consultations_table
-            from sqlalchemy import insert
-
-            flags_json = json.dumps(result.get("clinical_flags", []), ensure_ascii=False)
-            remedies_data = [
-                r.model_dump() if hasattr(r, "model_dump") else (r.dict() if hasattr(r, "dict") else r)
-                for r in formatted_remedies
-            ]
-            remedies_json = json.dumps(remedies_data, ensure_ascii=False)
-
-            with get_db_connection() as conn:
-                conn.execute(
-                    insert(consultations_table).values(
-                        user_id=user["id"] if user else None,
-                        conversation_id=req.conversation_id,
-                        tier=tier,
-                        flags=flags_json,
-                        remedies_served=remedies_json,
-                        detected_language=detected_lang,
-                        turn_count=result.get("turn_count", 1),
-                        dialogue_phase=result.get("dialogue_phase", "INTAKE"),
-                        raw_user_message=req.message,
-                        final_reply_text=result.get("final_reply_text", ""),
-                    )
+                _persist_turn(
+                    conn, user_id=owner, conversation_id=req.conversation_id,
+                    tier=tier, summary=summary_clean, created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                    flags=json.dumps(result.get("clinical_flags", []), ensure_ascii=False),
+                    remedies_served=json.dumps([r.model_dump() for r in formatted_remedies], ensure_ascii=False),
+                    detected_language=detected_lang, turn_count=result.get("turn_count", 1),
+                    dialogue_phase=result.get("dialogue_phase", "INTAKE"),
+                    raw_user_message=req.message, final_reply_text=result.get("final_reply_text", ""),
                 )
         except Exception as consult_err:
-            logger.error(f"[Consultation Persistence Error]: {consult_err}")
+            logger.error("Consultation persistence failed (%s)", type(consult_err).__name__)
+            if not urgent:
+                raise HTTPException(503, "Consultation could not be saved.") from consult_err
 
         # Persist triage encounter log into triage_logs table (Task 7)
         try:
@@ -839,6 +812,18 @@ async def record_chat_feedback(
         raise HTTPException(status_code=500, detail="Failed to save feedback.")
 
 
+def _include_legacy_escalation(turns, index_row):
+    """Older syncs only wrote a summary. Keep it visible without inventing a patient message."""
+    if not index_row or index_row.tier != "Red":
+        return
+    if turns and (turns[-1]["tier"] == "Red" or
+                  datetime.fromisoformat(turns[-1]["created_at"]) > index_row.updated_at):
+        return
+    turns.append(dict(conversation_id=index_row.conversation_id, tier="Red", dialogue_phase="EMERGENCY",
+                      created_at=index_row.updated_at.isoformat(), legacy_summary=True,
+                      raw_user_message="", final_reply_text=index_row.summary or "", flags=[], remedies_served=[]))
+
+
 @router.get("/history")
 @limiter.limit("30/minute")
 async def list_consultations(
@@ -853,8 +838,8 @@ async def list_consultations(
     - If conversation_id is omitted: returns the list of distinct consultations for the authenticated user.
     Records an access audit log in access_logs_table.
     """
-    from app.db import get_db_connection, consultations_table, conversation_index_table, rows_to_dicts, row_to_dict
-    from sqlalchemy import select, desc
+    from app.db import get_db_connection, consultations_table, conversation_index_table, row_to_dict
+    from sqlalchemy import select, func, case, literal, union_all
     import json
 
     if conversation_id:
@@ -876,7 +861,7 @@ async def list_consultations(
             stmt = (
                 select(consultations_table)
                 .where(consultations_table.c.conversation_id == conversation_id)
-                .order_by(consultations_table.c.id.asc())
+                .order_by(consultations_table.c.created_at.asc(), consultations_table.c.id.asc())
             )
             rows = conn.execute(stmt).fetchall()
             turns = []
@@ -892,11 +877,11 @@ async def list_consultations(
                     pass
                 turns.append(d)
 
-            # If no turns found in consultations_table, fallback to conversation_index_table
+            idx_row = conn.execute(
+                select(conversation_index_table).where(conversation_index_table.c.conversation_id == conversation_id)
+            ).fetchone()
+            _include_legacy_escalation(turns, idx_row)
             if not turns:
-                idx_row = conn.execute(
-                    select(conversation_index_table).where(conversation_index_table.c.conversation_id == conversation_id)
-                ).fetchone()
                 if not idx_row:
                     raise HTTPException(status_code=404, detail="Consultation session not found")
                 d_idx = row_to_dict(idx_row)
@@ -923,57 +908,36 @@ async def list_consultations(
         if not user:
             return []
 
-        # Query consultations scoped strictly to the authenticated user's own sessions
-        stmt = (
-            select(consultations_table)
-            .where(consultations_table.c.user_id == user["id"])
-            .order_by(consultations_table.c.id.desc())
-            .limit(limit * 3)
-        )
-        rows = conn.execute(stmt).fetchall()
-
-        seen = set()
+        # Rank by occurrence time, not upload order. Include legacy index-only
+        # sessions even when this account also has full consultation records.
+        c, idx = consultations_table.c, conversation_index_table.c
+        turns = select(
+            c.conversation_id, c.raw_user_message, c.final_reply_text, c.tier,
+            c.detected_language, c.created_at, c.id,
+        ).where(c.user_id == user["id"])
+        # A legacy offline Red summary can be newer than a saved Green turn.
+        # At matching timestamps prefer the actual turn unless the index escalates it.
+        summaries = select(
+            idx.conversation_id, idx.summary, literal(None), idx.tier, literal(None), idx.updated_at,
+            literal(0),
+        ).where(idx.user_id == user["id"])
+        combined = union_all(turns, summaries).subquery().c
+        ranked = select(
+            *combined,
+            func.row_number().over(
+                partition_by=combined.conversation_id,
+                order_by=(combined.created_at.desc(), case((combined.tier == "Red", 1), else_=0).desc(),
+                          combined.id.desc()),
+            ).label("rank"),
+        ).subquery()
+        latest = select(ranked).where(ranked.c.rank == 1).order_by(ranked.c.created_at.desc()).limit(limit)
         results = []
-        for r in rows:
-            cid = r.conversation_id
-            if cid not in seen:
-                seen.add(cid)
-                summary_text = (r.raw_user_message or r.final_reply_text or "Consultation")[:80]
-                iso_time = r.created_at.isoformat() if hasattr(r.created_at, "isoformat") else str(r.created_at)
-                results.append({
-                    "conversation_id": cid,
-                    "conversationId": cid,
-                    "user_id": r.user_id,
-                    "tier": r.tier or "Green",
-                    "summary": summary_text,
-                    "detected_language": r.detected_language,
-                    "created_at": iso_time,
-                    "updatedAt": iso_time,
-                })
-                if len(results) >= limit:
-                    break
-
-        # Fallback to conversation_index_table if consultations_table is empty
-        if not results:
-            stmt_idx = (
-                select(conversation_index_table)
-                .where(conversation_index_table.c.user_id == user["id"])
-                .order_by(conversation_index_table.c.updated_at.desc())
-                .limit(limit)
-            )
-            idx_rows = conn.execute(stmt_idx).fetchall()
-            for r in idx_rows:
-                iso_time = (r.updated_at or r.created_at).isoformat() if hasattr((r.updated_at or r.created_at), "isoformat") else str(r.updated_at or r.created_at)
-                results.append({
-                    "conversation_id": r.conversation_id,
-                    "conversationId": r.conversation_id,
-                    "user_id": r.user_id,
-                    "tier": r.tier or "Green",
-                    "summary": r.summary or "Consultation",
-                    "created_at": iso_time,
-                    "updatedAt": iso_time,
-                })
-
+        for row in conn.execute(latest):
+            stamp = row.created_at.isoformat() + "Z"
+            results.append(dict(conversation_id=row.conversation_id, conversationId=row.conversation_id,
+                user_id=user["id"], tier=row.tier or "Green", detected_language=row.detected_language,
+                summary=(row.raw_user_message or row.final_reply_text or "Consultation")[:80],
+                created_at=stamp, updatedAt=stamp))
         return results
 
 
@@ -1006,7 +970,7 @@ async def get_consultation_history_detail(
         all_consult_rows = conn.execute(
             select(consultations_table)
             .where(consultations_table.c.conversation_id == conversation_id)
-            .order_by(consultations_table.c.id.asc())
+            .order_by(consultations_table.c.created_at.asc(), consultations_table.c.id.asc())
         ).fetchall()
 
         idx_row = conn.execute(
@@ -1047,6 +1011,7 @@ async def get_consultation_history_detail(
 
         turns.append(d)
 
+    _include_legacy_escalation(turns, idx_row)
     consult_dict = turns[-1] if turns else {}
     index_row = row_to_dict(idx_row) if idx_row else {}
 
@@ -1065,6 +1030,13 @@ async def get_consultation_history_detail(
     if state_values.get("conversation_mode") not in (None, "CLINICAL", "EMERGENCY") or (
             state_values.get("classification", {}).get("primary_intent") == "CONSULTATION_RESUME"):
         state_values = {}
+    # Offline turns do not advance LangGraph. An older checkpoint must
+    # never override the latest offline assessment, advice or phase.
+    if consult_dict.get("offline_key") or consult_dict.get("legacy_summary"):
+        state_values = {}
+        status = "COMPLETED"
+        remedies_list = []
+        has_vision = False
     if not consult_dict and not index_row and not state_values:
         raise HTTPException(status_code=404, detail="Consultation session not found")
 
@@ -1255,7 +1227,11 @@ class OfflineConsultationItem(BaseModel):
     summary: str
     tier: str = "Green"
     user_message: Optional[str] = ""
-    created_at: Optional[str] = None
+    created_at: Optional[datetime] = None
+    turn_id: Optional[str] = Field(default=None, max_length=128)
+    reply_text: str = ""
+    detected_language: str = Field(default="hindi", max_length=50)
+    flags: List[str] = Field(default_factory=list)
 
 
 class SyncOfflineChatRequest(BaseModel):
@@ -1265,6 +1241,7 @@ class SyncOfflineChatRequest(BaseModel):
 class SyncOfflineChatResponse(BaseModel):
     synced_count: int
     synced_ids: List[str]
+    synced_turn_ids: List[str] = Field(default_factory=list)
 
 
 @router.post("/sync-offline", response_model=SyncOfflineChatResponse)
@@ -1272,77 +1249,49 @@ async def sync_offline_chat(
     req: SyncOfflineChatRequest,
     user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
-    """
-    Synchronizes offline client consultations into the centralized database (conversation_index_table).
-    Enables zero-connectivity mountain triaging with seamless background database persistence.
-    """
-    if not req.consultations:
-        return SyncOfflineChatResponse(synced_count=0, synced_ids=[])
-
-    from app.db import get_db_connection, conversation_index_table
-    from sqlalchemy import select, insert, update, func
+    """Commit each offline turn and its index together before acknowledging it."""
+    from app.db import get_db_connection
 
     user_id = user["id"] if user else None
-    synced_ids: List[str] = []
-
+    synced_ids, turn_ids = [], []
     try:
         with get_db_connection() as conn:
             for item in req.consultations:
                 cid = item.conversation_id.strip()
-                if not cid or item.tier not in ("Red", "Yellow", "Green"):
+                if not cid or item.tier not in ("Red", "Yellow", "Green") or _different_owner(cid, user_id):
                     continue
-                if _different_owner(cid, user_id):
-                    continue
-
-                summary_clean = str(item.summary).strip()
-                if len(summary_clean) > 250:
-                    summary_clean = summary_clean[:247] + "..."
-
-                tier = "Red" if screen(item.user_message or "").kind == "emergency" else item.tier
-
-                existing = conn.execute(
-                    select(conversation_index_table.c.conversation_id, conversation_index_table.c.user_id)
-                    .where(conversation_index_table.c.conversation_id == cid)
-                ).fetchone()
-
-                if existing:
-                    upd = (
-                        update(conversation_index_table)
-                        .where(conversation_index_table.c.conversation_id == cid)
-                        .values(
-                            user_id=user_id if user_id is not None else existing.user_id,
-                            summary=summary_clean,
-                            tier=tier,
-                            updated_at=func.now(),
-                        )
-                    )
-                    conn.execute(upd)
-                else:
-                    ins = insert(conversation_index_table).values(
-                        conversation_id=cid,
-                        user_id=user_id,
-                        summary=summary_clean,
-                        tier=tier,
-                        created_at=func.now(),
-                        updated_at=func.now(),
-                    )
-                    conn.execute(ins)
-
-                synced_ids.append(cid)
-
-                # Log epidemiological analytics event reusing current transaction connection
-                log_analytics_event(
-                    "consultation_concluded",
-                    tier=tier,
-                    language="hindi",
-                    conn=conn,
+                # Legacy queues have no turn ID. Use their immutable original payload.
+                identity = item.turn_id or item.model_dump_json()
+                key = hashlib.sha256(json.dumps([user_id, cid, identity]).encode()).hexdigest()
+                now = datetime.now(timezone.utc)
+                occurred = item.created_at or now
+                if occurred.tzinfo is None:
+                    occurred = occurred.replace(tzinfo=timezone.utc)
+                occurred = min(occurred.astimezone(timezone.utc), now).replace(tzinfo=None)
+                risk = screen(item.user_message or "")
+                tier = "Red" if risk.kind == "emergency" else item.tier
+                flags = list(item.flags)
+                if risk.kind == "emergency" and not flags:
+                    flags.append("RED_FLAG: " + risk.category)
+                saved = _persist_turn(
+                    conn, user_id=user_id, conversation_id=cid, offline_key=key, created_at=occurred,
+                    tier=tier, summary=item.summary.strip()[:250],
+                    dialogue_phase="EMERGENCY" if tier == "Red" else "CONCLUDED",
+                    raw_user_message=item.user_message or "", final_reply_text=item.reply_text or item.summary,
+                    flags=json.dumps(flags, ensure_ascii=False), remedies_served="[]",
+                    detected_language=item.detected_language,
                 )
-
-        logger.info(f"[OfflineSync] Successfully synced {len(synced_ids)} offline consultations to DB.")
-        return SyncOfflineChatResponse(synced_count=len(synced_ids), synced_ids=synced_ids)
-    except Exception as e:
-        logger.error(f"[OfflineSync Error]: {e}")
-        raise HTTPException(status_code=500, detail=f"Offline sync failed: {str(e)}")
+                if saved:
+                    log_analytics_event("consultation_concluded", tier=tier, language=item.detected_language, conn=conn)
+                synced_ids.append(cid)
+                if item.turn_id:
+                    turn_ids.append(item.turn_id)
+        return SyncOfflineChatResponse(synced_count=len(synced_ids), synced_ids=synced_ids, synced_turn_ids=turn_ids)
+    except (HTTPException, DatabaseUnavailable):
+        raise
+    except Exception as exc:
+        logger.error("Offline sync failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "Offline sync unavailable. Retry later.") from exc
 
 
 def _map_lang_to_vision_and_backend(lang_raw: Optional[str]) -> tuple[str, str]:
@@ -1841,6 +1790,7 @@ async def scan_medical_image(
                         detected_language=backend_lang,
                         turn_count=prior_turn_count + 1,
                         dialogue_phase=scan_phase,
+                        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                         raw_user_message=patient_photo_line,
                         final_reply_text=final_reply,
                     )

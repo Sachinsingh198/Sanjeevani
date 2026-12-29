@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    MetaData, Table, Column, Integer, String, Text, DateTime, Boolean, ForeignKey, func, Index, text
+    MetaData, Table, Column, Integer, String, Text, DateTime, Boolean, ForeignKey, func, Index, text, inspect
 )
 from app.core.logger import logger
 
@@ -250,10 +250,13 @@ consultations_table = Table(
     Column("detected_language", String(50), nullable=True),
     Column("turn_count", Integer, nullable=True, default=1),
     Column("dialogue_phase", String(50), nullable=True),
+    Column("offline_key", String(64), nullable=True),
     Column("raw_user_message", Text, nullable=True),
     Column("final_reply_text", Text, nullable=True),
     Column("created_at", DateTime, nullable=False, server_default=func.now(), index=True),
 )
+
+offline_turn_index = Index("uq_consultations_offline_key", consultations_table.c.offline_key, unique=True)
 
 # 8. Patient Data Access Audit Logs Table (Compliance & Privacy Governance)
 access_logs_table = Table(
@@ -466,6 +469,11 @@ def create_all_tables(engine):
     """
     metadata.create_all(engine)
     _migrate_columns_safely(engine)
+    # Existing deployments predate offline turn IDs. Online turns keep a NULL key.
+    with engine.begin() as conn:
+        if "offline_key" not in {c["name"] for c in inspect(conn).get_columns("consultations")}:
+            conn.execute(text("ALTER TABLE consultations ADD COLUMN offline_key VARCHAR(64)"))
+        offline_turn_index.create(conn, checkfirst=True)
 
     if engine.dialect.name == "postgresql":
         try:

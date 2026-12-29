@@ -53,7 +53,7 @@ backend/
 │   ├── main.py                     # FastAPI entry point, lifespan, CORS, rate limits & routers
 │   ├── config.py                   # Pydantic Settings & environment variable synchronization
 │   ├── models.py                   # DB connection adapter, schema init & dev account seeding
-│   ├── db/                         # SQLAlchemy Core engine, schema & Postgres/SQLite fallback
+│   ├── db/                         # SQLAlchemy Core engine, schema & Postgres or local SQLite
 │   ├── agents/                     # LangGraph Clinical State Machine
 │   │   ├── state.py                # AgentState TypedDict definition
 │   │   ├── graph.py                # StateGraph structure, checkpointer, and conditional router
