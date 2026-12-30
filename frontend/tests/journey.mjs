@@ -57,6 +57,8 @@ try {
   await page.getByLabel('Follow-up date').fill('2025-01-05')
   await page.getByLabel('Vaccine name').fill('Example')
   await click('Save entry')
+  // Wait for the IndexedDB write to finish before reloading the app.
+  await page.getByRole('button',{name:'Mark complete',exact:true}).waitFor()
   await visit('/mitra')
   await page.getByText('Care follow-up due').click()
   await click('Mark complete')
