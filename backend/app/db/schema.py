@@ -163,6 +163,7 @@ conversation_index_table = Table(
     "conversation_index",
     metadata,
     Column("conversation_id", String(255), primary_key=True),
+    Column("member_id", String(100), nullable=True),
     Column("user_id", Integer, nullable=True),
     Column("summary", Text, nullable=True),
     Column("tier", String(50), nullable=True),
@@ -301,6 +302,15 @@ emergency_alerts_table = Table(
     Column("acknowledged", Boolean, nullable=False, default=False),
     Column("acknowledged_by", String(255), nullable=True),
     Column("created_at", DateTime, nullable=False, server_default=func.now(), index=True),
+)
+
+alert_events_table = Table(
+    "alert_events", metadata,
+    Column("alert_id", Integer, ForeignKey("emergency_alerts.id", ondelete="CASCADE"), primary_key=True),
+    Column("step", Integer, primary_key=True),
+    Column("status", String(32), nullable=False),
+    Column("actor_id", Integer),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
 )
 
 # 11. System Settings Table (Dynamic runtime config managed from Admin Dashboard)
@@ -473,6 +483,8 @@ def create_all_tables(engine):
     with engine.begin() as conn:
         if "offline_key" not in {c["name"] for c in inspect(conn).get_columns("consultations")}:
             conn.execute(text("ALTER TABLE consultations ADD COLUMN offline_key VARCHAR(64)"))
+        if "member_id" not in {c["name"] for c in inspect(conn).get_columns("conversation_index")}:
+            conn.execute(text("ALTER TABLE conversation_index ADD COLUMN member_id VARCHAR(100)"))
         offline_turn_index.create(conn, checkfirst=True)
 
     if engine.dialect.name == "postgresql":

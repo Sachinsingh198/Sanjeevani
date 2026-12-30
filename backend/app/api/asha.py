@@ -123,13 +123,14 @@ def sync_encounters_direct(
 @router.get("/alerts")
 def get_asha_alerts(
     village: Optional[str] = None,
+    open_only: bool = False,
     only_unacknowledged: bool = True,
     user: Dict[str, Any] = Depends(require_role("asha", "admin")),
 ):
     """Returns active real-time Red-tier alerts for ASHA workers in their region."""
     from app.core.alerts_service import get_emergency_alerts
     v = village.strip() if (village and village.strip()) else None
-    return get_emergency_alerts(village=v, only_unacknowledged=only_unacknowledged, limit=50,
+    return get_emergency_alerts(open_only=open_only, village=v, only_unacknowledged=only_unacknowledged, limit=50,
                                 worker=user if user["role"] == "asha" else None)
 
 
@@ -140,11 +141,24 @@ def acknowledge_asha_alert(
 ):
     """Marks an emergency alert as acknowledged by ASHA worker."""
     from app.core.alerts_service import acknowledge_emergency_alert
-    success = acknowledge_emergency_alert(alert_id, acknowledged_by=f"ASHA: {user.get('name', 'Worker')}",
+    success = acknowledge_emergency_alert(alert_id, actor_id=user["id"], acknowledged_by=f"ASHA: {user.get('name', 'Worker')}",
                                           worker=user if user["role"] == "asha" else None)
     if not success:
         raise HTTPException(status_code=404, detail="Alert not found or already acknowledged.")
     return {"success": True, "alert_id": alert_id, "acknowledged": True}
+
+
+class AlertOutcome(BaseModel):
+    status: str = Field(max_length=32)
+    expected_step: int = Field(ge=0)
+
+
+@router.post("/alerts/{alert_id}/outcome")
+def update_outcome(alert_id: int, req: AlertOutcome,
+                   user: Dict[str, Any] = Depends(require_role("asha", "admin"))):
+    from app.core.alerts_service import record_outcome
+    record_outcome(alert_id, req.status, req.expected_step, user)
+    return {"success": True, "alert_id": alert_id, "status": req.status}
 
 
 @router.get("/encounters")

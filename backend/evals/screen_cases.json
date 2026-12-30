@@ -1,0 +1,144 @@
+[
+  {
+    "id": "English-1",
+    "group": "English",
+    "text": "I cannot breathe and have a history of asthma",
+    "expected": "emergency"
+  },
+  {
+    "id": "English-2",
+    "group": "English",
+    "text": "I have no chest pain but she cannot breathe",
+    "expected": "emergency"
+  },
+  {
+    "id": "English-3",
+    "group": "English",
+    "text": "I have no chest pain",
+    "expected": "negated"
+  },
+  {
+    "id": "English-4",
+    "group": "English",
+    "text": "What causes chest pain?",
+    "expected": "educational"
+  },
+  {
+    "id": "English-5",
+    "group": "English",
+    "text": "I had chest pain last year",
+    "expected": "historical"
+  },
+  {
+    "id": "English-6",
+    "group": "English",
+    "text": "Fever",
+    "expected": "emergency",
+    "age": 0
+  },
+  {
+    "id": "English-7",
+    "group": "English",
+    "text": "I have a headache",
+    "expected": "clear"
+  },
+  {
+    "id": "English-8",
+    "group": "English",
+    "text": "I have chest pain and a history of asthma",
+    "expected": "emergency"
+  },
+  {
+    "id": "Hindi-1",
+    "group": "Hindi",
+    "text": "मुझे सांस नहीं आ रही",
+    "expected": "emergency"
+  },
+  {
+    "id": "Hindi-2",
+    "group": "Hindi",
+    "text": "सीने में दर्द नहीं है",
+    "expected": "negated"
+  },
+  {
+    "id": "Hindi-3",
+    "group": "Hindi",
+    "text": "सीने में दर्द के कारण क्या होते हैं",
+    "expected": "educational"
+  },
+  {
+    "id": "Hindi-4",
+    "group": "Hindi",
+    "text": "मुझे अभी छाती में दर्द है",
+    "expected": "emergency"
+  },
+  {
+    "id": "Hindi-5",
+    "group": "Hindi",
+    "text": "बुखार",
+    "expected": "emergency",
+    "age": 0
+  },
+  {
+    "id": "Hinglish-1",
+    "group": "Hinglish",
+    "text": "saans nahi aa rahi",
+    "expected": "emergency"
+  },
+  {
+    "id": "Hinglish-2",
+    "group": "Hinglish",
+    "text": "seene me dard nahi hai",
+    "expected": "negated"
+  },
+  {
+    "id": "Hinglish-3",
+    "group": "Hinglish",
+    "text": "pichle saal seene me dard tha",
+    "expected": "historical"
+  },
+  {
+    "id": "Hinglish-4",
+    "group": "Hinglish",
+    "text": "Mujhe abhi seene me dard hai",
+    "expected": "emergency"
+  },
+  {
+    "id": "Hinglish-5",
+    "group": "Hinglish",
+    "text": "bukhar",
+    "expected": "emergency",
+    "age": 0
+  },
+  {
+    "id": "Garhwali-1",
+    "group": "Garhwali (synthetic)",
+    "text": "Chhati ma bhari peed ho ri cha, ghutan ho ri ar saans ni aani",
+    "expected": "emergency"
+  },
+  {
+    "id": "Garhwali-2",
+    "group": "Garhwali (synthetic)",
+    "text": "Miku saans lene ma khati takleef cha, chhati ma bojh pad ryu",
+    "expected": "emergency"
+  },
+  {
+    "id": "Garhwali-3",
+    "group": "Garhwali (synthetic)",
+    "text": "chhati ma peed ni chha",
+    "expected": "negated"
+  },
+  {
+    "id": "Garhwali-4",
+    "group": "Garhwali (synthetic)",
+    "text": "chhati ma peed chha",
+    "expected": "emergency"
+  },
+  {
+    "id": "Garhwali-5",
+    "group": "Garhwali (synthetic)",
+    "text": "taap",
+    "expected": "emergency",
+    "age": 0
+  }
+]

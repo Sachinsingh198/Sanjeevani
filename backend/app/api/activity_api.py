@@ -7,6 +7,7 @@ Provides role-tiered activity access:
 """
 import json
 import re
+from uuid import uuid4
 from typing import Dict, Any, List, Optional, Set, Tuple
 from datetime import date, datetime, timezone, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
@@ -32,7 +33,8 @@ class EmergencyFamilyContactInput(BaseModel):
 
 
 class EmergencyDispatchRequest(BaseModel):
-    patient_name: Optional[str] = None
+    patient_name: Optional[str] = Field(None, max_length=255)
+    village: Optional[str] = Field(None, max_length=120)
     reason: Optional[str] = "Emergency SOS triggered"
     source: Optional[str] = "app_sos"
     latitude: Optional[float] = None
@@ -289,8 +291,10 @@ async def dispatch_free_emergency_sos(
     primary_digits = demo_digits if settings.EMERGENCY_BLOCK_REAL_108 else "108"
     primary_tel = f"tel:+91{demo_digits}" if settings.EMERGENCY_BLOCK_REAL_108 else "tel:108"
 
-    patient_label = (req.patient_name or (user.get("name") if user else None) or "Guest Citizen").strip()
-    village = (user.get("village") if user else None) or "Chamoli"
+    profile = user or {}
+    name = req.patient_name if req.patient_name is not None else profile.get("name")
+    patient_label = (name or "").strip() or "Unidentified patient"
+    village = (req.village if req.village is not None else profile.get("village") or "").strip()
 
     # Merge user's saved profile emergency contact + family contacts cleanly without duplicates
     seen_phones = set()
@@ -325,13 +329,13 @@ async def dispatch_free_emergency_sos(
         loc_text = f"{req.latitude:.4f}, {req.longitude:.4f} (https://maps.google.com/?q={req.latitude:.4f},{req.longitude:.4f})"
 
     alert_id = record_emergency_alert(
-        conversation_id=f"sos-{int(datetime.now(timezone.utc).timestamp())}",
+        conversation_id=f"sos-{uuid4().hex}",
         user_id=user.get("id") if user else None,
         patient_name=patient_label,
         village=village,
-        phone=user.get("phone") if user else primary_digits,
+        phone=profile.get("phone"),
         symptoms=req.reason or "Manual Emergency SOS Dispatch",
-        clinical_flags=[req.source or "sos_button", f"demo_target:+91{primary_digits}"],
+        clinical_flags=[req.source or "sos_button", "demo" if settings.EMERGENCY_BLOCK_REAL_108 else "manual"],
         tier="Red",
     )
 
@@ -366,7 +370,7 @@ async def dispatch_free_emergency_sos(
     )
 
     return {
-        "success": True,
+        "success": alert_id is not None,
         "alert_id": alert_id,
         "block_real_108": bool(settings.EMERGENCY_BLOCK_REAL_108),
         "primary_call": {
@@ -378,6 +382,22 @@ async def dispatch_free_emergency_sos(
         "free_notification_channels": notif_res.get("channels", []),
         "automated_call": automation_res,
     }
+
+
+@router.get("/emergency-dispatch/{alert_id}")
+def emergency_status(alert_id: int, user: Dict[str, Any] = Depends(get_current_user)):
+    """Return only the reporting account's status, without contact or staff details."""
+    from app.db.schema import emergency_alerts_table as alerts, alert_events_table as events
+
+    with get_db_connection() as conn:
+        row = conn.execute(select(alerts.c.acknowledged).where(
+            alerts.c.id == alert_id, alerts.c.user_id == user["id"]
+        )).first()
+        if not row:
+            raise HTTPException(404, "Alert not found.")
+        last = conn.execute(select(events.c.status).where(
+            events.c.alert_id == alert_id).order_by(events.c.step.desc()).limit(1)).first()
+    return {"status": last.status if last else "acknowledged" if row.acknowledged else "pending"}
 
 
 _IST_TZ = timezone(timedelta(hours=5, minutes=30))

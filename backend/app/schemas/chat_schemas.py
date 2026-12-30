@@ -2,6 +2,8 @@ from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
 class PatientContext(BaseModel):
+    member_id: Optional[str] = Field(None, min_length=1, max_length=100)
+    member_name: Optional[str] = Field(None, max_length=255)
     age: Optional[int] = Field(None, ge=0, le=125)
     gender: Optional[str] = Field(None, max_length=20)
     pregnancy: Optional[bool] = None

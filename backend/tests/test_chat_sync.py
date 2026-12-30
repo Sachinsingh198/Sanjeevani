@@ -99,3 +99,81 @@ def test_mixed_history_offline_turns_are_ordered_and_retry_safe(monkeypatch):
         assert [t["raw_user_message"] for t in detail["turns"]] == [
             "Older turn", "I have a headache", "I cannot breathe"]
     assert client.get(f"/chat/history/{mixed}").json()["phase"] == "EMERGENCY"
+
+
+def test_offline_family_alert_receipt_and_staff_handoff(monkeypatch):
+    from uuid import uuid4
+    from sqlalchemy import insert
+    from app.api import chat
+    from app.core import alerts_service
+    from app.core.auth import get_current_user, get_optional_current_user
+    from app.db import get_db_connection, users_table
+    from langgraph.checkpoint.memory import MemorySaver
+
+    monkeypatch.setattr(chat, "checkpointer", MemorySaver())
+    cid = str(uuid4())
+    village = "Ward-" + cid[:6]
+    with get_db_connection() as conn:
+        uid = conn.execute(insert(users_table).values(name="Parent", phone=str(uuid4().int)[:10],
+            role="patient", hashed_password="unused")).inserted_primary_key[0]
+    patient = {"id": uid, "name": "Parent", "role": "patient", "village": village}
+    worker = {"id": uid + 1, "role": "asha", "village": village, "name": "Worker"}
+    monkeypatch.setitem(app.dependency_overrides, get_optional_current_user, lambda: patient)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: worker)
+    turn = dict(conversation_id=cid, turn_id=cid, member_id="fam-1", member_name="Child",
+                user_message="I cannot breathe", summary="Offline", created_at="2024-01-01T01:00:00Z")
+    payload = {"consultations": [turn]}
+    with monkeypatch.context() as ctx:
+        ctx.setattr(alerts_service, "record_emergency_alert", lambda **kwargs: None)
+        assert client.post("/chat/sync-offline", json=payload).status_code == 503
+    assert not client.get("/chat/history").json()
+    for _ in range(2):
+        assert client.post("/chat/sync-offline", json=payload).json()["synced_turn_ids"] == [cid]
+    assert not chat._different_owner(cid, uid, "fam-1")
+    assert chat._different_owner(cid, uid, "self")
+    assert client.get("/chat/history").json()[0]["member_id"] == "fam-1"
+    assert client.get("/chat/history/" + cid).json()["member_id"] == "fam-1"
+    assert client.post("/chat/sync-offline", json={"consultations": [
+        dict(turn, turn_id="new", member_id="self")]}).status_code == 409
+    feed = "/asha/alerts?only_unacknowledged=false&open_only=true"
+    alerts = [a for a in client.get(feed).json() if a["conversation_id"] == cid]
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert["patient_name"] == "Child"
+    assert alert["clinical_flags"][0] == "offline_report:2024-01-01T01:00:00Z"
+    path = f"/asha/alerts/{alert['id']}"
+    def submit(status, step):
+        return client.post(path + "/outcome", json={"status": status, "expected_step": step}).status_code
+    status_url = f"/activity/emergency-dispatch/{alert['id']}"
+    assert client.get(status_url).status_code == 404
+    assert submit("closed", 0) == 409
+    assert client.post(path + "/acknowledge").status_code == 200
+    worker["village"] = "Elsewhere"
+    assert submit("contacted", 1) == 404
+    worker["village"] = village
+    assert submit("unreachable", 1) == 200
+    assert submit("contacted", 1) == 409
+    assert submit("closed", 2) == 409
+    assert submit("contacted", 2) == 200
+    assert submit("referred", 3) == 200
+    assert submit("closed", 4) == 200
+    assert submit("contacted", 5) == 409
+    assert not client.get(feed).json()
+    history = client.get("/asha/alerts?only_unacknowledged=false").json()[0]["events"]
+    assert [event["status"] for event in history] == [
+        "acknowledged", "unreachable", "contacted", "referred", "closed"]
+    assert all(e["actor_id"] == worker["id"] and e["created_at"] for e in history)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: patient)
+    assert client.get(status_url).json() == {"status": "closed"}
+
+
+def test_guest_sos_no_invented_location_or_phone(monkeypatch):
+    from app.api import activity_api
+    from app.core.alerts_service import get_emergency_alerts
+    monkeypatch.setattr(activity_api, "send_emergency_dispatch_alerts", lambda **kw: {})
+    monkeypatch.setattr(activity_api, "trigger_automated_emergency_calls", lambda **kw: {})
+    response = client.post("/activity/emergency-dispatch", json={"patient_name": "Child"}).json()
+    alert = next(a for a in get_emergency_alerts() if a["id"] == response["alert_id"])
+    assert alert["phone"] == "--" and alert["village"] == "Unspecified Ward"
+    monkeypatch.setattr(activity_api, "record_emergency_alert", lambda **kw: None)
+    assert client.post("/activity/emergency-dispatch", json={}).json()["success"] is False

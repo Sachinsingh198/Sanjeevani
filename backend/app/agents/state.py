@@ -102,5 +102,6 @@ class AgentState(_AgentStateRequired, total=False):
     clinical_diagnosis_summary: Optional[str]
     consultation_cache: Dict[str, Any]
     owner_id: Optional[int]
+    member_id: Optional[str]
     patient_input: Dict[str, Any]
     routing_source: str

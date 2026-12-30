@@ -48,19 +48,19 @@ def _resolve_isolated_conversation_id(raw_id: Optional[str], prefix: str = "sj")
     return cleaned
 
 
-def _get_thread_owner_user_id(conversation_id: str) -> Optional[int]:
-    """Return owning user_id for a conversation thread if bound in DB."""
+def _get_thread_binding(conversation_id: str):
+    """Return the account and profile together, including a legacy unassigned profile."""
     try:
         from app.db import get_db_connection, conversation_index_table, consultations_table
         from sqlalchemy import select
         with get_db_connection() as conn:
             row = conn.execute(
-                select(conversation_index_table.c.user_id)
+                select(conversation_index_table.c.user_id, conversation_index_table.c.member_id)
                 .where(conversation_index_table.c.conversation_id == conversation_id)
                 .limit(1)
             ).fetchone()
-            if row and row[0] is not None:
-                return row[0]
+            if row:
+                return row.user_id, row.member_id
             c_row = conn.execute(
                 select(consultations_table.c.user_id)
                 .where(
@@ -70,7 +70,7 @@ def _get_thread_owner_user_id(conversation_id: str) -> Optional[int]:
                 .limit(1)
             ).fetchone()
             if c_row and c_row[0] is not None:
-                return c_row[0]
+                return c_row[0], None
     except Exception as exc:
         raise HTTPException(503, "Session temporarily unavailable.") from exc
     return None
@@ -131,7 +131,23 @@ def _delete_thread_checkpoints(conversation_ids: List[str]) -> None:
                     pass
 
 
-def _different_owner(thread, owner):
+_ACCOUNT_ONLY = object()
+
+
+def _alert_contact(user, context, other=False):
+    profile = user or {}
+    family = context.member_id not in (None, "self")
+    if family:
+        patient = (context.member_name or "").strip() or "Family member"
+    elif other:
+        patient = "Unidentified patient"
+    else:
+        patient = profile.get("name") or "Unidentified patient"
+    return dict(patient_name=patient, village=(context.village or profile.get("village") or "").strip(),
+                phone=profile.get("phone"))
+
+
+def _different_owner(thread, owner, member=_ACCOUNT_ONLY):
     # Chat-only threads have no medical index row. Bind their checkpoints too.
     try:
         prior = checkpointer.get_tuple({"configurable": {"thread_id": thread, "checkpoint_ns": ""}})
@@ -140,9 +156,11 @@ def _different_owner(thread, owner):
     if prior:
         values = prior.checkpoint.get("channel_values", {})
         if "owner_id" in values:
-            return values["owner_id"] != owner
-    recorded = _get_thread_owner_user_id(thread)
-    return recorded is not None and recorded != owner
+            return (values["owner_id"] != owner or
+                    (member is not _ACCOUNT_ONLY and values.get("member_id") != member))
+    recorded = _get_thread_binding(thread)
+    return recorded is not None and (recorded[0] != owner or
+                                     (member is not _ACCOUNT_ONLY and recorded[1] != member))
 
 
 async def _check_history_owner(thread, user):
@@ -307,15 +325,17 @@ class _StreamSanitizer:
         return "".join(self.emitted_parts)
 
 
-def _persist_turn(conn, *, user_id, conversation_id, tier, summary, created_at, offline_key=None, **fields):
+def _persist_turn(conn, *, user_id, conversation_id, tier, summary, created_at, offline_key=None, member_id=None, **fields):
     """Write the turn and its summary in the caller's transaction. Return False for retries."""
     from sqlalchemy import insert, select, update
     from app.db import conversation_index_table as index, consultations_table as turns
 
     existing = conn.execute(select(index).where(index.c.conversation_id == conversation_id)
                             .with_for_update()).first()
-    if existing and existing.user_id is not None and existing.user_id != user_id:
+    if existing and existing.user_id != user_id:
         raise HTTPException(409, "Consultation changed. Refresh history.")
+    if existing and existing.member_id != member_id:
+        raise HTTPException(409, "Family profile differs. Start a new consultation.")
     if offline_key and conn.scalar(select(turns.c.id).where(turns.c.offline_key == offline_key)):
         return False
     conn.execute(insert(turns).values(
@@ -324,7 +344,7 @@ def _persist_turn(conn, *, user_id, conversation_id, tier, summary, created_at, 
     ))
     values = dict(summary=summary, tier=tier, updated_at=created_at, user_id=user_id)
     if not existing:
-        conn.execute(insert(index).values(conversation_id=conversation_id, created_at=created_at, **values))
+        conn.execute(insert(index).values(conversation_id=conversation_id, member_id=member_id, created_at=created_at, **values))
     elif existing.updated_at <= created_at:
         conn.execute(update(index).where(index.c.conversation_id == conversation_id).values(**values))
     return True
@@ -347,7 +367,7 @@ def _run_consultation(
 
         owner = user.get("id") if user else None
         try:
-            isolate = _different_owner(effective_conv_id, owner)
+            isolate = _different_owner(effective_conv_id, owner, req.patient_context.member_id)
         except HTTPException:
             # A failed ownership lookup cannot authorize access to the old thread.
             isolate = True
@@ -357,7 +377,7 @@ def _run_consultation(
 
         merged_conditions = _build_patient_conditions(req.patient_context)
         initial_state = {
-            "conversation_id": effective_conv_id, "owner_id": owner,
+            "conversation_id": effective_conv_id, "owner_id": owner, "member_id": req.patient_context.member_id,
             "raw_user_message": req.message, "detected_tier": "NOT_ASSESSED",
             "clinical_flags": [], "final_reply_text": "", "spoken_reply_text": "",
             "escalation_triggered": False,
@@ -500,7 +520,7 @@ def _run_consultation(
 
             with get_db_connection() as conn:
                 _persist_turn(
-                    conn, user_id=owner, conversation_id=req.conversation_id,
+                    conn, user_id=owner, conversation_id=req.conversation_id, member_id=req.patient_context.member_id,
                     tier=tier, summary=summary_clean, created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                     flags=json.dumps(result.get("clinical_flags", []), ensure_ascii=False),
                     remedies_served=json.dumps([r.model_dump() for r in formatted_remedies], ensure_ascii=False),
@@ -545,9 +565,7 @@ def _run_consultation(
                 record_emergency_alert(
                     conversation_id=result.get("conversation_id", req.conversation_id),
                     user_id=user["id"] if user else None,
-                    patient_name=user.get("name") if user else "Citizen Patient",
-                    village=user.get("village", "") if user else "Chamoli Valley",
-                    phone=user.get("phone", "") if user else "",
+                    **_alert_contact(user, req.patient_context, classification.get("subject") == "other"),
                     symptoms=req.message,
                     clinical_flags=result.get("clinical_flags", []),
                     tier="Red",
@@ -887,6 +905,7 @@ async def list_consultations(
                 d_idx = row_to_dict(idx_row)
                 return {
                     "conversation_id": conversation_id,
+                    "member_id": idx_row.member_id,
                     "tier": d_idx.get("tier", "Green"),
                     "summary": d_idx.get("summary", ""),
                     "turns": [],
@@ -896,6 +915,7 @@ async def list_consultations(
             latest_turn = turns[-1]
             return {
                 "conversation_id": conversation_id,
+                "member_id": idx_row.member_id if idx_row else None,
                 "tier": latest_turn.get("tier", "Green"),
                 "summary": latest_turn.get("raw_user_message") or latest_turn.get("final_reply_text") or "Consultation",
                 "final_recommendation": latest_turn.get("final_reply_text", ""),
@@ -930,12 +950,15 @@ async def list_consultations(
                           combined.id.desc()),
             ).label("rank"),
         ).subquery()
-        latest = select(ranked).where(ranked.c.rank == 1).order_by(ranked.c.created_at.desc()).limit(limit)
+        latest = select(ranked, idx.member_id).outerjoin(
+            conversation_index_table, (idx.conversation_id == ranked.c.conversation_id) &
+            (idx.user_id == user["id"])
+        ).where(ranked.c.rank == 1).order_by(ranked.c.created_at.desc()).limit(limit)
         results = []
         for row in conn.execute(latest):
             stamp = row.created_at.isoformat() + "Z"
             results.append(dict(conversation_id=row.conversation_id, conversationId=row.conversation_id,
-                user_id=user["id"], tier=row.tier or "Green", detected_language=row.detected_language,
+                user_id=user["id"], member_id=row.member_id, tier=row.tier or "Green", detected_language=row.detected_language,
                 summary=(row.raw_user_message or row.final_reply_text or "Consultation")[:80],
                 created_at=stamp, updatedAt=stamp))
         return results
@@ -1065,6 +1088,7 @@ async def get_consultation_history_detail(
 
     return {
         "conversation_id": conversation_id,
+        "member_id": index_row.get("member_id"),
         "tier": tier,
         "flags": flags,
         "remedies": remedies_list or state_values.get("retrieved_remedies") or [],
@@ -1223,6 +1247,9 @@ async def generate_speech(req: TTSRequest):
 
 
 class OfflineConsultationItem(BaseModel):
+    member_id: Optional[str] = Field(None, min_length=1, max_length=100)
+    member_name: Optional[str] = Field(None, max_length=255)
+    village: Optional[str] = Field(None, max_length=120)
     conversation_id: str
     summary: str
     tier: str = "Green"
@@ -1261,7 +1288,7 @@ async def sync_offline_chat(
                 if not cid or item.tier not in ("Red", "Yellow", "Green") or _different_owner(cid, user_id):
                     continue
                 # Legacy queues have no turn ID. Use their immutable original payload.
-                identity = item.turn_id or item.model_dump_json()
+                identity = item.turn_id or item.model_dump_json(exclude={"member_id", "member_name", "village"})
                 key = hashlib.sha256(json.dumps([user_id, cid, identity]).encode()).hexdigest()
                 now = datetime.now(timezone.utc)
                 occurred = item.created_at or now
@@ -1274,13 +1301,22 @@ async def sync_offline_chat(
                 if risk.kind == "emergency" and not flags:
                     flags.append("RED_FLAG: " + risk.category)
                 saved = _persist_turn(
-                    conn, user_id=user_id, conversation_id=cid, offline_key=key, created_at=occurred,
+                    conn, user_id=user_id, conversation_id=cid, member_id=item.member_id, offline_key=key, created_at=occurred,
                     tier=tier, summary=item.summary.strip()[:250],
                     dialogue_phase="EMERGENCY" if tier == "Red" else "CONCLUDED",
                     raw_user_message=item.user_message or "", final_reply_text=item.reply_text or item.summary,
                     flags=json.dumps(flags, ensure_ascii=False), remedies_served="[]",
                     detected_language=item.detected_language,
                 )
+                if saved and tier == "Red":
+                    from app.core.alerts_service import record_emergency_alert
+                    alert_id = record_emergency_alert(
+                        conn=conn, conversation_id=cid, user_id=user_id, **_alert_contact(user, item),
+                        symptoms=item.user_message or item.summary,
+                        clinical_flags=["offline_report:" + occurred.isoformat() + "Z", *flags],
+                    )
+                    if alert_id is None:
+                        raise HTTPException(503, "Alert unavailable. Retry sync.")
                 if saved:
                     log_analytics_event("consultation_concluded", tier=tier, language=item.detected_language, conn=conn)
                 synced_ids.append(cid)
@@ -1614,9 +1650,6 @@ async def scan_medical_image(
         # Never share the legacy 'default_conv' thread across standalone image scans or users
         conversation_id = _resolve_isolated_conversation_id(conversation_id, prefix="scan")
         owner = current_user.get("id") if current_user else None
-        if await asyncio.to_thread(_different_owner, conversation_id, owner):
-            conversation_id = _resolve_isolated_conversation_id(None, prefix="scan")
-
         patient_ctx: Dict[str, Any] = {}
         if patient_context_json:
             try:
@@ -1625,6 +1658,12 @@ async def scan_medical_image(
                     patient_ctx = parsed_ctx
             except Exception:
                 patient_ctx = {}
+
+        member_id = patient_ctx.get("member_id")
+        if member_id is not None and (not isinstance(member_id, str) or not 1 <= len(member_id) <= 100):
+            raise HTTPException(422, "Invalid member ID.")
+        if await asyncio.to_thread(_different_owner, conversation_id, owner, member_id):
+            conversation_id = _resolve_isolated_conversation_id(None, prefix="scan")
 
         # Load prior session context BEFORE running Vision so chat history & language are preserved!
         prior = _load_existing_conversation_for_scan(conversation_id)
@@ -1638,7 +1677,7 @@ async def scan_medical_image(
         # Merge known conditions & demographics
         merged_conditions = list(dict.fromkeys([*(patient_ctx.get("known_conditions") or []), *prior_conditions]))
         patient_ctx["known_conditions"] = merged_conditions
-        if not patient_ctx.get("age") and prior.get("patient_age"):
+        if patient_ctx.get("age") is None and prior.get("patient_age") is not None:
             patient_ctx["age"] = prior["patient_age"]
         if not patient_ctx.get("gender") and prior.get("patient_gender"):
             patient_ctx["gender"] = prior["patient_gender"]
@@ -1774,56 +1813,17 @@ async def scan_medical_image(
 
         # 1. Persist vision consultation turn to database
         try:
-            from app.db import get_db_connection, consultations_table, conversation_index_table
-            from sqlalchemy import insert, select, update, func
-            user_id = current_user["id"] if current_user else None
-            flags_json = json.dumps(res.safety_warnings, ensure_ascii=False)
-
+            from app.db import get_db_connection
             with get_db_connection() as conn:
-                conn.execute(
-                    insert(consultations_table).values(
-                        user_id=user_id,
-                        conversation_id=conversation_id,
-                        tier=res.recommended_tier,
-                        flags=flags_json,
-                        remedies_served=remedies_json,
-                        detected_language=backend_lang,
-                        turn_count=prior_turn_count + 1,
-                        dialogue_phase=scan_phase,
-                        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
-                        raw_user_message=patient_photo_line,
-                        final_reply_text=final_reply,
-                    )
+                _persist_turn(
+                    conn, user_id=owner, member_id=member_id, conversation_id=conversation_id,
+                    tier=res.recommended_tier, flags=json.dumps(res.safety_warnings, ensure_ascii=False),
+                    remedies_served=remedies_json, detected_language=backend_lang,
+                    turn_count=prior_turn_count + 1, dialogue_phase=scan_phase,
+                    created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                    raw_user_message=patient_photo_line, final_reply_text=final_reply,
+                    summary=res.title or confirmed_diag or "Medical Vision Scan",
                 )
-
-                summary_clean = res.title or confirmed_diag or "Medical Vision Scan"
-                existing = conn.execute(
-                    select(conversation_index_table.c.conversation_id, conversation_index_table.c.user_id)
-                    .where(conversation_index_table.c.conversation_id == conversation_id)
-                ).fetchone()
-
-                if existing:
-                    conn.execute(
-                        update(conversation_index_table)
-                        .where(conversation_index_table.c.conversation_id == conversation_id)
-                        .values(
-                            user_id=user_id if user_id is not None else existing.user_id,
-                            summary=summary_clean,
-                            tier=res.recommended_tier,
-                            updated_at=func.now(),
-                        )
-                    )
-                else:
-                    conn.execute(
-                        insert(conversation_index_table).values(
-                            conversation_id=conversation_id,
-                            user_id=user_id,
-                            summary=summary_clean,
-                            tier=res.recommended_tier,
-                            created_at=func.now(),
-                            updated_at=func.now(),
-                        )
-                    )
         except Exception as db_err:
             logger.warning(f"[ScanMedicalImage] Database persistence notice: {db_err}")
 
@@ -1850,7 +1850,7 @@ async def scan_medical_image(
                 "spoken_reply_text": final_reply,
                 "escalation_triggered": (res.recommended_tier == "Red"),
                 "dialogue_phase": scan_phase,
-                "owner_id": owner, "consultation_cache": {}, "classification": {},
+                "owner_id": owner, "member_id": member_id, "consultation_cache": {}, "classification": {},
                 "conversation_mode": "EMERGENCY" if scan_phase == "EMERGENCY" else "CLINICAL",
                 "consultation_status": "ACTIVE" if scan_phase == "CONSULTATION" else "COMPLETED",
                 "pending_question": res.reply_text if scan_phase == "CONSULTATION" else "",

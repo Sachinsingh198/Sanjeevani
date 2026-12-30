@@ -38,9 +38,12 @@ def test_upgrade_keeps_preexisting_consultations():
     with db.begin() as conn:
         conn.execute(text("CREATE TABLE consultations (id INTEGER PRIMARY KEY, tier VARCHAR(50))"))
         conn.execute(text("INSERT INTO consultations VALUES (1, 'Red')"))
+        conn.execute(text("CREATE TABLE conversation_index (conversation_id VARCHAR(255) PRIMARY KEY)"))
+        conn.execute(text("INSERT INTO conversation_index VALUES ('old')"))
     create_all_tables(db)
     create_all_tables(db)
     assert any(i["unique"] and i["column_names"] == ["offline_key"]
                for i in inspect(db).get_indexes("consultations"))
     with db.connect() as conn:
+        assert conn.execute(text("SELECT member_id FROM conversation_index")).one() == (None,)
         assert conn.execute(text("SELECT tier, offline_key FROM consultations")).one() == ("Red", None)

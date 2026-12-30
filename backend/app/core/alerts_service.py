@@ -7,6 +7,7 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from sqlalchemy import select, insert, update, and_, desc, func, or_
+from app.db.schema import alert_events_table as events
 from app.db import get_db_connection, emergency_alerts_table, row_to_dict, rows_to_dicts
 
 logger = logging.getLogger("sanjeevani.alerts")
@@ -70,6 +71,7 @@ def get_emergency_alerts(
     village: Optional[str] = None,
     only_unacknowledged: bool = False,
     limit: int = 50,
+    open_only: bool = False,
     worker=None,
 ) -> List[Dict[str, Any]]:
     """Fetches emergency triage alerts for ASHA workers and Admins."""
@@ -81,12 +83,24 @@ def get_emergency_alerts(
             if only_unacknowledged:
                 conditions.append(emergency_alerts_table.c.acknowledged == False)
 
+            if open_only:
+                conditions.append(~select(events.c.step).where(
+                    events.c.alert_id == emergency_alerts_table.c.id,
+                    events.c.status == "closed").exists())
+
             stmt = select(emergency_alerts_table)
             if conditions:
                 stmt = stmt.where(and_(*conditions))
+            if open_only:
+                stmt = stmt.order_by(emergency_alerts_table.c.acknowledged.asc())
             stmt = stmt.order_by(desc(emergency_alerts_table.c.id)).limit(limit)
 
             rows = conn.execute(stmt).fetchall()
+            history = {}
+            if rows:
+                for event in conn.execute(select(events).where(
+                        events.c.alert_id.in_([row.id for row in rows])).order_by(events.c.step)):
+                    history.setdefault(event.alert_id, []).append(row_to_dict(event))
             alerts = []
             for r in rows_to_dicts(rows):
                 if isinstance(r.get("clinical_flags"), str):
@@ -96,6 +110,9 @@ def get_emergency_alerts(
                         r["clinical_flags"] = [r["clinical_flags"]]
                 if isinstance(r.get("created_at"), datetime):
                     r["created_at"] = r["created_at"].isoformat()
+                r["events"] = history.get(r["id"], [])
+                r["status"] = (r["events"][-1]["status"] if r["events"] else
+                               "acknowledged" if r["acknowledged"] else "pending")
                 alerts.append(r)
             return alerts
     except Exception as e:
@@ -103,8 +120,8 @@ def get_emergency_alerts(
         raise
 
 
-def acknowledge_emergency_alert(alert_id: int, acknowledged_by: str, worker=None) -> bool:
-    """Marks an emergency alert as acknowledged/dispatched by ASHA worker or Admin."""
+def acknowledge_emergency_alert(alert_id: int, acknowledged_by: str, worker=None, actor_id=None) -> bool:
+    """Marks an emergency alert as seen by ASHA worker or Admin."""
     try:
         with get_db_connection() as conn:
             stmt = (
@@ -118,7 +135,43 @@ def acknowledge_emergency_alert(alert_id: int, acknowledged_by: str, worker=None
                 )
             )
             res = conn.execute(stmt)
+            if res.rowcount:
+                conn.execute(insert(events).values(alert_id=alert_id, step=1, status="acknowledged",
+                                                   actor_id=actor_id or (worker or {}).get("id")))
             return res.rowcount > 0
     except Exception as e:
         logger.error(f"[ALERT ERROR] Failed to acknowledge emergency alert {alert_id}: {e}", exc_info=True)
         raise
+
+
+# "closed" means the responder finished follow-up, never a clinical result.
+TRANSITIONS = {
+    "acknowledged": {"contacted", "unreachable"},
+    "unreachable": {"contacted", "unreachable"},
+    "contacted": {"referred", "closed"},
+    "referred": {"closed"},
+}
+
+
+def record_outcome(alert_id, status, expected_step, user):
+    from fastapi import HTTPException
+    from sqlalchemy.exc import IntegrityError
+
+    alerts = emergency_alerts_table
+    try:
+        with get_db_connection() as conn:
+            row = conn.execute(select(alerts).where(
+                alerts.c.id == alert_id, _access(user) if user["role"] == "asha" else True
+            ).with_for_update()).first()
+            if not row:
+                raise HTTPException(404, "Alert not found.")
+            last = conn.execute(select(events).where(events.c.alert_id == alert_id)
+                                .order_by(events.c.step.desc()).limit(1)).first()
+            step = last.step if last else 0
+            current = last.status if last else "acknowledged" if row.acknowledged else "pending"
+            if step != expected_step or status not in TRANSITIONS.get(current, set()):
+                raise HTTPException(409, "Refresh this alert before recording an outcome.")
+            conn.execute(insert(events).values(alert_id=alert_id, step=step + 1,
+                                               status=status, actor_id=user["id"]))
+    except IntegrityError as exc:
+        raise HTTPException(409, "Alert already updated. Refresh the list.") from exc

@@ -218,13 +218,14 @@ async def get_admin_analytics_summary(
 @router.get("/alerts")
 async def get_admin_alerts(
     village: Optional[str] = None,
+    open_only: bool = False,
     only_unacknowledged: bool = False,
     limit: int = 100,
     admin: Dict[str, Any] = Depends(require_role("admin"))
 ):
     """Admin-only: Returns system-wide Red-tier emergency triage alerts."""
     from app.core.alerts_service import get_emergency_alerts
-    return get_emergency_alerts(village=village, only_unacknowledged=only_unacknowledged, limit=limit)
+    return get_emergency_alerts(open_only=open_only, village=village, only_unacknowledged=only_unacknowledged, limit=limit)
 
 
 @router.post("/alerts/{alert_id}/acknowledge")
@@ -234,7 +235,7 @@ async def acknowledge_admin_alert(
 ):
     """Admin-only: Acknowledges emergency alert."""
     from app.core.alerts_service import acknowledge_emergency_alert
-    success = acknowledge_emergency_alert(alert_id, acknowledged_by=f"Admin: {admin.get('name', 'Admin')}")
+    success = acknowledge_emergency_alert(alert_id, actor_id=admin["id"], acknowledged_by=f"Admin: {admin.get('name', 'Admin')}")
     if not success:
         raise HTTPException(status_code=404, detail="Alert not found or already acknowledged.")
     _audit(admin, "ALERT_ACKNOWLEDGED", f"Acknowledged alert #{alert_id}")
