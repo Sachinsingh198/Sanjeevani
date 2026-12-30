@@ -6,7 +6,7 @@ import {
 import toast from 'react-hot-toast';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
-import { fetchEmergencyConfig, dispatchEmergencySos } from '../api/authClient';
+import { fetchEmergencyConfig, fetchAlertStatus, dispatchEmergencySos } from '../api/authClient';
 import {
   DEMO_EMERGENCY_PHONE,
   DEMO_EMERGENCY_TEL,
@@ -14,7 +14,7 @@ import {
   collectEmergencyFamilyContacts,
   getEmergencySmsRecipients,
 } from '../lib/emergencyConfig';
-import { getFamilyMembers, saveFamilyMember } from '../lib/familyStore';
+import { getActiveFamilyMember, getFamilyMembers, saveFamilyMember } from '../lib/familyStore';
 import {
   Dialog,
   DialogContent,
@@ -38,6 +38,7 @@ export function EmergencyProvider({ children }) {
   });
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [patient, setPatient] = useState({name:'', village:''});
   const [sosContext, setSosContext] = useState({
     source: 'sos_button',
     reason: '',
@@ -46,6 +47,7 @@ export function EmergencyProvider({ children }) {
   const attempt = useRef(0);
   const [dispatching, setDispatching] = useState(false);
   const [dispatchResult, setDispatchResult] = useState(null);
+  const [alertStatus, setAlertStatus] = useState('');
   const [gpsCoords, setGpsCoords] = useState(null);
 
   // Quick-add family emergency contact inline right inside SOS modal
@@ -74,8 +76,9 @@ export function EmergencyProvider({ children }) {
           relationship: c.relationship,
         }));
         const res = await dispatchEmergencySos({
-          patient_name: user?.name || 'Sanjeevani Citizen',
-          reason: ctx.reason || (ctx.flags?.length ? ctx.flags.join(', ') : 'Emergency SOS Call Initiated'),
+          patient_name: patient.name.trim(),
+          village: patient.village.trim(),
+          reason: ctx.reason || (ctx.flags?.length ? ctx.flags.join(', ') : 'Manual SOS alert'),
           source: ctx.source || 'sos_button',
           latitude: coords?.lat ?? null,
           longitude: coords?.lon ?? null,
@@ -88,11 +91,16 @@ export function EmergencyProvider({ children }) {
         setDispatching(false);
       }
     },
-    [user]
+    [user, patient]
   );
 
   const openEmergencyModal = useCallback(
     (context = {}) => {
+      const member = getActiveFamilyMember(user);
+      setPatient({
+        name: member.id === 'self' ? user?.name || '' : member.name || '',
+        village: member.village || user?.village || '',
+      });
       const mergedCtx = {
         source: context.source || 'sos_button',
         reason: context.reason || '',
@@ -100,13 +108,34 @@ export function EmergencyProvider({ children }) {
       };
       setSosContext(mergedCtx);
       setDispatchResult(null);
+      setAlertStatus("");
       setShowQuickAdd(false);
       setModalOpen(true);
 
       attempt.current++;
       setGpsCoords(null);
-    }, []
+    }, [user]
   );
+  async function checkAlert() {
+    const id = attempt.current;
+    setAlertStatus('loading');
+    try {
+      const status = await fetchAlertStatus(dispatchResult.alert_id);
+      if (id === attempt.current) setAlertStatus(status || 'unknown');
+    } catch {
+      if (id === attempt.current) setAlertStatus('unknown');
+    }
+  }
+  const statuses = {
+    loading:l('जाँच रहे हैं…','Checking…'),
+    pending:l('अभी देखा नहीं गया','Awaiting staff acknowledgement'),
+    acknowledged:l('कर्मचारी ने देखा','Seen by staff'),
+    unreachable:l('संपर्क नहीं हुआ','Staff could not reach you'),
+    contacted:l('संपर्क दर्ज','Staff recorded contact'),
+    referred:l('रेफ़रल दर्ज','Staff recorded a referral'),
+    closed:l('फ़ॉलोअप पूरा','Staff closed follow-up'),
+    unknown:l('स्थिति नहीं मिली','Status unavailable'),
+  };
   function toggleLocation(){
     const id=++attempt.current
     if(gpsCoords){setGpsCoords(null);return}
@@ -139,7 +168,7 @@ export function EmergencyProvider({ children }) {
   };
 
   const buildSosText = () => {
-    const who = user?.name || 'Sanjeevani User';
+    const who = [patient.name.trim(), patient.village.trim()].filter(Boolean).join(', ') || 'Unidentified patient';
     const maps = gpsCoords ? ` GPS: https://maps.google.com/?q=${gpsCoords.lat},${gpsCoords.lon}` : '';
     const detail = sosContext.reason ? ` (${sosContext.reason})` : '';
     return `EMERGENCY SOS - ${who}${detail}. ${config.block_real_108 ? "Demo contact" : "Contact"} ${config.emergency_number}.${maps}`;
@@ -233,8 +262,18 @@ export function EmergencyProvider({ children }) {
             </div>
           </div>
 
-          {navigator.geolocation && <button type="button" disabled={dispatching} className="btn-secondary" onClick={toggleLocation}><MapPin size={17}/>{gpsCoords ? l('स्थान हटाएँ','Remove location') : l('अलर्ट व संदेश में स्थान जोड़ें','Include my location in alerts and messages')}</button>}
-          {user && <details className="rounded-xl border border-border-subtle p-3 text-sm"><summary>{l('आपातकालीन कार्ड','Emergency card')} · {l('इस डिवाइस पर','On this device')}</summary>
+          <fieldset disabled={dispatching || dispatchResult?.success} className="grid gap-2 text-sm">
+            <legend>{l('अलर्ट और संदेश के लिए पुष्टि करें (वैकल्पिक)','Check alert and message details (optional)')}</legend>
+            <label>{l('मरीज़ का नाम','Patient name')}
+              <input className="input-field w-full" value={patient.name} maxLength={255}
+                onChange={e=>setPatient({...patient,name:e.target.value})}/></label>
+            <label>{l('वर्तमान गाँव या वार्ड','Current village or ward')}
+              <input className="input-field w-full" value={patient.village} maxLength={120}
+                onChange={e=>setPatient({...patient,village:e.target.value})}/></label>
+            {user?.phone && <small>{l('वापसी कॉल का नंबर','Callback number')} · {user.phone}</small>}
+          </fieldset>
+          {navigator.geolocation && <button type="button" disabled={dispatching || dispatchResult?.success} className="btn-secondary" onClick={toggleLocation}><MapPin size={17}/>{gpsCoords ? l('स्थान हटाएँ','Remove location') : l('अलर्ट व संदेश में स्थान जोड़ें','Include my location in alerts and messages')}</button>}
+          {user && <details className="rounded-xl border border-border-subtle p-3 text-sm"><summary>{l('खाताधारक का कार्ड','Account holder’s card')} · {l('इस डिवाइस पर','On this device')}</summary>
             <p>{user.name} · {user.blood_group}</p><p>{l('एलर्जी','Allergies')} · {user.allergies || '—'}</p>
             <p>{l('संपर्क','Contact')} · {user.emergency_contact_name} {user.emergency_contact_phone}</p>
             <small>{l('प्रोफाइल की जानकारी','Self-reported profile information')}</small>
@@ -338,6 +377,12 @@ export function EmergencyProvider({ children }) {
             <div role="status">{dispatchResult?.success ? <>
               <p>{l('सर्वर पर दर्ज','Recorded on server')} · #{dispatchResult.alert_id}</p>
               <p>{l('चैनल','Reported channels')} · {dispatchResult.free_notification_channels?.join(', ') || '—'}</p>
+              {user?.id && dispatchResult.alert_id && <>
+                <button type="button" className="btn-secondary" disabled={alertStatus === 'loading'} onClick={checkAlert}>
+                  {l('कर्मचारी की स्थिति देखें','Check staff update')}
+                </button>
+                <p>{statuses[alertStatus]}</p>
+              </>}
               <strong>{l('प्राप्ति या सहायता की पुष्टि नहीं हुई है।','Delivery and emergency response are unconfirmed.')}</strong>
             </> : dispatchResult ? l('स्थिति अज्ञात है। सीधे कॉल करें।','Status unknown. Call directly.') : !dispatching && l('अलर्ट नहीं भेजा गया।','No alert requested.')}</div>
             <a className="underline" href="tel:104">104 Advice</a>

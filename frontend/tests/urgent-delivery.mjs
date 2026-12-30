@@ -63,9 +63,13 @@ try {
   await input.fill('I cannot breathe and have a history of asthma')
   const pending = page.waitForRequest(r => r.url().endsWith('/chat/message/stream'))
   await page.locator('.consult-composer button[type=submit]').click()
-  assert.equal((await pending).postDataJSON().patient_context.age, 0)
+  const patient = (await pending).postDataJSON().patient_context
+  assert.equal(patient.age, 0)
+  assert.equal(patient.member_name, 'Infant')
+  assert.ok(patient.member_id && patient.member_id !== 'self')
   // No response has reached the client yet.
   await page.getByText('Free Emergency Call & Family SOS').waitFor({timeout:3000})
+  assert.equal(await page.getByLabel('Patient name', {exact:true}).inputValue(), 'Infant')
   release()
   await page.getByText('Call 108 immediately for emergency help.', {exact:false}).first().waitFor({timeout:5000})
   assert.equal(await page.getByText('Stale routine response').count(),0)

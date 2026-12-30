@@ -8,8 +8,9 @@ import { Rhythm } from '../sanctuary/PersonalTools'
 import { Pill, ClipboardCheck, CalendarCheck, Heart, AudioLines, Landmark, Pin } from 'lucide-react'
 import { activeCases, remaining } from './care'
 import { Link, useNavigate } from 'react-router-dom'
-import { Accessibility, CalendarDays, Camera, ChevronRight, FileHeart, Footprints, HeartPulse, MapPin, Mic, NotebookPen, Search, Sprout, Stethoscope, Users, Volume2, WifiOff } from 'lucide-react'
+import { Accessibility, PhoneCall, Camera, ChevronRight, FileHeart, Footprints, HeartPulse, MapPin, Mic, NotebookPen, Search, Sprout, Stethoscope, Users, Volume2, WifiOff } from 'lucide-react'
 import { useLanguage } from '../context/LanguageContext'
+import { useEmergency } from '../context/EmergencyContext'
 import { useJournal } from './JournalProvider'
 import { getLocalDateKey } from '../lib/dailyWellnessStore'
 import FamilyProfileSelector from '../components/FamilyProfileSelector'
@@ -22,6 +23,7 @@ export default function Today() {
   const { data, add, member, save } = useJournal()
   const { l, lang } = useLanguage()
   const navigate = useNavigate()
+  const { openEmergencyModal } = useEmergency()
   const [simple, setSimple] = useState(() => localStorage.sjSimple === '1')
   const feed = useFeed('/community/inbox',{},60000)
   useEffect(() => {
@@ -78,9 +80,10 @@ export default function Today() {
   ]
   const large = [
     ['/mitra/chat?voice=true',Mic,l('अपनी समस्या बताएं','Speak about symptoms')],
-    ['/mitra?tab=remedies',CalendarDays,l('मेरी दवाइयाँ','My checklist')],
-    ...['/care/cabinet','/care/body','/care/nearby','/care/voice'].map(url=>tools.find(([path])=>path===url)),
-    ['/care/search',Search,l('अन्य सेवाएँ','Find other services')],
+    [null,PhoneCall,l('तुरंत मदद','Urgent help')],
+    ['/care/cabinet',Pill,l('मेरी दवाइयाँ','My medicines')],
+    ['/care/community?service=appointment',Stethoscope,l('डॉक्टर का समय लें','Book a doctor visit')],
+    ['/care/history',FileHeart,l('मेरे रिकॉर्ड','My records')],
   ]
   const feelings = [l('अच्छा','Well'),l('ठीक','Okay'),l('उदास','Low'),l('परेशान','Worried')]
   const setFeeling = i => mood ? save(d => ({...d,events:d.events.map(e => e.id === mood.id ? {...e,title:feelings[i],value:i} : e)}))
@@ -112,12 +115,17 @@ export default function Today() {
         <path fill="#19463c" d="M0 140Q140 143 420 89V140"/>
       </svg>
     </section>
+    <nav className="jr-main-actions" aria-label={l('मुख्य विकल्प','Main actions')}>
+      {large.map(([path,Icon,label]) => path
+        ? <Link className="jr-btn" key={path} to={path}><Icon/>{label}</Link>
+        : <button className="jr-btn jr-urgent" key="sos" onClick={() => openEmergencyModal({source:'today'})}><Icon/>{label}</button>)}
+    </nav>
+    {simple && <button onClick={() => speak(large.map(t => t[2]).join('. '),lang)}><Volume2/>{l('विकल्प सुनें','Read choices aloud')}</button>}
+    {data.events.some(e => e.kind === 'plan' && !e.completed && e.due <= today) &&
+      <Link className="jr-line" to="/care/history">{l('फ़ॉलोअप की तारीख आ गई है','Care follow-up due')}<ChevronRight/></Link>}
     <Briefing key={member.id} feed={feed} low={low.length} concern={concern}/>
     <Waitlist/>
-    {simple ? <>
-      <button onClick={() => speak(large.map(t => t[2]).join('. '),lang)}><Volume2/>{l('विकल्प सुनें','Read choices aloud')}</button>
-      {large.map(([path,Icon,label]) => <Link className="jr-btn" key={path} to={path}><Icon/>{label}</Link>)}
-    </> : <>
+    {!simple && <>
       {groups.slice(0,2).map(([title,group])=>group.length>0 && <section key={title} className="patient-section">
         <h2>{title}</h2>
         <div className="jr-row">{group.map(([path,Icon,name])=>

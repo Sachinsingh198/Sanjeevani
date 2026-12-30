@@ -44,7 +44,7 @@ function writeQueue(key, data) {
 
 // ── Public Queue Registration APIs ───────────────────────────────────────────
 
-export function queueOfflineChat(consultation) {
+export function queueOfflineChat(consultation, patient = {}) {
   if (!consultation || !consultation.conversation_id) return;
   const queue = readQueue(queueKeys().CHAT);
   
@@ -53,6 +53,9 @@ export function queueOfflineChat(consultation) {
   if (queue.some(item => item.turn_id === turnId)) return;
   queue.push({
     ...consultation,
+    member_id: patient?.member_id ?? consultation.member_id,
+    member_name: patient?.member_name ?? consultation.member_name,
+    village: patient?.village ?? consultation.village,
     turn_id: turnId,
     queued_at: new Date().toISOString(),
     synced: false,
@@ -143,6 +146,9 @@ export async function syncAllPendingData() {
           consultations: pendingChats.map(c => ({
             conversation_id: c.conversation_id,
             turn_id: c.turn_id,
+            member_id: c.member_id,
+            member_name: c.member_name,
+            village: c.village,
             reply_text: c.reply_text || '',
             detected_language: c.detected_language || 'hindi',
             flags: c.flags || [],

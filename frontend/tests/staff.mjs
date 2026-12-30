@@ -112,8 +112,16 @@ async function workspace(user) {
     }
     if (p.endsWith('/alerts')) return result(alerts)
     if (p.endsWith('/acknowledge')) {
-      alerts.pop()
+      Object.assign(alerts[0], {acknowledged:true, status:'acknowledged',events:[{step:1,status:'acknowledged'}]})
       return result({ success: true })
+    }
+    if (p.endsWith('/outcome')) {
+      const {status,expected_step} = req.postDataJSON()
+      assert.equal(expected_step,alerts[0].events.length)
+      alerts[0].events.push({step:expected_step+1,status})
+      alerts[0].status = status
+      if (status === 'closed') alerts.pop()
+      return result({success:true})
     }
     if (p === '/asha/encounters/sync') {
       if (fail) {
@@ -174,6 +182,11 @@ try {
   await w.page.setViewportSize({ width: 320, height: 680 })
   await w.visit('alerts')
   await w.click('Acknowledge')
+  await w.click('Unreachable')
+  await w.click('Contacted')
+  await w.click('Referred')
+  w.page.once('dialog',d=>d.accept())
+  await w.click('Close follow-up')
   await w.see('No open alerts.')
   await w.click('Accept request')
   await w.click('Mark complete')

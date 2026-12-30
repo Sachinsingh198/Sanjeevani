@@ -39,6 +39,7 @@ async function open(role,width=375){
      return respond({success:true})
    }
    if(path==='/activity/emergency-config')return respond({block_real_108:true,tel_uri:'tel:000',emergency_number:'000'})
+   if(path==='/activity/emergency-dispatch/fixture')return respond({status:'acknowledged'})
    if(path==='/activity/emergency-dispatch'){
      alerts.push(req.postDataJSON())
      return respond({success:true,alert_id:'fixture',free_notification_channels:[]})
@@ -115,6 +116,8 @@ try{
  assert.equal(alerts[0].latitude,null)
  assert.equal(alerts[0].longitude,null)
  assert.ok(await patient.page.getByRole('button',{name:'Send demo alert'}).isDisabled())
+ await patient.click('Check staff update')
+ await patient.page.getByText('Seen by staff').waitFor()
  await patient.visit('/journey?tab=queue')
  await patient.click('Check in')
  await patient.page.getByText(/Queue #2/).waitFor()

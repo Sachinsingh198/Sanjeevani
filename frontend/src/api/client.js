@@ -100,6 +100,8 @@ function patientDetails(input, conditions) {
   const context = input?.patient_context || input || {}
   return {
     known_conditions: conditions,
+    member_id: context.member_id,
+    member_name: context.member_name,
     age: context.age === '' ? undefined : context.age,
     gender: context.gender,
     pregnancy: context.pregnancy,
@@ -177,7 +179,7 @@ export const sendChatMessage = async (
 
       // Automatically queue for background synchronization to database
       try {
-        if (offlineResult.tier === 'Red' && !navigator.onLine) queueOfflineChat(offlineResult);
+        if (offlineResult.tier === 'Red' && !navigator.onLine) queueOfflineChat(offlineResult, arg1?.patient_context);
       } catch (qErr) {
         console.warn('[OfflineSync] Failed to queue chat encounter:', qErr);
       }

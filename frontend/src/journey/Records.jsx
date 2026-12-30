@@ -1,7 +1,8 @@
 import Backup from './Backup'
+import CareLog from './CareLog'
 import { Palette } from '../sanctuary/PersonalTools'
 import { GardenExplorer } from '../sanctuary/Explore'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Volume2, Trash2, Pencil, Lock } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -9,7 +10,7 @@ import { useLanguage } from '../context/LanguageContext'
 import { useNotifications } from '../context/NotificationContext'
 import { useJournal } from './JournalProvider'
 import { getLocalDateKey, shiftLocalDateKey, loadDailyWellnessState } from '../lib/dailyWellnessStore'
-import { listSessions } from '../lib/sessionStore'
+import { fetchServerSessions, listSessions } from '../lib/sessionStore'
 import { getAllFollowUps } from '../lib/followUpStore'
 import { speak } from './journal'
 import {forMember} from './care'
@@ -107,8 +108,16 @@ export function History() {
   const [query,search]=useState('')
   const [month,chooseMonth]=useState('')
   const week = shiftLocalDateKey(getLocalDateKey(),-6)
-  const labels = { diary:l('डायरी','Diary'), 'visit-note':l('भेंट नोट','Visit note'), medication:l('दवा','Medication'), consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
-  const sessions = listSessions(user.id).filter(s => s.memberId === member.id)
+  const labels = { plan:l('देखभाल योजना','Care plan'), diary:l('डायरी','Diary'), 'visit-note':l('भेंट नोट','Visit note'), medication:l('दवा','Medication'), consult:l('परामर्श','Consultation'), mood:l('मन','Mood'), visit:l('डॉक्टर','Visit'), screening:l('जाँच','Screening'), report:l('रिपोर्ट','Report'), followup:l('फ़ॉलोअप','Follow-up'), practice:l('अभ्यास','Practice'), reminder:l('रिमाइंडर','Reminder') }
+  const [history, setHistory] = useState(() => listSessions(user.id))
+  useEffect(() => {
+    let active = true
+    const refresh = () => fetchServerSessions(user.id).then(rows => { if (active) setHistory(rows) })
+    refresh()
+    window.addEventListener('sanjeevani-sync-completed', refresh)
+    return () => { active = false; window.removeEventListener('sanjeevani-sync-completed', refresh) }
+  }, [user.id])
+  const sessions = history.filter(s => s.memberId === member.id)
   const follow = getAllFollowUps().filter(f => f.scope === user.id+'/'+member.id)
   const reminders = forMember(schedules,member.id)
   const rows = [
@@ -131,6 +140,7 @@ export function History() {
     data.goal && l('लक्ष्य ','Goal ')+(data.journeys[data.goal]?.length || 0)+'/7',
     mood && labels.mood+' · '+mood, next && l('अगला','Next')+' · '+next.title+' '+new Date(next.at).toLocaleString()].filter(Boolean)
   return <>
+    <CareLog key={member.id}/>
     <section className="jr-card"><h2>{recap[0]}</h2>
       {recap.slice(1).map(line => <p key={line}>{line}</p>)}
       <div className="jr-row"><button onClick={() => speak(recap.join('. '),lang)}><Volume2/>{l('सुनें','Listen to recap')}</button>
@@ -147,9 +157,10 @@ export function History() {
     <ol className="jr-timeline">{rows.filter(r => (!month||getLocalDateKey(r.at).startsWith(month))&&(!filter || filter === r.kind)&&[r.title,r.detail,labels[r.kind]].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map((r,i) => <li key={r.id || i}>
       <small>{new Date(r.at).toLocaleString()} · {labels[r.kind]}</small><h3>{r.title}</h3>
       {r.detail && <p>{r.detail}</p>}
+      {r.completed && r.kind === 'plan' && <p>{l('पूरा हुआ','Completed')} · {new Date(r.completed).toLocaleDateString()}</p>}
       {r.url && <Link to={r.url}>{l('फिर खोलें','Reopen')}</Link>}
       {r.id && <button aria-label={l('हटाएँ','Delete entry')} onClick={() => {
-        if (confirm(l('जर्नल से हटाएँ?','Delete from journal?'))) save(d => ({...d,events:d.events.filter(e => e.id !== r.id)}))
+        if (confirm(r.group && r.reading?.unit === 'mmHg' ? l('दोनों माप हटाएँ?', 'Delete both pressure readings?') : l('जर्नल से हटाएँ?','Delete from journal?'))) save(d => ({...d,events:d.events.filter(e => r.group ? e.group !== r.group : e.id !== r.id)}))
       }}><Trash2/></button>}
     </li>)}</ol>
     {!rows.length && <p>{l('सहेजी गतिविधियाँ यहाँ दिखेंगी।','Saved activity will appear here.')}</p>}

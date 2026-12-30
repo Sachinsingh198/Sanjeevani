@@ -106,7 +106,9 @@ export default function PatientDashboard() {
   const [activeFamilyMember, setActiveFamilyMember] = useState(getActiveFamilyMember);
 
   // Real local/server consultation history
-  const [consultations, setConsultations] = useState([]);
+  const [accountHistory, setConsultations] = useState([]);
+  const consultations = accountHistory.filter(item => item.memberId
+    ? item.memberId === activeFamilyMember?.id : activeFamilyMember?.id === 'self');
   const [loadingConsults, setLoadingConsults] = useState(true);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [historyCollapsed, setHistoryCollapsed] = useState(false);
@@ -244,7 +246,7 @@ export default function PatientDashboard() {
       const local = listSessions(user?.id);
       setConsultations(local || []);
       const remote = await fetchServerSessions(user?.id).catch(() => null);
-      if (remote && remote.length > 0) {
+      if (Array.isArray(remote)) {
         setConsultations(remote);
       }
     } finally {
@@ -634,8 +636,8 @@ export default function PatientDashboard() {
                           isOpen: true,
                           type: 'all',
                           targetId: null,
-                          title: l('सभी परामर्श हटाएं?', 'Clear all history?'),
-                          message: l('यह आपके डिवाइस से सहेजे गए सभी परामर्श हटा देगा।', 'This removes all saved consultation summaries from history.'),
+                          title: l('सभी सदस्यों का इतिहास हटाएँ?', 'Clear history for every family member?'),
+                          message: l('खाते के सभी सदस्यों के परामर्श हट जाएँगे।', 'This deletes consultations across the entire account, including other profiles.'),
                         })
                       }
                       className="text-tier-red-text"
@@ -681,6 +683,7 @@ export default function PatientDashboard() {
                   {(showAllHistory ? consultations : consultations.slice(0, 2)).map((c) => (
                     <div key={c.conversationId} className="p-4 rounded-2xl bg-surface-secondary/60 border border-border-subtle space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
+                        {!c.memberId && <small>{l('पुराना रिकॉर्ड · सदस्य अज्ञात','Older record · member unknown')}</small>}
                         <TierBadge tier={c.tier || 'Green'} size="sm" />
                         <span className="text-xs font-mono text-muted flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />

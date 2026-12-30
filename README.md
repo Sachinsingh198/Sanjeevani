@@ -64,8 +64,9 @@ Rural mountainous terrains such as **Chamoli, Pauri, and Tehri Garhwal in Uttara
 
 ## ⚡ Key Architectural Highlights
 
-- **Deterministic Safety Guarantee**: LLMs are **strictly forbidden** from independently triaging emergencies. Urgency is classified by an algorithmic rules engine based on the **Manchester Triage System (MTS)** with bi-directional negation awareness before any generative model is called.
-- **Ultra-Low Latency Conversational Voice (Sanjeevani Live)**: Powered by **Sarvam AI (Saaras v3 STT + Bulbul v3 TTS)** and streaming neural Indic voice pipelines, conversational turns complete in <1.5 seconds. Features a robust 4-state conversational turn-taking engine (`idle` ➔ `listening` ➔ `thinking` ➔ `speaking`), instant barge-in request cancellation via `AbortController`, and hardware acoustic echo cancellation.
+- **Emergency screening** uses rules on the device and server to check reported symptoms, negations and prior history. The [shared synthetic checks and review process](docs/care-continuity.md) measure software behavior. Clinical performance and regional speech recognition still need independent evaluation.
+- **Conversational voice** supports streaming, turn-taking and interruption. Response time depends on the device, network and configured speech services.
+- **Family records and follow-up** connect consultations to a selected profile. Staff can record contact attempts and referrals separately from acknowledgement. Offline Red alerts reach the staff queue only after successful synchronization.
 - **Stateful Clinical Graph**: Uses **LangGraph** with SQLite session persistence (`SqliteSaver`) to execute structured, multi-turn clinical interviews (Greeting $\rightarrow$ Symptom Intake $\rightarrow$ Differential Clarification $\rightarrow$ Remedy Delivery $\rightarrow$ Concluded).
 - **Dual-Stream AYUSH Knowledge RAG**: FastEmbed embeddings (`sentence-transformers/all-MiniLM-L6-v2`) combined with **Qdrant Vector Database** to index validated CCRAS formulas and extracted classical Ayurvedic texts alongside a Garhwali dialect lexicon.
 - **Edge Non-Invasive Vision & Packaging OCR**: Pure OpenCV computer vision algorithms running on CPU to detect **Conjunctival Pallor (Anemia)** via CIELAB Erythema Index, **Scleral Icterus (Jaundice)** via chromatic shift, **Oral Hyperkeratosis/Leukoplakia**, and **Cutaneous Lesions**, coupled with **RapidOCR** (ONNX runtime) for offline medicine blister strip and prescription parsing.
@@ -312,7 +313,7 @@ sequenceDiagram
     Graph-->>API: Clinical Doctor Reply
     API->>TTS: Synthesize Audio Stream
     TTS-->>Mic: Audio MPEG Chunks (Chunked Transfer)
-    Mic-->>User: Plays warm, natural voice response (<1.5s total)
+    Mic-->>User: Plays voice response when available
 ```
 
 - **Voice Mode Detection**: When activated via the interactive **Sanjeevani Orb**, responses are automatically optimized for audio delivery (markdown symbols, bullet points, citations, and non-standard mathematical punctuation like trailing exclamation marks are stripped before synthesis).

@@ -84,7 +84,7 @@
 .jr-eyebrow { font-size:.77rem; font-weight:750; letter-spacing:.08em; text-transform:uppercase; }
 .jr-peaks { position:absolute; z-index:-1; inset:auto 0 0 auto; width:min(80%,420px); }
 .jr-simple { max-width:34rem; }
-.journey.jr-simple > .jr-btn { min-height:80px; justify-content:flex-start; gap:1rem; font-size:1.3rem; padding:1rem; }
+.journey.jr-simple .jr-main-actions .jr-btn { min-height:80px; justify-content:flex-start; gap:1rem; font-size:1.3rem; padding:1rem; }
 .jr-map { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:.6rem; align-items:start; }
 .jr-map figure { position:sticky; top:96px; text-align:center; font-weight:bold; }
 .jr-map svg { max-height:60vh; width:100%; }
@@ -145,4 +145,15 @@ details.journey { display:block; width:100%; padding: .6rem 1rem; margin:.6rem 0
   .jr-print {position:absolute;inset:0 auto auto 0;width:100%;color:#111}
   .jr-print .jr-control,.jr-print details,.jr-print button {display:none!important}
   .jr-print .jr-card {break-inside:avoid;box-shadow:none}
+}
+
+.jr-main-actions {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.6rem}
+.journey .jr-main-actions .jr-btn {min-height:4rem; text-align:start; justify-content:flex-start; white-space:normal}
+.journey .jr-main-actions .jr-btn svg {flex:none}
+.journey .jr-main-actions .jr-urgent {background:#a52232; color:white; border-color:#a52232}
+.journey .jr-main-actions .jr-urgent svg {color:inherit}
+.jr-simple .jr-main-actions {grid-template-columns:1fr}
+@media(max-width:560px) {
+  .jr-home:not(.jr-simple) .jr-main-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jr-home:not(.jr-simple) .jr-main-actions > :last-child {grid-column:1/-1}
 }

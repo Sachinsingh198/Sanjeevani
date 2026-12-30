@@ -217,6 +217,9 @@ export const fetchEmergencyConfig = async () => {
   return res.data;
 };
 
+export const fetchAlertStatus = id =>
+  authApi.get('/activity/emergency-dispatch/' + id).then(response => response.data.status);
+
 export const dispatchEmergencySos = async (payload) => {
   const res = await authApi.post('/activity/emergency-dispatch', payload);
   return res.data;

@@ -108,7 +108,7 @@ export default function Chat() {
   /* State */
   const conversationIdRef = useRef(null);
   if (!conversationIdRef.current) {
-    conversationIdRef.current = convQueryParam || createFreshConversationId();
+    conversationIdRef.current = createFreshConversationId();
   }
   const [messages, setMessages] = useState(() => [getInitialBotMessage(lang)]);
   const [inputText, setInputText] = useState(() =>
@@ -193,7 +193,8 @@ export default function Chat() {
   const [backendOnline, setBackendOnline] = useState(null);
   const [speakingMsgIdx, setSpeakingMsgIdx] = useState(null);
   const [downloadingIdx, setDownloadingIdx] = useState(null);
-  const [sessions, setSessions] = useState([]);
+  const [accountSessions, setSessions] = useState([]);
+  const sessions = accountSessions.filter(s => s.memberId === currentFamilyMember?.id);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
 
 
@@ -413,6 +414,7 @@ export default function Chat() {
       const nextMsgs = [...prev, userMsg, botMsg];
       recordSessionTurn({
         conversationId: conversationIdRef.current,
+        memberId: currentFamilyMember?.id,
         summary: scanResult.classification_label || scanResult.title || (isMedicine ? 'Medicine Strip Observation' : 'Visual Observation'),
         tier: resolvedTier,
         userId: user?.id,
@@ -423,7 +425,7 @@ export default function Chat() {
     setCurrentPhase(resolvedPhase);
     setVisionModalScanType('auto');
     refreshSessions();
-  }, [l, user?.id, refreshSessions]);
+  }, [l, user?.id, refreshSessions, currentFamilyMember?.id]);
 
 
   const handleFollowUpEscalation = useCallback((followUpData) => {
@@ -448,28 +450,48 @@ export default function Chat() {
     setKnownConditions(p => p.includes(v) ? p.filter(c => c !== v) : [...p, v]);
   }, []);
 
+  const restoreRequest = useRef(0);
   const handleSelectSession = useCallback(async (session) => {
     setTrace(null);
     if (!session?.conversationId) return;
     try {
       activeTurn.current?.abort();
       transcription.current?.abort();
-      setStoredConversationId(session.conversationId);
-      conversationIdRef.current = session.conversationId;
+      const restoreId = ++restoreRequest.current;
+      const pendingId = createFreshConversationId();
+      conversationIdRef.current = pendingId;
       setVisionModalScanType('auto');
       setError(null);
-
-      // 1. Immediately check and render local cached conversation history
+      setMessages([getInitialBotMessage(lang)]);
+      setCurrentPhase('GREETING');
+      const cached = listSessions(user?.id).find(s => s.conversationId === session.conversationId);
+      const detail = await getConversationDetails(session.conversationId).catch(() => null);
+      if (restoreRequest.current !== restoreId || conversationIdRef.current !== pendingId || activeTurn.current) return;
+      const memberId = detail?.member_id || cached?.memberId || session.memberId;
+      if (memberId && memberId !== currentFamilyMember?.id) {
+        setError(l('इस बातचीत के लिए सही सदस्य चुनें।', 'Switch to the matching family member to open this chat.'));
+        return;
+      }
+      if (!memberId && currentFamilyMember?.id !== 'self') {
+        setError(l('पुराने रिकॉर्ड में सदस्य की जानकारी नहीं है।', 'This older record has no family profile.'));
+        return;
+      }
+      if (!detail && !cached && !session.summary) {
+        setError(l('बातचीत उपलब्ध नहीं है।', 'Could not load this consultation.'));
+        return;
+      }
+      if (memberId) {
+        setStoredConversationId(session.conversationId);
+        conversationIdRef.current = session.conversationId;
+      } else {
+        setError(l('पुराना रिकॉर्ड • सदस्य अज्ञात। नया संदेश अलग रहेगा।', 'Older record · member unknown. New messages start a separate chat.'));
+      }
       const localCached = loadSessionMessages(session.conversationId, user?.id);
-      if (localCached && Array.isArray(localCached) && localCached.length > 0) {
+      if (localCached?.length) {
         setMessages(localCached);
         const lastBot = [...localCached].reverse().find(m => m.sender === 'bot');
-        if (lastBot?.phase) setCurrentPhase(lastBot.phase);
-        else setCurrentPhase('CONCLUDED');
+        setCurrentPhase(lastBot?.phase || 'CONCLUDED');
       }
-
-      // 2. Fetch server-side consultation details
-      const detail = await getConversationDetails(session.conversationId).catch(() => null);
 
       if (detail && Array.isArray(detail.turns) && detail.turns.length > 0) {
         const latestLang = detail.turns[detail.turns.length - 1]?.detected_language;
@@ -587,7 +609,7 @@ export default function Chat() {
     } catch (err) {
       console.warn('Failed to load session details:', err);
     }
-  }, [lang, isEnglish, isHindi, l, user]);
+  }, [lang, isEnglish, isHindi, l, user, currentFamilyMember?.id]);
 
   /* Restore session from URL query param, or start clean isolated session when leaving ?conv= */
   const prevConvParamRef = useRef(convQueryParam);
@@ -639,7 +661,7 @@ export default function Chat() {
       type: 'all',
       targetId: null,
       title: l('संपूर्ण इतिहास साफ करें', 'Clear All Consultation History'),
-      message: l('क्या आप सभी परामर्श इतिहास हटाना चाहते हैं? यह वापस नहीं लाया जा सकता।', 'Are you sure you want to delete all consultation history? This cannot be undone.'),
+      message: l('क्या आप सभी परामर्श इतिहास हटाना चाहते हैं? यह वापस नहीं लाया जा सकता।', 'Delete consultation history for every family profile on this account? This cannot be undone.'),
     });
   }, [l]);
 
@@ -904,6 +926,8 @@ export default function Chat() {
     ? String(user.allergies).split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)
     : [];
   const patientContext = {
+    member_id: currentFamilyMember?.id,
+    member_name: isSelfMember ? undefined : currentFamilyMember?.name,
     known_conditions: knownConditions,
     age: currentFamilyMember?.age ?? (isSelfMember ? user?.age : undefined),
     gender: currentFamilyMember?.gender ?? (isSelfMember ? user?.gender : undefined),
@@ -911,11 +935,12 @@ export default function Chat() {
     allergies: profileAllergies,
     comorbidities: isSelfMember ? (user?.comorbidities || undefined) : undefined,
     blood_group: isSelfMember ? (user?.blood_group || undefined) : undefined,
-    village: isSelfMember ? (user?.village || undefined) : undefined,
+    village: currentFamilyMember?.village || user?.village || undefined,
   };
   const sendText = useCallback(async (rawText, voice = null) => {
     const trimmed = rawText.trim();
     if (!trimmed || activeTurn.current) return;
+    restoreRequest.current++;
     setInputText(''); setError(null);
     isNearBottomRef.current = true;
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'instant' }), 50);
@@ -1167,7 +1192,7 @@ export default function Chat() {
       setCurrentPhase(offline.phase);
       setMessages(items => [...items.filter(m => !m.isLiveStreaming),
         { ...offline, sender: 'bot', text: offline.reply_text, spoken_text: offline.spoken_reply_text }]);
-      if (!navigator.onLine && offline.escalation_triggered) queueOfflineChat({ ...offline, raw_user_message: trimmed });
+      if (!navigator.onLine && offline.escalation_triggered) queueOfflineChat({ ...offline, raw_user_message: trimmed }, patientContext);
       return offline;
     } finally {
       clearTimeout(timeout);
@@ -1672,7 +1697,7 @@ export default function Chat() {
                     <User className="w-3.5 h-3.5 text-forest dark:text-sage shrink-0" />
                     <span>
                       {l('परामर्श:', 'For:')} <strong className="text-primary">{currentFamilyMember?.name || user?.name || l('स्वयं', 'Self')}</strong>
-                      {patientContext.age ? ` • ${patientContext.age}y` : ''}
+                      {patientContext.age != null ? ` • ${patientContext.age}y` : ''}
                       {knownConditions.length > 0 ? ` • ${knownConditions.length} ${l('सुरक्षा स्थिति', 'active safeguard(s)')}` : ''}
                       {profileAllergies.length > 0 ? ` • ${profileAllergies.length} ${l('एलर्जी', 'allergy')}` : ''}
                     </span>
@@ -1966,6 +1991,7 @@ export default function Chat() {
 
       {/* Session History Drawer */}
       <SessionHistoryDrawer
+        memberId={currentFamilyMember?.id}
         open={showHistoryDrawer}
         onClose={() => setShowHistoryDrawer(false)}
         onSelectSession={(s) => {

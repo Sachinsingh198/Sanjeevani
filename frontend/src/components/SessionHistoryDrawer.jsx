@@ -16,7 +16,7 @@ import { setStoredConversationId } from '../api/client';
  * SessionHistoryDrawer — Accessible consultation history drawer.
  * Supports swipe-to-delete with undo toast, staggered entrance, and layout animations.
  */
-export default function SessionHistoryDrawer({ open, onClose, onSelectSession }) {
+export default function SessionHistoryDrawer({ open, onClose, onSelectSession, memberId }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { reducedMotion } = useTheme();
@@ -35,19 +35,19 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
     if (open) {
       setLoading(true);
       const local = listSessions(user?.id);
-      setSessions(local);
+      setSessions(local.filter(s => !memberId || s.memberId === memberId));
       if (local && local.length > 0) setLoading(false);
 
       fetchServerSessions(user?.id)
         .then((remoteSessions) => {
           if (remoteSessions && remoteSessions.length > 0) {
-            setSessions(remoteSessions);
+            setSessions(remoteSessions.filter(s => !memberId || s.memberId === memberId));
           }
           setLoading(false);
         })
         .catch(() => setLoading(false));
     }
-  }, [open, user?.id]);
+  }, [open, user?.id, memberId]);
 
   const opener = React.useRef(null);
 
@@ -214,7 +214,7 @@ export default function SessionHistoryDrawer({ open, onClose, onSelectSession })
           )}
         </div>
 
-        {sessions.length > 0 && (
+        {!memberId && sessions.length > 0 && (
           <div className="p-4 border-t border-border-subtle">
             <button
               type="button"

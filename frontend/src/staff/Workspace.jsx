@@ -173,7 +173,16 @@ export function Inbox({ inbox, compact = false, open }) {
   const { user } = useAuth()
   const { alerts, requests, role, busy, act } = inbox
   const [done, showDone] = useState(false)
-  const urgent = list(alerts).filter((a) => !a.acknowledged)
+  const urgent = list(alerts).filter(a => a.status !== 'closed')
+  const outcomes = {
+    contacted: l('संपर्क हुआ', 'Contacted'),
+    unreachable: l('संपर्क नहीं हुआ', 'Unreachable'),
+    referred: l('रेफर किया', 'Referred'),
+    closed: l('फ़ॉलोअप पूरा', 'Close follow-up'),
+  }
+  const actions = { acknowledged: ['contacted','unreachable'], unreachable: ['contacted','unreachable'],
+    contacted: ['referred','closed'], referred: ['closed'] }
+  const pending = urgent.filter(a => !a.acknowledged).length
   const tasks = list(requests).filter((t) => Boolean(t.completed_at) === done)
   return (
     <>
@@ -187,6 +196,7 @@ export function Inbox({ inbox, compact = false, open }) {
           </button>
         }
       >
+        {!!urgent.length && <small>{l('नए','Unseen')} · {pending} / {l('फ़ॉलोअप','Follow-up')} · {urgent.length - pending}</small>}
         <FeedState feed={alerts} empty={!urgent.length}>
           {l('फ़िलहाल कोई नया अलर्ट नहीं।', 'No open alerts.')}
         </FeedState>
@@ -199,7 +209,13 @@ export function Inbox({ inbox, compact = false, open }) {
             <small>
               {a.village} · {when(a.created_at)}
             </small>
+            {a.clinical_flags?.[0]?.startsWith?.('offline_report:') && <p>
+              {l('देर से मिली ऑफ़लाइन रिपोर्ट','Delayed offline report')} · {when(a.clinical_flags[0].slice(15))}
+            </p>}
             <p>{a.symptoms}</p>
+            {a.acknowledged && <small>{a.acknowledged_by} · {l('देख लिया','Acknowledged')}
+              {a.events?.map(e => <span key={e.step}> · {outcomes[e.status]} {when(e.created_at)}</span>)}
+            </small>}
             <div className="st-line">
               {/^\+?[\d -]{7,18}$/.test(a.phone) && (
                 <a className="st-btn" href={'tel:' + a.phone}>
@@ -207,14 +223,19 @@ export function Inbox({ inbox, compact = false, open }) {
                   {a.phone}
                 </a>
               )}
-              <button
+              {a.acknowledged ? (actions[a.status || 'acknowledged'] || []).map(status =>
+                <button type="button" key={status} className="st-btn" disabled={busy} onClick={() => {
+                  if (status === 'closed' && !confirm(l('फ़ॉलोअप पूरा हो गया?', 'Close this follow-up?'))) return
+                  act('/asha/alerts/' + a.id + '/outcome', alerts, {status, expected_step: a.events?.at(-1)?.step || 0})
+                }}>{outcomes[status]}</button>
+              ) : <button
                 className="st-btn"
                 disabled={busy}
                 onClick={() => act('/' + role + '/alerts/' + a.id + '/acknowledge', alerts)}
               >
                 <CircleCheck />
                 {l('देख लिया', 'Acknowledge')}
-              </button>
+              </button>}
             </div>
           </article>
         ))}

@@ -34,7 +34,7 @@ test('offline sync acknowledges individual turns and retains new turns during up
   localStorage.setItem('sanjeevani_token', 'fixture')
   Object.defineProperty(navigator, 'onLine', {value:true, configurable:true})
   const queue = id => queueOfflineChat({conversation_id:'one', turn_id:id, tier:'Red',
-    reply_text:'Emergency guidance', raw_user_message:'I cannot breathe'})
+    reply_text:'Emergency guidance', raw_user_message:'I cannot breathe'}, {member_id:'fam-7',member_name:'Example',village:'Ward'})
   queue('a')
   queue('b')
   queue('b')
@@ -47,6 +47,7 @@ test('offline sync acknowledges individual turns and retains new turns during up
   assert.equal((await syncAllPendingData()).syncedCount, 1)
   const sent = post.mock.calls[0].arguments[1].consultations
   assert.deepEqual(sent.map(c => c.turn_id), ['a','b'])
+  assert.deepEqual([sent[0].member_id,sent[0].member_name,sent[0].village], ['fam-7','Example','Ward'])
   assert.equal(sent[0].reply_text, 'Emergency guidance')
   assert.deepEqual(JSON.parse(store.get('sj-chat-v2/42')).map(c=>c.turn_id), ['b','c'])
 })

@@ -47,7 +47,7 @@ export async function fetchServerSessions(userId) {
       const members = new Map(listSessions(userId).map(s => [s.conversationId,s.memberId]));
       const formatted = data.map((item) => ({
         conversationId: item.conversation_id || item.conversationId,
-        memberId: members.get(item.conversation_id || item.conversationId),
+        memberId: item.member_id || members.get(item.conversation_id || item.conversationId),
         summary: item.summary || 'Consultation',
         tier: item.tier || 'NOT_ASSESSED',
         updatedAt: item.updatedAt || item.created_at || new Date().toISOString(),
