@@ -565,6 +565,7 @@ def _run_consultation(
                 record_emergency_alert(
                     conversation_id=result.get("conversation_id", req.conversation_id),
                     user_id=user["id"] if user else None,
+                    member_id=req.patient_context.member_id,
                     **_alert_contact(user, req.patient_context, classification.get("subject") == "other"),
                     symptoms=req.message,
                     clinical_flags=result.get("clinical_flags", []),
@@ -1262,10 +1263,12 @@ class OfflineConsultationItem(BaseModel):
 
 
 class SyncOfflineChatRequest(BaseModel):
+    account_id: Optional[int] = None
     consultations: List[OfflineConsultationItem] = Field(default_factory=list)
 
 
 class SyncOfflineChatResponse(BaseModel):
+    account_id: Optional[int] = None
     synced_count: int
     synced_ids: List[str]
     synced_turn_ids: List[str] = Field(default_factory=list)
@@ -1273,6 +1276,7 @@ class SyncOfflineChatResponse(BaseModel):
 
 @router.post("/sync-offline", response_model=SyncOfflineChatResponse)
 async def sync_offline_chat(
+    request: Request,
     req: SyncOfflineChatRequest,
     user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
 ):
@@ -1280,6 +1284,11 @@ async def sync_offline_chat(
     from app.db import get_db_connection
 
     user_id = user["id"] if user else None
+    # An expired bearer token must never downgrade an account's pending reports to guest uploads.
+    if user_id is None and (req.account_id is not None or "authorization" in request.headers):
+        raise HTTPException(401, "Sign in again to sync this account.")
+    if req.account_id is not None and req.account_id != user_id:
+        raise HTTPException(403, "Sign in to the account that saved these reports.")
     synced_ids, turn_ids = [], []
     try:
         with get_db_connection() as conn:
@@ -1312,6 +1321,7 @@ async def sync_offline_chat(
                     from app.core.alerts_service import record_emergency_alert
                     alert_id = record_emergency_alert(
                         conn=conn, conversation_id=cid, user_id=user_id, **_alert_contact(user, item),
+                        member_id=item.member_id, source="offline", reported_at=occurred,
                         symptoms=item.user_message or item.summary,
                         clinical_flags=["offline_report:" + occurred.isoformat() + "Z", *flags],
                     )
@@ -1322,7 +1332,7 @@ async def sync_offline_chat(
                 synced_ids.append(cid)
                 if item.turn_id:
                     turn_ids.append(item.turn_id)
-        return SyncOfflineChatResponse(synced_count=len(synced_ids), synced_ids=synced_ids, synced_turn_ids=turn_ids)
+        return SyncOfflineChatResponse(account_id=user_id, synced_count=len(synced_ids), synced_ids=synced_ids, synced_turn_ids=turn_ids)
     except (HTTPException, DatabaseUnavailable):
         raise
     except Exception as exc:

@@ -165,6 +165,17 @@ def test_offline_family_alert_receipt_and_staff_handoff(monkeypatch):
     assert all(e["actor_id"] == worker["id"] and e["created_at"] for e in history)
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: patient)
     assert client.get(status_url).json() == {"status": "closed"}
+    assert client.get("/activity/emergency-updates?member_id=self").json() == []
+    updates = client.get("/activity/emergency-updates?member_id=fam-1").json()
+    assert len(updates) == 1
+    receipt = updates[0]
+    assert set(receipt) == {"id", "source", "reported_at", "received_at", "events"}
+    assert receipt["source"] == "offline" and receipt["id"] == alert["id"]
+    assert receipt["reported_at"] == "2024-01-01T01:00:00Z"
+    assert [e["status"] for e in receipt["events"]] == [e["status"] for e in history]
+    assert all(set(e) == {"status", "at"} for e in receipt["events"])
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: worker)
+    assert client.get("/activity/emergency-updates?member_id=fam-1").json() == []
 
 
 def test_guest_sos_no_invented_location_or_phone(monkeypatch):
@@ -177,3 +188,50 @@ def test_guest_sos_no_invented_location_or_phone(monkeypatch):
     assert alert["phone"] == "--" and alert["village"] == "Unspecified Ward"
     monkeypatch.setattr(activity_api, "record_emergency_alert", lambda **kw: None)
     assert client.post("/activity/emergency-dispatch", json={}).json()["success"] is False
+
+
+def test_sync_checks_account_before_saving_or_issuing_receipts(monkeypatch):
+    from app.core.auth import get_optional_current_user
+    from app.db import get_db_connection, consultations_table as turns
+    from sqlalchemy import select
+    from uuid import uuid4
+
+    cid = str(uuid4())
+    payload = {"account_id": 71, "consultations": [
+        {"conversation_id": cid, "turn_id": "offline", "tier": "Red", "summary": "Example"}]}
+    monkeypatch.setitem(app.dependency_overrides, get_optional_current_user, lambda: None)
+    assert client.post("/chat/sync-offline", json=payload).status_code == 401
+    assert client.post("/chat/sync-offline", json={"consultations": payload["consultations"]},
+                       headers={"Authorization": "Bearer expired"}).status_code == 401
+    monkeypatch.setitem(app.dependency_overrides, get_optional_current_user, lambda: {"id": 72})
+    assert client.post("/chat/sync-offline", json=payload).status_code == 403
+    with get_db_connection() as conn:
+        assert not conn.scalar(select(turns.c.id).where(turns.c.conversation_id == cid))
+
+
+def test_manual_alert_history_limits_reports_before_collecting_events(monkeypatch):
+    from uuid import uuid4
+    from app.api import activity_api
+    from app.core import alerts_service
+    from app.core.auth import get_current_user, get_optional_current_user
+    from app.db import get_db_connection, users_table
+    from sqlalchemy import insert
+    with get_db_connection() as conn:
+        uid = conn.execute(insert(users_table).values(name="Test", phone=str(uuid4().int)[:10],
+            role="patient", hashed_password="unused")).inserted_primary_key[0]
+    user = {"id": uid, "name": "Test", "role": "patient"}
+    for dep in [get_current_user, get_optional_current_user]:
+        monkeypatch.setitem(app.dependency_overrides, dep, lambda: user)
+    monkeypatch.setattr(activity_api, "send_emergency_dispatch_alerts", lambda **kw: {})
+    monkeypatch.setattr(activity_api, "trigger_automated_emergency_calls", lambda **kw: {})
+    with get_db_connection() as conn:
+        for i in range(21):
+            alerts_service.record_emergency_alert(str(uuid4()), user_id=uid, member_id="self", conn=conn)
+    response = client.post("/activity/emergency-dispatch", json={"member_id": "self"}).json()
+    alert_id = response["alert_id"]
+    assert alerts_service.acknowledge_emergency_alert(alert_id, "Example")
+    rows = client.get("/activity/emergency-updates?member_id=self").json()
+    assert len(rows) == 20 and rows[0]["id"] == alert_id
+    assert rows[0]["source"] == ("demo" if response["block_real_108"] else "sos")
+    assert rows[0]["events"][0]["status"] == "acknowledged"
+    assert rows[-1]["events"] == []

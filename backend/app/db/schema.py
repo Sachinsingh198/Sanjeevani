@@ -304,6 +304,15 @@ emergency_alerts_table = Table(
     Column("created_at", DateTime, nullable=False, server_default=func.now(), index=True),
 )
 
+# Only explicitly attributed patient reports appear in a profile's update history.
+alert_reports_table = Table(
+    "alert_reports", metadata,
+    Column("alert_id", Integer, ForeignKey("emergency_alerts.id", ondelete="CASCADE"), primary_key=True),
+    Column("member_id", String(100), nullable=False),
+    Column("source", String(24), nullable=False),
+    Column("reported_at", DateTime, nullable=True),
+)
+
 alert_events_table = Table(
     "alert_events", metadata,
     Column("alert_id", Integer, ForeignKey("emergency_alerts.id", ondelete="CASCADE"), primary_key=True),

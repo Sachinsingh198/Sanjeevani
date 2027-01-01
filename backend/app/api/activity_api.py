@@ -33,6 +33,7 @@ class EmergencyFamilyContactInput(BaseModel):
 
 
 class EmergencyDispatchRequest(BaseModel):
+    member_id: Optional[str] = Field(None, min_length=1, max_length=100)
     patient_name: Optional[str] = Field(None, max_length=255)
     village: Optional[str] = Field(None, max_length=120)
     reason: Optional[str] = "Emergency SOS triggered"
@@ -332,6 +333,8 @@ async def dispatch_free_emergency_sos(
         conversation_id=f"sos-{uuid4().hex}",
         user_id=user.get("id") if user else None,
         patient_name=patient_label,
+        member_id=req.member_id,
+        source="demo" if settings.EMERGENCY_BLOCK_REAL_108 else "sos",
         village=village,
         phone=profile.get("phone"),
         symptoms=req.reason or "Manual Emergency SOS Dispatch",
@@ -382,6 +385,13 @@ async def dispatch_free_emergency_sos(
         "free_notification_channels": notif_res.get("channels", []),
         "automated_call": automation_res,
     }
+
+
+@router.get("/emergency-updates")
+def list_emergency_updates(member_id: str = Query(..., min_length=1, max_length=100),
+                           user: Dict[str, Any] = Depends(get_current_user)):
+    from app.core.alerts_service import patient_updates
+    return patient_updates(user["id"], member_id)
 
 
 @router.get("/emergency-dispatch/{alert_id}")

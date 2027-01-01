@@ -7,7 +7,7 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from sqlalchemy import select, insert, update, and_, desc, func, or_
-from app.db.schema import alert_events_table as events
+from app.db.schema import alert_events_table as events, alert_reports_table as reports
 from app.db import get_db_connection, emergency_alerts_table, row_to_dict, rows_to_dicts
 
 logger = logging.getLogger("sanjeevani.alerts")
@@ -23,6 +23,10 @@ def record_emergency_alert(
     clinical_flags: Optional[List[str]] = None,
     tier: str = "Red",
     conn=None,
+    *,
+    member_id: Optional[str] = None,
+    source: str = "chat",
+    reported_at: Optional[datetime] = None,
 ) -> Optional[int]:
     """Records an unhandled Red-tier emergency alert into the database."""
     flags_str = json.dumps(clinical_flags or [])
@@ -42,6 +46,10 @@ def record_emergency_alert(
         )
         res = target_conn.execute(stmt)
         inserted_id = res.inserted_primary_key[0] if res.inserted_primary_key else None
+        if user_id is not None and member_id:
+            target_conn.execute(insert(reports).values(
+                alert_id=inserted_id, member_id=member_id, source=source, reported_at=reported_at,
+            ))
         logger.warning(
             f"[ALERT DISPATCH] Critical Red alert recorded: ID={inserted_id} conv={conversation_id} village={village}"
         )
@@ -175,3 +183,29 @@ def record_outcome(alert_id, status, expected_step, user):
                                                status=status, actor_id=user["id"]))
     except IntegrityError as exc:
         raise HTTPException(409, "Alert already updated. Refresh the list.") from exc
+
+
+def patient_updates(user_id: int, member_id: str):
+    """Expose only the selected account/profile's receipts and staff actions."""
+    alerts = emergency_alerts_table
+    recent = (select(alerts.c.id, alerts.c.created_at, reports.c.reported_at, reports.c.source)
+              .join(reports, reports.c.alert_id == alerts.c.id)
+              .where(alerts.c.user_id == user_id, reports.c.member_id == member_id)
+              .order_by(alerts.c.id.desc()).limit(20).subquery())
+    query = (select(recent, events.c.status, events.c.created_at.label("changed_at"))
+             .outerjoin(events, events.c.alert_id == recent.c.id)
+             .order_by(recent.c.id.desc(), events.c.step))
+    result = {}
+    with get_db_connection() as conn:
+        for row in conn.execute(query):
+            if row.id not in result:
+                result[row.id] = {
+                    "id": row.id, "source": row.source,
+                    "reported_at": row.reported_at.isoformat() + "Z" if row.reported_at else None,
+                    "received_at": row.created_at.isoformat() + "Z", "events": [],
+                }
+            if row.status:
+                result[row.id]["events"].append({
+                    "status": row.status, "at": row.changed_at.isoformat() + "Z",
+                })
+    return list(result.values())
