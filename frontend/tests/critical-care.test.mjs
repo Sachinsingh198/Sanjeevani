@@ -42,9 +42,10 @@ test('offline sync acknowledges individual turns and retains new turns during up
   t.mock.method(axios, 'get', async () => ({}))
   const post = t.mock.method(axios, 'post', async () => {
     queue('c')
-    return {data:{synced_count:1, synced_ids:['one'], synced_turn_ids:['a']}}
+    return {data:{account_id:42, synced_count:1, synced_ids:['one'], synced_turn_ids:['a']}}
   })
   assert.equal((await syncAllPendingData()).syncedCount, 1)
+  assert.equal(post.mock.calls[0].arguments[1].account_id,42)
   const sent = post.mock.calls[0].arguments[1].consultations
   assert.deepEqual(sent.map(c => c.turn_id), ['a','b'])
   assert.deepEqual([sent[0].member_id,sent[0].member_name,sent[0].village], ['fam-7','Example','Ward'])
@@ -70,4 +71,60 @@ test('denied or failed browser delivery leaves an occurrence eligible for retry'
   Notice.fail = false
   assert.equal(await deliverBrowserReminder(due), true)
   assert.equal(canFireBrowserNotification(due), false)
+})
+
+function offlineFixture() {
+  store.clear()
+  localStorage.setItem('sanjeevani_user_profile', JSON.stringify({id:42}))
+  localStorage.setItem('sanjeevani_token','fixture')
+  Object.defineProperty(navigator,'onLine',{value:true,configurable:true})
+  return id => queueOfflineChat({conversation_id:'thread-'+id, turn_id:id, tier:'Red'})
+}
+
+test('one conflicting profile does not block other offline reports', async t => {
+  const enqueue = offlineFixture()
+  for (const id of ['first','conflict','last']) enqueue(id)
+  t.mock.method(axios,'post',async (_,body) => {
+    const ids = body.consultations.map(c=>c.turn_id)
+    if (ids.includes('conflict')) throw Object.assign(Error(),{response:{status:409}})
+    return {data:{account_id:42,synced_turn_ids:ids}}
+  })
+  const result = await syncAllPendingData()
+  assert.equal(result.syncedCount,2)
+  assert.equal(result.reason,'rejected')
+  assert.equal(getPendingSyncCounts().urgent,1)
+  assert.deepEqual(JSON.parse(store.get('sj-chat-v2/42')).map(c=>c.turn_id),['conflict'])
+})
+
+test('keep pending reports on expired sessions, wrong receipts or account switches', async t => {
+  offlineFixture()('urgent')
+  const post = t.mock.method(axios,'post',async () => {throw Object.assign(Error(), {response:{status:401}})})
+  assert.equal((await syncAllPendingData()).reason,'account')
+  post.mock.mockImplementation(async () => ({data:{account_id:55,synced_turn_ids:['urgent']}}))
+  assert.equal((await syncAllPendingData()).reason,'account')
+  post.mock.mockImplementation(async () => {
+    localStorage.setItem('sanjeevani_user_profile', JSON.stringify({id:55}))
+    return {data:{account_id:42,synced_turn_ids:['urgent']}}
+  })
+  assert.equal((await syncAllPendingData()).syncedCount,0)
+  assert.equal(getPendingSyncCounts().total,0)
+  assert.equal(JSON.parse(store.get('sj-chat-v2/42')).length,1)
+})
+
+test('guest records stay on device even if a token is present',async t => {
+  const enqueue = offlineFixture()
+  localStorage.removeItem('sanjeevani_user_profile')
+  enqueue('guest')
+  const post = t.mock.method(axios,'post',async () => ({}))
+  assert.equal((await syncAllPendingData()).reason,'account')
+  assert.equal(post.mock.calls.length,0)
+  assert.equal(getPendingSyncCounts().urgent,1)
+})
+
+test('failed device storage is reported without claiming a save', t => {
+  const enqueue = offlineFixture()
+  t.mock.method(localStorage,'setItem',()=>{throw Error('quota')})
+  t.mock.method(console,'warn',()=>{})
+  assert.ok(!enqueue('urgent'))
+  assert.equal(getPendingSyncCounts().urgent,0)
 })

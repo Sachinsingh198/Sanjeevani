@@ -19,15 +19,16 @@ function queueKeys() {
   let account = 'guest';
   try { account = JSON.parse(localStorage.getItem('sanjeevani_user_profile') || 'null')?.id || 'guest'; }
   catch { /* Ignore incomplete profiles. */ }
-  return { CHAT: 'sj-chat-v2/' + account, SCREENING: 'sj-scans-v2/' + account };
+  return { account, CHAT: 'sj-chat-v2/' + account, SCREENING: 'sj-scans-v2/' + account };
 }
 
-const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL)) || 'http://localhost:8000';
+const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL)) || 'http://localhost:8000';
 
 function readQueue(key) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : [];
+    const rows = raw ? JSON.parse(raw) : [];
+    return Array.isArray(rows) ? rows : [];
   } catch (e) {
     console.warn(`[SyncManager] Failed to read ${key}:`, e);
     return [];
@@ -37,6 +38,7 @@ function readQueue(key) {
 function writeQueue(key, data) {
   try {
     localStorage.setItem(key, JSON.stringify(data));
+    return true;
   } catch (e) {
     console.warn(`[SyncManager] Failed to write ${key}:`, e);
   }
@@ -50,7 +52,7 @@ export function queueOfflineChat(consultation, patient = {}) {
   
   // Several offline turns can belong to one consultation. Retries retain the same ID.
   const turnId = consultation.turn_id || crypto.randomUUID();
-  if (queue.some(item => item.turn_id === turnId)) return;
+  if (queue.some(item => item.turn_id === turnId)) return true;
   queue.push({
     ...consultation,
     member_id: patient?.member_id ?? consultation.member_id,
@@ -61,8 +63,9 @@ export function queueOfflineChat(consultation, patient = {}) {
     synced: false,
   });
 
-  writeQueue(queueKeys().CHAT, queue);
+  const saved = writeQueue(queueKeys().CHAT, queue);
   notifyQueueChanged();
+  return saved;
 }
 
 export function queueOfflineScreening(screening) {
@@ -97,6 +100,7 @@ export function getPendingSyncCounts() {
 
   return {
     chat: chats.length,
+    urgent: chats.filter(c => c.tier === "Red" || c.escalation_triggered).length,
     screening: screenings.length,
     asha: 0,
     total: chats.length + screenings.length,
@@ -115,117 +119,101 @@ function notifyQueueChanged() {
 
 let isSyncing = false;
 
+function toTurn(c) {
+  return {
+    conversation_id: c.conversation_id,
+    turn_id: c.turn_id,
+    member_id: c.member_id,
+    member_name: c.member_name,
+    village: c.village,
+    reply_text: c.reply_text || '',
+    detected_language: c.detected_language || 'hindi',
+    flags: c.flags || [],
+    summary: c.consultation_summary?.condition || c.reply_text?.slice(0, 120) || 'Offline Consultation',
+    tier: c.tier || 'Green',
+    user_message: c.raw_user_message || '',
+    created_at: c.offline_cached_at || c.queued_at,
+  };
+}
+
 export async function syncAllPendingData() {
-  if (isSyncing || typeof navigator === 'undefined' || !navigator.onLine) {
-    return { success: false, syncedCount: 0, reason: 'Offline or sync in progress' };
+  const keys = queueKeys();
+  const pending = readQueue(keys.CHAT).filter(c => !c.synced);
+  const failure = reason => ({ success:false, syncedCount:0, reason });
+  if (!pending.length) return { success:true, syncedCount:0 };
+  if (isSyncing || !navigator.onLine) return failure('offline');
+  const token = localStorage.getItem('sanjeevani_token');
+  if (keys.account === 'guest' || !token) return failure('account');
+
+  const sameAccount = () => queueKeys().CHAT === keys.CHAT;
+  let total = 0;
+  let reason;
+  async function upload(batch) {
+    if (!sameAccount() || token !== localStorage.getItem('sanjeevani_token')) return 'account';
+    let receipt;
+    try {
+      // Allow a cold server to wake without requiring a separate health request.
+      const response = await axios.post(API_BASE + '/chat/sync-offline', {
+        account_id: keys.account, consultations: batch.map(toTurn),
+      }, { headers: { Authorization: 'Bearer ' + token }, timeout: 55000 });
+      receipt = response.data;
+    } catch (error) {
+      const status = error.response?.status;
+      if ([401, 403].includes(status)) return 'account';
+      if (![409, 413, 422].includes(status)) return 'network';
+      // Isolate rejected turns without changing their patient or generating fresh IDs.
+      if (batch.length === 1) {
+        reason = 'rejected';
+        return;
+      }
+      const mid = Math.floor(batch.length / 2);
+      return (await upload(batch.slice(0, mid))) || upload(batch.slice(mid));
+    }
+    if (!sameAccount() || String(receipt?.account_id) !== String(keys.account)) return 'account';
+    const accepted = new Set(receipt.synced_turn_ids || []);
+    const confirmed = new Set(batch.filter(c => c.turn_id && accepted.has(c.turn_id)).map(c => c.turn_id));
+    const legacy = new Set(batch.filter(c => !c.turn_id && receipt.synced_ids?.includes(c.conversation_id))
+      .map(c => JSON.stringify(c)));
+    const current = readQueue(keys.CHAT);
+    const left = current.filter(c => c.turn_id ? !confirmed.has(c.turn_id) : !legacy.has(JSON.stringify(c)));
+    if (current.length !== left.length) {
+      if (!writeQueue(keys.CHAT, left)) return 'storage';
+      total += current.length - left.length;
+    }
+    if (confirmed.size + legacy.size < batch.length) reason = 'rejected';
   }
 
-  const keys = queueKeys();
   isSyncing = true;
-  let totalSynced = 0;
-
   try {
-    // 1. Verify backend health before bursting sync
-    try {
-      await axios.get(`${API_BASE}/health`, { timeout: 3500 });
-    } catch {
-      console.warn('[SyncManager] Backend health check failed. Postponing sync.');
-      isSyncing = false;
-      return { success: false, syncedCount: 0, reason: 'Backend unreachable' };
+    for (let offset = 0; offset < pending.length; offset += 20) {
+      const stop = await upload(pending.slice(offset, offset + 20));
+      if (stop) { reason = stop; break; }
     }
-
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('sanjeevani_token') : null;
-    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-
-    // 2. Sync Offline Chat Consultations
-    if (queueKeys().CHAT !== keys.CHAT || !token) return { success:false, syncedCount:0 };
-    const pendingChats = readQueue(keys.CHAT).filter(c => !c.synced);
-    if (pendingChats.length > 0) {
-      try {
-        const payload = {
-          consultations: pendingChats.map(c => ({
-            conversation_id: c.conversation_id,
-            turn_id: c.turn_id,
-            member_id: c.member_id,
-            member_name: c.member_name,
-            village: c.village,
-            reply_text: c.reply_text || '',
-            detected_language: c.detected_language || 'hindi',
-            flags: c.flags || [],
-            summary: c.consultation_summary?.condition || c.reply_text?.slice(0, 120) || 'Offline Consultation',
-            tier: c.tier || 'Green',
-            user_message: c.raw_user_message || '',
-            created_at: c.offline_cached_at || c.queued_at,
-          }))
-        };
-
-        const res = await axios.post(`${API_BASE}/chat/sync-offline`, payload, {
-          headers: authHeaders,
-          timeout: 10000,
-        });
-
-        if (res.data && res.data.synced_count > 0) {
-          totalSynced += res.data.synced_count;
-          const accepted = new Set(res.data.synced_turn_ids || []);
-          // Only legacy queue entries lack IDs. Never clear a later turn added mid-upload.
-          const legacy = new Map(pendingChats.filter(c => !c.turn_id).map(c => [c.conversation_id, c.queued_at]));
-          const left = readQueue(keys.CHAT).filter(c => c.turn_id
-            ? !accepted.has(c.turn_id)
-            : !res.data.synced_ids?.includes(c.conversation_id) || legacy.get(c.conversation_id) !== c.queued_at);
-          writeQueue(keys.CHAT, left);
-        }
-      } catch {
-        return { success:false, syncedCount:0, reason:'Upload failed' };
-      }
-    }
-
-    // No upload endpoint exists for offline screenings. Retain local records
-    // until a server can acknowledge individual uploads.
-
-    // Field logs are managed by the unlocked ASHA journal.
-    // 4. Dispatch Event on Completion
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('sanjeevani-sync-completed', {
-        detail: { totalSynced, timestamp: new Date().toISOString() },
-      }));
-      notifyQueueChanged();
-    }
-
-    return { success: true, syncedCount: totalSynced };
-  } catch (err) {
-    console.error('[SyncManager] General sync failure:', err);
-    return { success: false, syncedCount: totalSynced, error: err.message };
+  } catch {
+    reason = 'network';
   } finally {
     isSyncing = false;
   }
+  if (!sameAccount()) return failure('account');
+  notifyQueueChanged();
+  if (total) window.dispatchEvent(new CustomEvent('sanjeevani-sync-completed', {
+    detail: { totalSynced:total, timestamp:new Date().toISOString() },
+  }));
+  if (reason) window.dispatchEvent(new CustomEvent('sanjeevani-sync-pending', {detail:reason}));
+  return {success:!reason, syncedCount:total, reason};
 }
 
-// ── Auto-Sync Listeners Initialization ────────────────────────────────────────
-
 let initialized = false;
-
 export function initOfflineSyncListeners() {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
-
-  const handleOnline = () => {
-    console.log('[SyncManager] Network connectivity restored. Initiating automatic database sync...');
-    setTimeout(() => {
-      syncAllPendingData().then(result => {
-        if (result.success && result.syncedCount > 0) {
-          console.log(`[SyncManager] Successfully synced ${result.syncedCount} records to database!`);
-        }
-      });
-    }, 1500);
+  const retry = () => {
+    if (!isSyncing && navigator.onLine && getPendingSyncCounts().chat) syncAllPendingData();
   };
-
-  window.addEventListener('online', handleOnline);
-
-  // Periodically check if online with pending records
-  setInterval(() => {
-    const counts = getPendingSyncCounts();
-    if ((counts.chat || counts.asha) && navigator.onLine && !isSyncing) {
-      syncAllPendingData();
-    }
-  }, 30000);
+  window.addEventListener('online', retry);
+  window.addEventListener('focus', retry);
+  window.addEventListener('storage', e => {
+    if (!e.key || e.key.startsWith('sj-') || e.key === 'sanjeevani_user_profile') notifyQueueChanged();
+  });
+  setInterval(retry, 30000);
 }

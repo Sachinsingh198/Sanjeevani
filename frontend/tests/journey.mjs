@@ -21,6 +21,11 @@ await page.route('**/*', route => {
   if (url.origin === base && !['xhr','fetch'].includes(req.resourceType())) return route.continue()
   if (p.endsWith('/auth/me')) return route.fulfill({json:user})
   if (p.endsWith('/community/inbox')) return route.fulfill({json:{workers:[],items:[]}})
+  if (p.endsWith('/activity/emergency-updates')) {
+    assert.equal(url.searchParams.get('member_id'),'self')
+    return route.fulfill({json:[{id:17,source:'offline',reported_at:'2026-01-01T01:00:00Z',
+      received_at:'2026-01-01T02:00:00Z',events:[{status:'contacted',at:'2026-01-01T03:00:00Z'}]}]})
+  }
   if (p.endsWith('/chat/history')) return route.fulfill({json:[{conversation_id:'fixture',member_id:'self',summary:'Test consultation',tier:'Yellow',created_at:'2025-01-01'}]})
   if (p.endsWith('/chat/message')) {
     if (req.headers().authorization || req.headers().cookie) errors.push('guest credentials')
@@ -48,6 +53,11 @@ try {
   assert.equal(await page.locator('.jr-main-actions > *').count(),5)
   await page.getByRole('link',{name:'My records',exact:true}).click()
   await page.getByText('Test consultation',{exact:true}).first().waitFor()
+  await page.getByText('Emergency reports and staff updates').click()
+  await page.getByText('Offline report · #17').waitFor()
+  await page.getByText('Staff recorded contact',{exact:true}).waitFor()
+  await page.getByText(/Saved on device ·/).first().waitFor()
+  await page.getByText('Emergency reports and staff updates').click()
   await page.getByText('Add reading or follow-up').click()
   await page.getByLabel('Systolic (mmHg)').fill('120')
   await page.getByLabel('Diastolic (mmHg)').fill('80')

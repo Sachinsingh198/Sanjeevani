@@ -217,6 +217,10 @@ export const fetchEmergencyConfig = async () => {
   return res.data;
 };
 
+export const fetchEmergencyUpdates = (memberId, signal) =>
+  authApi.get('/activity/emergency-updates', {params:{member_id:memberId}, signal, timeout:15000})
+    .then(response => response.data);
+
 export const fetchAlertStatus = id =>
   authApi.get('/activity/emergency-dispatch/' + id).then(response => response.data.status);
 

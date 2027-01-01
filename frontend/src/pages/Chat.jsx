@@ -1192,7 +1192,10 @@ export default function Chat() {
       setCurrentPhase(offline.phase);
       setMessages(items => [...items.filter(m => !m.isLiveStreaming),
         { ...offline, sender: 'bot', text: offline.reply_text, spoken_text: offline.spoken_reply_text }]);
-      if (!navigator.onLine && offline.escalation_triggered) queueOfflineChat({ ...offline, raw_user_message: trimmed }, patientContext);
+      if (!navigator.onLine && offline.escalation_triggered) {
+        const saved = queueOfflineChat({ ...offline, raw_user_message: trimmed }, patientContext);
+        if (!saved) setError(l('फ़ोन पर रिपोर्ट नहीं सहेजी गई। सीधे कॉल करें।','Could not save the report on this device. Call directly.'));
+      }
       return offline;
     } finally {
       clearTimeout(timeout);

@@ -3,6 +3,7 @@ import {
   PhoneCall, ShieldAlert, HeartHandshake, Users, MessageSquare,
   Plus, CheckCircle2, MapPin, Send, ExternalLink
 } from 'lucide-react';
+import { alertLabels } from '../lib/alertLabels';
 import toast from 'react-hot-toast';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
@@ -76,6 +77,7 @@ export function EmergencyProvider({ children }) {
           relationship: c.relationship,
         }));
         const res = await dispatchEmergencySos({
+          member_id: patient.memberId,
           patient_name: patient.name.trim(),
           village: patient.village.trim(),
           reason: ctx.reason || (ctx.flags?.length ? ctx.flags.join(', ') : 'Manual SOS alert'),
@@ -98,6 +100,8 @@ export function EmergencyProvider({ children }) {
     (context = {}) => {
       const member = getActiveFamilyMember(user);
       setPatient({
+        memberId: user?.id ? member.id : undefined,
+        profile: member.name,
         name: member.id === 'self' ? user?.name || '' : member.name || '',
         village: member.village || user?.village || '',
       });
@@ -126,16 +130,7 @@ export function EmergencyProvider({ children }) {
       if (id === attempt.current) setAlertStatus('unknown');
     }
   }
-  const statuses = {
-    loading:l('जाँच रहे हैं…','Checking…'),
-    pending:l('अभी देखा नहीं गया','Awaiting staff acknowledgement'),
-    acknowledged:l('कर्मचारी ने देखा','Seen by staff'),
-    unreachable:l('संपर्क नहीं हुआ','Staff could not reach you'),
-    contacted:l('संपर्क दर्ज','Staff recorded contact'),
-    referred:l('रेफ़रल दर्ज','Staff recorded a referral'),
-    closed:l('फ़ॉलोअप पूरा','Staff closed follow-up'),
-    unknown:l('स्थिति नहीं मिली','Status unavailable'),
-  };
+  const statuses = alertLabels(l);
   function toggleLocation(){
     const id=++attempt.current
     if(gpsCoords){setGpsCoords(null);return}
@@ -270,6 +265,7 @@ export function EmergencyProvider({ children }) {
             <label>{l('वर्तमान गाँव या वार्ड','Current village or ward')}
               <input className="input-field w-full" value={patient.village} maxLength={120}
                 onChange={e=>setPatient({...patient,village:e.target.value})}/></label>
+            {patient.memberId && <small>{l('अपडेट इस प्रोफ़ाइल में दिखेंगे','Updates will appear in My records for')} · {patient.profile}</small>}
             {user?.phone && <small>{l('वापसी कॉल का नंबर','Callback number')} · {user.phone}</small>}
           </fieldset>
           {navigator.geolocation && <button type="button" disabled={dispatching || dispatchResult?.success} className="btn-secondary" onClick={toggleLocation}><MapPin size={17}/>{gpsCoords ? l('स्थान हटाएँ','Remove location') : l('अलर्ट व संदेश में स्थान जोड़ें','Include my location in alerts and messages')}</button>}

@@ -113,6 +113,7 @@ try{
  await patient.click('Send demo alert')
  await patient.see('Delivery and emergency response are unconfirmed.')
  assert.equal(alerts.length,1)
+ assert.equal(alerts[0].member_id,'self')
  assert.equal(alerts[0].latitude,null)
  assert.equal(alerts[0].longitude,null)
  assert.ok(await patient.page.getByRole('button',{name:'Send demo alert'}).isDisabled())

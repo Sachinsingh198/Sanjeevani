@@ -317,6 +317,8 @@ export function Offline() {
         <button key={k} onClick={() => {if (confirm(l('स्थानीय कतार हटाएँ?', 'Permanently discard these unsynced records?'))) discardPending(k)}}>
           {k === 'CHAT' ? l('बाकी चैट हटाएँ','Discard pending chats') : l('बाकी जाँच हटाएँ','Discard pending scans')}
         </button>)}
+      {counts.urgent > 0 && <p role="alert">{l('तत्काल रिपोर्ट की पुष्टि बाकी','Urgent reports awaiting confirmation')} · {counts.urgent}.
+        {' '}{l('सिंक से सहायता की गारंटी नहीं मिलती। सीधे कॉल करें।','Sync does not confirm emergency response. Call directly.')}</p>}
       {counts.screening > 0 && <p>{l('जाँच इस फ़ोन पर ही रहेगी।','Screening records stay on this phone.')}</p>}
       {isAuthenticated && <button disabled={busy || !online || !(counts.chat + counts.asha)} onClick={async () => {
         working(true)

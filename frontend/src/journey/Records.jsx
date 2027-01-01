@@ -1,4 +1,5 @@
 import Backup from './Backup'
+import EmergencyUpdates from './EmergencyUpdates'
 import CareLog from './CareLog'
 import { Palette } from '../sanctuary/PersonalTools'
 import { GardenExplorer } from '../sanctuary/Explore'
@@ -140,6 +141,7 @@ export function History() {
     data.goal && l('लक्ष्य ','Goal ')+(data.journeys[data.goal]?.length || 0)+'/7',
     mood && labels.mood+' · '+mood, next && l('अगला','Next')+' · '+next.title+' '+new Date(next.at).toLocaleString()].filter(Boolean)
   return <>
+    <EmergencyUpdates key={"updates-"+member.id} member={member}/>
     <CareLog key={member.id}/>
     <section className="jr-card"><h2>{recap[0]}</h2>
       {recap.slice(1).map(line => <p key={line}>{line}</p>)}
