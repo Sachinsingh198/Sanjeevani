@@ -8,6 +8,7 @@ const page = await browser.newPage({viewport:{width:349,height:740},hasTouch:tru
 page.setDefaultTimeout(8000)
 const user = {id:73,role:'patient',name:'Ananya'}
 const errors = []
+let reminder,updates=0
 page.on('pageerror',e => errors.push(e.message))
 await page.addInitScript(user => {
   sessionStorage.sanjeevani_splash_seen='1'
@@ -24,8 +25,17 @@ await page.route('**/*', route => {
   if (p.endsWith('/activity/emergency-updates')) {
     assert.equal(url.searchParams.get('member_id'),'self')
     return route.fulfill({json:[{id:17,source:'offline',reported_at:'2026-01-01T01:00:00Z',
-      received_at:'2026-01-01T02:00:00Z',events:[{status:'contacted',at:'2026-01-01T03:00:00Z'}]}]})
+      received_at:'2026-01-01T02:00:00Z',events:[{status:++updates===1?'contacted':'referred',at:'2026-01-01T03:00:00Z'}]}]})
   }
+  if (p.endsWith('/notifications/schedules') && req.method()==='POST') {
+    reminder={...req.postDataJSON(),id:567}
+    return route.fulfill({json:{schedule:reminder}})
+  }
+  if (p.endsWith('/notifications/schedules/567') && req.method()==='DELETE') {
+    reminder=null
+    return route.fulfill({json:{success:true}})
+  }
+  if (p.endsWith('/notifications/schedules')) return route.fulfill({json:{schedules:reminder?[reminder]:[]}})
   if (p.endsWith('/chat/history')) return route.fulfill({json:[{conversation_id:'fixture',member_id:'self',summary:'Test consultation',tier:'Yellow',created_at:'2025-01-01'}]})
   if (p.endsWith('/chat/message')) {
     if (req.headers().authorization || req.headers().cookie) errors.push('guest credentials')
@@ -57,12 +67,38 @@ try {
   await page.getByText('Offline report · #17').waitFor()
   await page.getByText('Staff recorded contact',{exact:true}).waitFor()
   await page.getByText(/Saved on device ·/).first().waitFor()
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+  await page.getByText('Staff recorded a referral',{exact:true}).waitFor()
   await page.getByText('Emergency reports and staff updates').click()
   await page.getByText('Add reading or follow-up').click()
   await page.getByLabel('Systolic (mmHg)').fill('120')
   await page.getByLabel('Diastolic (mmHg)').fill('80')
   await click('Save entry')
   await page.getByText('Systolic · 120 mmHg').waitFor()
+  await page.getByLabel('Systolic (mmHg)').fill('117')
+  await page.getByLabel('Diastolic (mmHg)').fill('81')
+  await click('Save entry')
+  await page.getByText('Systolic · 117 mmHg').waitFor()
+  await page.locator('.journey a[href="/care/trends"]').first().click()
+  await page.getByText('First to latest change · -3 mmHg').waitFor()
+  await page.getByRole('slider').press('Home')
+  await page.getByText('120 mmHg',{exact:true}).first().waitFor()
+  await visit('/care/history')
+  await page.getByText('Add reading or follow-up').click()
+  await page.getByLabel('Entry type').selectOption('maternal')
+  await page.getByLabel('Follow-up date').fill('2099-01-02')
+  await page.getByLabel('Note',{exact:true}).fill('Private test note')
+  await page.getByLabel('Add a follow-up reminder').check()
+  await page.getByRole('combobox',{name:'Remind me',exact:true}).selectOption('1')
+  await click('Save entry')
+  await page.getByText('Reminder scheduled',{exact:true}).waitFor()
+  assert.equal(reminder.meta.memberId,'self')
+  assert.ok(!JSON.stringify(reminder).includes('Private test note'))
+  await click('Mark complete')
+  await page.getByText(/^Completed ·/).first().waitFor()
+  await page.getByRole('button',{name:'Mark complete',exact:true}).waitFor({state:'hidden'})
+  await page.waitForFunction(()=>!document.body.innerText.includes('Reminder cancellation pending'))
+  assert.equal(reminder,null)
   await page.getByLabel('Entry type').selectOption('vaccine')
   await page.getByLabel('Follow-up date').fill('2025-01-05')
   await page.getByLabel('Vaccine name').fill('Example')
@@ -72,7 +108,12 @@ try {
   await visit('/mitra')
   await page.getByText('Care follow-up due').click()
   await click('Mark complete')
-  await page.getByText(/^Completed ·/).first().waitFor()
+  await page.getByRole('button',{name:'Mark complete',exact:true}).waitFor({state:'hidden'})
+  await visit('/care/calendar')
+  await page.getByRole('combobox',{name:'Calendar profile'}).selectOption('')
+  await click('Next month')
+  await click('Previous month')
+  await page.locator('.care-month button[aria-current="date"]').waitFor()
   await visit('/mitra')
   await click('Full mode')
   await page.locator('.jr-grid a[href="/care/body"]').click()
@@ -159,7 +200,7 @@ try {
     await page.evaluate(lang => {localStorage.sanjeevani_ui_lang = lang},lang)
     await page.setViewportSize({width:320,height:720})
     await visit('/mitra')
-    for (const section of ['body','garden','history','community','search','memory','nearby','reports','visit','offline','guest','settings']) {
+    for (const section of ['body','garden','history','trends','calendar','community','search','memory','nearby','reports','visit','offline','guest','settings']) {
       await page.locator('.nav-bottom').waitFor()
       await page.goto(base+'/care/'+section,{waitUntil:'domcontentloaded'})
       await page.locator('.journey h1').waitFor()

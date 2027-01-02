@@ -45,7 +45,13 @@ export function useFeed(path, params = {}, poll = 0, delay = 0) {
 }
 
 export function useInbox(role) {
-  const alerts = useFeed('/' + role + '/alerts', { only_unacknowledged: false, open_only: true }, 30000)
+  const [page, setPage] = useState(1)
+  const feed = useFeed('/' + role + '/alerts', { only_unacknowledged: false, open_only: true, queue_page:page }, 30000)
+  const summary = Array.isArray(feed.data) ? null : feed.data
+  const alerts = { ...feed, data:summary?.items || feed.data, summary, setPage }
+  useEffect(() => {
+    if (summary?.page && summary.page !== page) setPage(summary.page)
+  },[page,summary?.page])
   const requests = useFeed('/asha/requests', {}, 30000)
   const [busy, setBusy] = useState(false)
   async function act(path, feed, data) {

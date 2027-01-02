@@ -79,7 +79,7 @@ export default function AshaDashboard() {
   const pending = rows.filter((r) => !r.synced)
   const review = rows.filter(needsReview)
   const urgent = review.filter((r) => r.tier === 'Red')
-  const open = list(inbox.alerts).length + list(inbox.requests).filter((t) => !t.completed_at).length
+  const open = (inbox.alerts.summary?.total ?? list(inbox.alerts).length) + list(inbox.requests).filter((t) => !t.completed_at).length
   const tabs = [
     ['overview', l('आज', 'Today'), House],
     ['patients', l('दौरे', 'Visits'), ClipboardList],

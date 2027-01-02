@@ -47,6 +47,8 @@ export default function Today() {
     ]],
     [l('परिवार और रिकॉर्ड','Family and records'),[
       ['/care/caregivers',Users,l('देखभालकर्ता','Caregivers')],
+      ['/care/calendar',CalendarCheck,l('परिवार कैलेंडर','Family calendar')],
+      ['/care/trends',HeartPulse,l('स्वास्थ्य रुझान','Health trends')],
       ['/care/family',Users,l('परिवार','Family overview')],
       ['/care/community',Users,l('आशा व परिवार','ASHA & family')],
       ['/care/reports',FileHeart,l('रिपोर्ट','Reports')],

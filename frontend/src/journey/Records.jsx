@@ -104,7 +104,7 @@ export function History() {
   const { l,lang } = useLanguage()
   const { user } = useAuth()
   const { data, member, save } = useJournal()
-  const { schedules } = useNotifications()
+  const { schedules,removeReminder } = useNotifications()
   const [filter, setFilter] = useState('')
   const [query,search]=useState('')
   const [month,chooseMonth]=useState('')
@@ -141,6 +141,10 @@ export function History() {
     data.goal && l('लक्ष्य ','Goal ')+(data.journeys[data.goal]?.length || 0)+'/7',
     mood && labels.mood+' · '+mood, next && l('अगला','Next')+' · '+next.title+' '+new Date(next.at).toLocaleString()].filter(Boolean)
   return <>
+    <div className="jr-pair">
+      <Link className="jr-btn" to="/care/calendar">{l('परिवार कैलेंडर','Family calendar')}</Link>
+      <Link className="jr-btn" to="/care/trends">{l('स्वास्थ्य रुझान','Health trends')}</Link>
+    </div>
     <EmergencyUpdates key={"updates-"+member.id} member={member}/>
     <CareLog key={member.id}/>
     <section className="jr-card"><h2>{recap[0]}</h2>
@@ -161,8 +165,15 @@ export function History() {
       {r.detail && <p>{r.detail}</p>}
       {r.completed && r.kind === 'plan' && <p>{l('पूरा हुआ','Completed')} · {new Date(r.completed).toLocaleDateString()}</p>}
       {r.url && <Link to={r.url}>{l('फिर खोलें','Reopen')}</Link>}
-      {r.id && <button aria-label={l('हटाएँ','Delete entry')} onClick={() => {
-        if (confirm(r.group && r.reading?.unit === 'mmHg' ? l('दोनों माप हटाएँ?', 'Delete both pressure readings?') : l('जर्नल से हटाएँ?','Delete from journal?'))) save(d => ({...d,events:d.events.filter(e => r.group ? e.group !== r.group : e.id !== r.id)}))
+      {r.id && <button aria-label={l('हटाएँ','Delete entry')} onClick={async () => {
+        if (confirm(r.group && r.reading?.unit === 'mmHg' ? l('दोनों माप हटाएँ?', 'Delete both pressure readings?') : l('जर्नल से हटाएँ?','Delete from journal?'))) {
+          const reminder = r.kind==='plan' && schedules.find(s=>s.meta?.planId===r.id && s.status==='active')
+          if(reminder && !await removeReminder(reminder.client_uid)) {
+            toast.error(l('रिमाइंडर नहीं हटा। फिर कोशिश करें।','Could not cancel the reminder. Retry when online.'))
+            return
+          }
+          await save(d => ({...d,events:d.events.filter(e => r.group ? e.group !== r.group : e.id !== r.id)}))
+        }
       }}><Trash2/></button>}
     </li>)}</ol>
     {!rows.length && <p>{l('सहेजी गतिविधियाँ यहाँ दिखेंगी।','Saved activity will appear here.')}</p>}

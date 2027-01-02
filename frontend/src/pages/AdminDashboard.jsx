@@ -40,7 +40,7 @@ export default function AdminDashboard() {
   const [palette, show] = useState(false)
   const [query, search] = useState('')
   const inbox = useInbox('admin')
-  const count = list(inbox.alerts).length
+  const count = (inbox.alerts.summary?.total ?? list(inbox.alerts).length)
   const waiting = list(inbox.requests).filter((t) => !t.worker_id).length
   const tabs = [
     ['overview', l('सारांश', 'Overview'), House],
@@ -80,6 +80,12 @@ export default function AdminDashboard() {
   )
   return (
     <Workspace admin tabs={tabs} active={active} select={go} action={jump}>
+      {inbox.alerts.summary?.overdue > 0 && <div role="alert" className="st-note amber">
+        <strong>{l('पर्यवेक्षक की समीक्षा बाकी','Supervisor review needed')} · {inbox.alerts.summary.overdue}</strong>
+        <p>{l('इतने मिनट से अनदेखे अलर्ट','Unacknowledged for at least this many minutes')} · {inbox.alerts.summary.escalation_minutes}</p>
+        {inbox.alerts.error && <p>{l('पिछली जानकारी दिख रही है।','Showing the last available count.')}</p>}
+        <button className="st-btn" onClick={() => { inbox.alerts.setPage(1); go('alerts') }}>{l('देरी वाले अलर्ट देखें','Review overdue alerts')}</button>
+      </div>}
       <Dialog open={palette} onOpenChange={show}>
         <DialogContent className="staff st-dialog">
           <DialogTitle>{l('अनुभाग खोजें', 'Jump to a workspace')}</DialogTitle>
@@ -127,7 +133,7 @@ function Overview({ go, inbox, waiting }) {
     h = health.data || {},
     a = analytics.data || {}
   const refresh = () => [stats, health, analytics, inbox.alerts, inbox.requests].forEach((f) => f.reload())
-  const count = list(inbox.alerts).length
+  const count = (inbox.alerts.summary?.total ?? list(inbox.alerts).length)
   return (
     <>
       <Hero

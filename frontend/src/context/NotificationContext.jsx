@@ -272,6 +272,7 @@ function AccountNotifications({ children }) {
   const scheduleReminder = useCallback(
     async (input) => {
       const memberId = getActiveFamilyMember(user).id;
+      if (input.meta?.planId && input.meta.memberId !== memberId) throw Error('Profile changed');
       const normalized = normalizeScheduleInput({ ...input, meta: { ...input.meta, memberId } });
       if (memberId !== 'self') normalized.client_uid += '-' + memberId;
       clearScheduleCooldown(normalized);

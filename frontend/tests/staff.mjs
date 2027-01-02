@@ -110,7 +110,11 @@ async function workspace(user) {
       tasks[0].completed_at = new Date().toISOString()
       return result({ success: true })
     }
-    if (p.endsWith('/alerts')) return result(alerts)
+    if (p.endsWith('/alerts')) {
+      const unseen=alerts.filter(a=>!a.acknowledged).length
+      return result({items:alerts.map(a=>({...a,escalated:!a.acknowledged})),total:alerts.length,
+        overdue:unseen,unseen,page:1,pages:1,escalation_minutes:10})
+    }
     if (p.endsWith('/acknowledge')) {
       Object.assign(alerts[0], {acknowledged:true, status:'acknowledged',events:[{step:1,status:'acknowledged'}]})
       return result({ success: true })
@@ -168,6 +172,7 @@ try {
   const w = await workspace(users[1])
   await a.visit()
   await a.see('235')
+  await a.see('Review overdue alerts')
   await a.shot('admin390')
   await a.page.setViewportSize({ width: 1280, height: 880 })
   await a.shot('admin1280')

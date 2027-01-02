@@ -182,7 +182,9 @@ export function Inbox({ inbox, compact = false, open }) {
   }
   const actions = { acknowledged: ['contacted','unreachable'], unreachable: ['contacted','unreachable'],
     contacted: ['referred','closed'], referred: ['closed'] }
-  const pending = urgent.filter(a => !a.acknowledged).length
+  const {summary} = alerts
+  const pending = summary?.unseen ?? urgent.filter(a => !a.acknowledged).length
+  const total = summary?.total ?? urgent.length
   const tasks = list(requests).filter((t) => Boolean(t.completed_at) === done)
   return (
     <>
@@ -196,7 +198,7 @@ export function Inbox({ inbox, compact = false, open }) {
           </button>
         }
       >
-        {!!urgent.length && <small>{l('नए','Unseen')} · {pending} / {l('फ़ॉलोअप','Follow-up')} · {urgent.length - pending}</small>}
+        {!!urgent.length && <small>{l('नए','Unseen')} · {pending} / {l('फ़ॉलोअप','Follow-up')} · {total - pending}</small>}
         <FeedState feed={alerts} empty={!urgent.length}>
           {l('फ़िलहाल कोई नया अलर्ट नहीं।', 'No open alerts.')}
         </FeedState>
@@ -212,6 +214,8 @@ export function Inbox({ inbox, compact = false, open }) {
             {a.clinical_flags?.[0]?.startsWith?.('offline_report:') && <p>
               {l('देर से मिली ऑफ़लाइन रिपोर्ट','Delayed offline report')} · {when(a.clinical_flags[0].slice(15))}
             </p>}
+            {a.demo && <b>{l('डेमो अलर्ट','Demo alert')}</b>}
+            {a.escalated && <p className="st-note amber">{l('देखने में देरी · पर्यवेक्षक की सूची में','Overdue · flagged for supervisor review')}</p>}
             <p>{a.symptoms}</p>
             {a.acknowledged && <small>{a.acknowledged_by} · {l('देख लिया','Acknowledged')}
               {a.events?.map(e => <span key={e.step}> · {outcomes[e.status]} {when(e.created_at)}</span>)}
@@ -247,7 +251,14 @@ export function Inbox({ inbox, compact = false, open }) {
             )}
           </small>
         )}
-        {compact && urgent.length > 2 && (
+        {!compact && summary?.pages > 1 && <div className="st-line">
+          <button className="st-btn" disabled={alerts.busy || summary.page === 1}
+            onClick={() => alerts.setPage(summary.page-1)}>{l('पिछले अलर्ट','Previous alerts')}</button>
+          <span>{summary.page} / {summary.pages}</span>
+          <button className="st-btn" disabled={alerts.busy || summary.page === summary.pages}
+            onClick={() => alerts.setPage(summary.page+1)}>{l('अगले अलर्ट','Next alerts')}</button>
+        </div>}
+        {compact && total > 2 && (
           <button className="st-btn" onClick={open}>
             {l('सभी देखें', 'View all alerts')}
           </button>

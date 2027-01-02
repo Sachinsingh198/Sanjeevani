@@ -3,6 +3,7 @@ import {
   PhoneCall, ShieldAlert, HeartHandshake, Users, MessageSquare,
   Plus, CheckCircle2, MapPin, Send, ExternalLink
 } from 'lucide-react';
+import { useEmergencyFeed } from '../lib/useEmergencyFeed';
 import { alertLabels } from '../lib/alertLabels';
 import toast from 'react-hot-toast';
 import { useAuth } from './AuthContext';
@@ -48,7 +49,8 @@ export function EmergencyProvider({ children }) {
   const attempt = useRef(0);
   const [dispatching, setDispatching] = useState(false);
   const [dispatchResult, setDispatchResult] = useState(null);
-  const [alertStatus, setAlertStatus] = useState('');
+  const statusFeed = useEmergencyFeed(Boolean(modalOpen && user?.id && dispatchResult?.alert_id),
+    dispatchResult?.alert_id, fetchAlertStatus);
   const [gpsCoords, setGpsCoords] = useState(null);
 
   // Quick-add family emergency contact inline right inside SOS modal
@@ -112,7 +114,6 @@ export function EmergencyProvider({ children }) {
       };
       setSosContext(mergedCtx);
       setDispatchResult(null);
-      setAlertStatus("");
       setShowQuickAdd(false);
       setModalOpen(true);
 
@@ -120,16 +121,6 @@ export function EmergencyProvider({ children }) {
       setGpsCoords(null);
     }, [user]
   );
-  async function checkAlert() {
-    const id = attempt.current;
-    setAlertStatus('loading');
-    try {
-      const status = await fetchAlertStatus(dispatchResult.alert_id);
-      if (id === attempt.current) setAlertStatus(status || 'unknown');
-    } catch {
-      if (id === attempt.current) setAlertStatus('unknown');
-    }
-  }
   const statuses = alertLabels(l);
   function toggleLocation(){
     const id=++attempt.current
@@ -374,10 +365,12 @@ export function EmergencyProvider({ children }) {
               <p>{l('सर्वर पर दर्ज','Recorded on server')} · #{dispatchResult.alert_id}</p>
               <p>{l('चैनल','Reported channels')} · {dispatchResult.free_notification_channels?.join(', ') || '—'}</p>
               {user?.id && dispatchResult.alert_id && <>
-                <button type="button" className="btn-secondary" disabled={alertStatus === 'loading'} onClick={checkAlert}>
+                <button type="button" className="btn-secondary" disabled={!!statusFeed.loading} onClick={statusFeed.reload}>
                   {l('कर्मचारी की स्थिति देखें','Check staff update')}
                 </button>
-                <p>{statuses[alertStatus]}</p>
+                <p>{statuses[statusFeed.data] || (statusFeed.loading ? statuses.loading : '')}</p>
+                <small>{statusFeed.error ? l('नया अपडेट नहीं मिला।','Latest update unavailable.') :
+                  l('हर 30 सेकंड में अपडेट','Checks every 30 seconds while open')}</small>
               </>}
               <strong>{l('प्राप्ति या सहायता की पुष्टि नहीं हुई है।','Delivery and emergency response are unconfirmed.')}</strong>
             </> : dispatchResult ? l('स्थिति अज्ञात है। सीधे कॉल करें।','Status unknown. Call directly.') : !dispatching && l('अलर्ट नहीं भेजा गया।','No alert requested.')}</div>

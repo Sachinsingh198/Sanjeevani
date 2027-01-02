@@ -24,6 +24,8 @@ import {
 } from '../api/voiceClient'
 import BodyMap from './BodyMap'
 import { Guest } from './ConsultTools'
+import FamilyCalendar from './FamilyCalendar'
+import HealthTrends from './HealthTrends'
 import { History, Memory, Settings, Garden } from './Records'
 import { Reports, Visit } from './Visit'
 import { Nearby, Offline, Community } from './Community'
@@ -184,6 +186,8 @@ export default function Journey() {
     cabinet:[l('दवा सूची','Medicine cabinet'),Cabinet,'medicine stock tablet refill expiry दवा'],
     recovery:[l('तबीयत की निगरानी','Recovery tracker'),Recovery,'plan recovery follow-up referral'],
     summary:[l('मासिक सारांश','Monthly summary'),Summary,'trends reports monthly'],
+    calendar:[l('परिवार कैलेंडर','Family calendar'),FamilyCalendar,'visits plans reminders appointments vaccination टीकाकरण'],
+    trends:[l('स्वास्थ्य रुझान','Health trends'),HealthTrends,'charts blood pressure glucose measurements readings'],
     family:[l('परिवार की सेहत','Family overview'),Family,'family check-ins reminders परिवार'],
     schemes:[l('सरकारी योजनाएँ','Government schemes'),Schemes,'PM-JAY coverage maternity benefits'],
     women:[l('महिला स्वास्थ्य','Women’s health'),Women,'period maternal pregnancy private महिला'],
