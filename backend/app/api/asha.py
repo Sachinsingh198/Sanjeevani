@@ -124,13 +124,14 @@ def sync_encounters_direct(
 def get_asha_alerts(
     village: Optional[str] = None,
     open_only: bool = False,
+    queue_page: Optional[int] = None,
     only_unacknowledged: bool = True,
     user: Dict[str, Any] = Depends(require_role("asha", "admin")),
 ):
     """Returns active real-time Red-tier alerts for ASHA workers in their region."""
     from app.core.alerts_service import get_emergency_alerts
     v = village.strip() if (village and village.strip()) else None
-    return get_emergency_alerts(open_only=open_only, village=v, only_unacknowledged=only_unacknowledged, limit=50,
+    return get_emergency_alerts(queue_page=queue_page, open_only=open_only, village=v, only_unacknowledged=only_unacknowledged, limit=50,
                                 worker=user if user["role"] == "asha" else None)
 
 

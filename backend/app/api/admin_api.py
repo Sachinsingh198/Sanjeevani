@@ -219,13 +219,14 @@ async def get_admin_analytics_summary(
 async def get_admin_alerts(
     village: Optional[str] = None,
     open_only: bool = False,
+    queue_page: Optional[int] = None,
     only_unacknowledged: bool = False,
     limit: int = 100,
     admin: Dict[str, Any] = Depends(require_role("admin"))
 ):
     """Admin-only: Returns system-wide Red-tier emergency triage alerts."""
     from app.core.alerts_service import get_emergency_alerts
-    return get_emergency_alerts(open_only=open_only, village=village, only_unacknowledged=only_unacknowledged, limit=limit)
+    return get_emergency_alerts(queue_page=queue_page, open_only=open_only, village=village, only_unacknowledged=only_unacknowledged, limit=limit)
 
 
 @router.post("/alerts/{alert_id}/acknowledge")

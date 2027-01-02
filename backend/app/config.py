@@ -123,6 +123,7 @@ class Settings(BaseSettings):
 
     # Security CAPTCHA & Safe Emergency Demo Call Layer (Zero Paid Gateways)
     REQUIRE_AUTH_CAPTCHA: bool = False
+    ALERT_ESCALATION_MINUTES: int = 10
     EMERGENCY_BLOCK_REAL_108: bool = True
     EMERGENCY_DEMO_PHONE: str = "8191980879"
 

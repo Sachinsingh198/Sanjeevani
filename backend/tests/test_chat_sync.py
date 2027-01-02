@@ -235,3 +235,44 @@ def test_manual_alert_history_limits_reports_before_collecting_events(monkeypatc
     assert rows[0]["source"] == ("demo" if response["block_real_108"] else "sos")
     assert rows[0]["events"][0]["status"] == "acknowledged"
     assert rows[-1]["events"] == []
+
+
+def test_staff_queue_escalation_is_scoped_paged_and_clears_on_ack(monkeypatch):
+    from app.core.auth import get_current_user
+    from app.config import settings
+    from app.db import emergency_alerts_table as alerts, get_db_connection
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import insert
+    from uuid import uuid4
+
+    village = str(uuid4())
+    monkeypatch.setattr(settings, "ALERT_ESCALATION_MINUTES", 10)
+    worker = {"id": 991012, "role": "asha", "name": "Worker", "village": village}
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: worker)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    with get_db_connection() as conn:
+        def add(age, district=village, demo=False):
+            return conn.execute(insert(alerts).values(
+                conversation_id=("sos-" if demo else "") + str(uuid4()),
+                clinical_flags='["sos_button", "demo"]' if demo else '[]',
+                village=district, created_at=now-timedelta(minutes=age),
+            )).inserted_primary_key[0]
+        add(99, village+"-outside")
+        add(90, demo=True)
+        first = add(70)
+        add(11)
+        for _ in range(24):
+            add(1)
+    query = "/asha/alerts?open_only=true&only_unacknowledged=false&queue_page="
+    feed = client.get(query+"1").json()
+    assert (feed["overdue"], feed["total"], feed["pages"]) == (2,27,2)
+    assert feed["items"][0]["id"] == first and feed["items"][0]["escalated"]
+    assert sum(r["escalated"] for r in feed["items"]) == 2
+    last = client.get(query+"2").json()["items"]
+    assert len(last) == 2 and last[-1]["demo"] and not last[-1]["escalated"]
+    assert client.post(f"/asha/alerts/{first}/acknowledge").status_code == 200
+    updated = client.get(query+"1").json()
+    assert (updated["overdue"], updated["unseen"], updated["total"]) == (1,26,27)
+    worker["role"] = "admin"
+    admin = client.get("/admin/alerts?open_only=true&queue_page=1").json()
+    assert admin["overdue"] >= 2 and admin["total"] >= 28
